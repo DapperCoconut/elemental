@@ -6,37 +6,24 @@ import type { WorldBossDef } from '../boss/framework/BossDefs';
 import { bindRegistry, hasActive, S } from './IslesSave';
 import { isCheatMode } from '../data/Cheats';
 import { registerBossResolver } from '../boss/bosses';
-import { FIRE_ISLE } from './content/fire';
-import { WATER_ISLE } from './content/water';
-import { LIFE_ISLE } from './content/life';
-import { AIR_ISLE } from './content/air';
-import { EARTH_ISLE } from './content/earth';
-import { ELECTRICITY_ISLE } from './content/electricity';
-import { SLIME_ISLE } from './content/slime';
-import { FATE_ISLE } from './content/fate';
-import { SOUND_ISLE } from './content/sound';
-import { LIGHT_ISLE } from './content/light';
-import { PINNACLE_ISLE } from './content/pinnacle';
-import { METEOR_BUNDLE } from './content/meteor';
 import { FALLPOINT } from './content/meteor/spec';
 import { DOCK_UPGRADES } from './content/sea';
-import { RIOT_GIMMICKS } from './content/unrest/riot';
-import { LEADER_GIMMICKS } from './content/unrest/ringleader';
 import { FISH, FISHERIES, RODS } from './content/stores';
 
 /**
- * Every isle's content, flattened into lookup tables. Isles register by being listed in
- * `BUNDLES`; nothing else in the engine names an isle.
+ * Every isle's content, flattened into lookup tables. Isles register by being listed in `BUNDLES`
+ * (`content/all.ts`); nothing else in the engine names an isle.
+ *
+ * The content is a separate download, so these tables are empty until `loadIsles()` (`IslesLoad.ts`) has finished. `ui/LateScenes.ts`
+ * holds every screen that reads them until then: a new screen that does belongs in its `needsIsles`.
  */
 
-const BUNDLES: IsleBundle[] = [
-  FIRE_ISLE, WATER_ISLE, LIFE_ISLE, AIR_ISLE, EARTH_ISLE, ELECTRICITY_ISLE, SLIME_ISLE, FATE_ISLE, SOUND_ISLE, LIGHT_ISLE,
-  PINNACLE_ISLE,
-];
+let BUNDLES: IsleBundle[] = [];
 
 /** The ten isles. The Obsidian Pinnacle is not one of them — it is `PINNACLE` (and `getIsle('pinnacle')`). */
-export const ISLES: IsleDef[] = BUNDLES.filter((b) => !b.isle.pinnacle).map((b) => b.isle);
-export const PINNACLE: IsleDef = PINNACLE_ISLE.isle;
+export const ISLES: IsleDef[] = [];
+export let PINNACLE: IsleDef;
+let meteor: typeof import('./content/all').METEOR_BUNDLE;
 
 /** The ten isles in chart order — the ones not yet built are drawn as uncharted. */
 export const ALL_ISLE_IDS = ['fire', 'water', 'life', 'air', 'earth', 'electricity', 'slime', 'fate', 'sound', 'light'];
@@ -64,61 +51,72 @@ function put<T>(m: Map<string, T>, id: string, v: T, what: string): void {
   m.set(id, v);
 }
 
-for (const b of BUNDLES) {
-  wanderers.set(b.isle.id, b.wanderer);
-  for (const a of b.areas) { put(areas, a.id, a, 'area'); isleOfArea.set(a.id, b.isle.id); }
-  for (const q of b.quests) put(quests, q.id, q, 'quest');
-  for (const e of b.encounters) put(encounters, e.id, e, 'encounter');
-  for (const g of b.gimmicks) put(gimmicks, g.id, g, 'gimmick');
-  for (const d of b.bosses) put(bosses, d.worldId, d, 'boss');
-  for (const t of b.genes) put(genes, t.element, t, 'gene tree');
-  for (const u of b.ubers) put(ubers, u.id, u, 'uber');
-  for (const [k, f] of Object.entries(b.floors)) floors.set(k, f);
-  for (const c of b.cutscenes ?? []) put(cutscenes, c.id, c, 'cutscene');
-  for (const cb of b.courts) {
-    const c = cb.court;
-    put(courts, c.id, c, 'court');
-    put(areas, cb.area.id, cb.area, 'area');
-    isleOfArea.set(cb.area.id, b.isle.id);
-    floors.set(c.id, c.floor);
-    for (const e of c.encounters) put(encounters, e.id, e, 'encounter');
-    for (const q of c.quests) put(quests, q.id, q, 'quest');
-    for (const g of cb.gimmicks) put(gimmicks, g.id, g, 'gimmick');
-    if (cb.fallen) {
-      const five = cb.fallen.encounters.map((e) => ({ ...e, fallen: true }));
-      fallenByCourt.set(c.id, five);
-      for (const e of five) put(encounters, e.id, e, 'encounter');
-      for (const g of cb.fallen.gimmicks) put(gimmicks, g.id, g, 'gimmick');
-    }
-    put(bosses, cb.boss.worldId, cb.boss, 'boss');
-  }
-}
-
-// The unrest's street-fight rules.
-for (const g of [...RIOT_GIMMICKS, ...LEADER_GIMMICKS]) put(gimmicks, g.id, g, 'gimmick');
-
-// Fallpoint — the meteor's shoal — rides the Pinnacle's bundle (the Ferryman is its wanderer there too).
-put(areas, METEOR_BUNDLE.area.id, METEOR_BUNDLE.area, 'area');
-isleOfArea.set(METEOR_BUNDLE.area.id, PINNACLE_ISLE.isle.id);
-for (const c of METEOR_BUNDLE.cutscenes) put(cutscenes, c.id, c, 'cutscene');
-if (METEOR_BUNDLE.ferryman.length) PINNACLE_ISLE.wanderer.byArea[FALLPOINT] = METEOR_BUNDLE.ferryman;
-
-// Quest duel foes fight through the encounter pipeline, so they live in the same table.
-for (const q of quests.values()) {
-  for (const st of q.stages) {
-    if (st.objective.kind === 'duel') put(encounters, st.objective.foe.id, { ...st.objective.foe, quest: q.id }, 'encounter');
-  }
-}
-
 registerBossResolver((id) => bosses.get(id));
 
 /** The Pinnacle's councilors, by the bench (area id) they sit on. */
 const seatsByBench = new Map<string, string[]>();
-for (const e of PINNACLE_ISLE.encounters) {
-  if (!e.mastered) continue;
-  seatsByBench.set(e.court, [...(seatsByBench.get(e.court) ?? []), e.id]);
+const allSeats: string[] = [];
+
+/** Called once, by `loadIsles()`. */
+export function fillIsles(content: typeof import('./content/all')): void {
+  const { PINNACLE_ISLE, METEOR_BUNDLE } = content;
+  BUNDLES = content.BUNDLES;
+  ISLES.push(...BUNDLES.filter((b) => !b.isle.pinnacle).map((b) => b.isle));
+  PINNACLE = PINNACLE_ISLE.isle;
+  meteor = METEOR_BUNDLE;
+
+  for (const b of BUNDLES) {
+    wanderers.set(b.isle.id, b.wanderer);
+    for (const a of b.areas) { put(areas, a.id, a, 'area'); isleOfArea.set(a.id, b.isle.id); }
+    for (const q of b.quests) put(quests, q.id, q, 'quest');
+    for (const e of b.encounters) put(encounters, e.id, e, 'encounter');
+    for (const g of b.gimmicks) put(gimmicks, g.id, g, 'gimmick');
+    for (const d of b.bosses) put(bosses, d.worldId, d, 'boss');
+    for (const t of b.genes) put(genes, t.element, t, 'gene tree');
+    for (const u of b.ubers) put(ubers, u.id, u, 'uber');
+    for (const [k, f] of Object.entries(b.floors)) floors.set(k, f);
+    for (const c of b.cutscenes ?? []) put(cutscenes, c.id, c, 'cutscene');
+    for (const cb of b.courts) {
+      const c = cb.court;
+      put(courts, c.id, c, 'court');
+      put(areas, cb.area.id, cb.area, 'area');
+      isleOfArea.set(cb.area.id, b.isle.id);
+      floors.set(c.id, c.floor);
+      for (const e of c.encounters) put(encounters, e.id, e, 'encounter');
+      for (const q of c.quests) put(quests, q.id, q, 'quest');
+      for (const g of cb.gimmicks) put(gimmicks, g.id, g, 'gimmick');
+      if (cb.fallen) {
+        const five = cb.fallen.encounters.map((e) => ({ ...e, fallen: true }));
+        fallenByCourt.set(c.id, five);
+        for (const e of five) put(encounters, e.id, e, 'encounter');
+        for (const g of cb.fallen.gimmicks) put(gimmicks, g.id, g, 'gimmick');
+      }
+      put(bosses, cb.boss.worldId, cb.boss, 'boss');
+    }
+  }
+
+  // The unrest's street-fight rules.
+  for (const g of content.UNREST_GIMMICKS) put(gimmicks, g.id, g, 'gimmick');
+
+  // Fallpoint — the meteor's shoal — rides the Pinnacle's bundle (the Ferryman is its wanderer there too).
+  put(areas, METEOR_BUNDLE.area.id, METEOR_BUNDLE.area, 'area');
+  isleOfArea.set(METEOR_BUNDLE.area.id, PINNACLE_ISLE.isle.id);
+  for (const m of METEOR_BUNDLE.cutscenes) put(cutscenes, m.id, m, 'cutscene');
+  if (METEOR_BUNDLE.ferryman.length) PINNACLE_ISLE.wanderer.byArea[FALLPOINT] = METEOR_BUNDLE.ferryman;
+
+  // Quest duel foes fight through the encounter pipeline, so they live in the same table.
+  for (const q of quests.values()) {
+    for (const st of q.stages) {
+      if (st.objective.kind === 'duel') put(encounters, st.objective.foe.id, { ...st.objective.foe, quest: q.id }, 'encounter');
+    }
+  }
+
+  for (const e of PINNACLE_ISLE.encounters) {
+    if (!e.mastered) continue;
+    seatsByBench.set(e.court, [...(seatsByBench.get(e.court) ?? []), e.id]);
+  }
+  allSeats.push(...[...seatsByBench.values()].flat());
 }
-const allSeats = [...seatsByBench.values()].flat();
 
 /**
  * The champions standing in a court *in the world the save is in*: its five, and inside the Fall its
@@ -130,8 +128,8 @@ export function courtChampions(court: CourtDef): EncounterDef[] {
 }
 /** A court's Fallen Five whatever world the save is in (empty until its builder lands). */
 export const fallenFive = (courtId: string): EncounterDef[] => fallenByCourt.get(courtId) ?? [];
-export const getMeteor = (): MeteorDef => METEOR_BUNDLE.meteor;
-export const meteorArea = (): AreaDef => METEOR_BUNDLE.area;
+export const getMeteor = (): MeteorDef => meteor.meteor;
+export const meteorArea = (): AreaDef => meteor.area;
 
 bindRegistry({
   // A court's champions (ten inside the Fall) — or a Pinnacle bench's six seats, so `{ courtReady: '<bench>' }` gates its stair.

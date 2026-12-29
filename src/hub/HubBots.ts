@@ -1,3 +1,4 @@
+import { kickerPos } from '../football/Kickabout';
 import { mulberry32 } from '../campaign/town/TownLayout';
 import { CHARMS } from '../data/charms/CharmDefs';
 import { rollEncounter, type EncounterFoe } from '../data/Encounters';
@@ -17,8 +18,8 @@ import { worthOf } from './HubWorth';
  * bots in the same places selling the same things, with nothing about them sent over the wire.
  */
 
-/** A `regular` has no post: they stroll about, bid at the auction, and come when called. */
-export type BotJob = 'trader' | 'fighter' | 'miner' | 'regular';
+/** A `player` kicks a ball about on the pitch. A `regular` has no post: they stroll about, bid at the auction, and come when called. */
+export type BotJob = 'trader' | 'player' | 'miner' | 'regular';
 export interface HubBot {
   id: string;
   name: string;
@@ -35,8 +36,8 @@ export const BOTS: readonly HubBot[] = [
   { id: 'bot-marlo', name: 'Marlo', job: 'trader', level: 2, plot: BOT_PLOTS[0], color: 0xf08a3c, lines: ['Charms! Fresh charms!', 'New stock every twenty minutes.', 'Have a look, no charge for looking.'] },
   { id: 'bot-quill', name: 'Quill', job: 'trader', level: 3, plot: BOT_PLOTS[1], color: 0x4a82e0, lines: ['Prices vary. Look about before you buy.', 'Selling something? Take any empty plot.', 'Star signs turn up here sometimes.'] },
   { id: 'bot-bess', name: 'Bess', job: 'trader', level: 2, plot: BOT_PLOTS[2], color: 0x7ecb52, lines: ['One of each, while they last.', 'Everything here works in your crest.'] },
-  { id: 'bot-rook', name: 'Rook', job: 'fighter', level: 3, lines: ['Again!', 'Good round.', 'Anyone else want a go?'] },
-  { id: 'bot-fenn', name: 'Fenn', job: 'fighter', level: 4, lines: ['Nearly had you.', 'Step onto the sand and challenge me.', 'Good fight.'] },
+  { id: 'bot-rook', name: 'Rook', job: 'player', level: 3, lines: ['Over here!', 'Good ball.', 'Three a side, if you want a match.'] },
+  { id: 'bot-fenn', name: 'Fenn', job: 'player', level: 4, lines: ['Off the post.', 'Step onto the grass and we will make up the sides.', 'Slow the ball down and anybody can stop it.'] },
   { id: 'bot-dig', name: 'Digby', job: 'miner', level: 2, lines: ['This one is nearly through.', 'Everyone who helps gets paid.'] },
   { id: 'bot-opal', name: 'Opal', job: 'miner', level: 3, lines: ['The big one pays best.', 'They grow back, give them a minute.', 'Some of the crystals down there bite.', 'Break the plain rocks too. There are doors under some.'] },
   { id: 'bot-pip', name: 'Pip', job: 'regular', level: 1, lines: ['Is anything on at the auction?', 'Call out what you are doing. Somebody will come.'] },
@@ -171,27 +172,6 @@ export const botPurse = (b: HubBot, now: number): number => Math.max(0, build(b,
 
 // ── Where they are ─────────────────────────────────────────────────────
 
-const ROUND_MS = 46_000, FIGHT_MS = 36_000;
-
-/** One side of the regulars' endless bout: circling, closing, breaking away; then a rest, and again. */
-function sparring(b: HubBot, now: number): HubPos {
-  const side = b.id === 'bot-rook' ? 0 : 1;
-  const round = Math.floor(now / ROUND_MS), t = now - round * ROUND_MS, rng = dice('bout', round), winner = rng() < 0.5 ? 0 : 1, ph = rng() * 9;
-  const s = t / 1000, sign = side ? 1 : -1;
-  const live = t < FIGHT_MS;
-  const apart = live ? 190 + Math.sin(s * 0.9 + ph) * 90 + Math.sin(s * 2.3) * 30 : 210;
-  const x = 480 + sign * apart + (live ? Math.sin(s * 0.55 + ph) * 70 : 0);
-  const y = 320 + (live ? Math.sin(s * (side ? 1.35 : 1.6) + side * 2 + ph) * 190 : 0);
-  const p = Math.min(1, t / FIGHT_MS), dropped = Math.floor(p * 9) / 9;
-  return {
-    z: 'ring', x, y, f: side ? Math.PI : 0, m: live,
-    d: {
-      id: 'bots', s: 0, c: live ? Math.floor((t + side * 480) / 960) : 0,
-      hp: side === winner ? 1 - dropped * (0.55 + ph * 0.03) : live ? 1 - dropped * 0.96 : t < FIGHT_MS + 4000 ? 0 : 1,
-    },
-  };
-}
-
 const SHIFT_MS = 34_000, WALK_MS = 3200;
 /** The regulars work the first three floors, one at a time. The Elder is not their problem. */
 const FLOOR_MS = 240_000;
@@ -216,7 +196,7 @@ export function strollTo(b: HubBot, now: number): Pt {
 }
 
 export function botPos(b: HubBot, now: number, gems: GemState[]): HubPos {
-  if (b.job === 'fighter') return sparring(b, now);
+  if (b.job === 'player') return { z: 'hub', ...kickerPos(b.id, now), m: true };
   if (b.job === 'miner') return mining(b, now, gems);
   if (b.job === 'regular') return { z: 'hub', ...strollTo(b, now), f: Math.PI / 2, m: false };
   const p = PLOT_AT[b.plot!];

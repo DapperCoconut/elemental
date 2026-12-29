@@ -2,7 +2,7 @@ import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
 
 /**
- * Justice — the element earned by putting the Devourer of Kings down.
+ * Justice — the element earned by putting corrupt Venom down.
  *
  * A two-stance element. On the ground you are a magistrate with a spear: you fence
  * off ground with the Coliseum, you burn Willpower for Sheer Will, and you close the

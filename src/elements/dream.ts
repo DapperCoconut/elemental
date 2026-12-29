@@ -2,7 +2,7 @@ import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
 
 /**
- * Dream — the element earned by sparing the Devourer of Kings.
+ * Dream — the element earned by sparing corrupt Venom.
  *
  * The passive is a number on the enemy's head: **drowsiness**, 0–100. At 100 they fall asleep,
  * and a sleeper burns 5 drowsiness a second until it is gone and they wake. Any damage in the

@@ -11,6 +11,7 @@ import { TIME_ERAS, eraThreshold, erasUnlocked } from '../data/TimeEras';
 import { getSkinsForElement, isSkinUnlocked, skinUnlockHint } from '../data/Skins';
 import { AbilityVariantSet, getAbilityVariants } from '../data/AbilityVariants';
 import { CreationJournalPanel } from './CreationJournal';
+import { CrewBook } from './CrewBook';
 import {
   getMasteryDef, isMasteryComplete, MasteryRequirement,
   getBindableEnhancements, getEnhancement, MasteryEnhancement,
@@ -47,7 +48,7 @@ import {
 } from './AbilityPreview';
 
 /** Which page of the info screen is showing. */
-type InfoTab = 'abilities' | 'focus' | 'mastery' | 'build' | 'journal' | 'lawbook';
+type InfoTab = 'abilities' | 'focus' | 'mastery' | 'build' | 'journal' | 'lawbook' | 'crew';
 
 /** What the left rail currently has selected. */
 type InfoSelection =
@@ -186,6 +187,7 @@ export class ElementPanels {
     if (this.infoTab === 'build' && elementId !== 'creation') this.infoTab = 'abilities';
     if (this.infoTab === 'journal' && elementId !== 'paper') this.infoTab = 'abilities';
     if (this.infoTab === 'lawbook' && elementId !== 'justice') this.infoTab = 'abilities';
+    if (this.infoTab === 'crew' && elementId !== 'subterfuge') this.infoTab = 'abilities';
     if (this.infoTab === 'mastery' && !getMasteryDef(elementId)) this.infoTab = 'abilities';
 
     const upgrades = getElementUpgrades(elementId);
@@ -212,6 +214,7 @@ export class ElementPanels {
     if (getMasteryDef(elementId)) tabs.push({ id: 'mastery', label: '★ MASTERY', accent: C.gold });
     if (elementId === 'creation') tabs.push({ id: 'build', label: '📓 JOURNAL', accent: 0xcc6622 });
     if (elementId === 'paper') tabs.push({ id: 'journal', label: '📖 JOURNAL', accent: 0xe8c65c });
+    if (elementId === 'subterfuge') tabs.push({ id: 'crew', label: '🕴 MOBSTERS', accent: 0xcc2233 });
     // The mastery reference table. Far too long to live in a dossier pane, and the thing the
     // mastery is actually *about* — see JusticeCombos.
     if (elementId === 'justice') tabs.push({ id: 'lawbook', label: '⚖ RULES OF LAW', accent: 0xf0d68a });
@@ -257,6 +260,15 @@ export class ElementPanels {
       // Creation's Inventor's Journal: recipes found and the persistent knowledge tree.
       const journal = new CreationJournalPanel(this.scene, 14, divY + 8, width - 28, height - divY - 20, { depth: 55, fixed: false });
       this.infoOverlayObjects.push(journal.container);
+      return;
+    }
+    if (this.infoTab === 'crew') {
+      // Subterfuge's mobsters: the same book the Rolodex opens in a fight.
+      const book = new CrewBook(this.scene, 60, divY + 14, width - 120, Math.min(460, height - divY - 34), { depth: 55, fixed: false });
+      const tick = (time: number): void => book.update(time);
+      this.scene.events.on('update', tick);
+      book.container.once('destroy', () => this.scene.events.off('update', tick));
+      this.infoOverlayObjects.push(book.container);
       return;
     }
     if (this.infoTab === 'journal') {
@@ -1848,8 +1860,8 @@ export class ElementPanels {
     if (PlayerData.getUsableFocuses(f.elementId).includes(f)) return usable;
     const made = mixFor(f.id);
     if (!made) return '🔒 not in the labs';
-    // The Disgraced Lab is a secret until the King is dead.
-    if (made.lab === 'disgraced' && !PlayerData.isKingDefeated()) return '🔒 ???';
+    // The Disgraced Lab is a secret until Venom's trapdoor fight is won.
+    if (made.lab === 'disgraced' && !PlayerData.isVenomDefeated()) return '🔒 ???';
     const name = ELEMENT_DATA_MAP[made.made]?.name ?? made.made;
     return made.lab === 'lab' ? `🔒 Lab: ${name} + a base` : `🔒 Disgraced: ${name} + an abstract`;
   }

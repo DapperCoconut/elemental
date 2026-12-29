@@ -6,27 +6,26 @@ import { goodsKind, GoodsKind, hasOnlyOne, isGoods } from './HubGoods';
 import { findElementDef } from '../data/ElementRoster';
 import { cleanText } from './ChatFilter';
 import type { VoidMsg } from '../voidboss/VoidTypes';
+import { type BallMsg, SEATS } from '../football/BallTypes';
 
 /**
  * The Hub's shared vocabulary: what a player looks like to everyone else, what goes over the wire, and the
  * checks everything from a stranger's machine passes before it is drawn or acted on.
  */
 
-/** `away`: in a fight or a menu that is not part of the Hub's ground. */
-export type HubZone = 'hub' | 'mine' | 'ring' | 'void';
+/** `away`: in a duel. `void`, `ball`: fighting Perfect Void, playing football. */
+export type HubZone = 'hub' | 'mine' | 'away' | 'void' | 'ball';
 
-/** A fight as the coliseum's crowd sees it. Coordinates are the arena's own (960×640). */
-export interface DuelView {
-  /** Shared by both fighters, so the crowd pairs them up. */
+/** A football match as the rest of the Hub sees it, in the arena's own 1200×800. */
+export interface MatchView {
   id: string;
-  /** 0 = the challenger. Side 1 sees a mirrored arena. */
-  s: 0 | 1;
-  /** 0–1. */
-  hp: number;
-  /** Casts so far; the crowd draws a shot each time it goes up. */
-  c: number;
-  /** A bot opponent has no machine of its own, so its half rides along. */
-  bot?: { i: string; x: number; y: number; hp: number };
+  s: number[];
+  /** Seconds left. */
+  t: number;
+  x: number; y: number;
+  /** Everybody's x and y by seat, and their elements. */
+  p: number[];
+  e: string[];
 }
 
 export interface HubPos {
@@ -40,7 +39,8 @@ export interface HubPos {
   g?: number;
   /** In the mine: the floor, 1–4, or `DUNGEON_FLOOR`. */
   l?: number;
-  d?: DuelView;
+  /** Keeping a match of football: how it stands. */
+  b?: MatchView;
 }
 
 export interface Listing {
@@ -134,7 +134,9 @@ export type HubDirect =
   | { k: 'duel-no'; id: string; why: string }
   | { k: 'duel-go'; id: string; code: string; sel: NetPartySel }
   // Perfect Void (`voidboss/`). Checked by `cleanVoid`.
-  | VoidMsg;
+  | VoidMsg
+  // Football (`football/`). Checked by `cleanBall`.
+  | BallMsg;
 
 export type ToHost =
   | { k: 'peek' }
@@ -175,14 +177,16 @@ const count = (v: unknown): number => Math.floor(num(v, 0, 1e9));
 export function cleanPos(v: unknown): HubPos {
   const p = (v ?? {}) as Partial<HubPos>;
   const out: HubPos = {
-    z: p.z === 'mine' || p.z === 'ring' || p.z === 'void' ? p.z : 'hub',
+    z: p.z === 'mine' || p.z === 'away' || p.z === 'void' || p.z === 'ball' ? p.z : 'hub',
     x: num(p.x, -100, 4000), y: num(p.y, -100, 4000), f: num(p.f, -10, 10, 0), m: !!p.m,
   };
   if (out.z === 'mine') { out.g = Math.round(num(p.g, -1, 63, -1)); out.l = Math.round(num(p.l, 1, 5)); }
-  if (out.z === 'ring' && p.d) {
-    const d = p.d;
-    out.d = { id: str(d.id, 24), s: d.s === 1 ? 1 : 0, hp: num(d.hp, 0, 1), c: count(d.c) };
-    if (d.bot) out.d.bot = { i: str(d.bot.i, 16), x: num(d.bot.x, 0, 960), y: num(d.bot.y, 0, 640), hp: num(d.bot.hp, 0, 1) };
+  if (out.z === 'ball' && p.b && Array.isArray(p.b.p) && Array.isArray(p.b.s) && Array.isArray(p.b.e)) {
+    const { b } = p, ids = b.e;
+    out.b = {
+      id: str(b.id, 40), s: [0, 1].map((i) => Math.round(num(b.s[i], 0, 99))), t: num(b.t, 0, 3600), x: num(b.x, 0, 1200), y: num(b.y, 0, 800),
+      p: Array.from({ length: SEATS * 2 }, (_, i) => num(b.p[i], 0, 1200)), e: Array.from({ length: SEATS }, (_, i) => (typeof ids[i] === 'string' && findElementDef(ids[i]) ? ids[i] : 'fire')),
+    };
   }
   return out;
 }

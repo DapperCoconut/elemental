@@ -7,20 +7,21 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 const dir = mkdtempSync(join(tmpdir(), 'quests-')), src = `${process.cwd()}/src`;
 writeFileSync(`${dir}/phaser.mjs`, `const deep = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'prototype' ? {} : deep()), apply: () => deep(), construct: () => deep() });\nexport default deep();`);
-writeFileSync(`${dir}/entry.ts`, ['quests/QuestData', 'quests/QuestText', 'quests/Quests', 'quests/BountyFoes', 'data/ElementRoster', 'data/PlayerData', 'data/MutationTree', 'data/Recipes', 'data/UnstableRecipes', 'invasion/HuskVariants', 'data/charms/CharmDefs', 'potions/PotionDefs', 'isles/IslesSave', 'isles/content/stores', 'potions/PotionSave']
+writeFileSync(`${dir}/entry.ts`, ['quests/QuestData', 'quests/QuestText', 'quests/Quests', 'quests/BountyFoes', 'data/ElementRoster', 'data/PlayerData', 'data/MutationTree', 'data/Recipes', 'data/UnstableRecipes', 'invasion/HuskVariants', 'data/charms/CharmDefs', 'potions/PotionDefs', 'isles/IslesSave', 'isles/content/stores', 'potions/PotionSave', 'data/FocusRecipes', 'hub/HubGarden']
   .map((f, i) => `export * as m${i} from '${src}/${f}';`).join('\n'));
 await build({ entryPoints: [`${dir}/entry.ts`], bundle: true, format: 'esm', outfile: `${dir}/out.mjs`, platform: 'node', logLevel: 'error', alias: { phaser: `${dir}/phaser.mjs` } });
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
 const M = await import(`${dir}/out.mjs`);
 rmSync(dir, { recursive: true });
-const [Data, Text, Q, Foes, Roster, Save, Tree, Rec, Un, Husks, Charms, Pot, Isles, Stores, Pots] = Array.from({ length: 15 }, (_, i) => M[`m${i}`]);
+const [Data, Text, Q, Foes, Roster, Save, Tree, Rec, Un, Husks, Charms, Pot, Isles, Stores, Pots, Mix, Garden] = Array.from({ length: 17 }, (_, i) => M[`m${i}`]);
 
 let bad = 0;
 const fail = (s) => { bad++; console.log('  ✗', s); };
 const known = (id, where) => { if (!Roster.findElementDef(id)) fail(`${where}: no element ${id}`); };
 const paidEls = [], ids = new Set(), names = new Set();
-for (const g of Data.GIVERS) {
+for (const g of Data.ALL_LINES) {
+  if (g.endless) { g.quests = Array.from({ length: 43 }, (_, i) => g.endless(i)); if (JSON.stringify(g.endless(7)) !== JSON.stringify(g.quests[7])) fail('endless quest 8 changes'); }
   known(g.element, g.id);
   for (const [i, q] of g.quests.entries()) {
     const at = `${g.id} ${i + 1} "${q.name}"`;
@@ -39,6 +40,8 @@ for (const g of Data.GIVERS) {
       for (const id of t.elements ?? []) if (!Husks.HUSK_FAMILIES.some((h) => h.elementId === id)) fail(`${at}: no ${id} husk`);
       if (t.on !== 'bounty') continue;
       const b = t.bounty;
+      for (const id of b.pair ? [b.pair.ally, b.pair.second] : []) known(id, at);
+      if (b.pair && Foes.bountyFight(b, 'fire').team?.[1] !== b.pair.ally) fail(`${at}: no ally`);
       if (ids.has(b.id)) fail(`${at}: bounty ${b.id} twice`); ids.add(b.id);
       const you = b.element === 'fire' ? 'water' : 'fire', one = Foes.bountyFight(b, you), two = Foes.bountyFight(b, you);
       if (JSON.stringify(one) !== JSON.stringify(two)) fail(`${at}: ${b.name} is not the same foe twice`);
@@ -54,13 +57,16 @@ for (const n of Tree.MEGA_NODES) if (Tree.MUTATION_NODES.includes(n)) fail(`${n.
 // ── Play it ──
 const base = { on: 'win', as: 'fire', vs: 'water', difficulty: 1, mutation: 0, capstone: false, hp: 0.1, seconds: 200 };
 const fuse = (n, abstract) => Rec.RECIPES.slice(...(abstract ? [10, 10 + n] : [0, n])).forEach((r) => Save.unlockElement(r.result));
-const first = (f, or) => (Array.isArray(f) ? f[0] : f === 'lab' ? 'oil' : f === 'unstable' ? 'radiation' : f === 'base' ? 'life' : or);
-const pool = (f) => (Array.isArray(f) ? f : f === 'lab' ? Rec.RECIPES.map((r) => r.result) : f === 'unstable' ? Un.UNSTABLE_RECIPES.map((r) => r.result) : f === 'base' ? ['fire', 'water', 'life', 'air', 'earth'] : Roster.VAULT_ELEMENTS.concat(Roster.COMBINED_ELEMENTS).map((e) => e.id));
+const first = (f, or) => (Array.isArray(f) ? f[0] : f === 'lab' ? 'oil' : f === 'abstract' ? 'magnet' : f === 'unstable' ? 'radiation' : f === 'base' ? 'life' : or);
+const pool = (f) => (Array.isArray(f) ? f : f === 'lab' ? Rec.RECIPES.map((r) => r.result) : f === 'abstract' ? Rec.RECIPES.slice(10).map((r) => r.result) : f === 'unstable' ? Un.UNSTABLE_RECIPES.map((r) => r.result) : f === 'base' ? ['fire', 'water', 'life', 'air', 'earth'] : Roster.VAULT_ELEMENTS.concat(Roster.COMBINED_ELEMENTS).map((e) => e.id));
 const KINDS = ['split', 'shift', 'snake', 'arena'];
 function play(t) {
   const n = Text.taskGoal(t);
   if (t.on === 'fused') { fuse(Math.min(10, n), t.abstract); if (!t.abstract && n > 10) fuse(n - 10, true); return Q.note({ on: 'lab' }); }
   if (t.on === 'stabilised') { Un.UNSTABLE_RECIPES.slice(0, n).forEach((r) => Save.unlockElement(r.result)); return Q.note({ on: 'lab' }); }
+  if (t.on === 'mixed') { Mix.FOCUS_MIXES.filter((m) => !t.lab || m.lab === t.lab).slice(0, n).forEach((m) => Save.unlockFocus(m.focusId)); return Q.note({ on: 'lab' }); }
+  if (t.on === 'beds') { Save.addShards(1e6, true); while (Garden.bedsOpen() < n && Garden.buyBed()); return; }
+  if (t.on === 'venom') { for (let k = 0; k < n; k++) Q.note({ on: 'venom', hard: !!t.hard, as: pool()[k] }); return; }
   if (t.on === 'logged') { Stores.FISH.slice(0, n).forEach((f) => { Isles.logFish(f.id, 1); Q.note({ on: 'fish', fish: f.id, home: f.home, isle: 'none', size: 0 }); }); return; }
   if (t.on === 'fish') {
     // Only what can really be caught together: a kind that fits, in waters that hold it.
@@ -73,7 +79,7 @@ function play(t) {
   if (t.on === 'points') { for (let k = 0; k < n; k += t.minMutation ?? 5) Q.note({ ...base, mutation: t.minMutation ?? 5 }); return; }
   for (let k = 0; k < n; k++) {
     if (t.on === 'bounty') Q.note({ ...base, bounty: t.bounty.id });
-    else if (t.on === 'win') Q.note({ ...base, as: t.each === 'as' ? pool(t.as)[k] : first(t.as, 'fire'), vs: t.each === 'vs' ? pool(t.vs)[k] : first(t.vs, 'water'), difficulty: t.minDifficulty ?? 1, mutation: t.minMutation ?? 0, capstone: !!t.capstone, hp: t.minHp ?? 0.1, seconds: t.within ?? 200 });
+    else if (t.on === 'win') Q.note({ ...base, as: t.each === 'as' ? pool(t.as)[k] : first(t.as, 'fire'), vs: t.each === 'vs' ? pool(t.vs)[k] : first(t.vs, 'water'), difficulty: t.minDifficulty ?? 1, mutation: t.minMutation ?? 0, capstone: !!t.capstone, hp: t.minHp ?? 0.1, seconds: t.within ?? 200, focus: !!t.focus });
     else if (t.on === 'husk') Q.note({ on: 'husk', element: t.elements?.[0] ?? (t.branded || t.minTier || t.category || t.boss ? 'fire' : undefined), tier: t.minTier ?? 0, category: t.category, boss: !!t.boss, difficulty: t.difficulty ?? 'normal' });
     else if (t.on === 'reach' || t.on === 'wave') Q.note({ on: 'wave', wave: t.wave ?? 1, difficulty: t.difficulty ?? 'normal' });
     else if (t.on === 'sample') Q.note({ on: 'sample', result: `r${k}` });
@@ -81,12 +87,13 @@ function play(t) {
     else if (t.on === 'legend') Q.note({ on: 'legend', rank: t.rank ?? 'fight' });
     else if (t.on === 'mine') Q.note({ on: 'mine', kind: t.kind ?? 'gem', floor: t.minFloor ?? 1 });
     else if (t.on === 'anomaly') Q.note({ on: 'anomaly', kind: t.kind ?? KINDS[k % 4] });
+    else if (t.on === 'plant' || t.on === 'grow') Q.note({ on: t.on, seed: t.each ? Garden.SEEDS[k].id : t.seeds?.[0] ?? 'shard', bees: !!t.bees });
     else if (t.on === 'adventure') Q.note({ on: 'adventure', big: !!t.big });
     else Q.note({ on: t.on });
   }
 }
 const phaseIs = (id, want, where) => { if (Q.giverPhase(id) !== want) fail(`${where}: ${id} is ${Q.giverPhase(id)}, not ${want}`); };
-for (const id of ['venom', 'silence', 'harvest', 'depths', 'stone', 'myth']) phaseIs(id, 'locked', 'a new save');
+for (const id of ['venom', 'silence', 'harvest', 'depths', 'stone', 'life', 'myth']) phaseIs(id, 'locked', 'a new save');
 if (Q.hasJournal('hunter') || Q.hasJournal('lab') || Q.hasJournal('husk')) fail('a new save has a journal');
 if (!Q.takeHunterJournal() || !Q.hasJournal('hunter') || Q.takeHunterJournal()) fail('talking to the hunter does not give the journal once');
 if (Q.hasJournal('lab') || Q.giverPhase('hunt') !== 'offer') fail('the journal moved something else');
@@ -96,24 +103,28 @@ Q.note({ ...base, mutation: 9 }); phaseIs('harvest', 'locked', 'level 9'); Q.not
 Q.note({ on: 'legend', rank: 'boss' }); phaseIs('myth', 'locked', 'a map boss'); Q.note({ on: 'legend', rank: 'final' }); phaseIs('myth', 'offer', 'the last boss');
 Q.note({ on: 'dungeon' }); phaseIs('stone', 'locked', 'a dungeon'); Q.note({ on: 'mine', kind: 'rock', floor: 1 }); phaseIs('stone', 'offer', 'a rock');
 Q.note({ on: 'fish', fish: 'fish-minnow', home: 'any', isle: 'fire', size: 0 }); phaseIs('depths', 'offer', 'a fish');
+Q.note({ on: 'hasten' }); phaseIs('life', 'locked', 'no seed'); Garden.giveSeed('shard'); Garden.plant(0, 'shard'); phaseIs('life', 'offer', 'a seed in the ground');
 Isles.createSlot(0, 'W', 'fire'); Isles.setActive(0);
 if (Q.braceMult() !== 1 || Q.hasJournal('fish')) fail('a new save has a brace or a fishing book');
 const luck = Q.anomalyChance();
 fuse(1); Q.refreshGivers(); phaseIs('venom', 'offer', 'first fusion');
-for (const g of Data.GIVERS) {
+for (const g of Data.ALL_LINES) {
+  // Venom's later lines each wait on the fight under the bench.
+  if (g.id === 'venomHard') { phaseIs(g.id, 'locked', 'before the trapdoor'); if (!Q.hasTrapdoorKey() || Q.hasForbiddenKey()) fail('the wrong keys'); Save.markVenomDefeated(); }
+  if (g.id === 'venomEndless') { phaseIs(g.id, 'locked', 'before the forbidden key'); if (!Q.hasForbiddenKey()) fail('no forbidden key'); Save.markVenomHardDefeated('kill'); }
   const total = {};
   for (const [i, q] of g.quests.entries()) {
     const at = `${g.id} ${i + 1}`;
-    if (i === g.kingFrom) { phaseIs(g.id, 'king', at); Save.markKingDefeated(); }
     phaseIs(g.id, 'offer', at);
     Q.acceptQuest(g.id);
     q.tasks.forEach((t, k) => { const c = Q.taskCount(g.id, k); if (c < Text.taskGoal(t)) play(t); if (Q.taskCount(g.id, k) !== Text.taskGoal(t)) fail(`${at}: "${Text.taskText(t)}" stuck at ${Q.taskCount(g.id, k)}`); });
     phaseIs(g.id, 'ready', at);
-    const had = Q.braceMult(), chance = Q.anomalyChance(), box = q.reward.crate, boxes = box ? (Pots.crates()[box] ?? 0) : 0;
+    const had = Q.braceMult(), chance = Q.anomalyChance(), box = q.reward.crate, boxes = box ? (Pots.crates()[box] ?? 0) : 0, seeds = (q.reward.seeds ?? []).map(([id]) => Garden.seedCount(id));
     if (Q.turnIn(g.id)?.name !== q.name) fail(`${at}: not paid`);
     if (q.reward.brace && !(Q.braceMult() === q.reward.brace && q.reward.brace > had)) fail(`${at}: brace is ${Q.braceMult()}`);
     if (g.id === 'stone' && !(Q.anomalyChance() > chance)) fail(`${at}: anomalies no likelier`);
     if (box && (Pots.crates()[box] ?? 0) !== boxes + 1) fail(`${at}: no ${box} crate`);
+    (q.reward.seeds ?? []).forEach(([id, n], k) => { if (Garden.seedCount(id) !== seeds[k] + n) fail(`${at}: no ${id} seeds`); });
     if (q.reward.rod && Isles.count(q.reward.rod) !== 1) fail(`${at}: no ${q.reward.rod} in the bag`);
     for (const k of q.reward.potions ?? []) if (k !== 'random:x' && !Pot.parseBottle(k)) fail(`${at}: no potion ${k}`);
     total.potions = (total.potions ?? 0) + (q.reward.potions?.length ?? 0);
@@ -121,7 +132,7 @@ for (const g of Data.GIVERS) {
     if (q.reward.journal && !Q.hasJournal(q.reward.journal)) fail(`${at}: no ${q.reward.journal} journal`);
     for (const [k, v] of Object.entries(q.reward)) if (typeof v === 'number' && k !== 'brace') total[k] = (total[k] ?? 0) + v;
   }
-  phaseIs(g.id, 'finished', 'the end');
+  phaseIs(g.id, g.endless ? 'offer' : 'finished', 'the end');
   console.log(`${g.id.padEnd(8)} ${g.quests.length} quests, pays`, JSON.stringify(total));
 }
 console.log(`anomalies ${Math.round(luck * 100)}% -> ${Math.round(Q.anomalyChance() * 100)}%`);

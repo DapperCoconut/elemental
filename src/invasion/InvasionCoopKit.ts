@@ -121,7 +121,7 @@ interface GhostShot {
  */
 export function isCoopRelayId(id: string): boolean {
   // Alkaline's relays share the `alk-` prefix with its real cast ids, so they are named one by one.
-  return id.startsWith('emx-') || id.startsWith('wdx-') || id.startsWith('elx-') || id.startsWith('fte-') || /^soul-(reap|drain):/.test(id) || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
+  return id.startsWith('emx-') || id.startsWith('wdx-') || id.startsWith('elx-') || id.startsWith('fte-') || id.startsWith('beastling') || /^soul-(reap|drain):/.test(id) || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
 }
 
 /**

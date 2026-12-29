@@ -2,10 +2,12 @@ import type { Build } from '../legends/LegendsTypes';
 import { emptyBuild } from '../legends/LegendsTypes';
 import { pick, sample } from '../legends/LegendsFoes';
 import { isCheatMode } from './Cheats';
+import type { DuelFormat } from './DuelFormats';
+import { freshSecretTag } from './SecretModes';
 import { CHARMS } from './charms/CharmDefs';
 import type { CharmForm } from './charms/CharmSave';
 import { crestSockets } from './charms/Crests';
-import { CRATE_ELEMENTS, GARDEN_ELEMENTS, VOID_ELEMENTS, INVASION_ELEMENTS, KING_ELEMENTS, MARKET_ELEMENTS, MINE_ELEMENTS, QUEST_ELEMENTS, SEA_ELEMENTS, TEST_ELEMENTS } from './ElementRoster';
+import { CRATE_ELEMENTS, GARDEN_ELEMENTS, VOID_ELEMENTS, INVASION_ELEMENTS, KING_ELEMENTS, MARKET_ELEMENTS, MINE_ELEMENTS, QUEST_ELEMENTS, SEA_ELEMENTS, TEST_ELEMENTS, TROPHY_ELEMENTS } from './ElementRoster';
 import { rollNpcFocus } from './Focuses';
 import { getMasteryDef } from './Mastery';
 import { rollMutations } from './MutationTree';
@@ -60,7 +62,15 @@ export interface EncounterFoe extends Build {
 
 export interface EncounterFight {
   playerElement: string;
+  /** Who is on the floor: in a tag team, whichever of `foes` has stepped up. */
   foe: EncounterFoe;
+  format?: DuelFormat;
+  /** Tag team: your three, in order. 2V2: you and your ally. */
+  team?: string[];
+  /** Tag team: their three, in order. */
+  foes?: EncounterFoe[];
+  /** 2V2: the element of the foe's second. */
+  second?: string;
   /** Set when the foe is a quest's bounty: which one, and the name on its poster. */
   bounty?: { id: string; name: string };
 }
@@ -74,7 +84,7 @@ const REMEMBER = 8;
 
 /** Anyone with a bot behind them. Quest, mine, crate, market, sea, invasion, king and garden elements are met once earned; those still being tuned only in cheat mode. */
 function rollElement(not: string): string {
-  const pool = [...rankedBotRoster(), ...[...QUEST_ELEMENTS, ...MINE_ELEMENTS, ...CRATE_ELEMENTS, ...MARKET_ELEMENTS, ...SEA_ELEMENTS, ...INVASION_ELEMENTS, ...KING_ELEMENTS, ...GARDEN_ELEMENTS, ...VOID_ELEMENTS].filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id)), ...(isCheatMode() ? TEST_ELEMENTS : [])].map((e) => e.id);
+  const pool = [...rankedBotRoster(), ...[...QUEST_ELEMENTS, ...MINE_ELEMENTS, ...CRATE_ELEMENTS, ...MARKET_ELEMENTS, ...SEA_ELEMENTS, ...INVASION_ELEMENTS, ...KING_ELEMENTS, ...GARDEN_ELEMENTS, ...VOID_ELEMENTS, ...TROPHY_ELEMENTS].filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id)), ...(isCheatMode() ? TEST_ELEMENTS : [])].map((e) => e.id);
   const id = pick(pool.filter((x) => x !== not && !recent.includes(x)), Math.random);
   recent.push(id);
   if (recent.length > REMEMBER) recent.shift();
@@ -106,5 +116,39 @@ export function rollEncounter(playerElement: string, difficulty: number, level: 
     binds: masteryOn ? npcMasteryBinds(elementId) : {},
     focus: rollNpcFocus(elementId, difficulty, rng),
     mutations: rollMutations(level, rng),
+  };
+}
+
+/** What a set-up fight is up against: one foe, a foe and its second, or three. `team` is who the player brought. */
+export function rollFight(playerElement: string, difficulty: number, level: number, format: DuelFormat, team: string[]): EncounterFight {
+  const foe = rollEncounter(playerElement, difficulty, level);
+  if (format === 'tag') return { playerElement, foe, format, team, foes: [foe, rollEncounter(playerElement, difficulty, level), rollEncounter(playerElement, difficulty, level)] };
+  if (format === 'pair') {
+    let second = rollElement(playerElement);
+    // Splice is several elements in one body, which a second cannot be.
+    while (second === 'quantum' || second === foe.elementId) second = rollElement(playerElement);
+    return { playerElement, foe, format, team, second };
+  }
+  return { playerElement, foe, format };
+}
+
+/** Everything ArenaScene needs to run an encounter, from its first foe. */
+export function encounterArena(fight: EncounterFight): Record<string, unknown> {
+  const { playerElement, format, team, foes, second } = fight, first = foes?.[0] ?? fight.foe;
+  const brings = (foe: EncounterFoe): Record<string, unknown> => ({
+    enemyElementId: foe.elementId,
+    mutations: foe.mutations,
+    npcFocus: foe.focus,
+    npcLoadout: { upgrades: foe.upgrades, masteryOn: foe.masteryOn, masteryBinds: foe.binds },
+    encounter: { ...fight, foe },
+  });
+  return {
+    elementId: playerElement,
+    difficulty: first.difficulty,
+    playerFocus: PlayerData.getEquippedFocus(playerElement),
+    format,
+    ...brings(first),
+    ...(format === 'tag' && team && foes ? { secretTag: { ...freshSecretTag(team, foes.map((f) => f.elementId)), foeData: foes.map(brings) } } : {}),
+    ...(format === 'pair' && team && second ? { pair: { ally: team[1], foe: second } } : {}),
   };
 }

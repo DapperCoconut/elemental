@@ -16,7 +16,7 @@ import { realityElement } from '../elements/reality';
 /**
  * Reality — the creator of Elemental, fought in the chapel past the fountain.
  *
- * The DisgracedKing pattern throughout: the boss body IS `ArenaScene.npc`, so
+ * The boss body IS `ArenaScene.npc`, so
  * every element kit wounds it with zero per-kit work; the kit paints the figure
  * over an invisible sprite, drives the body with positional writes (its
  * `update()` runs last in the frame), owns every attack, and decides itself
@@ -1591,7 +1591,7 @@ export class RealityBossKit {
     npc.hp = carried;
     npc.isInvincible = true;
     const body = npc.body as Phaser.Physics.Arcade.Body;
-    // Disgraced King class — the figure is drawn to match.
+    // A colossus: the figure is drawn to match.
     const r = 58;
     body.setCircle(r, 24 - r, 24 - r);
     body.reset(W / 2, H * 0.32);

@@ -377,9 +377,7 @@ export class Husk extends Fighter {
   }
 
   private get moveSpeed(): number {
-    let spd = this.speed * this.walkSpeedMult * this.purgeSpeedMult * this.effectSpeedMult * this.despressSlowMult() * this.overRadiatedSpeedMult() * this.devotionSlowMult() * this.pressureSlowMult() * this.astraSlowMult() * this.emotionSlowMult() * this.airWindedSpeedMult() * this.inkFlatSlowMult() * this.stringSlowMult() * this.soundDissonanceSlowMult() * this.premoveSlowMult() * this.goldSpeedMult * this.magnetSlowMult * this.tempestSlowMult * this.dreamSlowMult * this.paintSlowMult * this.snowSlowMult * this.giftSpeedMult * this.leatherSlowMult * this.gooSlowMult * this.savorSlowMult * this.authoritySlowMult * this.amberSlowMult * this.corrosionSlowMult * this.eclipseSlowMult * this.copperSlowMult * this.voltSlowMult * this.codeSlowMult * this.mercurySlowMult * this.forsakeSlowMult * this.adrenalineSlowMult * this.alkalineSlowMult * this.atomSlowMult * this.timeSlowMult * this.gravitySlowMult * this.depthsSlowMult * this.fearSlowMult * this.shadowSlowMult;
-    if (this.frostStacks > 0) spd *= Math.max(0.2, 1 - this.frostStacks * 0.1);
-    return spd;
+    return this.speed * this.effectSpeedMult * this.statusSpeedMult();
   }
 
   /** Boss brains drive their own movement — these three are their steering. */

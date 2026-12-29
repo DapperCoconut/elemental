@@ -287,18 +287,15 @@ const T = {
     check('90 blood health from a dry floor, bursts at 14', i.join() === '90,1,0.9', i); await step(4); await shot('metal-ironblood-armor');
   },
   async plasma() {
-    await begin('plasma', 'plasma-livewire');
-    const l0 = await hp(); await sc((sc) => { sc.npc.setPosition(650, 320); sc.plasmaKit.doPlasmaBurst(600, 320, 'player'); }); await step(3); await shot('plasma-livewire-burst'); await step(60); const hit = l0 - await hp();
-    const me = await sc((sc) => { const h = sc.player.hp; sc.plasmaKit.doPlasmaClickBlast(600, 100, 'player'); return h - sc.player.hp; });
-    check('five strikes of 4 from 50px, free misses', hit === 20 && me === 0, [hit, me]);
-    await begin('plasma', 'plasma-faultline');
-    const f0 = await hp(); await sc((sc) => sc.plasmaKit.doPlasmaUnstableArena(600, 320, 'player')); await step(70); await shot('plasma-faultline-arena'); const mid = f0 - await hp(); await step(62);
-    const self = await sc((sc) => { const h = sc.player.hp; sc.plasmaKit.doPlasmaArenaExplode({ x: 300, y: 320, radius: 80, owner: 'player' }); return h - sc.player.hp; });
-    check('80 after 2s, 30 to yourself', mid === 0 && f0 - await hp() === 80 && self === 30, [mid, f0 - await hp(), self]);
-    await begin('plasma', 'plasma-entropy');
-    const e = await sc((sc) => { const k = sc.plasmaKit; const up = k.arena.hasUpgrade('f'); k.doPlasmaChaosBlades('player'); const b = k.plasmaBlades; const r = [b.length - (up ? 3 : 0), b[0].expiresAt - sc.time.now]; k.doPlasmaPureChaos('player'); k.plasmaSeekers.length = 0; return r; });
-    await step(25); await shot('plasma-entropy-blades'); await step(196); const v = await sc((sc) => sc.plasmaKit.plasmaPureChaos[0].volleyAccum);
-    check('five blades for 11s, volley at 3.5s', e.join() === '5,11000' && v < 200, [e, v]);
+    await begin('plasma', 'plasma-livewire'); await step(3);
+    const l = await sc((sc) => { const k = sc.kits.get('plasma'), t = k.tris[0]; t.x = 300; t.y = 100; t.vx = t.vy = 0; k.doPulse('player', 700, 100); return Math.round(t.vx); });
+    check('pulls 35% harder', l === 250, l);
+    await begin('plasma', 'plasma-faultline'); await step(3);
+    const f = await sc((sc) => { const k = sc.kits.get('plasma'); k.doCurrent('player', 900, 320); return Math.round(k.currents[0].until - sc.time.now); });
+    check('current lasts 18s', f === 18000, f); await step(10); await shot('plasma-faultline-current');
+    await begin('plasma', 'plasma-entropy'); await step(3);
+    const e = await sc((sc) => { const k = sc.kits.get('plasma'); k.doBlades('player'); const h = sc.player.hp; k.selfHit('player', 10); return [k.blades.length, k.pivotMs('player'), h - sc.player.hp]; });
+    check('five blades, quick turns, full self damage', e.join() === '5,1100,10', e); await step(10); await shot('plasma-entropy-blades');
   },
   async gunpowder() {
     const K = (fn, ...a) => sc(`(sc, ...a) => { const k = sc.kits.get('gunpowder'); return (${fn})(sc, k, ...a); }`, ...a);
@@ -318,10 +315,10 @@ const T = {
     const h0 = await hp(); await sc((sc) => { const k = sc.echoKit; k.echoProjs.length = 0; sc.npc.setPosition(800, 320); k.doEcholocation(800, 320, 'player'); k.echoProjs[0].bounceCount = 2; }); await step(70);
     check('12 + 8 a wall, fast', Math.round(r[0]) === 572 && r.slice(1).join() === '12,52,18' && h0 - await hp() === 28, [r, h0 - await hp()]);
     await begin('echo', 'echo-oracle');
-    const o0 = await hp(); await sc((sc) => sc.echoKit.doGuess(645, 320, 'player')); await step(6); check('38 from 45px off', o0 - await hp() === 38, o0 - await hp()); await shot('echo-oracle-guess');
+    const o0 = await hp(); await sc((sc) => sc.echoKit.doGuess(655, 320, 'player')); await step(6); check('38 from 55px off', o0 - await hp() === 38, o0 - await hp()); await shot('echo-oracle-guess');
     await begin('echo', 'echo-vampire');
     const v0 = await hp(); await sc((sc) => { sc.player.hp = 1000; sc.echoKit.doBatForm(600, 320, 'player'); }); await step(100); await shot('echo-vampire-latch'); await step(170);
-    const v = await sc((sc) => [sc.player.hp - 1000, sc.echoKit.isPlayerBatAttaching()]); const bit = v0 - await hp(); check('bites of 5, healed as much, let go after 4s', bit >= 30 && bit % 5 === 0 && v[0] === bit && v[1] === false, [bit, v]);
+    const v = await sc((sc) => [sc.player.hp - 1000, sc.echoKit.isPlayerBatAttaching()]); const bit = v0 - await hp(); check('bites of 8, healed as much, let go after 4s', bit >= 48 && bit % 8 === 0 && v[0] === bit && v[1] === false, [bit, v]);
   },
   async rubber() {
     await begin('rubber', 'rubber-heavyweight');
@@ -367,11 +364,11 @@ const T = {
   },
   async subterfuge() {
     await begin('subterfuge', 'subterfuge-cutthroat');
-    const c0 = await hp(); await sc((sc) => { const k = sc.subterfugeKit; k._throwDagger('player', 700, 320, 'red'); }); await step(30); const thrown = c0 - await hp(); await sc((sc) => sc.subterfugeKit._recallDaggers('player')); await step(8); await shot('subterfuge-cutthroat-recall'); await step(30);
+    const c0 = await hp(); await sc((sc) => { const k = sc.subterfugeKit; k._throwDagger('player', 700, 320, 'red'); }); await step(30); const thrown = c0 - await hp(); await sc((sc) => sc.subterfugeKit._recallDaggers('player')); await step(12); await shot('subterfuge-cutthroat-recall'); await step(60);
     const c = await sc((sc) => { const k = sc.subterfugeKit; return [k._daggerMax('player'), k._bulletsMax('player'), k._daggerGap('player')]; }); check('four daggers, 8 out and 24 back', c.join() === '4,25,280' && thrown === 8 && c0 - await hp() === 32, [c, thrown, c0 - await hp()]);
     await begin('subterfuge', 'subterfuge-triggerman');
     const t = await sc((sc) => { const k = sc.subterfugeKit; k.bullets = 0; const m = k._reload('player'); k._doBribe('player', 600, 320, sc.time.now); return [m, k._bulletsMax('player'), k.npcBribedUntil - sc.time.now, k._returnDmg('player')]; });
-    const shots = await sc((sc) => { const k = sc.subterfugeKit; k.bullets = 80; k._fireSprayShot('player', 600, 320); return k.bullets; }); await step(1); await shot('subterfuge-triggerman-spray'); check('40 a reload, 80 held, 5s bribe', t.join() === '40,80,5000,11' && shots === 79, [t, shots]);
+    const shots = await sc((sc) => { const k = sc.subterfugeKit; k.bullets = 80; k._fireSprayShot('player', 600, 320); return k.bullets; }); await step(4); await shot('subterfuge-triggerman-spray'); check('40 a reload, 80 held, 5s bribe', t.join() === '40,80,5000,11' && shots === 79, [t, shots]);
     await begin('subterfuge', 'subterfuge-kingpin');
     const k = await sc((sc) => { const k = sc.subterfugeKit; for (let i = 0; i < 6; i++) { k.money = 3; k._tryHire('player', 'thug', 600, 320); } k.money = 0; k.moneyAccumMs = 0; k._tickMoney('player', 4000); return [k._crewOf('player').length, k.lackeys[0].loyaltyMaxMs, k.money]; }); await step(12); await shot('subterfuge-kingpin-crew'); check('four thugs for 60s, money every 4s', k.join() === '4,60000,1', k);
   },

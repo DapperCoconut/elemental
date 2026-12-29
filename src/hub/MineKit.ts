@@ -107,7 +107,7 @@ export class MineKit {
     this.splash = new SplashHand({
       scene, depth: 16,
       from: () => api.player,
-      why: (key) => (!key.startsWith('blast') ? 'It is for a campaign foe, before the fight.' : this.dungeon ? 'Not in a dungeon: that is a fight.'
+      why: (key) => (/^(grow|pollen)/.test(key) ? 'It is for the plants in the Hub\'s garden.' : !key.startsWith('blast') ? 'It is for a campaign foe, before the fight.' : this.dungeon ? 'Not in a dungeon: that is a fight.'
         : this.foes.some((o) => o.up && o.awake) ? 'Not with something awake down here.' : this.busy || this.gone || api.gameEnded() || api.player.hp <= 0 ? 'Not right now.' : null),
       waste: (key, x, y) => (this.inBlast(key, x, y).length ? null : 'No rocks there'),
       land: (key, x, y) => this.blast(key, x, y),

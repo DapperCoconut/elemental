@@ -1,3 +1,4 @@
+import { benchKeeper } from '../boss/venom/VenomSave';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import {
@@ -97,7 +98,7 @@ export class QuantumLabScene extends Phaser.Scene {
     addBackButton(this, back, Q_CYAN);
     this.input.keyboard!.on('keydown-ESC', back);
 
-    this.alchemist = new ElementKeeper(this, 104, BENCH_Y, { elementId: 'slime', scale: 2.7, depth: DEPTH.panel + 2 });
+    this.alchemist = new ElementKeeper(this, 104, BENCH_Y, { elementId: benchKeeper().element, skinId: benchKeeper().skinId, scale: 2.7, depth: DEPTH.panel + 2 });
     const m = this.alchemist.mouth();
     this.bubble = new SpeechBubble(this, {
       anchorX: m.x, anchorY: m.y, side: 'right', width: 170, offsetX: -52, offsetY: -44, accent: Q_CYAN,
@@ -302,10 +303,10 @@ export class QuantumLabScene extends Phaser.Scene {
 
   // ── The cabinet ────────────────────────────────────────────────────────────
 
-  /** Every element the player owns and could entangle. Quantum itself and the King are out. */
+  /** Every element the player owns and could entangle. Quantum itself and the Venom boss are out. */
   private bondableElements(): string[] {
     return Object.keys(ELEMENT_MAP).filter((id) => {
-      if (id === 'quantum' || id === 'king') return false;
+      if (id === 'quantum' || id === 'venom-beast') return false;
       return PlayerData.isElementUnlocked(id) || ['fire', 'water', 'life', 'air', 'earth'].includes(id);
     });
   }

@@ -3,7 +3,7 @@ import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import { FONT_DISPLAY, FONT_MONO } from '../../../ui/Theme';
 import {
   MATHC, MathAvatar, MathFx,
-  drawAxes, drawCineBoard, drawFuse, drawGraph, drawPainRegion, drawPillar,
+  clumpSlot, drawAxes, drawCineBoard, drawFuse, drawGraph, drawPainRegion, drawPillar,
 } from '../../../elements/kits/MathVisuals';
 import { CUTSCENE_EQUATIONS, crunchProblem, examProblems, seededRng } from '../../../elements/kits/MathProblems';
 
@@ -143,7 +143,7 @@ export const passiveTheGraph: PreviewScript = {
 
 export const crunch: PreviewScript = {
   duration: 7000,
-  caption: 'Click — type the answer and a pillar joins the ring at your cursor (up to 5). Click: they all launch through the point, 8 each',
+  caption: 'Click — type the answer and a pillar joins the clump at your cursor (up to 5). Click: they all fly through the point the same way, 16 each',
   run(ctx) {
     const fx = fxOf(ctx);
     const av = stand(ctx);
@@ -160,8 +160,8 @@ export const crunch: PreviewScript = {
     let spin = 0;
     let shots: { x: number; y: number; ang: number; seed: number; gone: number; hit: boolean; done: boolean }[] = [];
     const foot = (i: number): Pt => {
-      const a = spin + (i / Math.max(1, ring)) * TAU;
-      return { x: aim.x + Math.cos(a) * ORBIT_R, y: aim.y + Math.sin(a) * ORBIT_R };
+      const at = clumpSlot(i, spin + Math.PI);
+      return { x: aim.x + Math.cos(spin) * ORBIT_R + at.x, y: aim.y + Math.sin(spin) * ORBIT_R + at.y };
     };
     const SOLVE = 720;
     for (let i = 0; i < PILLAR_CAP; i++) {
@@ -185,7 +185,7 @@ export const crunch: PreviewScript = {
       av?.play('sweep', Math.atan2(aim.y - ctx.cy, aim.x - ctx.cx));
       shots = Array.from({ length: ring }, (_, i) => {
         const at = foot(i);
-        return { ...at, ang: Math.atan2(aim.y - at.y, aim.x - at.x), seed: i + 1, gone: 0, hit: false, done: false };
+        return { ...at, ang: spin + Math.PI, seed: i + 1, gone: 0, hit: false, done: false };
       });
       ring = 0;
       av?.setStock(0);
@@ -205,13 +205,13 @@ export const crunch: PreviewScript = {
       }
       if (frozenAt < 0) {
         spin += (ORBIT_SPEED * dt) / 1000;
-        for (let i = 0; i < ring; i++) { const at = foot(i); drawPillar(g, ctx.tint, at.x, at.y, i + 1, t, 1); }
+        for (let i = 0; i < ring; i++) { const at = foot(i); drawPillar(g, ctx.tint, at.x, at.y, i + 1, t, 1, 0, spin + Math.PI); }
         return;
       }
       const flying = e >= frozenAt + PILLAR_WINDUP_MS;
       for (const s of shots) {
         if (s.done) continue;
-        if (!flying) { drawPillar(g, ctx.tint, s.x, s.y, s.seed, t, 1, (e - frozenAt) / PILLAR_WINDUP_MS); continue; }
+        if (!flying) { drawPillar(g, ctx.tint, s.x, s.y, s.seed, t, 1, (e - frozenAt) / PILLAR_WINDUP_MS, s.ang); continue; }
         const step = (PILLAR_SPEED * dt) / 1000;
         s.gone += step;
         s.x += Math.cos(s.ang) * step;
@@ -226,7 +226,10 @@ export const crunch: PreviewScript = {
       }
       // Knocked back off the hits, then walked back to the mark.
       const k = e - (frozenAt + PILLAR_WINDUP_MS + 40);
-      if (k > 0) victim.x = home.x + 70 * (k < 240 ? Math.sin((k / 240) * Math.PI / 2) : Math.max(0, 1 - (k - 240) / 700));
+      const push = shots[0]?.ang ?? 0;
+      const shove = k <= 0 ? 0 : 70 * (k < 240 ? Math.sin((k / 240) * Math.PI / 2) : Math.max(0, 1 - (k - 240) / 700));
+      victim.x = home.x + Math.cos(push) * shove;
+      victim.y = home.y + Math.sin(push) * shove;
     });
   },
 };

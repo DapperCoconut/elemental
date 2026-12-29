@@ -419,7 +419,7 @@ export const BATCH3_TOWERS: Record<string, TowerDef> = {
     signature: { name: 'Pure Chaos', desc: 'Its beam ramps up: +70% damage for every second it stays locked on.' },
     traits: {},
     attacks: {
-      beam: ab(50, 2600, { kind: 'beam', color: 0xaa22ff, width: 5, ms: 2500, ramp: 0.7 }, 'Plasma Burst: a beam that ramps the longer it holds.', { name: 'Plasma Burst' }),
+      beam: ab(50, 2600, { kind: 'beam', color: 0xaa22ff, width: 5, ms: 2500, ramp: 0.7 }, 'Plasma Phaser: a beam that ramps the longer it holds.', { name: 'Plasma Phaser' }),
     },
     paths: [
       path('Pure Chaos', 'A beam that runs away with itself', [
@@ -441,15 +441,15 @@ export const BATCH3_TOWERS: Record<string, TowerDef> = {
         }),
       ]),
       path('Arena', 'Unstable ground and orbital strikes', [
-        up('Unstable Arena', 200, 'Adds a crackling zone on the road.', 'runes', {
-          add: { arena: ab(22, 5000, { kind: 'zone', radius: 90, ms: 3500, color: 0xcc55ff, shape: 'rune' }, 'A crackling zone on the road.', { name: 'Unstable Arena', gesture: 'e' }) },
+        up('Unstable Ground', 200, 'Adds a crackling zone on the road.', 'runes', {
+          add: { arena: ab(22, 5000, { kind: 'zone', radius: 90, ms: 3500, color: 0xcc55ff, shape: 'rune' }, 'A crackling zone on the road.', { name: 'Unstable Ground', gesture: 'r' }) },
         }),
         up('Crackle', 500, 'Zones 1.3× wider; husks in them may be stunned.', 'runes', {
           mods: { arena: { areaMult: 1.3, rider: { stun: 500, chance: 0.2 } } },
         }),
-        up('Orbital', 1750, 'ABILITY — Unstable Orbital: a plasma strike from orbit on the lead husk. Zones ×1.5.', { kind: 'antenna', color: 0xff66ff }, {
+        up('Orbital', 1750, 'ABILITY — Plasmorb: a plasma strike from orbit on the lead husk. Zones ×1.5.', { kind: 'antenna', color: 0xff66ff }, {
           mods: { arena: { damageMult: 1.5 } },
-          active: { name: 'Unstable Orbital', desc: 'A 650-damage strike from orbit on the lead husk.', cooldown: 25000, global: true, cast: ab(650, 0, { kind: 'splash', radius: 150, color: 0xff66ff, delayMs: 1000, shape: 'strike' }, 'An orbital strike.', { rider: { stun: 800 } }) },
+          active: { name: 'Plasmorb', desc: 'A 650-damage strike from orbit on the lead husk.', cooldown: 25000, global: true, cast: ab(650, 0, { kind: 'splash', radius: 150, color: 0xff66ff, delayMs: 1000, shape: 'strike' }, 'An orbital strike.', { rider: { stun: 800 } }) },
         }),
         up('Chaos Field', 4700, 'Zones ×3 and drag husks backward.', { kind: 'moat', color: 0xaa22ff }, {
           mods: { arena: { damageMult: 3, fx: { pull: 40 } } },
@@ -461,7 +461,7 @@ export const BATCH3_TOWERS: Record<string, TowerDef> = {
       ]),
       path('Current', 'Arcs and orbiting blades', [
         up('Arc', 220, 'Adds an arc that jumps through four husks.', 'sparks', {
-          add: { arc: ab(25, 2800, { kind: 'chain', jumps: 3, jumpRange: 100, color: 0xdd88ff }, 'An arc through four.', { name: 'Plasma Current', gesture: 'r' }) },
+          add: { arc: ab(25, 2800, { kind: 'chain', jumps: 3, jumpRange: 100, color: 0xdd88ff }, 'An arc through four.', { name: 'Plasma Current', gesture: 'e' }) },
         }),
         up('Chaos Blades', 560, 'Blades orbit the tower and cut anything close.', 'orbit', {
           add: { blades: ab(25, 400, { kind: 'aura', radius: 80, color: 0xaa22ff, look: 'orbit' }, 'Blades orbiting the tower.', { name: 'Chaos Blades' }) },

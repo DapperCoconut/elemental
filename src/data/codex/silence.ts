@@ -4,8 +4,7 @@ import { ElementCodex } from '../AbilityCodex';
  * Fear — a masked black shadow (element id `silence`; revamped 2026-12-19).
  *
  * Verified against `src/elements/silence.ts`, `kits/FearKit.ts` and `kits/FearHaunt.ts`. Every
- * number below is a constant at the top of those files. No upgrades, perks or mastery: every key
- * is `noUpgrade`.
+ * number below is a constant at the top of those files, or of `FearSoul.ts` and `src/night/duel/HauntNight.ts`.
  */
 const silence: ElementCodex = {
   identity:
@@ -45,7 +44,12 @@ const silence: ElementCodex = {
         { tag: 'debuff', label: 'Fear', detail: '+22 fear to each enemy hit (after the hit spends what they had).' },
         { tag: 'control', label: 'Rooted', detail: 'You cannot move or dodge from the click until the beam ends.' },
       ],
-      noUpgrade: true,
+      upgrade: {
+        basics: 'Phantom: you walk on, and a phantom stays where you were to scream the beam along the line you first aimed.',
+        effects: [
+          { tag: 'movement', label: 'Free to move', detail: 'No rooting at all. The beam starts where you cast it, not where you are by then.' },
+        ],
+      },
     },
 
     'fear-creep': {
@@ -57,7 +61,13 @@ const silence: ElementCodex = {
         { tag: 'buff', label: 'Hidden', detail: 'Invisible to the enemy for 3s, 45% faster. Bots lose track of you.' },
         { tag: 'debuff', label: 'Uncloak', detail: 'Up to +55 fear to each enemy within 320px, falling off with distance. From +20 the mask flashes in their face.' },
       ],
-      noUpgrade: true,
+      upgrade: {
+        basics: 'Stalk: press E again while hidden. Beside an enemy you frighten them and vanish all over again; anywhere else you simply appear.',
+        effects: [
+          { tag: 'debuff', label: 'Fright', detail: 'The uncloaking fear above, to each enemy within 230px that a Stalk has not frightened for 5s.' },
+          { tag: 'buff', label: 'Hidden again', detail: 'A whole new Creep, and another instant Jumpscare. No limit on how often.' },
+        ],
+      },
     },
 
     'fear-cage': {
@@ -69,22 +79,35 @@ const silence: ElementCodex = {
         { tag: 'control', label: 'Cage', detail: 'A 260px square, shrinking to 88px over 5s.' },
         { tag: 'debuff', label: 'Fear', detail: '+6 fear a second to enemies inside.' },
       ],
-      noUpgrade: true,
+      upgrade: {
+        basics: 'Chain Drag: hold the mouse on the cage and pull it about, with everyone in it.',
+        effects: [
+          { tag: 'control', label: 'Chain', detail: 'It follows the mouse at 230px a second. A click shorter than 0.15s on it is still a Jumpscare.' },
+        ],
+      },
     },
 
     'fear-panic': {
       basics:
         'Lob a black canister that screams as it lands. A second later it bursts in red lightning. '
-        + 'Whoever it catches has a panic attack: every ability they use (except their click) hurts '
-        + 'and frightens them, their heart shows over them, swollen to a bigger hitbox, and their '
-        + 'screen blurs at the edges.',
+        + 'Whoever it catches has a panic attack: nothing works but their click, their heart shows over '
+        + 'them, swollen to a bigger hitbox, and their screen blurs at the edges.',
       cast: 'F, at the cursor (up to 460px away). 14s cooldown. Lands after 0.6s, bursts 1s later.',
       effects: [
         { tag: 'damage', label: 'Burst', detail: '10 damage within 115px, +15 fear.' },
-        { tag: 'debuff', label: 'Panic', detail: '6s. Each non-click ability they use: 12 damage and +15 fear.' },
+        { tag: 'control', label: 'Panic', detail: '6s. They cannot use any ability except their click.' },
         { tag: 'debuff', label: 'Heart out', detail: 'Their hitbox is 20% bigger while it lasts.' },
       ],
-      noUpgrade: true,
+      upgrade: {
+        basics:
+          'Phantom Flicker: F while hidden does not throw the canister. You flicker in plain sight for 2s; get through it and you '
+          + 'are hidden again, with a scream trap where you stood. It goes off when you are next seen.',
+        effects: [
+          { tag: 'utility', label: 'Flicker', detail: '2s, on top of your Creep. 20 damage taken, or any cast of yours, ends it with nothing.' },
+          { tag: 'debuff', label: 'Scream', detail: '+45 fear within 230px, and 25% more damage taken for 5s.' },
+          { tag: 'buff', label: 'Speed', detail: '20% faster for 8s for each enemy it reaches, up to 60%.' },
+        ],
+      },
     },
 
     'fear-haunt': {
@@ -102,7 +125,43 @@ const silence: ElementCodex = {
         { tag: 'summon', label: 'Lights-Out', detail: 'Any opening; the lamps flicker as it comes. Inside 4.2s: lights out (they see 85px round themselves), +9 fear a second, then a 10-damage bite.' },
       ],
       notes: ['Bots and husks keep the doors too, worse the easier they are; the easy ones fall for the Twins.'],
-      noUpgrade: true,
+      upgrade: {
+        basics:
+          'The Night Shift: the fight stops, and your enemy sits in the chair of the real office with its doors, heaters, lamp, '
+          + 'monitor and battery until 6 AM. You see the playhouse from above and send the five where you like.',
+        effects: [
+          { tag: 'utility', label: 'The map', detail: '40s. Up to 3 out at once; each rests 5 to 9s after an outing. 1 to 5 picks one; A, S, D or the mouse sends it.' },
+          { tag: 'damage', label: 'Getting in', detail: 'Longlegs 32, the Sprinter 34, the Skitter 28, the Twins 28, Lights-Out 26, and +14 to +20 fear. Then it goes home.' },
+          { tag: 'utility', label: 'Changing your mind', detail: 'Longlegs can be turned round any time. The Sprinter swerves once, the Skitter changes grates once, the Twins swap once.' },
+          { tag: 'utility', label: 'What you see', detail: 'Which doors are shut or lit, the camera being watched, the lamp, the heaters and the battery.' },
+          { tag: 'area', label: 'Elsewhere', detail: 'Against husks and bosses, and in 2V2, the doors open in the arena as before, and what gets in bites everyone within 220px.' },
+        ],
+      },
+    },
+  },
+
+  mastery: {
+    'only-thing-to-fear': {
+      basics:
+        'The farther you are from the nearest enemy, the less human you look: arms, swellings and eyes grow out of the shadow. '
+        + 'You take less damage and deal more, up to a limit.',
+      effects: [
+        { tag: 'buff', label: 'Tougher', detail: 'Up to 35% less damage taken.' },
+        { tag: 'buff', label: 'Stronger', detail: 'Up to 35% more damage from everything of yours except what gets into the office.' },
+        { tag: 'utility', label: 'Distance', detail: 'Nothing within 130px, growing to all of it at 520px.' },
+      ],
+    },
+    'banshee-wail': {
+      basics:
+        'Stand still for 3s, then wail in a cone of ghostly blue. It frightens them badly and tears their soul out for 7s: a second '
+        + 'thing to hit. After that the body snaps back to the soul.',
+      cast: 'SHIFT. 16s cooldown. The cone follows your cursor while you charge.',
+      effects: [
+        { tag: 'damage', label: 'Wail', detail: '30 damage and +50 fear, 400px long and about 63 degrees wide.' },
+        { tag: 'debuff', label: 'Soul', detail: 'Lands 120px behind them. Hits on it deal half damage to them.' },
+        { tag: 'damage', label: 'Both at once', detail: 'A shot that hits body and soul together deals 50% of the body\'s damage again.' },
+        { tag: 'control', label: 'Snap', detail: 'When the 7s are up they are pulled to wherever the soul is.' },
+      ],
     },
   },
 };

@@ -15,7 +15,7 @@ import {
  * So each script lays the same black sheet the arena lays and cuts the same holes in it, and the
  * shape of those holes is the ability.
  *
- * Echo puts no sprite in the world: the shout, the summons, the eclipse lines, the psychic eyes,
+ * Echo puts no sprite in the world: the shout, the summons, the eclipse lines,
  * the vibration arcs and the blooms are all Graphics repainted per frame out of `EchoVisuals`,
  * so `ctx.fly` is useless for the kit's own attacks — it is used once, for a shot the enemy
  * fires into a summon, because that really is somebody else's projectile.
@@ -31,9 +31,9 @@ const SHOT_DAMAGE = 18;
 const SHOT_MAX_BOUNCES = 5;
 const SHOT_BOUNCE_GATE_MS = 500;
 
-const GUESS_DIRECT_R = 35;
+const GUESS_DIRECT_R = 44;
 const GUESS_DIRECT_DAMAGE = 30;
-const GUESS_AOE_R = 72;
+const GUESS_AOE_R = 90;
 const GUESS_AOE_DAMAGE = 15;
 const GUESS_SLOW_MS = 3000;
 
@@ -41,13 +41,17 @@ const LANTERN_RADIUS = 128;
 const BASE_RADIUS = 90;
 const BAT_RADIUS = 45;
 const SUMMON_HP = 25;
-const SUMMON_SHOT_DAMAGE = 5;
-const SUMMON_SPEED = 80;
-const LANTERN_HEAL_PER_SEC = 5;
+const SUMMON_SHOT_DAMAGE = 7;
+const SUMMON_SPEED = 120;
+const LANTERN_HITS = 3;
+const EXPOSE_MS = 2000;
+const WHIP_MS = 400;
+const WHIP_DAMAGE = 10;
+const CLAW_DAMAGE = 4;
 
 const BAT_FORM_MS = 5000;
 const BAT_ATTACH_MS = 3000;
-const BAT_DRAIN = 3;
+const BAT_DRAIN = 5;
 const BAT_TRACKER_MS = 8000;
 
 const ECLIPSE_REVEAL_MS = 4000;
@@ -64,8 +68,9 @@ const BEACON_BATTERIES = 3;
 
 const BLOOM_MAX = 3;
 const BLOOM_SEED_SPEED = 540;
-const BLOOM_VIEW_RADIUS = 76;
-const TERROR_VIEW_RADIUS = 50;
+const BLOOM_BEAM = 300;
+const TERROR_BEAM = 210;
+const BLOOM_BEAM_HALF = Phaser.Math.DegToRad(12);
 const BLOOM_SHOT_DAMAGE = 5;
 const TERROR_SHOT_DAMAGE = 10;
 const TERROR_LIFETIME_MS = 15000;
@@ -92,28 +97,51 @@ type Hole =
   | { kind: 'cone'; x: number; y: number; ang: number; r: number; half: number }
   | { kind: 'all' };
 
+/** Height of one strip of dark. */
+const FOG_ROW = 2;
+
+/** Where a hole crosses the row at `y`, or null. */
+function holeSpan(h: Hole, y: number): [number, number] | null {
+  if (h.kind === 'all') return null;
+  if (h.kind === 'circle') {
+    const d = h.r * h.r - (y - h.y) * (y - h.y);
+    return d > 0 ? [h.x - Math.sqrt(d), h.x + Math.sqrt(d)] : null;
+  }
+  const pts = [{ x: h.x, y: h.y }];
+  for (let i = 0; i <= 12; i++) {
+    const a = h.ang - h.half + (2 * h.half * i) / 12;
+    pts.push({ x: h.x + Math.cos(a) * h.r, y: h.y + Math.sin(a) * h.r });
+  }
+  let lo = Infinity, hi = -Infinity;
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    if ((p.y > y) === (q.y > y)) return;
+    const x = p.x + ((y - p.y) / (q.y - p.y)) * (q.x - p.x);
+    lo = Math.min(lo, x);
+    hi = Math.max(hi, x);
+  });
+  return hi > lo ? [lo, hi] : null;
+}
+
 function fog(ctx: PreviewCtx, read: () => Hole[]): void {
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(15));
   ctx.onFrame(() => {
     g.clear();
     const holes = read();
     if (holes.some((h) => h.kind === 'all')) return;
-    // Painted as a black wash with the lit shapes cut back out of it in layers — a mask would
-    // fight the box's own geometry mask, and the arena's RenderTexture is not available here.
+    // Only the dark is painted, strip by strip round the lit shapes: a Graphics has one blend mode for
+    // everything in it, so nothing can be cut back out, and a mask would fight the box's own.
     g.fillStyle(0x000000, 0.95);
-    g.fillRect(0, 0, ctx.w, ctx.h);
-    g.setBlendMode(Phaser.BlendModes.ERASE);
-    g.fillStyle(0xffffff, 1);
-    for (const h of holes) {
-      if (h.kind === 'circle') { g.fillCircle(h.x, h.y, h.r); continue; }
-      if (h.kind !== 'cone') continue;
-      g.beginPath();
-      g.moveTo(h.x, h.y);
-      g.arc(h.x, h.y, h.r, h.ang - h.half, h.ang + h.half, false);
-      g.closePath();
-      g.fillPath();
+    for (let y = 0; y < ctx.h; y += FOG_ROW) {
+      const spans = holes.map((h) => holeSpan(h, y + FOG_ROW / 2)).filter((s): s is [number, number] => !!s).sort((a, b) => a[0] - b[0]);
+      let x = 0;
+      for (const [lo, hi] of spans) {
+        if (lo > x) g.fillRect(x, y, Math.min(lo, ctx.w) - x, FOG_ROW);
+        x = Math.max(x, hi);
+        if (x >= ctx.w) break;
+      }
+      if (x < ctx.w) g.fillRect(x, y, ctx.w - x, FOG_ROW);
     }
-    g.setBlendMode(Phaser.BlendModes.NORMAL);
   });
 }
 
@@ -197,6 +225,23 @@ function shoutLoop(ctx: PreviewCtx, opts: { relocation: boolean }): void {
   interface Shot { x: number; y: number; vx: number; vy: number; bounces: number; gate: number; dead: boolean }
   const shots: Shot[] = [];
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(16));
+  let exposedUntil = -9999;
+  const welts: { x: number; y: number; a: number; len: number; at: number }[] = [];
+  if (!opts.relocation) {
+    // Right click, held on them: a lash every 0.4s, and the welts it leaves in the air.
+    for (let i = 0; i < 5; i++) {
+      const at = 4300 + i * WHIP_MS;
+      ctx.at(at, () => {
+        s.av.play('sweep', Math.atan2(foe.y - ctx.cy, foe.x - ctx.cx), 220);
+        s.fx.whip(ctx.cx, ctx.cy, foe.x, foe.y, i % 2 ? 1 : -1);
+        tick(ctx, foe.x, foe.y - 20, `${WHIP_DAMAGE}`, ECHO.terrorHi);
+        for (let k = 0; k < 3; k++) {
+          const a = Math.random() * Math.PI * 2, d = 50 * Math.sqrt(Math.random());
+          welts.push({ x: foe.x + Math.cos(a) * d, y: foe.y + Math.sin(a) * d, a: Math.random() * Math.PI, len: 20 + Math.random() * 14, at });
+        }
+      });
+    }
+  }
 
   ctx.at(400, () => {
     // Thrown deliberately away from them, so the bounces are what finds anybody.
@@ -214,6 +259,8 @@ function shoutLoop(ctx: PreviewCtx, opts: { relocation: boolean }): void {
     const step = dt / 1000;
     const t = elapsed / 1000;
     g.clear();
+    for (const w of welts) EchoFx.drawLashMark(g, ctx.tint, w.x, w.y, w.a, w.len, 1);
+    if (elapsed < exposedUntil) EchoFx.drawSquiggle(g, ctx.tint, foe.x, foe.y, 21, Math.min(1, (exposedUntil - elapsed) / 350), t);
     cursor.x = foe.x;
     cursor.y = foe.y;
     for (const p of shots) {
@@ -250,6 +297,7 @@ function shoutLoop(ctx: PreviewCtx, opts: { relocation: boolean }): void {
 
       if (shockwaveHits(p.x, p.y, Math.atan2(p.vy, p.vx), foe.x, foe.y)) {
         p.dead = true;
+        exposedUntil = elapsed + EXPOSE_MS;
         // The collapse is bigger the further it had travelled to get there.
         s.fx.boom(p.x, p.y, 46 + p.bounces * 6, {
           color: ECHO.lilac, arcs: 5 + p.bounces * 2, motes: 8 + p.bounces * 3,
@@ -265,7 +313,7 @@ function shoutLoop(ctx: PreviewCtx, opts: { relocation: boolean }): void {
 
   label(ctx, ctx.w * 0.5, ctx.h - 8,
     opts.relocation ? 'every bounce turns 60% toward the cursor — a shot you steer, one wall at a time'
-      : `${SHOT_SPEED} px/s, up to ${SHOT_MAX_BOUNCES} bounces, ${SHOT_DAMAGE} to the first body it finds`,
+      : `${SHOT_DAMAGE} to the first body it finds, and their outline for ${EXPOSE_MS / 1000}s · hold right click on them to whip`,
     ECHO.slate);
 }
 
@@ -320,22 +368,20 @@ function guessLoop(ctx: PreviewCtx, opts: { paranoia: boolean }): void {
       const d = Phaser.Math.Distance.Between(tx, ty, foe.x, foe.y);
       const direct = d <= GUESS_DIRECT_R;
       // Tight when it lands and loose when it does not — the shape is the answer.
-      s.fx.sonar(tx, ty, direct ? 44 : 72,
+      s.fx.sonar(tx, ty, direct ? 55 : GUESS_AOE_R,
         { pulses: direct ? 4 : 2, color: direct ? ECHO.ghost : ECHO.slate, duration: 640 });
       if (direct) {
         s.fx.boom(foe.x, foe.y, 62, { color: ECHO.pale, arcs: 9, motes: 16 });
-        s.fx.eyeOpen(foe.x, foe.y - 34, 14, { color: ECHO.gold, duration: 780 });
         revealUntil = at + 500;
         tick(ctx, foe.x, foe.y - 18, `${GUESS_DIRECT_DAMAGE}`, ECHO.pale);
-        if (opts.paranoia) tick(ctx, ctx.cx, ctx.cy - 46, '👁 PARANOIA · CD → 1s', ECHO.terrorHi);
+        if (opts.paranoia) tick(ctx, ctx.cx, ctx.cy - 46, 'PARANOIA · CD → 1s', ECHO.terrorHi);
         return;
       }
       if (d <= GUESS_AOE_R) {
         s.fx.ring(foe.x, foe.y, 8, 44, ECHO.pale, 340, 18, 7);
-        s.fx.eyeOpen(foe.x, foe.y - 30, 10, { color: ECHO.pale, duration: 560 });
         revealUntil = at + 500;
         tick(ctx, foe.x, foe.y - 18, `${GUESS_AOE_DAMAGE}`, ECHO.pale);
-        if (opts.paranoia) tick(ctx, ctx.cx, ctx.cy - 46, '👁 PARANOIA · CD → 1s', ECHO.terrorHi);
+        if (opts.paranoia) tick(ctx, ctx.cx, ctx.cy - 46, 'PARANOIA · CD → 1s', ECHO.terrorHi);
         return;
       }
       // Wrong. The sound comes back empty and you lose your footing in it.
@@ -358,7 +404,7 @@ function guessLoop(ctx: PreviewCtx, opts: { paranoia: boolean }): void {
     ctx.at(2100, () => { foe.x += 30; foe.y -= 14; });
     ctx.at(3600, () => { foe.x -= 22; foe.y += 20; });
     label(ctx, ctx.w * 0.5, ctx.h - 8,
-      '5s → 1s on any correct guess, direct or the 72px near miss', ECHO.slate);
+      '5s → 1s on any correct guess, direct or the 90px near miss', ECHO.slate);
     return;
   }
   guess(600, ctx.w * 0.5, ctx.h * 0.72);
@@ -384,12 +430,17 @@ export const guessUpgraded: PreviewScript = {
 
 // ── R — Lantern ───────────────────────────────────────────────────────
 
-function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
+function lanternLoop(ctx: PreviewCtx, opts: { trail: boolean }): void {
   const s = stageIt(ctx);
   const foe: Mark = { x: ctx.w * 0.82, y: ctx.h * 0.38 };
   dummy(ctx, foe);
 
   let lit = false;
+  /** R+: where the lamp has been, dropped along a walk that led here. */
+  const spills: Mark[] = [];
+  if (opts.trail) {
+    for (let i = 0; i < 6; i++) ctx.at(700 + i * 260, () => spills.push({ x: ctx.cx - 20 * (6 - i), y: ctx.cy + 26 + Math.sin(i) * 10 }));
+  }
   interface Summon { x: number; y: number; hp: number; look: number }
   const summons: Summon[] = [];
   fog(ctx, () => {
@@ -397,9 +448,10 @@ function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
       kind: 'circle', x: ctx.cx, y: ctx.cy,
       r: (lit ? LANTERN_RADIUS : BASE_RADIUS) * 0.5,
     }];
-    // A summon shows only its own body through the dark — unless R+ gives it a lamp.
+    if (opts.trail) for (const sp of spills) holes.push({ kind: 'circle', x: sp.x, y: sp.y, r: 24 });
+    // A summon shows itself through the dark, and with R+ the ground round it.
     for (const su of summons) {
-      holes.push({ kind: 'circle', x: su.x, y: su.y, r: opts.healing ? 40 : 14 });
+      holes.push({ kind: 'circle', x: su.x, y: su.y, r: opts.trail ? 40 : 22 });
     }
     return holes;
   });
@@ -411,6 +463,7 @@ function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
     const t = elapsed / 1000;
     const step = dt / 1000;
     g.clear();
+    spills.forEach((sp, i) => EchoFx.drawSpill(g, ctx.tint, sp.x, sp.y, 0.9, i, t));
     // The lamp itself, swinging on its hook.
     if (lit) lanternGlyph(g, ctx.tint, ctx.cx + 16, ctx.cy - 22, Math.sin(t * 2.2) * 0.3, 11, 1, true);
     for (const su of summons) {
@@ -420,7 +473,14 @@ function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
         su.y += ((foe.y - su.y) / d) * SUMMON_SPEED * step;
       }
       su.look = Math.atan2(foe.y - su.y, foe.x - su.x);
-      EchoFx.drawSummon(g, ctx.tint, su.x, su.y, su.look, su.hp / SUMMON_HP, t);
+      // Their own body, washed out and flickering.
+      const a = 0.6 + 0.12 * Math.sin(t * 14);
+      g.fillStyle(ctx.tint(ECHO.mist), a);
+      g.fillCircle(su.x, su.y, 16);
+      g.fillStyle(ctx.tint(ECHO.ghost), a);
+      g.fillCircle(su.x - 5, su.y - 4, 3.2);
+      g.fillCircle(su.x + 5, su.y - 4, 3.2);
+      chirpRing(g, ctx.tint, su.x, su.y, 19 + ((t * 14) % 10), 4, ECHO.pale, 0.5, 5, t, 3);
     }
     for (const p of shots) {
       if (p.dead) continue;
@@ -437,7 +497,7 @@ function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
     }
   });
 
-  // Strike the lantern, and then have it broken by a single point of damage.
+  // Strike the lantern, and then have it broken by three shots.
   ctx.at(500, () => {
     lit = true;
     s.av.play('flex');
@@ -447,15 +507,6 @@ function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
     tick(ctx, ctx.cx, ctx.cy - 34, 'LANTERN', ECHO.lamp);
     tick(ctx, ctx.cx, ctx.cy - 52, `${BASE_RADIUS}px → ${LANTERN_RADIUS}px`, ECHO.gold);
   });
-  if (opts.healing) {
-    for (let i = 1; i <= 3; i++) {
-      ctx.at(500 + i * 1000, () => {
-        if (!lit) return;
-        tick(ctx, ctx.cx, ctx.cy - 40, `+${LANTERN_HEAL_PER_SEC} ❤`, 0x88ff88);
-      });
-    }
-  }
-
   // A summon, torn off the enemy's own body.
   ctx.at(2200, () => {
     s.av.play('punch', Math.atan2(foe.y - ctx.cy, foe.x - ctx.cx));
@@ -477,8 +528,9 @@ function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
     });
   }
 
-  // One point of damage and the glass goes.
-  ctx.at(5200, () => {
+  // The third one breaks the glass.
+  let hits = 0;
+  for (let i = 0; i < LANTERN_HITS; i++) ctx.at(4300 + i * 600, () => {
     ctx.fly({
       texture: 'proj-fire',
       from: { x: foe.x, y: foe.y },
@@ -486,6 +538,10 @@ function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
       speed: 560,
       onHit: () => {
         if (!lit) return;
+        if (++hits < LANTERN_HITS) {
+          s.fx.motes(ctx.cx, ctx.cy - 26, 6, { speed: 130, size: 2, life: 480, color: ECHO.gold, drift: 40 });
+          return;
+        }
         lit = false;
         s.fx.flash(ctx.cx, ctx.cy - 26, 26, 19, ECHO.lampCore);
         s.fx.motes(ctx.cx, ctx.cy - 26, 16, { speed: 210, size: 2.4, life: 780, color: ECHO.gold, drift: 40 });
@@ -496,23 +552,23 @@ function lanternLoop(ctx: PreviewCtx, opts: { healing: boolean }): void {
   });
 
   label(ctx, ctx.w * 0.5, ctx.h - 8,
-    opts.healing ? `${LANTERN_HEAL_PER_SEC} HP a second while it burns, and every summon carries its own lamp`
-      : `one point of damage puts it out · a summon is ${SUMMON_HP} HP and ${SUMMON_SHOT_DAMAGE} a shot`,
+    opts.trail ? 'light spills out behind you as you walk, and every summon lights its own ground'
+      : `${LANTERN_HITS} hits of any size put it out · a summon has ${SUMMON_HP} HP and their own attacks`,
     ECHO.slate);
 }
 
 export const lantern: PreviewScript = {
   duration: 7000,
   scale: 0.9,
-  caption: 'R — a lantern that shows you half again as far, and breaks on a single point of damage',
-  run(ctx) { lanternLoop(ctx, { healing: false }); },
+  caption: 'R — a lantern that shows you half again as far until three hits break it, or an Echo of the enemy',
+  run(ctx) { lanternLoop(ctx, { trail: false }); },
 };
 
 export const lanternUpgraded: PreviewScript = {
   duration: 7000,
   scale: 0.9,
-  caption: 'Healing Light — 5 HP a second for as long as it burns, and summons that light their own way',
-  run(ctx) { lanternLoop(ctx, { healing: true }); },
+  caption: 'Trailing Light — the lantern leaves its light on the floor behind you, and summons light their own way',
+  run(ctx) { lanternLoop(ctx, { trail: true }); },
 };
 
 // ── F — Bat Form ──────────────────────────────────────────────────────
@@ -568,6 +624,15 @@ function batLoop(ctx: PreviewCtx, opts: { alpha: boolean }): void {
     home.y = Phaser.Math.Linear(home.y, foe.y, Math.min(1, dt / 60));
   });
 
+  // Close enough: right click held, a swipe every 0.16s.
+  for (let i = 0; i < 9; i++) {
+    ctx.at(1700 + i * 160, () => {
+      if (Phaser.Math.Distance.Between(home.x, home.y, foe.x, foe.y) > 70) return;
+      s.fx.claws(home.x, home.y, Math.atan2(foe.y - home.y, foe.x - home.x), opts.alpha ? 98 : 62, i % 2 ? 1 : -1, opts.alpha);
+      tick(ctx, foe.x + (Math.random() - 0.5) * 26, foe.y - 14, `${opts.alpha && i > 0 ? CLAW_DAMAGE * 1.5 : CLAW_DAMAGE}`, ECHO.lilac);
+    });
+  }
+
   ctx.at(3200, () => {
     attachUntil = 3200 + BAT_ATTACH_MS;
     batUntil = attachUntil;
@@ -577,7 +642,7 @@ function batLoop(ctx: PreviewCtx, opts: { alpha: boolean }): void {
     if (!opts.alpha) return;
     tick(ctx, foe.x, foe.y - 56, `📡 TRACKED · ${BAT_TRACKER_MS / 1000}s`, ECHO.biolum);
   });
-  // 3 damage every half second for the three seconds it holds on.
+  // 5 every half second for the three seconds it holds on, and the same back.
   for (let i = 1; i <= 6; i++) {
     ctx.at(3200 + i * 500, () => {
       s.fx.motes(foe.x, foe.y, 4, {
@@ -592,15 +657,14 @@ function batLoop(ctx: PreviewCtx, opts: { alpha: boolean }): void {
     for (let i = 0; i < 2; i++) {
       ctx.at(6400 + i * 1400, () => {
         s.fx.sonar(foe.x, foe.y, 42, { pulses: 2, color: ECHO.biolum, duration: 620 });
-        s.fx.eyeOpen(foe.x, foe.y - 30, 8, { color: ECHO.biolum, duration: 520 });
         tick(ctx, foe.x, foe.y - 24, 'ping', 0x44ff66);
       });
     }
   }
 
   label(ctx, ctx.w * 0.5, ctx.h - 8,
-    opts.alpha ? `grey, cancellable, the only form that can shout — and an ${BAT_TRACKER_MS / 1000}s tracker on anybody you land on`
-      : `${BAT_ATTACH_MS / 1000}s of total invincibility for ${BAT_DRAIN * 6} damage, and no casting at all`,
+    opts.alpha ? `longer claws that lash, small shouts on click, and an ${BAT_TRACKER_MS / 1000}s tracker on anybody you latch on to`
+      : `hold right click for claws · or latch on for ${BAT_ATTACH_MS / 1000}s, untouchable, drinking ${BAT_DRAIN * 6}`,
     ECHO.slate);
 }
 
@@ -608,7 +672,7 @@ export const batForm: PreviewScript = {
   duration: 8000,
   scale: 0.9,
   bodyTexture: '',
-  caption: 'F — double speed and half the sight, or three seconds latched on and untouchable',
+  caption: 'F — a bat with double speed and a barrage of claws, or three seconds latched on, drinking',
   run(ctx) { batLoop(ctx, { alpha: false }); },
 };
 
@@ -616,13 +680,13 @@ export const batFormUpgraded: PreviewScript = {
   duration: 9200,
   scale: 0.9,
   bodyTexture: '',
-  caption: 'Alpha Bat — grey, cancellable, the only form that can echolocate, and it leaves a tracker',
+  caption: 'Alpha Bat — longer claws that lash, small shouts on click, and a tracker from the latch',
   run(ctx) { batLoop(ctx, { alpha: true }); },
 };
 
 // ── Q — Total Eclipse ─────────────────────────────────────────────────
 
-function eclipseLoop(ctx: PreviewCtx, opts: { hypersense: boolean }): void {
+function eclipseLoop(ctx: PreviewCtx, opts: { plus: boolean }): void {
   const s = stageIt(ctx);
   const foe: Mark = { x: ctx.w * 0.74, y: ctx.h * 0.4 };
   dummy(ctx, foe);
@@ -633,8 +697,8 @@ function eclipseLoop(ctx: PreviewCtx, opts: { hypersense: boolean }): void {
     ? [{ kind: 'all' }]
     : [{ kind: 'circle', x: ctx.cx, y: ctx.cy, r: BASE_RADIUS * 0.5 }]));
 
-  if (opts.hypersense) {
-    // Q+ on a direct cast: the lines, bigger and lingering. On the reveal: auto-dodging.
+  if (opts.plus) {
+    // Q+ on a direct cast: the lines, bigger, lingering, and mostly where the cursor is.
     interface Line { cx: number; cy: number; ang: number; at: number; gone: boolean }
     const lines: Line[] = [];
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(16));
@@ -643,8 +707,9 @@ function eclipseLoop(ctx: PreviewCtx, opts: { hypersense: boolean }): void {
       s.fx.channelCharge(ctx.cx, ctx.cy, 50, 600, { color: ECHO.ghost, depth: 18 });
       revealUntil = 500 + ECLIPSE_REVEAL_MS;
       for (let i = 0; i < ECLIPSE_LINES; i++) {
-        const cx = Phaser.Math.Between(20, Math.floor(ctx.w) - 20);
-        const cy = Phaser.Math.Between(20, Math.floor(ctx.h) - 20);
+        const near = i < 6;
+        const cx = near ? foe.x + Phaser.Math.Between(-50, 50) : Phaser.Math.Between(20, Math.floor(ctx.w) - 20);
+        const cy = near ? foe.y + Phaser.Math.Between(-50, 50) : Phaser.Math.Between(20, Math.floor(ctx.h) - 20);
         const ang = Math.random() * Math.PI * 2;
         lines.push({ cx, cy, ang, at: 500 + ECLIPSE_ARM_MS, gone: false });
         ctx.at(i * 60, () => s.fx.chirp(cx, cy, ang,
@@ -681,7 +746,7 @@ function eclipseLoop(ctx: PreviewCtx, opts: { hypersense: boolean }): void {
       }
     });
     label(ctx, ctx.w * 0.5, ctx.h - 8,
-      'and on a non-direct Q instead: 4 seconds of dodging everything automatically', ECHO.slate);
+      'and on a non-direct Q instead: 4 seconds in which they see no further than you do', ECHO.slate);
     return;
   }
 
@@ -692,10 +757,14 @@ function eclipseLoop(ctx: PreviewCtx, opts: { hypersense: boolean }): void {
       { pulses: 4, color: ECHO.lamp, duration: 1400 });
     s.fx.flash(ctx.cx, ctx.cy, 60, 19, ECHO.white);
     s.fx.bats(ctx.cx, ctx.cy, 12, { speed: 340, size: 11, life: 900 });
-    s.fx.eyeOpen(foe.x, foe.y - 36, 16, { color: ECHO.terror, duration: 900 });
     ctx.scene.cameras.main.shake(160, 0.004);
     tick(ctx, ctx.cx, ctx.cy - 36, 'TOTAL ECLIPSE!', ECHO.lamp);
     tick(ctx, foe.x, foe.y - 34, `🎯 +${ECLIPSE_AIM_SCATTER}° AIM SCATTER`, ECHO.terror);
+  });
+  const glare = ctx.adopt(ctx.scene.add.graphics().setDepth(16));
+  ctx.onFrame((_dt, elapsed) => {
+    glare.clear();
+    if (elapsed < revealUntil) EchoFx.drawEyeFlash(glare, ctx.tint, foe.x, foe.y - 3, Math.min(1, (revealUntil - elapsed) / 700), elapsed / 1000);
   });
   // They keep firing, and none of it goes where they meant.
   for (let i = 0; i < 4; i++) {
@@ -722,14 +791,14 @@ export const totalEclipse: PreviewScript = {
   duration: 7000,
   scale: 0.9,
   caption: 'Q — the dark comes off the whole arena for four seconds, and their aim goes to pieces',
-  run(ctx) { eclipseLoop(ctx, { hypersense: false }); },
+  run(ctx) { eclipseLoop(ctx, { plus: false }); },
 };
 
 export const totalEclipseUpgraded: PreviewScript = {
   duration: 7600,
   scale: 0.9,
-  caption: 'Hypersense — bigger, longer-burning lines on a direct Q, and auto-dodging on the reveal',
-  run(ctx) { eclipseLoop(ctx, { hypersense: true }); },
+  caption: 'Lights Out — a direct Q strings its lines through your cursor; the other leaves them in your dark',
+  run(ctx) { eclipseLoop(ctx, { plus: true }); },
 };
 
 // ── Passives ──────────────────────────────────────────────────────────
@@ -777,65 +846,41 @@ export const theDark: PreviewScript = {
   },
 };
 
-export const psychicEye: PreviewScript = {
-  duration: 7000,
+export const hypersense: PreviewScript = {
+  duration: 7600,
   scale: 0.9,
-  caption: 'Eyes collect around you. Spend one and the next cast is aimed at them, not at your guess',
+  bodyTexture: '',
+  caption: 'The shot you never saw. Every 3 seconds the next one is dodged for you, and every second as a bat',
   run(ctx) {
-    const s = stageIt(ctx);
-    const foe: Mark = { x: ctx.w * 0.76, y: ctx.h * 0.36 };
+    const home: Mark = { x: ctx.w * 0.3, y: ctx.h * 0.55 };
+    const s = drivenCaster(ctx, home);
+    const foe: Mark = { x: ctx.w * 0.82, y: ctx.h * 0.4 };
     dummy(ctx, foe);
-    fog(ctx, () => [{ kind: 'circle', x: ctx.cx, y: ctx.cy, r: BASE_RADIUS * 0.5 }]);
-
-    interface Eye { off: number; x: number; y: number }
-    const eyes: Eye[] = [];
-    let armed = false;
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(16));
-    ctx.onFrame((_dt, elapsed) => {
-      const t = elapsed / 1000;
-      g.clear();
-      eyes.forEach((e, i) => {
-        e.x = ctx.cx + Math.cos(t * 0.9 + e.off) * (30 + i * 4);
-        e.y = ctx.cy - 20 + Math.sin(t * 1.3 + e.off) * 12;
-        EchoFx.drawPsychicEye(g, ctx.tint, e.x, e.y, Math.atan2(foe.y - e.y, foe.x - e.x),
-          armed && i === 0, e.off * 100, t);
+    fog(ctx, () => [{ kind: 'circle', x: home.x, y: home.y, r: BASE_RADIUS * 0.5 }]);
+    let to: Mark | null = null;
+    ctx.onFrame((dt) => {
+      if (!to) return;
+      home.x = Phaser.Math.Linear(home.x, to.x, Math.min(1, dt / 70));
+      home.y = Phaser.Math.Linear(home.y, to.y, Math.min(1, dt / 70));
+    });
+    const shoot = (at: number, side: number): void => {
+      ctx.at(at, () => {
+        const a = Math.atan2(home.y - foe.y, home.x - foe.x);
+        ctx.fly({
+          texture: 'proj-fire', from: { x: foe.x, y: foe.y },
+          to: { x: foe.x + Math.cos(a) * ctx.w, y: foe.y + Math.sin(a) * ctx.w }, speed: 420,
+        });
       });
-      if (!armed) return;
-      // Armed: the next cast goes at them wherever they are.
-      g.lineStyle(1, ctx.tint(ECHO.terror), 0.35 + 0.3 * Math.sin(t * 8));
-      g.lineBetween(ctx.cx, ctx.cy, foe.x, foe.y);
-      eyeGlyph(g, ctx.tint, foe.x, foe.y - 30, 0, 0, 9, ECHO.terror, 0.8);
-    });
-
-    for (let i = 0; i < 3; i++) {
-      ctx.at(500 + i * 700, () => {
-        eyes.push({ off: Math.random() * Math.PI * 2, x: ctx.cx, y: ctx.cy });
-        s.fx.eyeOpen(ctx.cx, ctx.cy - 24, 11, { color: ECHO.pale, duration: 520 });
-        tick(ctx, ctx.cx, ctx.cy - 44, `👁 ${eyes.length}/5`, ECHO.pale);
+      ctx.at(at + 260, () => {
+        const a = Math.atan2(home.y - foe.y, home.x - foe.x);
+        s.fx.sonar(home.x, home.y, 46, { pulses: 2, color: ECHO.sonar, duration: 420 });
+        to = { x: home.x - Math.sin(a) * 60 * side, y: home.y + Math.cos(a) * 60 * side };
+        s.fx.dashTrail(home.x, home.y, to.x, to.y, { color: ECHO.sonar, width: 10 });
       });
-    }
-    ctx.at(3200, () => {
-      const spent = eyes.shift();
-      armed = true;
-      if (spent) {
-        s.fx.flash(spent.x, spent.y, 14, 19, ECHO.terrorHi);
-        s.fx.motes(spent.x, spent.y, 7, { speed: 100, size: 2, life: 480, color: ECHO.terror });
-      }
-      s.fx.ring(ctx.cx, ctx.cy, 34, 8, ECHO.terror, 360, 18, 5);
-      tick(ctx, ctx.cx, ctx.cy - 34, '👁 POWER!', ECHO.terror);
-      tick(ctx, ctx.cx, ctx.cy - 52, 'next cast is aimed at them', ECHO.terrorHi);
-    });
-    ctx.at(4600, () => {
-      armed = false;
-      s.av.play('sweep', Math.atan2(foe.y - ctx.cy, foe.x - ctx.cx));
-      s.fx.sonar(foe.x, foe.y, 44, { pulses: 4, color: ECHO.ghost, duration: 640 });
-      s.fx.boom(foe.x, foe.y, 62, { color: ECHO.pale, arcs: 9, motes: 16 });
-      tick(ctx, foe.x, foe.y - 18, `${GUESS_DIRECT_DAMAGE}`, ECHO.pale);
-      tick(ctx, foe.x, foe.y - 36, 'a guess that cannot miss', ECHO.gold);
-    });
-
-    label(ctx, ctx.w * 0.5, ctx.h - 8,
-      'right-click to spend one · needs E+ Paranoia or Q+ Hypersense to work at all', ECHO.slate);
+    };
+    shoot(600, 1);
+    shoot(3700, -1);
+    label(ctx, ctx.w * 0.5, ctx.h - 8, 'bullets only · 3s apart, 1s in bat form', ECHO.slate);
   },
 };
 
@@ -987,10 +1032,14 @@ export const masteryEchoBloom: PreviewScript = {
       if (viewing >= 0 && blooms[viewing]) {
         const b = blooms[viewing];
         // While an eye is open you see out of the bloom, not out of yourself.
-        return [{
-          kind: 'circle', x: b.x, y: b.y,
-          r: (b.kind === 'terror' ? TERROR_VIEW_RADIUS : BLOOM_VIEW_RADIUS) * 0.6,
-        }];
+        return [
+          { kind: 'circle', x: b.x, y: b.y, r: 14 },
+          {
+            kind: 'cone', x: b.x, y: b.y, half: BLOOM_BEAM_HALF * 1.2,
+            ang: b.host ? now / 900 : Math.atan2(foe.y - b.y, foe.x - b.x),
+            r: (b.kind === 'terror' ? TERROR_BEAM : BLOOM_BEAM) * 0.7,
+          },
+        ];
       }
       const r = BASE_RADIUS * 0.45 * (now < biolumUntil ? BIOLUM_RADIUS_MULT : 1);
       return [{ kind: 'circle', x: home.x, y: home.y, r }];
@@ -1068,7 +1117,6 @@ export const masteryEchoBloom: PreviewScript = {
     ctx.at(1900, () => {
       s.av.play('slam', Math.atan2(foe.y - home.y, foe.x - home.x));
       s.fx.boom(foe.x, foe.y, 58, { color: ECHO.terror, arcs: 8, motes: 14 });
-      s.fx.eyeOpen(foe.x, foe.y, 15, { color: ECHO.terror, duration: 760 });
       blooms.push({ x: foe.x, y: foe.y, kind: 'terror', sway: 0, host: foe });
       if (blooms.length > BLOOM_MAX) blooms.shift();
       tick(ctx, foe.x, foe.y - 30, '🌺 TERROR BLOOM', ECHO.terrorHi);

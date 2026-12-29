@@ -10,7 +10,7 @@ import { crowdControl } from './CrowdControl';
 /**
  * The hazard engine every world boss (and, later, The Amalgam) fights through.
  *
- * The Disgraced King keeps a dozen typed pools — bullets, rings, lanes, mines —
+ * A boss needs a dozen typed pools — bullets, rings, lanes, mines —
  * each with a cast that pushes entries, an update that resolves them and a draw
  * that paints them. This class is that machinery made generic: the pools live
  * here once, painted through whichever palette the boss def supplies, and both

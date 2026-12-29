@@ -55,6 +55,8 @@ ok('the X blast is stronger', D.X_BLAST > D.BLAST && D.bottleName('blast:x') ===
 ok('they cannot be mixed', 'why' in D.mixOf('blast:b', 'heal:b'));
 for (const id of ['item-common', 'item-rare', 'item-epic', 'item-legend']) { const rng = seeded(5); let n = 0; for (let i = 0; i < 4000; i++) if (C.rollCrate(id, rng).some((p) => p.key === 'weaken:b')) n++; ok(`${id}: a weakening now and then`, id === 'item-common' ? n === 0 : n > 80 && n < 1000, n); }
 
+ok('garden bottles', ['grow:b', 'grow:x', 'pollen:b'].every((k) => P.drinkBlocker(k) !== null && D.catalogueOf(k) === 'splash' && D.bottleWorth(k) > 0) && D.bottleName('grow:x') === 'X-Splash Growth Potion' && D.bottleColors('pollen:b').length === 1);
+
 // ── The clock ──
 drink('economy:b'); ok('Economy pays', P.earned(100) > 100, P.earned(100));
 { const had = Save.getShards(); Save.addShards(100); ok('shards are boosted', Save.getShards() - had === P.earned(100)); const now = Save.getShards(); Save.addShards(100, true); ok('a sale is not', Save.getShards() - now === 100); }

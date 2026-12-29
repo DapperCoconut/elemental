@@ -2,15 +2,20 @@ import { hasJournal, readyCount, refreshGivers } from '../quests/Quests';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import * as Cheats from '../data/Cheats';
+import { GUIDED_FIGHT, type Door, fightsUntil, needsGuide, newlyOpen, openEverything } from '../data/FirstSteps';
 import { drawCrack } from '../reality/RealityArt';
 import { REALITY_BLUE, CRACK_RED } from '../reality/RealityTypes';
 import { createCheatSave, verifyCheatSave, applyKonamiCheat } from '../data/CheatSave';
 import { GAUNTLET_COST } from '../data/GauntletData';
-import {
-  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addCurrencyMenu, addIconButton, addToggle, showToast, drawIcon, drawGlow, IconName, drawMeter, fitText,
-  addPosterAlert, addPosterBackdrop, addPosterHeader, addPosterPanel, leanSpan, PosterFighter, PosterPanel, posterText, warmRoster,
-} from '../ui';
+// Straight from their modules: the `../ui` index brings in the ability codex and half the kits, and this screen is the first download.
+import { C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix } from '../ui/Theme';
+import { addCurrencyMenu } from '../ui/CurrencyMenu';
+import { addIconButton, addToggle } from '../ui/Button';
+import { showToast } from '../ui/Text';
+import { drawIcon, IconName } from '../ui/Icons';
+import { drawGlow, drawMeter } from '../ui/Shapes';
+import { fitText, addPosterAlert, addPosterBackdrop, addPosterHeader, addPosterPanel, leanSpan, PosterFighter, PosterPanel, posterText } from '../ui/Poster';
+import { warmRoster } from '../ui/RosterTiles';
 import * as Ranked from '../data/RankedData';
 import { allSelectableElements } from '../data/ElementRoster';
 import { addRankBadge, rankMetal } from '../ui/RankBadges';
@@ -23,15 +28,18 @@ const LOGO_HOT = 0xff1133;
 /** One mode inside a category. `fighter` is the element that poses on its panel. */
 interface HubMode {
   label: string; blurb: string; icon: IconName; fighter: string;
-  accent: number; badge?: string; /** Somebody there is waiting for the player. */ alert?: boolean; action: (() => void) | null;
+  accent: number; badge?: string; /** Shut at first for a new player (`FirstSteps`). */ door?: Door; /** Somebody there is waiting for the player. */ alert?: boolean; action: (() => void) | null;
 }
 
 /** One panel of the title's mosaic. */
 interface HubCategory {
   label: string; blurb: string; accent: number;
   modes: HubMode[];
+  door?: Door;
   /** A place of its own rather than a set of modes: the panel opens straight onto it. */
   enter?: () => void;
+  /** Fights a new player still has to finish before anything in here opens. */
+  shut?: number;
 }
 
 export class TitleScene extends Phaser.Scene {
@@ -68,7 +76,7 @@ export class TitleScene extends Phaser.Scene {
     this.overlayObjects = [];
     this.mosaic = [];
     this.buildMosaic();
-    this.buildRankedFlex();
+    if (fightsUntil('ranked')) this.buildFirstSteps(); else this.buildRankedFlex();
 
     this.input.keyboard!.on('keydown-ESC', () => this.closeCategory());
 
@@ -127,7 +135,18 @@ export class TitleScene extends Phaser.Scene {
 
   // ── Category hub ────────────────────────────────────────────────────
 
+  /** Every destination, with the doors a new player has not reached yet shut. */
   private categories(): HubCategory[] {
+    const wait = (door?: Door): number => (door ? fightsUntil(door) : 0);
+    const opens = (n: number): string => (n > 1 ? `Opens after ${n} more fights.` : 'Opens after one more fight.');
+    return this.allCategories().map((c) => {
+      const modes = c.modes.map((m): HubMode => (wait(m.door) ? { ...m, action: null, alert: false, badge: undefined, icon: 'lock', blurb: opens(wait(m.door)) } : m));
+      const shut = c.enter ? wait(c.door) : Math.min(...c.modes.map((m) => wait(m.door)));
+      return shut ? { ...c, modes, shut, blurb: opens(shut) } : { ...c, modes };
+    });
+  }
+
+  private allCategories(): HubCategory[] {
     const legendsOpen = PlayerData.isGauntletUnlocked();
     const rp = Ranked.getProfile();
     refreshGivers();
@@ -135,7 +154,7 @@ export class TitleScene extends Phaser.Scene {
     const ready = readyCount(), hunter = !hasJournal('hunter');
     return [
       {
-        label: 'HUB', accent: 0x2ee6c0,
+        label: 'HUB', door: 'hub', accent: 0x2ee6c0,
         blurb: 'Trade, mine and duel.',
         modes: [], enter: () => this.scene.start('HubScene', {}),
       },
@@ -144,7 +163,7 @@ export class TitleScene extends Phaser.Scene {
         blurb: 'Element against element.',
         modes: [
           {
-            label: 'DUEL', fighter: 'fire', icon: 'sword', accent: 0xe8213c,
+            label: 'DUEL', door: 'duel', fighter: 'fire', icon: 'sword', accent: 0xe8213c,
             blurb: 'Meet a random challenger, or set the fight up yourself.',
             // Explicit {} (not omitted) — Phaser only overwrites scene data when the
             // argument is truthy, so omitting it here would leak a stale
@@ -152,13 +171,13 @@ export class TitleScene extends Phaser.Scene {
             action: () => this.scene.start('MenuScene', {}),
           },
           {
-            label: 'RANKED', fighter: 'justice', icon: 'crown', accent: rp.tier.color,
+            label: 'RANKED', door: 'ranked', fighter: 'justice', icon: 'crown', accent: rp.tier.color,
             blurb: 'Ban five, climb six tiers, Bronze to Excelsius.',
             badge: rp.name.toUpperCase(),
             action: () => this.scene.start('RankedScene'),
           },
           {
-            label: 'ONLINE', fighter: 'signal', icon: 'globe', accent: 0x2ee6c0,
+            label: 'ONLINE', door: 'online', fighter: 'signal', icon: 'globe', accent: 0x2ee6c0,
             blurb: 'Challenge a friend over a direct link.',
             action: () => this.scene.start('OnlineLobbyScene'),
           },
@@ -169,12 +188,12 @@ export class TitleScene extends Phaser.Scene {
         blurb: 'Worlds to cross.',
         modes: [
           {
-            label: 'CAMPAIGN', fighter: 'magma', icon: 'map', accent: C.ember,
+            label: 'CAMPAIGN', door: 'campaign', fighter: 'magma', icon: 'map', accent: C.ember,
             blurb: 'Ten tyrants, sixty courts, one sea. Walk ashore at Emberport.',
             action: () => this.scene.start('IslesSlotScene'),
           },
           {
-            label: 'LEGENDS', fighter: 'astra', icon: legendsOpen ? 'trophy' : 'lock',
+            label: 'LEGENDS', door: 'legends', fighter: 'astra', icon: legendsOpen ? 'trophy' : 'lock',
             accent: C.gold,
             blurb: legendsOpen
               ? 'Climb three maps, take everything, fight the sky.'
@@ -182,7 +201,7 @@ export class TitleScene extends Phaser.Scene {
             action: legendsOpen ? () => this.scene.start('LegendsScene') : null,
           },
           {
-            label: 'QUESTS', fighter: 'hunt', icon: 'scroll', accent: 0xe0a060,
+            label: 'QUESTS', door: 'quests', fighter: 'hunt', icon: 'scroll', accent: 0xe0a060,
             blurb: hunter ? 'The hunter has something for you.' : 'Seven quest givers, named targets, new elements to earn.',
             alert: hunter,
             badge: ready ? `${ready} DONE` : undefined,
@@ -195,12 +214,12 @@ export class TitleScene extends Phaser.Scene {
         blurb: 'Hold the line.',
         modes: [
           {
-            label: 'INVASION', fighter: 'death', icon: 'husk', accent: C.corrupt,
+            label: 'INVASION', door: 'invasion', fighter: 'death', icon: 'husk', accent: C.corrupt,
             blurb: 'Fight your way off a ruined isle.',
             action: () => this.scene.start('MenuScene', { mode: 'invasion' }),
           },
           {
-            label: 'STRONGHOLD', fighter: 'metal', icon: 'castle', accent: 0x60a5fa,
+            label: 'STRONGHOLD', door: 'stronghold', fighter: 'metal', icon: 'castle', accent: 0x60a5fa,
             blurb: 'Your elements as towers. Hold the road.',
             action: () => this.scene.start('StrongholdSetupScene'),
           },
@@ -211,17 +230,17 @@ export class TitleScene extends Phaser.Scene {
         blurb: 'Upgrade, fuse and forge.',
         modes: [
           {
-            label: 'SHOP', fighter: 'fortune', icon: 'shard', accent: C.frost,
+            label: 'SHOP', door: 'shop', fighter: 'fortune', icon: 'shard', accent: C.frost,
             blurb: 'Turn shards into ability upgrades.',
             action: () => this.scene.start('ShopScene'),
           },
           {
-            label: 'LAB', fighter: 'slime', icon: 'flask', accent: C.arcane,
+            label: 'LAB', door: 'lab', fighter: 'slime', icon: 'flask', accent: C.arcane,
             blurb: 'Fuse two elements into a new one.',
             action: () => this.scene.start('LabScene'),
           },
           {
-            label: 'TROPHIES', fighter: 'light', icon: 'trophy', accent: C.gold,
+            label: 'TROPHIES', door: 'trophies', fighter: 'light', icon: 'trophy', accent: C.gold,
             blurb: 'Every feat, and the skins they earned.',
             action: () => this.scene.start('AchievementsScene'),
           },
@@ -238,8 +257,10 @@ export class TitleScene extends Phaser.Scene {
 
   /** The front page: five leaning panels, Battle the biggest, a fighter posing on each. */
   private buildMosaic(): void {
-    const [hub, battle, adventure, siege, workshop] = this.categories();
-    const [a, b] = this.sparringPair();
+    const [hub, home, adventure, siege, workshop] = this.categories();
+    const guide = needsGuide();
+    const battle: HubCategory = guide ? { ...home, label: 'START HERE', blurb: 'Your first fight. Learn to play as Fire.', shut: 0, enter: () => this.scene.start('ArenaScene', GUIDED_FIGHT) } : home;
+    const [a, b] = guide ? ['fire', 'water'] : this.sparringPair();
     const GAP = 5, top = 92, mid = 300, floor = 500;
     const panel = (cat: HubCategory, x0: number, x1: number, y0: number, y1: number, size: number, from: 'left' | 'right' | 'bottom', delay: number, textX: number, fighters: PosterFighter[]): void => {
       const box = leanSpan(x0 + GAP / 2, x1 - GAP / 2, y0 + GAP / 2, y1 - GAP / 2);
@@ -247,12 +268,16 @@ export class TitleScene extends Phaser.Scene {
         ...box, color: cat.accent, label: cat.label, sub: cat.blurb, size, fighters, from, delay,
         // Outer panels run off the screen, so their lettering is placed from the screen's edge, not the panel's.
         textAt: { x: textX - box.x, y: box.h / 2 - size * 0.62 - 26, ox: 0 },
-        onClick: () => (cat.enter ? cat.enter() : this.openCategory(cat)),
+        muted: !!cat.shut,
+        onClick: () => {
+          if (cat.shut) showToast(this, `${cat.label}\n${cat.blurb}`, { accent: cat.accent });
+          else if (cat.enter) cat.enter(); else this.openCategory(cat);
+        },
       });
       if (cat.modes.some((m) => m.alert)) made.add([addPosterAlert(this, 908 - box.x, y0 + 40 - box.y)]);
       this.mosaic.push(made);
     };
-    panel(battle, -120, 452, top, floor, 66, 'left', 0, 26, [
+    panel(battle, -120, 452, top, floor, guide ? 54 : 66, 'left', 0, 26, [
       { id: a, scale: 4.4, dx: -30, dy: -52, look: 'right' }, { id: b, scale: 3.5, dx: 176, dy: 2, look: 'left' },
     ]);
     panel(adventure, 452, 1080, top, mid, 44, 'right', 60, 516, [{ id: 'air', scale: 3.1, dx: 46, dy: -14, look: 'left' }]);
@@ -296,6 +321,21 @@ export class TitleScene extends Phaser.Scene {
     this.showMosaic(true);
   }
 
+  // ── A new player's first hour ───────────────────────────────────────
+
+  /** Where the ranked strip will be: how the doors open, and a way to have them all now. */
+  private buildFirstSteps(): void {
+    const box = leanSpan(-120, 557.5, 502.5, 596), left = fightsUntil('ranked');
+    const strip = addPosterPanel(this, {
+      ...box, color: 0x3a3558, label: 'PLAYED BEFORE?', size: 26, sub: `Doors open as you fight: ${left} to go. Click to open them all now.`,
+      textAt: { x: 26 - box.x, y: -12, ox: 0 }, textW: 480, from: 'left', delay: 100,
+      onClick: () => { openEverything(); this.scene.restart(); },
+    });
+    this.mosaic.push(strip);
+    const fresh = newlyOpen();
+    if (fresh.length) this.time.delayedCall(500, () => showToast(this, `NOW OPEN\n${fresh.map((d) => d.toUpperCase()).join('  ·  ')}`, { accent: C.gold, holdMs: 3200 }));
+  }
+
   // ── Ranked flex ─────────────────────────────────────────────────────
 
   /** The strip under Battle: the player's badge, rank and RP. It opens the ranked lobby. */
@@ -321,13 +361,13 @@ export class TitleScene extends Phaser.Scene {
   // ── The crack in the world ──────────────────────────────────────────
 
   /**
-   * Bottom-left: a fissure that appears once the Disgraced King is down, widens
+   * Bottom-left: a fissure that appears once Venom's boss form is down, widens
    * as Dream and Justice come home, and opens outright when the Obsidian King
    * falls (which is also what gives Astra; Splice counts too, since he used to give that). What waits behind it lives in `src/reality/`. After the fight is
    * won it stays — small, and the wrong color — and clicking it fights again.
    */
   private buildRealityCrack(height: number): void {
-    if (!PlayerData.isKingDefeated()) return;
+    if (!PlayerData.isVenomDefeated()) return;
 
     const ax = 26;
     const ay = height - 30;

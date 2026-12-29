@@ -186,12 +186,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     magnetRecall: () => arena.magnetKit.doRecall('player'),
     magnetZip: (tx, ty) => arena.magnetKit.doZip('player', tx, ty),
     magnetHover: (on) => arena.magnetKit.doHover('player', on),
-    // Plasma
-    plasmaBurst: (tx, ty) => { arena.plasmaKit.doPlasmaBurst(tx, ty, 'player'); },
-    plasmaUnstableArena: (tx, ty) => { arena.plasmaKit.doPlasmaUnstableArena(tx, ty, 'player'); },
-    plasmaCurrentLaunch: (tx, ty) => { arena.plasmaKit.doPlasmaCurrentLaunch(tx, ty, 'player'); },
-    plasmaChaosBlades: () => { arena.plasmaKit.doPlasmaChaosBlades('player'); },
-    plasmaPureChaos: () => { arena.plasmaKit.doPlasmaPureChaos('player'); },
     // Rubber
     rubberPunch: (tx, ty, r) => { arena.rubberKit.doRubberPunch(tx, ty, r, 'player'); },
     rubberSlingShotStart: (angle) => { arena.rubberKit.doRubberSlingShotStart(angle, 'player'); },
@@ -222,7 +216,7 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     subterfugeSpray: () => { /* hold-to-fire handled in SubterfugeKit.handleInput */ },
     subterfugeRecruit: () => { /* handled in SubterfugeKit.handleInput */ },
     subterfugeBribe: () => { /* handled in SubterfugeKit.handleInput */ },
-    subterfugeTreachery: () => { /* handled in SubterfugeKit.handleInput */ },
+    subterfugeHeist: () => { /* handled in SubterfugeKit.handleInput */ },
     // Justice
     justiceStab: (tx, ty) => arena.justiceKit.doStab(tx, ty, 'player'),
     justiceColiseum: () => arena.justiceKit.doColiseum('player'),
@@ -535,12 +529,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     magnetRecall: () => arena.magnetKit.doRecall('npc'),
     magnetZip: (tx, ty) => arena.magnetKit.doZip('npc', tx, ty),
     magnetHover: (on) => arena.magnetKit.doHover('npc', on),
-    // Plasma
-    plasmaBurst: (tx, ty) => { arena.plasmaKit.doPlasmaBurst(tx, ty, 'npc'); },
-    plasmaUnstableArena: (tx, ty) => { arena.plasmaKit.doPlasmaUnstableArena(tx, ty, 'npc'); },
-    plasmaCurrentLaunch: (tx, ty) => { arena.plasmaKit.doPlasmaCurrentLaunch(tx, ty, 'npc'); },
-    plasmaChaosBlades: () => { arena.plasmaKit.doPlasmaChaosBlades('npc'); },
-    plasmaPureChaos: () => { arena.plasmaKit.doPlasmaPureChaos('npc'); },
     // Rubber
     rubberPunch: (tx, ty, r) => { arena.rubberKit.doRubberPunch(tx, ty, r, 'npc'); },
     rubberSlingShotStart: (angle) => { arena.rubberKit.doRubberSlingShotStart(angle, 'npc'); },
@@ -571,7 +559,7 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     subterfugeSpray: (tx, ty) => arena.subterfugeKit.doNpcSpray(tx, ty),
     subterfugeRecruit: (tx, ty) => arena.subterfugeKit.doNpcRecruit(tx, ty),
     subterfugeBribe: (tx, ty) => arena.subterfugeKit.doNpcBribe(tx, ty),
-    subterfugeTreachery: () => arena.subterfugeKit.doNpcTreachery(),
+    subterfugeHeist: () => arena.subterfugeKit.doNpcHeist(),
     // Justice
     justiceStab: (tx, ty) => arena.justiceKit.doStab(tx, ty, 'npc'),
     justiceColiseum: () => arena.justiceKit.doColiseum('npc'),
@@ -849,12 +837,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     magnetRecall: () => {},
     magnetZip: () => {},
     magnetHover: () => {},
-    // Plasma stubs (no-ops for clone/raid)
-    plasmaBurst: () => {},
-    plasmaUnstableArena: () => {},
-    plasmaCurrentLaunch: () => {},
-    plasmaChaosBlades: () => {},
-    plasmaPureChaos: () => {},
     // Rubber stubs
     rubberPunch: () => {}, rubberSlingShotStart: () => {}, rubberSlingShotRelease: () => {},
     rubberBounceForm: () => {}, rubberBandStart: () => {}, rubberage: () => {},
@@ -873,7 +855,7 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     subterfugeSpray: () => {},
     subterfugeRecruit: () => {},
     subterfugeBribe: () => {},
-    subterfugeTreachery: () => {},
+    subterfugeHeist: () => {},
     justiceStab: () => {},
     justiceColiseum: () => {},
     justiceSheerWill: () => {},

@@ -9,15 +9,17 @@ import { Hub } from './HubNet';
 import { hubElement } from './HubSave';
 import type { HubDirect } from './HubTypes';
 import type { VoidHub } from '../voidboss/VoidKit';
+import type { BallHub } from '../football/BallTypes';
 
 /** What the Hub sends into ArenaScene, and gets back when it is over. */
 export type HubArena =
   | { mode: 'mine' }
   | VoidHub
+  | BallHub
   | { mode: 'duel'; id: string; side: 0 | 1; name: string; /** The other player's Hub uid. */ who?: string; bot?: string; build?: EncounterFoe };
 
 /** What HubScene is started with when you come back from one. */
-export interface HubReturn { from: 'mine' | 'ring' | 'void'; /** Perfect Void: an element won, and how it ended if not well. */ unlocked?: string; note?: string; won?: boolean; name?: string; shards?: number; corrupt?: number; fuel?: number; /** An element whose shard you found. */ shard?: string; crate?: CrateId; potion?: string }
+export interface HubReturn { from: 'mine' | 'duel' | 'void' | 'ball'; /** Perfect Void: an element won, and how it ended if not well. */ unlocked?: string; note?: string; won?: boolean; name?: string; shards?: number; corrupt?: number; fuel?: number; /** An element whose shard you found. */ shard?: string; crate?: CrateId; potion?: string }
 
 export function enterMine(scene: Phaser.Scene): void {
   const el = hubElement();

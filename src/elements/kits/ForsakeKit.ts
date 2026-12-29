@@ -1946,8 +1946,8 @@ export class ForsakeKit implements KitModule {
         if (!c) s.pendingCharge = 0;
         return c;
       }
-      if (this.revOf('npc') >= 1 && b.dist > (this.focus('npc', 'mine') ? 0 : 220)) {
-        // Too far to reach: drill the floor here instead.
+      if (this.revOf('npc') >= 1) {
+        // Fully revved and still out of reach: drill the floor here instead.
         this.releaseRev('npc');
         return cast(FORSAKE_ID.click, tgt.x, tgt.y);
       }

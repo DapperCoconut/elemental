@@ -6,7 +6,7 @@ import { REALITY_BLUE, REALITY_WHITE } from './RealityTypes';
 
 /**
  * The dungeon's husk harness — the seventh implementer of `HuskWorld`, in the
- * SecretMapKit/DisgracedKingKit mould: real `Husk`es with real variant defs and
+ * SecretMapKit mould: real `Husk`es with real variant defs and
  * their baked textures, driven outside invasion mode, plus the one thing
  * invasion never gave them: the **glitch**. A glitched husk periodically tears
  * a short distance forward toward its prey, flickering like a dropped frame.

@@ -288,7 +288,7 @@ export function drawChaosFigure(
 }
 
 /**
- * The survivor's titan form — a colossus in the Disgraced King's weight class:
+ * The survivor's titan form — a colossus:
  * a great faceted torso under a crown, wings, a working halo, and detached
  * fists the size of a player. `kind` picks the body language: Order is drafted
  * marble, gold rule lines and geometry that never misses a beat; Chaos is
@@ -344,7 +344,7 @@ export function drawTitanFigure(
     }
   }
 
-  // Torso: shoulders up at y-58, hips at y+82 — the Disgraced King's bulk.
+  // Torso: shoulders up at y-58, hips at y+82.
   g.fillStyle(main, 1);
   g.beginPath();
   g.moveTo(x - 66, y - 58);

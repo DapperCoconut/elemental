@@ -42,7 +42,7 @@ const cage: Ability = {
 const panic: Ability = {
   id: 'fear-panic',
   name: 'Panic Attack',
-  description: 'Lob a screaming canister to the cursor; a second after it lands it bursts in red lightning. Panicked for 6s: every non-click ability hurts them, their heart shows and their hitbox swells 20%.',
+  description: 'Lob a screaming canister to the cursor; a second after it lands it bursts in red lightning. Panicked for 6s: they can use nothing but their click, their heart shows and their hitbox swells 20%.',
   displayKey: 'F',
   cooldown: 14000,
   cast(ctx: CastContext) { fear(ctx).doPanic(ownerOf(ctx), ctx.targetX, ctx.targetY); },

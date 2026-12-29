@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI, FONT_MONO } from '../../ui';
 import { Music, Sfx } from '../../audio';
 import * as PlayerData from '../../data/PlayerData';
+import { findElementDef } from '../../data/ElementRoster';
 import { isCheatMode } from '../../data/Cheats';
 import { BossRig, BossRigFrame } from '../../boss/framework/BossRig';
 import type { WorldBossDef } from '../../boss/framework/BossDefs';
@@ -27,6 +28,8 @@ import { LedgerPanel, openAngler, openShop, openDock } from './Counters';
 import { shipFaults } from '../sea/ShipBlocks';
 import { setTrip } from '../sea/Runes';
 import { drawRing, RING } from './Rings';
+import { SECRET_SPOTS, type SecretWorld } from './SecretSpots';
+import type { SecretReturn, SecretRun } from '../../boss/secret/SecretBoss';
 import { DARK_STOCK, shopStock } from '../content/stores';
 import { drawCrate } from '../../potions/PotionArt';
 import { giveCrate } from '../../potions/PotionSave';
@@ -150,7 +153,7 @@ export class IsleWorldScene extends Phaser.Scene {
   private facing = Math.PI / 2;
   private moving = false;
   private leaving = false;
-  private initData: { area?: string; pos?: Pt; arriveFrom?: string; after?: IslesFightPayload; note?: string } = {};
+  private initData: { area?: string; pos?: Pt; arriveFrom?: string; after?: IslesFightPayload; note?: string; secret?: SecretReturn } = {};
 
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private walker!: TownWalker;
@@ -272,7 +275,7 @@ export class IsleWorldScene extends Phaser.Scene {
     this.splashHand = new SplashHand({
       scene: this, depth: 9300,
       from: () => ({ x: this.px, y: this.py }),
-      why: (key) => (!key.startsWith('weaken') ? 'It is for the rocks of the Hub\'s mine.' : this.leaving || this.hudBusy() ? 'Not right now.' : null),
+      why: (key) => (/^(grow|pollen)/.test(key) ? 'It is for the plants in the Hub\'s garden.' : !key.startsWith('weaken') ? 'It is for the rocks of the Hub\'s mine.' : this.leaving || this.hudBusy() ? 'Not right now.' : null),
       waste: (_key, x, y) => { const near = this.foesNear(x, y); return !near.length ? 'No foe there' : near.every((f) => Save.isWeak(f.id)) ? 'Already weakened' : null; },
       land: (_key, x, y) => {
         const hit = this.foesNear(x, y).filter((f) => !Save.isWeak(f.id));
@@ -308,6 +311,7 @@ export class IsleWorldScene extends Phaser.Scene {
     Save.setPlace(def.id, { x: this.px, y: this.py });
     if (Save.touchWaystone(def.id)) { /* areas are discovered by visiting */ }
     this.areaBanner();
+    if (this.initData.secret) this.secretOver(this.initData.secret);
     if (this.initData.note) this.time.delayedCall(700, () => this.toast(this.initData.note!));
     this.cameras.main.fadeIn(350, 0, 0, 0);
     if (!Save.hasFlag('isles-prologue')) this.time.delayedCall(900, () => this.prologue());
@@ -597,8 +601,37 @@ export class IsleWorldScene extends Phaser.Scene {
 
   // ── Interactables ────────────────────────────────────────────────────
 
+  /** What belongs to the secret bosses. Kept apart: each may have nothing to offer just now. */
+  private secretSpots: Interactable[] = [];
+
+  private secretWorld(): SecretWorld {
+    const here = { area: this.def.id, pos: { x: Math.round(this.px), y: Math.round(this.py) } };
+    const off = (key: string, data: object): void => {
+      if (this.leaving) return;
+      if (Coop.isGuest) { this.toast('This is the host\'s world. Come back in your own.'); return; }
+      this.leaving = true;
+      Save.setPlace(here.area, here.pos);
+      this.cameras.main.fadeOut(400, 0, 0, 0);
+      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start(key, data));
+    };
+    const element = Save.S().element;
+    return {
+      scene: this,
+      say: (o) => this.dialogue.open(o),
+      toast: (s) => this.toast(s),
+      fight: (id) => off('ArenaScene', { elementId: element, enemyElementId: 'fire', difficulty: 1, playerFocus: PlayerData.getEquippedFocus(element), secret: { id, ...here } satisfies SecretRun }),
+      go: (key, data) => off(key, { ...data, back: { key: 'IsleWorldScene', data: here } }),
+    };
+  }
+
+  private secretOver(r: SecretReturn): void {
+    const said = [r.note, r.shard ? `You won the ${findElementDef(r.shard)?.name} Shard. Take it to the Hub's shrine.` : undefined].filter((s) => !!s) as string[];
+    said.forEach((s, i) => this.time.delayedCall(700 + i * 2600, () => this.toast(s)));
+  }
+
   private buildInteractables(): void {
     const list: Interactable[] = [];
+    this.secretSpots = [];
     for (const a of this.actors) {
       list.push({ x: a.x, y: a.y, r: REACH, prio: 1, src: a, label: () => `Talk to ${a.def.name}`, use: () => this.talkTo(a) });
     }
@@ -634,6 +667,11 @@ export class IsleWorldScene extends Phaser.Scene {
             use: () => this.useMeteor(),
           });
           break;
+        case 'secret': {
+          const spot = SECRET_SPOTS[p.id];
+          if (spot) this.secretSpots.push({ x: p.at.x, y: p.at.y, r: spot.reach ?? 52, prio: 1, label: () => spot.label() ?? '', use: () => spot.use(this.secretWorld()) });
+          break;
+        }
         case 'mooring':
           list.push({ x: p.at.x, y: p.at.y, r: REACH + 10, prio: 3, label: () => 'Mooring — boats & sailing', use: () => this.openDockPanel() });
           break;
@@ -646,7 +684,7 @@ export class IsleWorldScene extends Phaser.Scene {
   private nearestInteractable(): Interactable | null {
     let best: Interactable | null = null;
     let bd = Infinity;
-    for (const it of this.interactables) {
+    for (const it of [...this.interactables, ...this.secretSpots.filter((s) => s.label())]) {
       if (it.src) { it.x = it.src.x; it.y = it.src.y; }
       const d = Math.hypot(it.x - this.px, it.y - this.py);
       if (d > it.r) continue;
@@ -2570,6 +2608,7 @@ export class IsleWorldScene extends Phaser.Scene {
           g.fillCircle(at!.x, at!.y - 20, 60 + beat * 8);
           break;
         }
+        case 'secret': SECRET_SPOTS[p.id]?.draw(g, at!.x, at!.y, t); break;
         case 'mooring':
           g.fillStyle(0x3a2a1a, 1); g.fillCircle(at!.x, at!.y - 6, 8);
           g.lineStyle(2, 0xc8b088, 1); g.strokeCircle(at!.x, at!.y - 6, 11);

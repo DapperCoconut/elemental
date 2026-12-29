@@ -8,7 +8,8 @@ import { slotAbility, QUANTUM_SLOTS } from '../../data/QuantumLoadout';
 import * as PlayerData from '../../data/PlayerData';
 import { getEnhancement, MASTERY_SLOT, masteryBinds } from '../../data/Mastery';
 import * as UI from '../../ui';
-import { abilityTags } from '../../data/AbilityTags';
+import { abilityTags, trayTags } from '../../data/AbilityTags';
+import type { MirrorKit } from '../../elements/kits/MirrorKit';
 import type { ArenaScene, AbilityBarEntry } from '../ArenaScene';
 
 export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
@@ -321,11 +322,12 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'metal-bloodsteel':   0x8b0f1e,
     'blood-letter':       0xff5a70,
     // Plasma
-    'plasma-burst':           0xcc44ff,
-    'plasma-arena':           0xaa22cc,
+    'plasma-phaser':          0xcc44ff,
     'plasma-current':         0xbb33ff,
+    'plasma-unstable-charge': 0xff2f8f,
     'plasma-chaos-blades':    0xdd44ff,
     'plasma-pure-chaos':      0xff88ff,
+    'plasmorb':               0xe070ff,
     // Light
     'light-lance':    0xfff4a8,
     'blink':          0x88ddff,
@@ -338,6 +340,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'gunpowder-mortar-battery': 0xd9a441,
     'gunpowder-cannon-barrage': 0x5c4326,
     'gunpowder-fire-at-will':   0xffaa33,
+    'blast-infuse':             0xff5a1f,
     // Adrenaline
     'rubber-punch':       0xff5577,
     'rubber-sling':       0xff77aa,
@@ -350,6 +353,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'math-rate':      0xff3b4e,
     'math-derive':    0xffd866,
     'math-42':        0xf2f6ea,
+    'math-by-parts':  0xffd866,
     // Technology
     'tech-cruncher': 0x33ff88,
     'tech-ads':      0x44ccaa,
@@ -367,7 +371,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'sub-spray':     0xff4444,
     'sub-recruit':   0x881122,
     'sub-bribe':     0x66dd66,
-    'sub-treachery': 0x330033,
+    'sub-heist': 0xc9a24a,
     // Growth (bacterium rework)
     'growth-click':      0x55cc44,
     'growth-evolve':     0x44ddaa,
@@ -380,6 +384,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'fear-cage':           0x8a4a22,
     'fear-panic':          0xff2a2a,
     'fear-haunt':          0xebe7df,
+    'banshee-wail':        0x4fc4ff,
     // Snow
     'snow-ball':    0xdcecff,
     'snow-shovel':  0x9aa4b0,
@@ -647,14 +652,16 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'splice-cuts':           0x2fff6a,
   };
 
-  // What a card's face is told about its ability: the name the tags belong to, the tags, and
-  // whether it is an ultimate paid for in charge.
-  const cardNames = new Map<string, string>();
-  const resolveCard = (id: string): UI.CardFaceInfo => ({
-    name: cardNames.get(id),
-    tags: abilityTags(id),
-    ult: arena.player.isChargedUltimateId(id),
-  });
+  // What a card's face is told about the ability it is showing, by the name now on the card: a
+  // form may have put another ability there, and the Mirror's cards carry the enemy's.
+  const cardDefs = new Map<string, { name: string; el: string }>();
+  const resolveCard = (id: string, shown: string): UI.CardFaceInfo => {
+    const def = cardDefs.get(id);
+    const lent = (arena.kits.get('mirror') as MirrorKit | undefined)?.borrowedOn(id);
+    if (lent && lent.name === shown) return { tags: abilityTags(lent.id), ult: false };
+    const tags = trayTags(id, shown, def?.name, (slot) => arena.hasUpgradeFor(def?.el ?? arena.elementId, slot));
+    return { tags: tags ?? [], ult: tags !== null && arena.player.isChargedUltimateId(id) };
+  };
   // Quantum's Q card may belong to an element that is not live; the charge bank still has to
   // know what it is saving toward.
   // Splice: its own five ride on the same keys, so each slot's card is cut in half — Splice's
@@ -705,7 +712,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     const desc = arena.add.text(x, hudY, ab.description, {
       fontSize: '9px', fontFamily: UI.FONT_UI,
     }).setVisible(false);
-    cardNames.set(cardId, ab.name);
+    cardDefs.set(cardId, { name: ab.name, el: cardEl });
     const face = new UI.AbilityCardFace(arena, px, py, cardW - 4, h, cardColor,
       ab.displayKey, mastery, resolveCard, 23, compact);
 
@@ -736,7 +743,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   ) => {
     list.forEach((ab, i) => {
       const x = startX + i * cardW;
-      const mastery = ab === masteryAb;
+      const mastery = !!masteryAb && ab.id === masteryAb.id;
       const cardColor = mastery ? 0xffaa00 : (fillColors[ab.id] ?? fallback);
       const bg = arena.add.graphics().setDepth(21).setVisible(false);
       const px = x - (cardW - 4) / 2;
@@ -751,7 +758,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
         ab.description, {
           fontSize: '9px', fontFamily: UI.FONT_UI,
         }).setVisible(false);
-      cardNames.set(ab.id, ab.name);
+      if (!cardDefs.has(ab.id)) cardDefs.set(ab.id, { name: ab.name, el: arena.elementId });
       const face = new UI.AbilityCardFace(arena, px, py, cardW - 4, cardH - 4, cardColor,
         ab.displayKey, mastery, resolveCard);
       face.setVisible(false);
@@ -765,8 +772,10 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
 
   if (arena.elementId === 'hunt') {
     arena.huntNormalFills = [...arena.abilityBars];
-    buildRow(arena.playerElement.abilities.slice(5, 10), arena.huntBeastFills, arena.huntBeastHudCards, 0xaa2233);
-    buildRow(arena.playerElement.abilities.slice(10, 15), arena.huntHybridFills, arena.huntHybridHudCards, 0xcc5522);
+    // The beastling is on SHIFT in every form. As the beast it is held, and called something else.
+    const pup = masteryAb && !cityHidden ? masteryAb : null;
+    buildRow([...arena.playerElement.abilities.slice(5, 10), ...(pup ? [{ ...pup, name: 'Latch', description: 'Hold: it latches on and scratches. Let go to leap to it' }] : [])], arena.huntBeastFills, arena.huntBeastHudCards, 0xaa2233);
+    buildRow([...arena.playerElement.abilities.slice(10, 15), ...(pup ? [pup] : [])], arena.huntHybridFills, arena.huntHybridHudCards, 0xcc5522);
   } else if (arena.elementId === 'justice') {
     arena.justiceGroundFills = [...arena.abilityBars];
     // Vigilante Vengeance is on SHIFT in both stances, so the flight row carries its card too.
@@ -778,7 +787,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   arena.add.text(W - 50, hudY - 3, 'SPACE', {
     fontSize: '10px', fontFamily: UI.FONT_DISPLAY, color: UI.T.bright, letterSpacing: 1,
   }).setOrigin(0.5).setDepth(23);
-  arena.add.text(W - 50, hudY + 9, arena.elementId === 'alkaline' ? 'Swap' : arena.elementId === 'wax' ? 'Formation' : 'Dodge', {
+  arena.add.text(W - 50, hudY + 9, arena.elementId === 'alkaline' ? 'Swap' : arena.elementId === 'wax' ? 'Formation' : arena.elementId === 'plasma' ? 'Unstable' : 'Dodge', {
     fontSize: '9px', fontFamily: UI.FONT_UI, color: UI.T.dim,
   }).setOrigin(0.5).setDepth(23);
 

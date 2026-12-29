@@ -21,7 +21,7 @@
  * the lightning.
  *
  * The def shape (HuskVariantDef) is shared with every other husk consumer —
- * the Disgraced King's court, the boss toolkit thralls, the Summoner mutation,
+ * the boss toolkit thralls, the Summoner mutation,
  * the campaign horde format and the Graveyard — so it stays intact; those
  * callers simply reference elemental ids now that the old seven are gone.
  */

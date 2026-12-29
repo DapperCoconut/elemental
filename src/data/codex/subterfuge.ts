@@ -13,8 +13,8 @@ const subterfuge: ElementCodex = {
   identity:
     'A man in a good coat with three red banknotes hovering over his head and absolutely no '
     + 'intention of fighting you personally. Everything he owns is bought: bullets are bought, '
-    + 'people are bought, and — with the ultimate — so is whatever your element was about to do '
-    + 'to him. The daggers are the one thing he does with his own hands, and even those are '
+    + 'people are bought, and the ultimate is a bank job that pays for the rest of them. '
+    + 'The daggers are the one thing he does with his own hands, and even those are '
     + 'really an investment, because every point of damage they deal is paid back to him as '
     + 'ammunition. His hired men do not follow him anywhere: each one stands where he was hired '
     + 'and shoots from there, so the payroll is a position he builds rather than a pack he leads. '
@@ -30,18 +30,18 @@ const subterfuge: ElementCodex = {
         + 'Pockets — and the clock does not run while the wallet is full, so sitting on a full wallet '
         + 'is throwing money away. It buys everything: a 25-round Spray reload (1), a Thug (1) and a '
         + 'Bribe (1), and with the upgrades Full Set (2), Luxury Rounds (2), a Rolodex specialist (2), '
-        + 'a Laundering bag (1, paying 2 back), a level-3 recruit\'s favour (1 or 2) and a retainer '
-        + 'recast of a stolen ultimate (2). There is no second resource anywhere in the kit.',
+        + 'a Laundering bag (1, paying 2 back), a level-3 recruit\'s favour (1 or 2) and a stake in the '
+        + 'next Heist (1 each, up to 5). There is no second resource anywhere in the kit.',
       effects: [
         { tag: 'resource', label: 'The income', detail: '2 at the start of the match, and 1 more every 5 seconds.' },
         { tag: 'resource', label: 'The cap', detail: '3 at once — 4 with Big Pockets. The 5-second clock is reset while the wallet is full, so sitting on a full wallet is throwing money away.' },
-        { tag: 'resource', label: 'What it buys', detail: 'A 25-round Spray reload (1), a Thug (1) and a Bribe (1). With the upgrades: Full Set (2), Luxury Rounds (2), a Rolodex specialist (2), a Laundering bag (1), a level-3 favour (1 or 2) and a retainer recast (2). With mastery, a Hijack ride (1 to 4).' },
+        { tag: 'resource', label: 'What it buys', detail: 'A 25-round Spray reload (1), a Thug (1) and a Bribe (1). With the upgrades: Full Set (2), Luxury Rounds (2), a Rolodex specialist (2), a Laundering bag (1), a level-3 favour (1 or 2) and a stake in the next Heist (1 each). With mastery, a Hijack ride (1 to 4).' },
         { tag: 'utility', label: 'Money bars', detail: 'Everything an upgrade sells is a bar above its ability card or over a recruit\'s head, with the price printed on it as 1 to 3 small notes. A click on a bar is spent there and never also throws a dagger.' },
-        { tag: 'utility', label: 'One wallet, everything', detail: 'Reloads, recruits, bribes, bars and recasts all compete for the same 3 notes. There is no second resource anywhere in the kit.' },
+        { tag: 'utility', label: 'One wallet, everything', detail: 'Reloads, recruits, bribes, bars and heists all compete for the same 3 notes. There is no second resource anywhere in the kit.' },
       ],
       notes: [
         'The five-second tick means a Subterfuge player who has been forced to spend has an empty wallet, and one who has been left alone has a full one. Pressure is the counterplay.',
-        'A mirror match ultimate is worth 3 money outright, capped by the wallet — the single largest cash injection in the element.',
+        'A cracked safe throws out at least 6 notes, twice a full wallet, and they wait on the floor. Spend, walk over some more, and spend again.',
       ],
     },
     {
@@ -50,13 +50,13 @@ const subterfuge: ElementCodex = {
       basics:
         'Damage you personally deal with daggers or Spray refills the gun: 3 bullets for every 10 '
         + 'damage, up to a magazine of 50. You start each match with 25 rounds, and pressing E with '
-        + 'nothing loaded buys a 25-round reload for 1 money. A recruit\'s damage, a stolen ultimate\'s '
+        + 'nothing loaded buys a 25-round reload for 1 money. A hit on your own safe counts. A recruit\'s '
         + 'damage, a Hijack ride and a Sonic Boom all pay nothing: the kickback is only on the two '
         + 'things you aim yourself.',
       effects: [
         { tag: 'resource', label: 'The conversion', detail: '3 bullets for every 10 damage dealt with daggers or Spray, up to a magazine of 50. Damage short of a 10 is carried over to the next hit.' },
         { tag: 'resource', label: 'The magazine', detail: 'You start each match with 25 rounds. Pressing E with nothing loaded buys a 25-round reload for 1 money.' },
-        { tag: 'utility', label: 'Only your own weapons', detail: 'A recruit\'s damage, a stolen ultimate\'s damage, a ride and a Sonic Boom all pay 0. The kickback is on the 2 things you personally aim.' },
+        { tag: 'utility', label: 'Only your own weapons', detail: 'A recruit\'s damage, a ride and a Sonic Boom all pay 0. The kickback is on the 2 things you personally aim.' },
       ],
       notes: [
         'A recalled dagger is 18 damage, which is 3 bullets with 8 damage carried toward the next 3 — the Click is genuinely the Spray\'s ammunition supply rather than a separate ability.',
@@ -69,7 +69,7 @@ const subterfuge: ElementCodex = {
     'sub-cutter': {
       basics:
         'With fewer than three blades out, Click throws one: 8 damage to every body it passes through '
-        + 'at 1350 px/s, and then it plants where you aimed. At three out, Click recalls them all for '
+        + 'at 1350 px/s, trailing black and red, until it sticks in the wall. At three out, Click recalls them all for '
         + '18 damage each on the way home, once per body per blade — so three blades converging on '
         + 'somebody standing between you and them is 54. Each blade forgets what it has hit when the '
         + 'recall starts. The hand needs 0.38 seconds to come back between throws and 0.85 seconds '
@@ -77,7 +77,7 @@ const subterfuge: ElementCodex = {
         + 'feeds Kickbacks.',
       cast: 'Click. Under three out it throws one; at three out it recalls them all. No cooldown, but 0.38s between throws and 0.85s after a recall.',
       effects: [
-        { tag: 'damage', label: 'The throw', detail: '8 damage to each body it passes through at 1350 px/s, once per body, then it plants where you aimed.' },
+        { tag: 'damage', label: 'The throw', detail: '8 damage to each body it passes through at 1350 px/s, once per body, all the way to the wall, where it sticks.' },
         { tag: 'damage', label: 'The recall', detail: '18 damage each on the way home, once per body per blade — so 3 blades converging on somebody standing between you and them is 54.' },
         { tag: 'cost', label: 'The hand', detail: '0.38 seconds before the next throw, and 0.85 seconds empty-handed after a recall. The Click card shows the wait as a bar.' },
         { tag: 'utility', label: 'Three out', detail: 'The cap of 3 is what makes the ability a rhythm: throw, throw, throw, recall. Each blade forgets what it has hit when the recall starts.' },
@@ -89,7 +89,7 @@ const subterfuge: ElementCodex = {
           + 'daggers instead of 3 for 10 seconds, with the bar draining to show how long is left. It '
           + 'cannot be bought again until it runs out. A five-blade recall is up to 90 damage, and when '
           + 'the 10 seconds end the cap drops straight back to 3, so the next click with more than that '
-          + 'standing in the floor is a recall.',
+          + 'standing in the walls is a recall.',
         effects: [
           { tag: 'resource', label: 'The bar', detail: '2 money, clicked on the bar above the Click card. It cannot be bought again while it is running.', requiresUpgrade: 'click' },
           { tag: 'buff', label: 'Five out', detail: '5 daggers at once instead of 3, for 10 seconds. The bar drains to show how long is left.', requiresUpgrade: 'click' },
@@ -99,21 +99,21 @@ const subterfuge: ElementCodex = {
       },
       notes: [
         'The colours alternate deliberately, so a Subterfuge player can always tell which blades are theirs at a glance in a crowded recall.',
-        'Planted daggers are also what a level-3 Sniper\'s air strike aims by: one is a loose scatter, two is the line between them, three or more is the patch of floor they fence off.',
-        'The Crystal ultimate stolen with Q makes your clones throw daggers too, and those are extras beyond the three-blade cap.',
+        'Planted daggers are also what a level-3 Sniper\'s air strike aims by, and they stand in the walls: one is a loose scatter near that wall, two is the line across the room between them, three or more is everything they fence off.',
+        'Every blade crosses the whole room twice, so where you stand decides the line: put the enemy between you and the longest stretch of wall.',
       ],
     },
 
     'sub-spray': {
       basics:
-        'A held submachine gun: one hitscan round every 80ms inside a 15° cone out to 520px, 2 damage '
-        + 'each, roughly 25 damage a second on the trigger. The magazine holds 50, starting at 25, and '
+        'He pulls a Tommy gun out of his coat and holds the trigger: one bullet every 80ms inside a 15° cone, 2 damage '
+        + 'each, at 1500 px/s until it hits a body or a wall, roughly 25 damage a second on the trigger. The magazine holds 50, starting at 25, and '
         + 'Kickbacks refills it at 3 rounds per 10 damage dealt with daggers or Spray. Pressing E with '
         + 'nothing loaded buys a 25-round reload for 1 money instead of firing — there is no free '
         + 'reload anywhere in the kit. The 1s cooldown starts when you let go of the trigger.',
       cast: 'E, held. One round every 80ms while the trigger is down. 1s cooldown from letting go. Pressing it with nothing loaded buys a 25-round reload for 1 money instead of firing.',
       effects: [
-        { tag: 'damage', label: 'The round', detail: '2 damage, hitscan, out to 520px, inside a 15° cone. Roughly 25 damage a second while the trigger is held.' },
+        { tag: 'damage', label: 'The round', detail: '2 damage, a real bullet at 1500 px/s inside a 15° cone. It flies until it reaches a body or a wall, and stops at the first one. Roughly 25 damage a second while the trigger is held.' },
         { tag: 'resource', label: 'The magazine', detail: '50 rounds, starting at 25. Kickbacks refill it at 3 rounds per 10 damage dealt with daggers or Spray.' },
         { tag: 'resource', label: 'The reload', detail: '1 money for 25 rounds, bought by pressing E with nothing loaded. There is no free reload anywhere in the kit.' },
       ],
@@ -122,7 +122,7 @@ const subterfuge: ElementCodex = {
           'The 15° cone narrows continuously over about 8 seconds of unbroken fire to perfect accuracy '
           + 'at the end, and a gap of 0.45 seconds without firing drops the focus back to zero. The '
           + 'magazine is still 50. A money bar above the E card also sells Luxury Rounds: 2 money for 35 '
-          + 'rounds that deal 3 damage each, are fired before anything in the magazine and go exactly '
+          + 'silver rounds that deal 3 damage each, are fired before anything in the magazine and go exactly '
           + 'where they are pointed. They are held apart from the 50, and the bar cannot be bought again '
           + 'until all 35 are spent.',
         effects: [
@@ -142,15 +142,15 @@ const subterfuge: ElementCodex = {
     'sub-recruit': {
       basics:
         'Hires a Thug for 1 money. He steps out 46px from you on the side you are aiming, and stands '
-        + 'there for the rest of his contract: 1 damage a round from a Tommy gun every 140ms inside a '
-        + '15° cone out to 560px, a 25-round drum and a 5-second reload. Loyalty runs 40 seconds and '
+        + 'there for the rest of his contract: 1 damage a bullet from a Tommy gun every 140ms inside a '
+        + '15° cone at anyone within 560px, a 25-round drum and a 5-second reload. Loyalty runs 40 seconds and '
         + 'drains continuously; an enemy projectile that reaches him is stopped and costs him 2 seconds '
         + 'on top. You can have 3 recruits at a time, and a fourth press with the payroll full spends '
         + 'nothing. A Bribe refills a recruit\'s loyalty to 120% of its maximum, which is the only way '
         + 'to keep one past his contract. 1s cooldown.',
       cast: 'R, 1 money. 1s cooldown. He appears 46px from you toward the cursor and never moves. Refused, at no cost, with 3 recruits already out.',
       effects: [
-        { tag: 'summon', label: 'The Thug', detail: '1 money. Stands 46px from where you hired him and never walks: 1 damage a round every 140ms in a 15° cone out to 560px.' },
+        { tag: 'summon', label: 'The Thug', detail: '1 money. Stands 46px from where you hired him and never walks: 1 damage a bullet every 140ms in a 15° cone at anyone within 560px. His bullets are as fast and as real as yours, 1500 px/s, and stop at the first body.' },
         { tag: 'cost', label: 'The drum', detail: '25 rounds, gone in 3.5 seconds of firing, then a 5-second reload — about 3 damage a second over a whole cycle.' },
         { tag: 'resource', label: 'Loyalty', detail: '40 seconds, draining continuously. Every enemy projectile that hits him is stopped by him and costs 2 seconds on top.' },
         { tag: 'utility', label: 'Three on the payroll', detail: 'At most 3 recruits of any kind at once. Hiring with 3 out is refused and costs 0.' },
@@ -158,7 +158,8 @@ const subterfuge: ElementCodex = {
       ],
       upgrade: {
         basics:
-          'A money bar above the R card opens a short list of specialists at 2 money each, and like '
+          'A money bar above the R card opens a short list of specialists at 2 money each, with a book at the top of it that '
+          + 'shows all 4 mobsters and their 3 promotions (the MOBSTERS tab here is the same book). Like '
           + 'Thugs they stand where they are hired, each with the same 40 seconds of loyalty. The '
           + 'Enforcer carries a shotgun — 5 pellets of 2 every 0.9 seconds out to 230px, five shells '
           + 'and then a 4-second reload — and a shield, so projectiles cost him no loyalty at all. The '
@@ -226,53 +227,45 @@ const subterfuge: ElementCodex = {
       ],
     },
 
-    'sub-treachery': {
+    'sub-heist': {
       basics:
-        'Steals the enemy element\'s ultimate: whatever their Q does, you do. Most of the roster is '
-        + 'routed straight through their own ability, and about a dozen have bespoke crooked versions, '
-        + 'all listed below. It takes a 2-second channel of black fog before anything happens, the '
-        + 'longest telegraph on any ultimate in this bracket. Gunpowder and Rubber have no version at '
-        + 'all, and anything else the game cannot route prints 🚫 NO CONTRACT and is wasted. 40s '
-        + 'cooldown.',
-      cast: 'Q, ultimate. A 2-second channel, then it resolves. 40s cooldown.',
+        'A bank safe with 150 health drops in at the top of the screen. Your recruits shoot it before '
+        + 'anyone else while it is in their reach, and your daggers, bullets, blasts and rides all hurt '
+        + 'it; the enemy cannot. When it breaks it throws out 2 bundles of cash every 2 seconds, 3 times. '
+        + 'Each bundle is 1 money when you walk over it. Bundles never disappear, and one you have no '
+        + 'room for waits on the floor. The safe never leaves by itself, and you cannot call another '
+        + 'until it is open.',
+      cast: 'Q, ultimate. The safe lands at once. Refused, at no cost, while your last safe is still shut.',
       effects: [
-        { tag: 'utility', label: 'The theft', detail: 'Whatever the enemy element\'s Q does, you do. Most of the roster is routed straight through their own ability; about 12 have bespoke crooked versions.' },
-        { tag: 'cost', label: 'The channel', detail: '2 seconds of black fog before anything happens, which is the longest telegraph on any ultimate in this element\'s bracket.' },
-        { tag: 'cost', label: 'No contract', detail: 'Gunpowder and Rubber have no version at all — 2 elements — and anything else the game cannot route prints 🚫 NO CONTRACT and is wasted.' },
+        { tag: 'summon', label: 'The safe', detail: '150 health, at the top middle of the screen. It stops your bullets; daggers cut it once on the way out and once on the way back.' },
+        { tag: 'utility', label: 'The crew goes first for it', detail: 'Any recruit whose reach covers the safe shoots it until it breaks: 560px for a Thug, 230px for an Enforcer, 420px for a Medic, anywhere for a Sniper.' },
+        { tag: 'resource', label: 'The take', detail: '3 bursts of 2 bundles, at 2, 4 and 6 seconds after it breaks: 6 money.' },
+        { tag: 'resource', label: 'It keeps', detail: '0 bundles are ever lost. They stay on the floor until you walk over them with room in your wallet.' },
+        { tag: 'resource', label: 'Kickbacks', detail: 'Your own daggers and bullets earn 3 rounds for every 10 damage to the safe, the same as on an enemy.' },
       ],
-      variants: {
-        label: 'The crooked versions — what a stolen ultimate becomes',
-        variants: [
-          { emoji: '🕴️', name: 'Subterfuge (mirror)', description: 'Insider Trading — 3 money instantly, straight into the wallet, up to its cap.' },
-          { emoji: '⚙️', name: 'Metal', description: '+50 shield HP, and nothing else at all.' },
-          { emoji: '🌱', name: 'Growth', description: 'Two Thugs hired for free, as far as the three-recruit payroll has room. With it already full, every recruit\'s loyalty is refilled to 120% instead.' },
-          { emoji: '👻', name: 'Soul', description: 'Your recruits are ignited: they burn through loyalty 2 seconds faster per second, and go off for 20 damage in a 90px burning area when they finally quit.' },
-          { emoji: '🌿', name: 'Life', description: 'Linked — for 5 seconds, damage aimed at you is split across your recruits instead, at a cost of 0.15s of loyalty per point.' },
-          { emoji: '🎵', name: 'Sound', description: 'A disco ball for 12 seconds, firing every 3 seconds for 10 damage.' },
-          { emoji: '⚡', name: 'Electricity', description: 'Overcharged for 5 seconds: die inside the window and you come back at 25% health.' },
-          { emoji: '🧪', name: 'Venom', description: 'Acid falls on the entire screen for 8 seconds at a quarter strength — 1.5 damage every half second, everywhere.' },
-          { emoji: '🪨', name: 'Earth · Oil · Ice · Time · Light · Echo · Math', description: 'Routed straight into those kits — a golem, the train, Frozen Solid without the frost, Full Stop, a Supernova, a direct Eclipse and 42.' },
-          { emoji: '🚫', name: 'Gunpowder · Rubber', description: 'No contract. The ultimate is spent and nothing happens.' },
-        ],
-      },
       upgrade: {
         basics:
-          'For 8 seconds after a theft resolves, a money bar sits above the Q card, draining with the '
-          + 'window. Clicking it — or pressing Q again — runs the stolen ultimate once more for 2 money '
-          + 'out of the same wallet the reloads and recruits come from, with no second channel and no '
-          + 'cooldown, and as often inside the 8 seconds as you can pay for. It re-runs the stolen '
-          + 'element rather than rolling fresh, so a good theft is worth twice as much and a 🚫 NO '
-          + 'CONTRACT is worth nothing twice.',
+          'A money bar above the Q card puts 1 money into the next Heist, as often as you like up to 5, '
+          + 'and a green bar over it shows how much is in. Every note makes the safe tougher and better '
+          + 'paid: more health, one more bundle in every burst, and 20% of their loyalty back for all your '
+          + 'recruits when it breaks. From 3 money it brings security cameras, which sweep the floor and '
+          + 'shoot you while they can see you. From 2 the crew is promoted, and from 4 more men walk out '
+          + 'of the open vault. The green bar empties when you cast.',
         effects: [
-          { tag: 'utility', label: 'The window', detail: '8 seconds from the moment the theft resolves, shown as a draining money bar above the Q card. A recast does not reopen it.', requiresUpgrade: 'q' },
-          { tag: 'resource', label: 'The recast', detail: '2 money, by clicking the bar or pressing Q again. No second channel and no cooldown — a full wallet of 4 is 2 recasts inside one window.', requiresUpgrade: 'q' },
-          { tag: 'utility', label: 'Exactly the same effect', detail: 'It re-runs the stolen element, not a fresh roll — so a good theft is worth 2 of it and a 🚫 NO CONTRACT is worth nothing twice.', requiresUpgrade: 'q' },
+          { tag: 'resource', label: 'The pool', detail: '1 money a click, 5 at most. It is kept until the next Heist, and you can pay into it while a safe is still standing.', requiresUpgrade: 'q' },
+          { tag: 'cost', label: 'A better safe', detail: '150 health with nothing in, then 220, 300, 390, 490 and 600 for 1 to 5 money.', requiresUpgrade: 'q' },
+          { tag: 'cost', label: 'Security cameras', detail: '1 camera at 3 money, 2 at 4 and 3 at 5. Each sweeps a cone 330px long. Stay in it for 0.35 seconds and it fires a bolt for 4 damage every 0.6 seconds, slow enough to dodge. They die with the safe.', requiresUpgrade: 'q' },
+          { tag: 'resource', label: 'A bigger take', detail: '1 more bundle in each of the 3 bursts per money: 9, 12, 15, 18 and 21 in all.', requiresUpgrade: 'q' },
+          { tag: 'buff', label: 'Morale', detail: 'When it breaks, every recruit gets back 20% of his full loyalty per money, up to 120%.', requiresUpgrade: 'q' },
+          { tag: 'buff', label: 'Promotions', detail: 'When it breaks, every recruit goes up 1 level at 2 or 3 money, and 2 levels at 4 or 5. This does not need the F upgrade.', requiresUpgrade: 'q' },
+          { tag: 'summon', label: 'Men in the vault', detail: 'With the last burst, 2 Thugs at level 1 walk out at 4 money; an Enforcer, a Sniper and a Thug at level 2 at 5 money. They do not need room on the payroll.', requiresUpgrade: 'q' },
         ],
       },
       notes: [
-        'Two seconds of standing in black fog is a real commitment. A Subterfuge player casting Q has decided the next two seconds are survivable.',
-        'The mastery requirement is ten *different* elements, tracked as a persistent set across matches rather than a counter, so a favourite matchup only ever counts once.',
-        'On Retainer in a mirror match turns 2 money into 3, but only up to the wallet\'s cap — worth doing from an emptied wallet and a waste from a full one.',
+        'Hire first, then call the safe. 3 Thugs in reach take a bare safe down in about 17 seconds while you deal with the enemy.',
+        'The enemy cannot hurt your safe, but they can stand on the cash and make you come to them for it.',
+        'With 5 money in, the safe takes 600 damage. Air strikes, a tank and Luxury Rounds are what make that worth starting.',
+        'In the Perfect Void there is nothing to rob: there Q draws on the void instead, after 2 seconds of black fog.',
       ],
     },
   },
@@ -307,7 +300,7 @@ const subterfuge: ElementCodex = {
         + 'is also 5 more seconds of income before the tick starts being thrown away.',
       effects: [
         { tag: 'resource', label: 'The cap', detail: '4 money instead of 3, on the same 1-per-5-seconds income.' },
-        { tag: 'utility', label: 'Why it matters', detail: 'A full wallet now covers 2 of the 2-money purchases at once — a specialist and Luxury Rounds, or 2 retainer recasts — instead of 1 and change.' },
+        { tag: 'utility', label: 'Why it matters', detail: 'A full wallet now covers 2 of the 2-money purchases at once — a specialist and Luxury Rounds — instead of 1 and change.' },
         { tag: 'utility', label: 'The tank', detail: 'A Hijack is capped by what is in the wallet, and the tank costs 4. Without the fourth note the best ride you could ever charge is the 3-money sports car.' },
         { tag: 'utility', label: 'Less waste', detail: 'Income past the cap is lost, so a bigger cap is also 5 more seconds of grace before the tick starts being thrown away.' },
       ],

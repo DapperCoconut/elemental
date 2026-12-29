@@ -7,7 +7,7 @@ import { BossGesture, BossHold } from './BossRig';
  * The shared attack vocabulary. Every implementation returns how long the boss
  * is busy, so the choreographer can rest after it.
  *
- * Numbers start from the Disgraced King's tuned figures and defs override only
+ * The numbers here are the defaults and defs override only
  * flavour (a wider lane, more arms) — the dodgeability rules live in the
  * implementations and in BossToolkit's spawners, not in the tuning:
  * a quake's gap drifts by less than its half-width per ring, a minefield never

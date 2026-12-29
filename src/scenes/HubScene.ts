@@ -11,15 +11,15 @@ import { AUCTIONEER, AUCTIONEER_AT, AuctionStage } from '../hub/AuctionStage';
 import { Auction } from '../hub/HubAuction';
 import { CallId, callIn, CALLS, Calls } from '../hub/HubCalls';
 import { Duels, enterMine, fightBot, HubReturn } from '../hub/HubDuel';
-import { bedAt, bedsOpen, harvest, ripeCount, timeText } from '../hub/HubGarden';
+import { bedAt, bedsOpen, harvest, hasten, pollinate, ripeCount, timeText } from '../hub/HubGarden';
 import { crowdOf } from '../hub/HubLots';
 import { goodsName, shardId } from '../hub/HubGoods';
-import { ANGLER, BED_AT, bedNear, BLOCK, byBlock, byPool, CAVE, EXIT, GARDENER, inRing, isBotPlot, nearestWalkable, PIT, NORTH, PLOT_AT, POOL, Pt, RING, ringPoint, SHRINE, SPAWN, STALL_W, walkable, WORLD } from '../hub/HubMap';
+import { ANGLER, BED_AT, bedNear, BLOCK, byBlock, byPool, CAVE, EXIT, FIELD, GARDENER, isBotPlot, nearestWalkable, onField, PIT, NORTH, PLOT_AT, POOL, Pt, SHRINE, SPAWN, STALL_W, walkable, WORLD } from '../hub/HubMap';
 import { myCard, myPlot, setMyPlot } from '../hub/HubMe';
 import { Hub, HubListener } from '../hub/HubNet';
 import { installHubPay } from '../hub/HubPay';
 import { hubElement, hubName, setHubElement } from '../hub/HubSave';
-import type { DuelView, HubCard, Stall } from '../hub/HubTypes';
+import type { HubCard, Stall } from '../hub/HubTypes';
 import { Strollers } from '../hub/HubStroll';
 import { animateShrine, RITUAL_MS } from '../hub/ShrineArt';
 import { FISHERIES } from '../isles/content/stores';
@@ -27,15 +27,19 @@ import type { FisheryDef } from '../isles/IslesTypes';
 import { Fishing, WATER_TINT } from '../isles/world/Fishing';
 import { drawRing, RING as MARK } from '../isles/world/Rings';
 import { CRATES } from '../potions/Crates';
-import { bottleName } from '../potions/PotionDefs';
+import { bottleName, GROW_HOURS, typeOf, X_GROW_HOURS } from '../potions/PotionDefs';
+import { SplashHand, splashReach } from '../potions/SplashHand';
 import { poolIsle } from '../potions/PotionSave';
 import { Net } from '../network/NetworkManager';
 import { C, FONT_DISPLAY, FONT_UI, hex, mix } from '../ui';
+import { Football, startBall } from '../football/BallLobby';
+import { PitchView } from '../football/HubPitch';
+import { kicker, kickerPos, sideline } from '../football/Kickabout';
 import { startVoid, VoidLobby } from '../voidboss/VoidLobby';
 import type { HubHost, HubUiScene } from './HubUiScene';
 
 /**
- * The Hub: a market with stalls anyone can set up, a mine under it, and a coliseum beside it, shared live
+ * The Hub: a market with stalls anyone can set up, a mine under it, and a football pitch beside it, shared live
  * with whoever else is playing. This scene is the ground and the people on it; `HubUiScene` runs over it with the
  * menus, and `src/hub/` holds the rest (see docs/claude/hub.md).
  */
@@ -45,7 +49,6 @@ const PLATE = 9000;
 
 interface Actor { walker: TownWalker; plate: Phaser.GameObjects.Text; look: string; x: number; y: number; f: number; m: boolean; seen: boolean }
 interface Bubble { box: Phaser.GameObjects.Container; w: number; h: number; /** Its middle, from the one speaking. */ dx: number; until: number }
-interface Shot { x: number; y: number; to: Pt; t: number; c: number }
 interface StallArt { g: Phaser.GameObjects.Graphics; name: Phaser.GameObjects.Text; sig: string; uid: string }
 /** Without a `run` it is only something to read. */
 type Use = { label: string; run?: () => void };
@@ -64,10 +67,6 @@ export class HubScene extends Phaser.Scene {
   private bubbles = new Map<string, Bubble>();
   private stalls = new Map<number, StallArt>();
   private built = new Set<number>();
-  private shots: Shot[] = [];
-  private casts = new Map<string, number>();
-  /** Who is fighting on the sand this frame, for clicks and the challenge check. */
-  private fighters = new Set<string>();
   private groundFx!: Phaser.GameObjects.Graphics;
   private airFx!: Phaser.GameObjects.Graphics;
   private bars!: Phaser.GameObjects.Graphics;
@@ -84,7 +83,10 @@ export class HubScene extends Phaser.Scene {
   private strollers!: Strollers;
   private stage!: AuctionStage;
   private clicked = false;
+  /** A splash potion held out over the garden. */
+  splashHand: SplashHand | null = null;
   private lobby!: VoidLobby;
+  private pitch!: PitchView;
   /** A ritual at the shrine: the element, and how long it has been going. */
   private rite: { element: string; t: number } | null = null;
 
@@ -97,9 +99,9 @@ export class HubScene extends Phaser.Scene {
     // A duel's private line has done its job.
     if (Net.status !== 'idle') Net.disconnect();
     if (!allSelectableElements().some((e) => e.id === hubElement())) setHubElement('fire');
-    this.actors = new Map(); this.bubbles = new Map(); this.stalls = new Map(); this.built = new Set(); this.shots = []; this.casts = new Map(); this.fighters = new Set();
+    this.actors = new Map(); this.bubbles = new Map(); this.stalls = new Map(); this.built = new Set();
     this.use = null; this.cardSig = ''; this.cardAt = 0; this.lineKey = -1; this.going = false; this.rite = null;
-    this.me = back?.from === 'mine' ? { x: CAVE.x, y: PIT.y - PIT.ry - 26 } : back?.from === 'ring' ? { ...(last && inRing(last.x, last.y) ? last : { x: RING.x - 220, y: RING.y }) } : back?.from === 'void' ? { x: SHRINE.x, y: SHRINE.y + 60 } : { ...SPAWN };
+    this.me = back?.from === 'mine' ? { x: CAVE.x, y: PIT.y - PIT.ry - 26 } : back?.from === 'duel' ? { ...(last ?? SPAWN) } : back?.from === 'ball' ? { x: FIELD.x, y: FIELD.y + FIELD.h / 2 + 34 } : back?.from === 'void' ? { x: SHRINE.x, y: SHRINE.y + 60 } : { ...SPAWN };
     this.face = Math.PI / 2;
 
     bakeGround(this);
@@ -126,6 +128,7 @@ export class HubScene extends Phaser.Scene {
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = this.input.keyboard!.addKeys({ W: K.W, A: K.A, S: K.S, D: K.D, UP: K.UP, DOWN: K.DOWN, LEFT: K.LEFT, RIGHT: K.RIGHT, E: K.E, C: K.C }, false) as HubScene['keys'];
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.click(p));
+    this.splashHand = this.gardenHand();
 
     const host: HubHost = {
       changed: () => this.pushCard(),
@@ -134,9 +137,8 @@ export class HubScene extends Phaser.Scene {
       mine: () => this.go(() => enterMine(this)),
       ritual: (el) => this.ritual(el),
       fightBot: (id) => this.go(() => fightBot(this, id)),
-      stopFishing: () => { const was = this.fishing.busy; if (was) this.fishing.update(0, false, false, true); return was; },
+      stopFishing: () => { if (this.splashHand?.held) { this.splashHand.putAway(); return true; } const was = this.fishing.busy; if (was) this.fishing.update(0, false, false, true); return was; },
       call: (id) => this.callOut(id),
-      inRing: (uid) => (uid === Hub.uid ? inRing(this.me.x, this.me.y) : this.onSand(uid)),
     };
     this.scene.launch('HubUiScene', { host });
     this.scene.bringToTop('HubUiScene');
@@ -147,7 +149,10 @@ export class HubScene extends Phaser.Scene {
     Hub.enter(myCard(), this.pos());
     Duels.scene = this;
     this.lobby = new VoidLobby((id, slots) => this.go(() => startVoid(this, id, slots)));
+    this.pitch = new PitchView(this);
+    Football.open((id, slots) => this.kickOff(id, slots), () => !this.going && onField(this.me.x, this.me.y));
     this.events.once('shutdown', () => {
+      Football.close();
       last = { ...this.me };
       Hub.listeners.delete(this.listener);
       this.ui.events.off('said', this.said);
@@ -160,7 +165,7 @@ export class HubScene extends Phaser.Scene {
     this.time.delayedCall(60, () => {
       const ripe = ripeCount();
       if (!hubName()) this.ui.openName(true);
-      else if (back?.from === 'ring' && back.won !== undefined) this.ui.toast(back.won ? `You beat ${back.name}!${back.crate ? `   ${CRATES[back.crate].name} won` : ''}` : `${back.name} wins this one.`, back.won ? C.gold : C.frost);
+      else if (back?.from === 'duel' && back.won !== undefined) this.ui.toast(back.won ? `You beat ${back.name}!${back.crate ? `   ${CRATES[back.crate].name} won` : ''}` : `${back.name} wins this one.`, back.won ? C.gold : C.frost);
       else if (back?.from === 'void' && (back.unlocked || back.crate || back.note)) this.ui.toast([back.note, back.unlocked ? `${findElementDef(back.unlocked)?.name} is yours!` : back.crate ? `${CRATES[back.crate].name} won` : ''].filter(Boolean).join('   ·   '), back.unlocked || back.crate ? C.gold : C.blood);
       else if (back?.from === 'mine') {
         const found = [back.shard ? `the ${goodsName(shardId(back.shard))}` : '', back.fuel ? `${back.fuel} nightmare fuel` : '', back.corrupt ? `${back.corrupt} corrupt shards` : '', back.shards ? `${back.shards} shards` : '', back.potion ? `a ${bottleName(back.potion)}` : ''].filter(Boolean);
@@ -181,6 +186,12 @@ export class HubScene extends Phaser.Scene {
     this.going = true;
     Sfx.play('ui-click');
     start();
+  }
+
+  /** The match starts whatever you have open over the Hub. */
+  private kickOff(id: string, slots: Parameters<typeof startBall>[2]): void {
+    for (const s of this.game.scene.getScenes(true)) if (s.scene.key !== 'HubScene' && s.scene.key !== 'HubUiScene') this.scene.stop(s.scene.key);
+    this.go(() => startBall(this, id, slots));
   }
 
   private leave(): void {
@@ -246,14 +257,17 @@ export class HubScene extends Phaser.Scene {
     this.layStalls();
 
     for (const a of this.actors.values()) a.seen = false;
-    this.fighters.clear();
     this.bars.clear();
     const now = Hub.now;
     this.stand(Hub.uid, Hub.cardOf(Hub.uid)!, this.me.x, this.me.y, this.face, this.moving, delta, true);
     for (const b of BOTS) if (b.job === 'trader') { const p = botPos(b, now, Hub.gems); this.stand(b.id, botCard(b, now), p.x, p.y, p.f, p.m, delta).plate.setVisible(false); }
     this.regulars(now, delta);
     for (const o of Hub.others.values()) if (o.pos.z === 'hub' && o.pos.x > 0) this.stand(o.uid, o.card, o.pos.x, o.pos.y, o.pos.f, o.pos.m, delta);
-    this.bouts(now, delta);
+    for (const b of BOTS) if (b.job === 'player') {
+      // Off the grass while there is a match on it.
+      const live = this.pitch.match, p = live ? { ...sideline(b.id), f: Math.PI / 2 } : kickerPos(b.id, now);
+      this.stand(b.id, botCard(b, now), p.x, p.y, p.f, !live, delta);
+    }
     for (const [id, a] of this.actors) if (!a.seen) { a.walker.destroy(); a.plate.destroy(); this.actors.delete(id); }
 
     const line = botLine(now), placed: { x: number; y: number; w: number; h: number }[] = [];
@@ -278,14 +292,15 @@ export class HubScene extends Phaser.Scene {
     this.angler.update(delta, ANGLER.x, ANGLER.y, false, Math.PI / 2);
     this.gardener.update(delta, GARDENER.x, GARDENER.y, false, Math.PI / 2);
     this.garden(time);
+    this.splashHand?.update(delta);
     this.stage.update(time, delta);
     const water = this.water(), t = time / 1000;
     drawPoolWater(this.groundFx, WATER_TINT[water.kind], time);
     drawRing(this.groundFx, ANGLER.x, ANGLER.y + 8, 34, MARK.angler, t);
     drawRing(this.groundFx, GARDENER.x, GARDENER.y + 8, 34, MARK.angler, t);
     drawRing(this.groundFx, BLOCK.x, BLOCK.y + 42, 40, 0xe0566a, t);
-    drawRing(this.groundFx, RING.x - RING.rx - RING.wall - 58, RING.y, 40, MARK.fight, t);
     drawRing(this.groundFx, EXIT.x, EXIT.y, 62, MARK.ship, t);
+    this.pitch.update(time, delta, Math.abs(cam.scrollX + 480 - FIELD.x) < 860 && Math.abs(cam.scrollY + 320 - FIELD.y) < 640);
     this.shrine(time, delta);
     this.lobby.update(delta, this.me, this.strollers.all);
     if (this.going) return;
@@ -373,55 +388,6 @@ export class HubScene extends Phaser.Scene {
       const g = this.bars, y = a.y - 78 + Math.sin(t) * 3;
       g.fillStyle(0x3a2608, 1); g.fillTriangle(a.x - 9, y - 1, a.x + 9, y - 1, a.x, y + 11); g.fillStyle(0xffd23a, 1); g.fillTriangle(a.x - 6, y, a.x + 6, y, a.x, y + 8);
     }
-  }
-
-  // ── The coliseum ─────────────────────────────────────────────────────
-
-  private bouts(now: number, delta: number): void {
-    type Side = { uid: string; card: HubCard; x: number; y: number; hp: number; c: number };
-    const duels = new Map<string, Side[]>(), taken = new Set<string>();
-    const add = (id: string, s: Side): void => { duels.set(id, [...(duels.get(id) ?? []), s]); };
-    for (const o of Hub.others.values()) {
-      const d: DuelView | undefined = o.pos.z === 'ring' ? o.pos.d : undefined;
-      if (!d) continue;
-      add(d.id, { uid: o.uid, card: o.card, x: d.s ? 960 - o.pos.x : o.pos.x, y: o.pos.y, hp: d.hp, c: d.c });
-      const b = d.bot && getBot(d.bot.i);
-      if (b && !taken.has(b.id)) { taken.add(b.id); add(d.id, { uid: b.id, card: botCard(b, now), x: d.bot!.x, y: d.bot!.y, hp: d.bot!.hp, c: Math.floor(now / 1100) }); }
-    }
-    const regulars = BOTS.filter((b) => b.job === 'fighter');
-    const sparring = !regulars.some((b) => taken.has(b.id));
-    if (sparring) for (const b of regulars) { const p = botPos(b, now, Hub.gems); add('bots', { uid: b.id, card: botCard(b, now), x: p.x, y: p.y, hp: p.d!.hp, c: p.d!.c }); }
-    const order = [...duels.keys()].filter((k) => k !== 'bots').sort();
-    for (const [id, sides] of duels) {
-      const lane = id === 'bots' ? 0 : ((sparring ? 1 : 0) + (order.indexOf(id) % (sparring ? 2 : 3)));
-      const at = sides.map((s) => ringPoint(lane, s.x, s.y));
-      sides.forEach((s, i) => {
-        const p = at[i], foe = at[1 - i] ?? { x: RING.x, y: p.y }, down = s.hp <= 0;
-        const a = this.stand(s.uid, s.card, p.x, p.y, Math.atan2(foe.y - p.y, foe.x - p.x), !down, delta);
-        this.fighters.add(s.uid);
-        a.walker.container.setAlpha(down ? 0.45 : 1);
-        const g = this.bars, col = findElementDef(s.card.element)?.color ?? 0xffffff;
-        g.fillStyle(0x0c0a18, 0.85); g.fillRoundedRect(a.x - 25, a.y - 48, 50, 7, 3); g.fillStyle(s.hp > 0.35 ? 0x6ae08a : 0xe8603c, 1); if (s.hp > 0) g.fillRoundedRect(a.x - 24, a.y - 47, 48 * s.hp, 5, 2);
-        a.plate.setY(a.y - 52);
-        const seen = this.casts.get(s.uid);
-        if (seen !== undefined && s.c > seen && !down && at[1 - i]) this.shots.push({ x: a.x, y: a.y - 18, to: { x: foe.x, y: foe.y - 18 }, t: 0, c: col });
-        this.casts.set(s.uid, s.c);
-      });
-    }
-    const g = this.bars;
-    for (const s of this.shots) {
-      s.t += delta / 330;
-      const k = Math.min(1, s.t), x = s.x + (s.to.x - s.x) * k, y = s.y + (s.to.y - s.y) * k;
-      if (s.t < 1) { g.lineStyle(4, s.c, 0.3); g.lineBetween(x, y, x - (s.to.x - s.x) * 0.13, y - (s.to.y - s.y) * 0.13); g.fillStyle(s.c, 0.4); g.fillCircle(x, y, 8); g.fillStyle(mix(s.c, 0xffffff, 0.5), 1); g.fillCircle(x, y, 4.5); }
-      else { const q = (s.t - 1) * 2; g.lineStyle(3 * (1 - q) + 0.5, mix(s.c, 0xffffff, 0.4), 1 - q); g.strokeCircle(s.to.x, s.to.y, 6 + q * 18); }
-    }
-    this.shots = this.shots.filter((s) => s.t < 1.5);
-  }
-
-  private onSand(uid: string): boolean {
-    if (this.fighters.has(uid)) return !!getBot(uid);
-    const a = this.actors.get(uid);
-    return !!a && inRing(a.x, a.y);
   }
 
   // ── The market ───────────────────────────────────────────────────────
@@ -530,6 +496,28 @@ export class HubScene extends Phaser.Scene {
     });
   }
 
+  /** Beds a bottle breaking here would do something for. Pollen only ever lands on the nearest plant. */
+  private splashed(key: string, x: number, y: number): number[] {
+    const bees = typeOf(key) === 'pollen', far = (i: number): number => Math.hypot(BED_AT[i].x - x, BED_AT[i].y - 12 - y);
+    const near = BED_AT.map((_, i) => i).filter((i) => { const b = i < bedsOpen() ? bedAt(i) : null; return !!b?.left && far(i) < splashReach(key) + 18; });
+    return bees ? near.sort((a, b) => far(a) - far(b)).slice(0, 1) : near;
+  }
+
+  private gardenHand(): SplashHand {
+    return new SplashHand({
+      scene: this, depth: PLATE + 10,
+      from: () => this.me,
+      why: (key) => (typeOf(key) === 'blast' ? 'It is for the rocks down the mine.' : typeOf(key) === 'weaken' ? 'It is for a campaign foe, before the fight.' : this.going || this.rite || this.fishing.busy || this.ui.isOpen ? 'Not right now.' : null),
+      waste: (key, x, y) => { const on = this.splashed(key, x, y); return !on.length ? 'Nothing growing there' : typeOf(key) === 'pollen' && bedAt(on[0])!.bees ? 'Already pollinated' : null; },
+      land: (key, x, y) => {
+        const on = this.splashed(key, x, y);
+        if (typeOf(key) === 'pollen') { if (on.length && pollinate(on[0])) this.ui.toast(`Bees have found the ${bedAt(on[0])!.seed.name.replace(/ Seed$/, '')} plant: it will bear double.`, 0xffcf3a); return; }
+        const n = hasten(on, key.endsWith(':x')), ripe = on.filter((i) => bedAt(i)?.left === 0).length;
+        if (n) { Sfx.play('ui-equip'); this.ui.toast(`${n} ${n === 1 ? 'plant' : 'plants'} grew ${key.endsWith(':x') ? X_GROW_HOURS : GROW_HOURS} hours at once${ripe ? `. ${ripe === n ? (n === 1 ? 'It is' : 'All are') : `${ripe} of them ${ripe === 1 ? 'is' : 'are'}`} ripe` : ''}.`, C.verdant); }
+      },
+    });
+  }
+
   private useBed(i: number): Use {
     if (i >= bedsOpen()) return { label: 'Overgrown. The gardener can clear another bed.' };
     const bed = bedAt(i);
@@ -559,6 +547,7 @@ export class HubScene extends Phaser.Scene {
     if (Math.abs(x - SHRINE.x) < 130 && y > SHRINE.y - 34 && y < SHRINE.y + 62) return { label: 'Use the shrine', run: () => this.ui.openShrine() };
     if (Math.hypot(x - ANGLER.x, (y - ANGLER.y) * 1.4) < 72) return { label: 'Talk to the angler', run: () => this.ui.openAngler() };
     if (Math.hypot(x - GARDENER.x, (y - GARDENER.y) * 1.4) < 60) return { label: 'Talk to the gardener', run: () => this.ui.openGarden() };
+    if (onField(x, y)) return this.useField();
     const caller = this.strollers.all.filter((w) => Calls.waiting(w.bot.id) && Math.hypot(w.x - x, w.y - y) < 110).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     if (caller) return { label: `Talk to ${caller.bot.name}`, run: () => this.ui.openVisit(caller.bot.id) };
     if (byBlock(x, y)) return { label: !Hub.lot ? 'Auction something off' : Auction.isMine ? 'See your lot' : `Bid on the ${goodsName(Hub.lot.it.id)}`, run: () => this.ui.openAuction() };
@@ -576,11 +565,18 @@ export class HubScene extends Phaser.Scene {
     for (const [uid, a] of this.actors) { const d = Math.hypot(a.x - x, a.y - y); if (uid !== Hub.uid && d < bd) { bd = d; best = uid; } }
     if (!best) return null;
     const uid = best, name = Hub.cardOf(uid)?.name ?? 'them';
-    return { label: inRing(x, y) && this.onSand(uid) ? `Challenge ${name}` : `Meet ${name}`, run: () => this.ui.openProfile(uid) };
+    return { label: `Meet ${name}`, run: () => this.ui.openProfile(uid) };
+  }
+
+  private useField(): Use {
+    const s = Football.state, left = s ? Math.ceil(s.left / 1000) : 0;
+    if (Football.seat >= 0) return { label: `See both sides   ·   starts in ${left}s`, run: () => this.ui.openFootball() };
+    if (s && Football.full) return { label: 'Both sides are full' };
+    return { label: s ? `Join the match   ·   ${Football.people} of 6, starts in ${left}s` : 'Play football', run: () => { Football.join(); this.ui.openFootball(); } };
   }
 
   private click(p: Phaser.Input.Pointer): void {
-    if (this.ui.blocking || this.going || p.rightButtonDown()) return;
+    if (this.ui.blocking || this.going || this.splashHand?.captures() || p.rightButtonDown()) return;
     if (this.fishing.busy) { this.clicked = true; return; }
     if (Math.hypot(ANGLER.x - p.worldX, ANGLER.y - 16 - p.worldY) < 34) { this.ui.openAngler(); return; }
     if (Math.hypot(GARDENER.x - p.worldX, GARDENER.y - 16 - p.worldY) < 34) { this.ui.openGarden(); return; }

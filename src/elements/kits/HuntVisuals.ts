@@ -98,39 +98,12 @@ export const SILVER_TONES: HuntTones = {
 export const tonesFor = (owner: 'player' | 'npc'): HuntTones =>
   (owner === 'player' ? HUNTER_TONES : NPC_TONES);
 
-// ── Beastling (mastery) ───────────────────────────────────────────────────
-
-/** A warm, friendly brown pup, reddened and swollen under a Blood Moon. */
-const PUP_COAT = 0x8b5a2b;
-const PUP_COAT_MOON = 0xa4442c;
-const PUP_BELLY = 0xc99a63;
-const PUP_BELLY_MOON = 0xd07a5e;
-const PUP_MUZZLE = 0xe8cba6;
-const PUP_EAR = 0x6b4423;
-const PUP_EAR_MOON = 0x7d2e22;
-export const PUP_MOON_SCALE = 1.4;
-
 // ── Weak Points (mastery) ─────────────────────────────────────────────────
 
 /** Half-width of the wedge. The kit measures hits against this too, so it lives here. */
 export const WEAK_HALF_ANGLE = Math.PI / 6;   // 30° either side
 const WEAK_INNER_R = 24;
 const WEAK_OUTER_R = 54;
-
-/** Everything `HuntFx.drawBeastling` needs about the pup that is not its position. */
-export interface BeastlingPose {
-  /** Radians. Only its sign matters — the whole rig mirrors rather than rotating. */
-  heading: number;
-  /** Stride phase, advanced by distance walked. Drives legs, bob and ear lag. */
-  gait: number;
-  tailPhase: number;
-  earLag: number;
-  /** Absolute timestamps, compared against the `t` passed in. */
-  blinkUntil: number;
-  lungeUntil: number;
-  /** A grenade clamped in its jaws. */
-  carrying: boolean;
-}
 
 // ── The primitive ─────────────────────────────────────────────────────────
 
@@ -1495,12 +1468,12 @@ export class HuntFx extends FxBase {
   static drawGrenade(
     g: Phaser.GameObjects.Graphics, tint: HuntColorFn, tones: HuntTones,
     x: number, y: number, t: number, fuseLeft: number, isHeal: boolean,
-    spin = 0, settled = false,
+    spin = 0, settled = false, red = false,
   ): void {
     const urgency = Phaser.Math.Clamp(1 - fuseLeft / 3000, 0, 1);
     const panic = Phaser.Math.Clamp(1 - fuseLeft / 900, 0, 1);
-    const shell = isHeal ? 0x2f4a24 : HUNT.hide;
-    const trim = isHeal ? 0x44cc44 : tones.wound;
+    const shell = red ? 0xc41c1c : isHeal ? 0x2f4a24 : HUNT.hide;
+    const trim = red ? 0xff9a80 : isHeal ? 0x44cc44 : tones.wound;
     // The last second: a hard triple strobe instead of the lazy pulse.
     const beat = panic > 0
       ? Math.max(0.55 + 0.45 * Math.sin(t * 10), Math.pow(Math.abs(Math.sin(t * 22)), 0.35))
@@ -1521,12 +1494,12 @@ export class HuntFx extends FxBase {
       for (let col = -1; col <= 1; col++) {
         if (col === 0) continue;
         const [px, py] = P(col * 4.4, row * 5.6);
-        g.fillStyle(tint(row === 0 ? tones.crust : HUNT.pitch), 0.5);
+        g.fillStyle(tint(red ? 0x8a1010 : row === 0 ? tones.crust : HUNT.pitch), 0.5);
         g.fillRoundedRect(px - 3.4, py - 2.4, 6.8, 4.8, 1.6);
       }
     }
     // Scored seams, so the plates read as cast metal rather than painted squares.
-    g.lineStyle(1, tint(HUNT.pitch), 0.9);
+    g.lineStyle(1, tint(red ? 0x5a0808 : HUNT.pitch), red ? 0.6 : 0.9);
     for (let i = -1; i <= 1; i++) {
       const [ax, ay] = P(-9, i * 5.6);
       const [bx, by] = P(9, i * 5.6);
@@ -2131,165 +2104,6 @@ export class HuntFx extends FxBase {
     gfx.moveTo(px, py - 6); gfx.lineTo(px, py - 2);
     gfx.moveTo(px, py + 2); gfx.lineTo(px, py + 6);
     gfx.strokePath();
-  }
-
-  /**
-   * The mastery beastling, drawn from scratch every frame: gait-bobbed legs, floppy ears that
-   * lag the turn, a wagging tail, a blinking face, and a Blood Moon variant that is bigger,
-   * redder, and dripping.
-   *
-   * Deliberately not routed through `tint` — the pup is a warm brown animal rather than an
-   * element effect, and a skin palette recolouring it would read as a different creature.
-   */
-  static drawBeastling(
-    g: Phaser.GameObjects.Graphics,
-    x: number, y: number, t: number, moon: boolean, pose: BeastlingPose,
-  ): void {
-    g.clear();
-
-    const s = (moon ? PUP_MOON_SCALE : 1) * (t < pose.lungeUntil ? 1.12 : 1);
-    const flip = Math.cos(pose.heading) < 0 ? -1 : 1;
-    const cx = x;
-    const bob = Math.sin(pose.gait) * 1.4 * s;
-    const cy = y + bob;
-
-    const coat = moon ? PUP_COAT_MOON : PUP_COAT;
-    const belly = moon ? PUP_BELLY_MOON : PUP_BELLY;
-    const ear = moon ? PUP_EAR_MOON : PUP_EAR;
-
-    g.fillStyle(0x000000, 0.22);
-    g.fillEllipse(cx, y + 13 * s, 26 * s - bob, 7 * s);
-
-    // Tail: four tapering segments curling up off the rump.
-    const wag = Math.sin(pose.tailPhase) * 0.5;
-    let tx = cx - 13 * s * flip;
-    let ty = cy - 4 * s;
-    let tang = (flip > 0 ? Math.PI : 0) - 0.35 * flip + wag;
-    for (let seg = 0; seg < 4; seg++) {
-      const len = (5.2 - seg * 0.8) * s;
-      const nx = tx + Math.cos(tang) * len;
-      const ny = ty + Math.sin(tang) * len;
-      g.lineStyle((5.2 - seg * 0.95) * s, coat, 1);
-      g.beginPath();
-      g.moveTo(tx, ty);
-      g.lineTo(nx, ny);
-      g.strokePath();
-      tx = nx; ty = ny;
-      tang += 0.62 * flip;
-    }
-    g.fillStyle(PUP_MUZZLE, 1);
-    g.fillCircle(tx, ty, 1.9 * s);
-
-    const legPairs: Array<[number, number]> = [
-      [-9 * s * flip, 0], [-6 * s * flip, Math.PI],
-      [7 * s * flip, Math.PI], [10 * s * flip, 0],
-    ];
-    for (const [ox, phase] of legPairs) {
-      const swing = Math.sin(pose.gait * 2 + phase);
-      g.fillStyle(coat, 1);
-      g.fillRoundedRect(cx + ox - 2 * s, cy + 4 * s, 4 * s, (7 + swing * 1.6) * s, 2 * s);
-      g.fillStyle(PUP_MUZZLE, 1);
-      g.fillEllipse(cx + ox, cy + (11.5 + swing * 1.6) * s, 5 * s, 3 * s);
-    }
-
-    g.fillStyle(coat, 1);
-    g.fillEllipse(cx, cy, 30 * s, 19 * s);
-    g.fillStyle(belly, 1);
-    g.fillEllipse(cx, cy + 4 * s, 22 * s, 9 * s);
-    g.fillStyle(ear, 0.55);
-    g.fillEllipse(cx - 5 * s * flip, cy - 5 * s, 9 * s, 5 * s);
-    g.fillEllipse(cx + 6 * s * flip, cy - 4 * s, 6 * s, 4 * s);
-
-    const collarX = cx + 10 * s * flip;
-    g.lineStyle(2.4 * s, 0xaa2233, 1);
-    g.beginPath();
-    g.arc(collarX, cy - 1 * s, 8 * s, flip > 0 ? -1.15 : Math.PI - 1.15, flip > 0 ? 1.15 : Math.PI + 1.15, false);
-    g.strokePath();
-    g.fillStyle(0xffcc44, 1);
-    g.fillCircle(collarX + 2 * s * flip, cy + 7.5 * s, 2.2 * s);
-
-    const hx = cx + 15 * s * flip;
-    const hy = cy - 6 * s + Math.sin(pose.gait) * 0.8 * s;
-
-    const drawEar = (hingeDx: number, swing: number, shade: number, len: number, wide: number) => {
-      const bx = hx + hingeDx * s * flip;
-      const by = hy - 7 * s;
-      const a = Math.PI / 2 + swing;
-      const midX = bx + Math.cos(a) * len * 0.55 * s * flip - wide * 0.3 * s * flip;
-      const midY = by + Math.sin(a) * len * 0.55 * s;
-      const tipX = bx + Math.cos(a) * len * s * flip;
-      const tipY = by + Math.sin(a) * len * s;
-      g.fillStyle(shade, 1);
-      g.beginPath();
-      g.moveTo(bx - wide * 0.5 * s, by);
-      g.lineTo(bx + wide * 0.5 * s, by + 1 * s);
-      g.lineTo(midX + wide * 0.45 * s, midY);
-      g.lineTo(tipX, tipY);
-      g.lineTo(midX - wide * 0.5 * s, midY);
-      g.closePath();
-      g.fillPath();
-      g.fillCircle(tipX, tipY, wide * 0.42 * s);
-    };
-
-    drawEar(-1, pose.earLag * 0.6 - 0.22, 0x4e3018, 12, 7);
-
-    g.fillStyle(coat, 1);
-    g.fillCircle(hx, hy, 10 * s);
-    g.fillStyle(belly, 0.35);
-    g.fillEllipse(hx + 2 * s * flip, hy - 4 * s, 11 * s, 6 * s);
-
-    const mx = hx + 6 * s * flip;
-    const my = hy + 3 * s;
-    g.fillStyle(PUP_MUZZLE, 1);
-    g.fillEllipse(mx, my, 12 * s, 8 * s);
-    g.fillStyle(0x241a12, 1);
-    g.fillEllipse(mx + 4 * s * flip, my - 1 * s, 4 * s, 3 * s);
-
-    const eyeY = hy - 1.5 * s;
-    for (const side of [-1, 1]) {
-      const ex = hx + (side === 1 ? 4.5 : -1.5) * s * flip;
-      if (t < pose.blinkUntil) {
-        g.lineStyle(1.4 * s, 0x241a12, 1);
-        g.beginPath();
-        g.moveTo(ex - 2.2 * s, eyeY); g.lineTo(ex + 2.2 * s, eyeY);
-        g.strokePath();
-        continue;
-      }
-      if (moon) {
-        g.fillStyle(0xff3322, 0.35);
-        g.fillCircle(ex, eyeY, 4.4 * s);
-      }
-      g.fillStyle(moon ? 0x3a0e08 : 0xfdf3e0, 1);
-      g.fillCircle(ex, eyeY, 3 * s);
-      g.fillStyle(moon ? 0xff4433 : 0x241a12, 1);
-      g.fillCircle(ex + 0.5 * s * flip, eyeY, 2 * s);
-      g.fillStyle(0xffffff, 0.95);
-      g.fillCircle(ex + 1.1 * s * flip, eyeY - 1 * s, 0.9 * s);
-    }
-
-    drawEar(-3.5, pose.earLag, ear, 15, 8.5);
-
-    // Carried grenade, clamped in the jaws.
-    if (pose.carrying) {
-      const gx = mx + 8 * s * flip;
-      const gy = my + 3 * s;
-      g.fillStyle(0x3c4a1f, 1);
-      g.fillCircle(gx, gy, 6 * s);
-      g.lineStyle(1.4 * s, 0xff8800, 1);
-      g.strokeCircle(gx, gy, 6 * s);
-      g.fillStyle(0x776655, 1);
-      g.fillRect(gx - 1.2 * s, gy - 9 * s, 2.4 * s, 4 * s);
-      g.fillStyle(0xffdd44, 0.7 + 0.3 * Math.sin(t / 70));
-      g.fillCircle(gx, gy - 9 * s, 2 * s);
-    }
-
-    if (moon) {
-      g.lineStyle(1.5, 0xcc2222, 0.35 + 0.2 * Math.sin(t / 220));
-      g.strokeCircle(cx, cy, 24 * s);
-      g.fillStyle(0xaa1111, 0.7);
-      g.fillCircle(mx + 3 * s * flip, my + 6 * s + (t / 12 % 6), 1.6 * s);
-      g.fillCircle(mx - 2 * s * flip, my + 5 * s + ((t / 15 + 3) % 6), 1.2 * s);
-    }
   }
 }
 

@@ -1,3 +1,4 @@
+import { islesReady } from '../../../isles/IslesLoad';
 import { getArea } from '../../../isles/IslesRegistry';
 import { NAV_H, NAV_W } from '../JourneyNav';
 import type { JourneyDef, ScreenDef } from '../JourneyTypes';
@@ -6,9 +7,20 @@ import type { JourneyDef, ScreenDef } from '../JourneyTypes';
  * Brandmark was written for 960×640 rooms. This gives each of its windows the extra floor round the
  * outside, moves everything in it to match, and takes the way out to the new edge. New isles are
  * written at full size and never need it.
+ *
+ * It reads the isle's own areas, which are downloaded after the game starts, so it is worked out when first asked for.
  */
 export function widen(j: JourneyDef): JourneyDef {
-  return { ...j, sections: j.sections.map((s) => ({ ...s, screens: s.screens.map(widenScreen) })) };
+  let done: JourneyDef['sections'] | null = null;
+  return {
+    ...j,
+    get sections() {
+      if (done) return done;
+      const wide = j.sections.map((s) => ({ ...s, screens: s.screens.map(widenScreen) }));
+      if (islesReady()) done = wide;
+      return wide;
+    },
+  };
 }
 
 function widenScreen(def: ScreenDef): ScreenDef {

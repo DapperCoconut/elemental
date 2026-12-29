@@ -22,7 +22,7 @@ const CURRENCIES: Currency[] = [
   { id: 'fuel', name: 'Nightmare fuel', icon: 'flame', color: 0xa66ae0, get: PlayerData.getNightmareFuel },
   {
     id: 'divine', name: 'Divine nuclei', icon: 'star', color: 0xc98aff, get: PlayerData.getDivineNuclei,
-    known: () => PlayerData.isKingDefeated() || PlayerData.getDivineNuclei() > 0,
+    known: () => PlayerData.isVenomDefeated() || PlayerData.getDivineNuclei() > 0,
   },
   {
     id: 'element', name: 'Element shards', icon: 'rock', color: C.verdant, get: PlayerData.getElementShardTotal,

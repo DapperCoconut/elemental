@@ -71,7 +71,7 @@ function potions(h: BagHost, top: number): void {
     if (over) bagText(h, c.x + 16, y, `Too many potions: you would take ${over * TOXIC_TAKEN}% more damage and lose ${(over * TOXIC_DRAIN).toFixed(1)} HP a second.`, 12, T.bad, { wrap: c.w - 32 });
     const thrown = useOf(key) === 'splash', why = thrown && h.splash ? h.splash.why(key) : h.place === 'fight' ? 'Not during a fight.' : Potions.drinkBlocker(key), hub = h.place === 'hub', by = bottom - 28;
     if (why) bagText(h, c.x + c.w / 2, by, why, 12, T.dim, { ox: 0.5, oy: 0.5, wrap: c.w - (hub ? 140 : 30) }).setX(c.x + (hub ? (c.w - 100) / 2 : c.w / 2));
-    else if (thrown) bagButton(h, c.x + c.w / 2, by, c.w - 40, 'HOLD OUT', 0xff7a5a, () => { h.splash!.hold(key); h.close?.(); });
+    else if (thrown) bagButton(h, c.x + (hub ? (c.w - 100) / 2 : c.w / 2), by, hub ? c.w - 130 : c.w - 40, 'HOLD OUT', 0xff7a5a, () => { h.splash!.hold(key); h.close?.(); });
     else bagButton(h, c.x + (hub ? (c.w - 100) / 2 : c.w / 2), by, hub ? c.w - 130 : c.w - 40, 'DRINK', over ? C.blood : 0xe07aff, () => drink(h, key));
     if (hub) bagButton(h, c.x + c.w - 60, by, 92, `SELL +${hubPays(key)}`, C.gold, () => { if (Potions.takePotion(key)) { PlayerData.addShards(hubPays(key), true); Sfx.play('money'); bagSay(h, `Sold for ${hubPays(key)} shards.`); h.render(); } }, { size: 11 });
   } else if (keys.length) bagText(h, c.x + c.w / 2, (top + bottom) / 2, 'Press a potion to see the sizes you have.', 13, T.dim, { ox: 0.5, oy: 0.5, wrap: c.w - 40 });
@@ -140,5 +140,5 @@ function shards(h: BagHost, top: number): void {
     drawElementShard(h.g, cx, cy - rh * 0.12, rh * 0.24, el?.color ?? 0xffffff, n ? 1 : 0.2);
     bagText(h, cx, cy + rh * 0.32, n ? `${el?.name ?? id} ${n}` : el?.name ?? id, 9, n ? T.bright : T.faint, { ox: 0.5, oy: 0.5, depth: DEPTH.content });
   });
-  bagText(h, x + w / 2, h.box.y + h.box.h - 20, 'Found in the Hub\'s mine, and Wax in its garden. The shrine turns them into elements.', 11, T.dim, { ox: 0.5, oy: 0.5 });
+  bagText(h, x + w / 2, h.box.y + h.box.h - 20, 'Put one in the Hub\'s shrine and attune it: the element is yours.', 11, T.dim, { ox: 0.5, oy: 0.5 });
 }

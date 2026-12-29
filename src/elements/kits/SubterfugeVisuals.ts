@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { TOMMY_FORE, TOMMY_GRIP, drawTommyGun } from './SubterfugeHeistVisuals';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
 
 /**
@@ -666,8 +667,21 @@ export class SubterfugeFx extends FxBase {
   static drawDagger(
     g: Phaser.GameObjects.Graphics, tint: SubColorFn,
     x: number, y: number, angle: number, state: 'flying' | 'planted' | 'returning',
-    trim: number, t: number, alpha: number,
+    trim: number, t: number, alpha: number, inWall = false,
   ): void {
+    if (state === 'planted' && inWall) {
+      // Buried to the guard in the wall it was thrown at, still humming.
+      const a = angle + Math.sin(t * 38) * 0.03;
+      g.fillStyle(tint(SUB.ink), alpha * 0.55);
+      g.fillCircle(x + Math.cos(angle) * 8, y + Math.sin(angle) * 8, 5);
+      g.lineStyle(1.2, tint(SUB.scarlet), alpha * 0.6);
+      for (let i = -1; i <= 1; i++) {
+        const c = angle + Math.PI + i * 0.9;
+        g.lineBetween(x + Math.cos(angle) * 8, y + Math.sin(angle) * 8, x + Math.cos(angle) * 8 + Math.cos(c) * 9, y + Math.sin(angle) * 8 + Math.sin(c) * 9);
+      }
+      stiletto(g, tint, x - Math.cos(angle) * 3, y - Math.sin(angle) * 3, a, 24, trim, alpha);
+      return;
+    }
     if (state === 'planted') {
       // Stuck point-first in the floor, quivering, casting a shadow.
       g.fillStyle(tint(SUB.ink), alpha * 0.35);
@@ -978,6 +992,9 @@ export class SubterfugeAvatar extends BaseAvatar {
   private accent: number;
   /** Cigarette burn, 0–1, or -1 when nothing is lit. */
   private cig = -1;
+  /** The Tommy gun: how far out of the coat it is, and what the kit last said about it. */
+  private tommyOut = 0;
+  private tommy: { firedAgoMs: number; silver: boolean; empty: boolean } | null = null;
 
   constructor(scene: Phaser.Scene, tint: SubColorFn, owner: 'player' | 'npc' = 'player', depth = 6) {
     super(scene, tint, depth, SUB_AVATAR);
@@ -992,6 +1009,15 @@ export class SubterfugeAvatar extends BaseAvatar {
   setWallet(v: number): void { void v; }
   /** Burn remaining on the lit cigarette, 0–1; -1 for none. */
   setCigarette(v: number): void { this.cig = v; }
+
+  /** The gun is in his hands while this is set, and goes back under the coat when it is null. */
+  setTommy(o: { firedAgoMs: number; silver: boolean; empty: boolean } | null, angle: number): void {
+    if (o) this.tommy = o;
+    this.tommyOut = Phaser.Math.Clamp(this.tommyOut + (o ? 0.14 : -0.12), 0, 1);
+    if (this.tommyOut <= 0) this.tommy = null;
+    if (o) this.setHold('tommy', angle);
+    else if (this.hold === 'tommy') { if (this.tommyOut <= 0) this.setHold(null); else this.setHold('tommy', angle); }
+  }
 
   /**
    * Mastery tell — the boss: the brim widens, the band turns gold with diamond studs and
@@ -1014,6 +1040,13 @@ export class SubterfugeAvatar extends BaseAvatar {
 
   /** Hands drawn in low and together — counting a roll of notes. */
   protected extraHoldPose(hold: ArmHold, side: number, idle: ArmPose): ArmPose | null {
+    if (hold === 'tommy') {
+      // One hand on the pistol grip, the other on the foregrip; both ride the kick.
+      const p = side > 0 ? TOMMY_GRIP : TOMMY_FORE;
+      const flip = Math.cos(this.holdAngle) < 0 ? -1 : 1;
+      const back = this.tommy && this.tommy.firedAgoMs < 90 ? 4 : 0;
+      return { ang: this.holdAngle + Math.atan2(p.y * flip, p.x), dist: Math.hypot(p.x, p.y) - back, scale: idle.scale * 0.92 };
+    }
     if (hold !== 'brace') return null;
     const count = 0.5 + 0.5 * Math.sin(this.t * 6);
     return {
@@ -1122,6 +1155,11 @@ export class SubterfugeAvatar extends BaseAvatar {
         g.fillStyle(tint(SUB.white), alpha * (on ? 1 : 0.55));
         g.fillCircle(x + k * crown * 0.26, rootY - 2, on ? 1.4 : 0.9);
       }
+    }
+
+    // The Tommy gun, over the body and under the hat's shadow.
+    if (this.tommy && this.tommyOut > 0) {
+      drawTommyGun(g, tint, x, y, this.holdAngle, this.t, alpha, { out: this.tommyOut, mastered: m, ...this.tommy });
     }
 
     // Gold signet ring on each hand.

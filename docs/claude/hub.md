@@ -1,6 +1,6 @@
 # The Hub
 
-TitleScene's first door. A market in the middle, a mine below it, a shrine at its west end, a coliseum to its right, bots so it is never empty,
+TitleScene's first door. A market in the middle, a mine below it, a shrine at its west end, a football pitch to its right, bots so it is never empty,
 and whoever else is playing. No server: PeerJS rooms with known ids.
 
 ## Files
@@ -14,7 +14,7 @@ and whoever else is playing. No server: PeerJS rooms with known ids.
 | `hub/HubWorth.ts` | What everything is worth, and how long it takes to sell at a price |
 | `hub/HubBarter.ts`, `scenes/hub/TradePanel.ts` | Trading face to face; its table |
 | `hub/HubDuel.ts` | Challenges, launching the cave / bot fights / player duels |
-| `hub/HubArenaKit.ts` | The arena half: opens the mine, reports a duel to the crowd |
+| `hub/HubArenaKit.ts` | The arena half: opens the mine, hands a mine, duel, boss or match its hooks |
 | `hub/HubMine.ts`, `HubPay.ts` | The gem table and rules; banking a broken gem |
 | `hub/MineKit.ts`, `MineFoes.ts`, `MineArt.ts` | The mine in the arena: floors and dungeons; what fights; how it looks |
 | `hub/HubGoods.ts`, `ShrineArt.ts` | Anything that can be sold, traded or auctioned; the shrine |
@@ -24,7 +24,7 @@ and whoever else is playing. No server: PeerJS rooms with known ids.
 | `hub/HubLots.ts` | The auction's rules, run by the keeper of the room: moods, limits, bidding |
 | `hub/HubAuction.ts`, `AuctionStage.ts`, `scenes/hub/AuctionPanel.ts` | My side of the auction and settling; the block and what is said there; its menu |
 | `hub/HubGarden.ts`, `GardenArt.ts`, `scenes/hub/GardenPanel.ts` | The garden: rules and save; how it looks; its menu |
-| `hub/HubMap.ts`, `HubArt.ts` | Layout and walkability; ground, stalls, coliseum, pit |
+| `hub/HubMap.ts`, `HubArt.ts` | Layout and walkability; ground, stalls, pit |
 | `hub/ChatFilter.ts` | Word filter for chat and names |
 
 ## Rooms
@@ -105,10 +105,11 @@ floor and `Foe.hp` in a dungeon. A floor's first gem sits in the npc seat. Bodie
 
 To add gems: append to `GEMS` (never reorder: indices are on the wire) and bump `HUB_VERSION`.
 
-## The coliseum
+## Football, and duels
 
-Challenges need both on the sand (`inRing`). Bots pay `SHARD_REWARDS` for their level; player duels pay nothing, since two friends could trade wins.
-Players duel over `Net`, exactly like an online lobby match. The crowd sees `HubPos.d` (position, health, cast count), side 1 mirrored.
+The pitch (`FIELD`, `onField`) is where the coliseum stood: see `football.md`. While a match is on, its host's `HubPos.b` is drawn on the grass.
+Anybody can be challenged from their card, wherever they are. Bots pay `SHARD_REWARDS` for their level; player duels pay nothing, since two friends
+could trade wins. Players duel over `Net`, exactly like an online lobby match; to the rest of the Hub they are `z: 'away'`.
 A rival silent for 10 s on both `Net` and `Hub` forfeits (`rivalGone`): `Net` alone does not notice a closed tab.
 
 ## Perfect Void
@@ -117,17 +118,19 @@ The four platforms round the shrine (`VOID_PADS`, `VoidLobby`) and the seventh c
 
 ## Testing
 
-`.verify-hub.mjs <title|look|panels|market|sell|trade|goods|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|watch|online|bids|exits>`. `swap` is two clients trading with the script as the wire (lost messages included). `online`, `bids` and `exits` run two clients over the public
+`.verify-hub.mjs <title|look|panels|market|sell|trade|goods|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|online|bids|exits>`. `swap` is two clients trading with the script as the wire (lost messages included). `online`, `bids` and `exits` run two clients over the public
 PeerJS broker: run them alone. The other parts are cut off from it, so they can run side by side. `sweep 0/6` … `5/6` takes every element down the cave;
 `CONTROL=1` repeats it on an ordinary fighter. Some elements land nothing with the script's hands in either; that says nothing about gems.
 
 ## The garden
 
-South of the coliseum (`GARDEN`, `BED_AT`, `GARDENER` in `HubMap`): `HubGarden.ts` (seeds, beds, save key `elemental_garden`), `GardenArt.ts`,
+South of the pitch (`GARDEN`, `BED_AT`, `GARDENER` in `HubMap`): `HubGarden.ts` (seeds, beds, save key `elemental_garden`), `GardenArt.ts`,
 `scenes/hub/GardenPanel.ts`. Four beds to start, up to twelve for shards. Seeds: shard, potion, nucleus, crate. A bed stores when it was planted,
 so it grows by the clock with the game closed; what it bears is rolled as it is planted. Cheat saves grow 60 times as fast. Everyone sees only
 their own plants: nothing about them is sent. Run `node .check-garden.mjs` and `.verify-hub.mjs garden`.
 
+- **The shrine's menu** (`HubUiScene.openShrine`): every shard you hold, dragged (or clicked) onto the altar, then ATTUNE. `TROPHY_SHARDS` (adrenaline, glass, code) are
+  won from football and the isles' secret bosses, never mined or dealt by bots.
 - **Golden Seed**: 1 % from picking any other plant (`GOLDEN_CHANCE`). Seven days to ripen, always great loot, and the seed comes back. Never sold by
   the gardener, except to a cheat save.
 - **Event seeds** (`SeedDef.season`): Dark, Oct 18–31, bears Harvest; Jolly, Dec 18–31, bears Joviality. 600 shards, a day to ripen, three of the

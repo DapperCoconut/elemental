@@ -1,50 +1,59 @@
 import { Element } from './Element';
-import { Ability } from './Ability';
+import { Ability, CastContext } from './Ability';
+import type { PlasmaKit } from './kits/PlasmaKit';
+import { ownerOf } from './kits/KitModule';
 
-const plasmaBurst: Ability = {
-  id: 'plasma-burst',
-  name: 'Plasma Burst',
-  description: 'Arc lightning to the cursor and drop 3 small AoEs there (0.2s apart), each dealing 4 damage. Any that hit nothing snap a red bolt back to you for 2 self-damage — reward good aim!',
+const kit = (ctx: CastContext): PlasmaKit => ctx.kit<PlasmaKit>('plasma');
+
+/**
+ * Plasma — a triangle of lightning you pull around and never quite control. Rebuilt 2026-12-29;
+ * everything lives in `PlasmaKit`. Its passive, Innate Instability, is on Space.
+ */
+
+const phaser: Ability = {
+  id: 'plasma-phaser',
+  name: 'Plasma Phaser',
+  description: 'A plasma triangle is always on the field. Click to pulse at your cursor and pull the triangle toward it; hold to keep pulling. It hurts whoever it touches, harder the faster it is moving, and that includes you.',
   displayKey: 'Click',
-  cooldown: 600,
-  cast(ctx) { ctx.plasmaBurst(ctx.targetX, ctx.targetY); },
+  cooldown: 160,
+  cast(ctx) { kit(ctx).doPulse(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const unstableArena: Ability = {
-  id: 'plasma-arena',
-  name: 'Unstable Arena',
-  description: 'Summon a pulsing zone at cursor. Anyone standing in it for 3 consecutive seconds triggers an 80 AoE explosion — including the caster.',
-  displayKey: 'E',
-  cooldown: 10000,
-  cast(ctx) { ctx.plasmaUnstableArena(ctx.targetX, ctx.targetY); },
-};
-
-const plasmaCurrent: Ability = {
+const current: Ability = {
   id: 'plasma-current',
   name: 'Plasma Current',
-  description: 'Launch 2 parallel orbs with an electric chain between them (2 dmg/0.1s to enemies in chain). Hold R to widen the gap. Hitting an orb deals 10 damage and triggers a chain explosion. Recast R to stop the current where it is.',
+  description: 'Launch two pylons with lightning strung between them; hold E to widen the gap, press E again to stop it where it is. The lightning burns anyone in it very fast. A phaser that crosses it is pulled harder by your pulses and strikes whoever is nearby with lightning.',
+  displayKey: 'E',
+  cooldown: 9000,
+  cast(ctx) { kit(ctx).doCurrent(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+};
+
+const unstableCharge: Ability = {
+  id: 'plasma-unstable-charge',
+  name: 'Unstable Charge',
+  description: 'Your phaser charges for 2 seconds, then dashes straight at you for 35 damage to anyone in the way. It picks its line just before it goes, so keep walking sideways and it will miss you.',
   displayKey: 'R',
-  cooldown: 8000,
-  cast(ctx) { ctx.plasmaCurrentLaunch(ctx.targetX, ctx.targetY); },
+  cooldown: 9000,
+  cast(ctx) { kit(ctx).doCharge(ownerOf(ctx)); },
 };
 
 const chaosBlades: Ability = {
   id: 'plasma-chaos-blades',
   name: 'Chaos Blades',
-  description: 'Release 3 plasma blades 120° apart — they bounce off walls for 8s. Blades hit enemies AND caster. Hits apply Chaos: releases 5 orbs every 5s for 15s (10 dmg on pickup).',
+  description: 'Throw 3 plasma daggers. At a wall they turn for 2 seconds, then fly off a new way, and they shatter after the third turn. Whoever they cut, you included, is put in Chaos: 2 seconds later a new blade flies out of the top of them.',
   displayKey: 'F',
   cooldown: 12000,
-  cast(ctx) { ctx.plasmaChaosBlades(); },
+  cast(ctx) { kit(ctx).doBlades(ownerOf(ctx)); },
 };
 
 const pureChaos: Ability = {
   id: 'plasma-pure-chaos',
   name: 'Pure CHAOS!',
-  description: 'Wrap yourself in raw lightning for 20s. Immediately and every 5s after, you spit out 5 homing plasma orbs — with an enemy nearby they hunt it for 8 damage each, with nobody in range they turn on YOU for 5 each.',
+  description: 'For 20 seconds your phaser spits 5 volleys of homing orbs. With an enemy close to the phaser they hunt that enemy for 8 each; otherwise they come for you for 5 each. A phaser fed by a Plasma Current fires stronger orbs.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 30000,
-  cast(ctx) { ctx.plasmaPureChaos(); },
+  cast(ctx) { kit(ctx).doPureChaos(ownerOf(ctx)); },
 };
 
 export const plasmaElement: Element = {
@@ -52,5 +61,5 @@ export const plasmaElement: Element = {
   name: 'Plasma',
   color: 0xaa22ff,
   emoji: '🔮',
-  abilities: [plasmaBurst, unstableArena, plasmaCurrent, chaosBlades, pureChaos],
+  abilities: [phaser, current, unstableCharge, chaosBlades, pureChaos],
 };

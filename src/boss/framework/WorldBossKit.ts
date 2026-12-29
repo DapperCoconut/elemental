@@ -14,11 +14,11 @@ import type { ShotHandle } from '../../combat/ShotHandles';
 /**
  * The engine every world Sovereign fights through.
  *
- * Modelled on DisgracedKingKit and using its load-bearing decision: the boss's
+ * The load-bearing decision: the boss's
  * damageable body IS ArenaScene's npc, so all ~40 element kits hit it with no
- * per-kit work. What the King hand-rolls — the telegraphed move cycle with rest
+ * per-kit work. The telegraphed move cycle with rest
  * beats, the independent harassment clock, the phase machine with a wreck
- * interlude and rotting heal orbs, the boss bar — lives here once, driven by a
+ * interlude and rotting heal orbs, the boss bar all live here once, driven by a
  * WorldBossDef.
  *
  * Three things the first pass got wrong, fixed here:

@@ -24,8 +24,7 @@ import type { BossKind } from './HuskVariants';
  *
  * The brain owns the moves and the pacing; every effect it wants belongs to the
  * arena, so it asks for them through the optional boss half of `HuskWorld`.
- * That keeps the six other HuskWorld implementers (the Disgraced King's court,
- * the boss toolkit, the Graveyard, Soul's corpses, the Summoner mutation and
+ * That keeps the five other HuskWorld implementers (the boss toolkit, the Graveyard, Soul's corpses, the Summoner mutation and
  * the campaign horde format) untouched — none of them ever raises a boss.
  */
 

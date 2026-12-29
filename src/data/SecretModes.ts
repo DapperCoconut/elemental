@@ -138,6 +138,8 @@ export interface SecretTagState {
   enemyIndex: number;
   /** HP the current foe carries into the next bout after you fall. Damage sticks. */
   enemyHp: number | null;
+  /** What each foe brings (loadout, focus, mutations), merged over the scene data when it steps up. */
+  foeData?: Record<string, unknown>[];
 }
 
 /** A fresh three-on-three. */

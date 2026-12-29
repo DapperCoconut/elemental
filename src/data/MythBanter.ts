@@ -9,7 +9,7 @@
  *
  * Keyed by element id (mind the traps: `sand` is Time, `dune` is Sand, `slime` is Venom,
  * `gum` is Savor, `passion` is Devotion, `fortune` is Gold, `gluttony` is Wood). `king` is
- * the Disgraced King, `reality` the finale, `myth` a mirror. Anything unlisted — husks, odd
+ * Venom as the boss, `reality` the finale, `myth` a mirror. Anything unlisted — husks, odd
  * bosses — gets `default` through `banterFor`.
  */
 
@@ -388,8 +388,8 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
   plasma: {
     opener: [
       m('Plasma. Raw current with no manners. Four of five abilities can kill the one who cast them.'),
-      f('The arena explodes under whoever is standing in it. Me included. Pure chaos.'),
-      m('Blades that bounce back through you, an ultimate that turns on you if there is no one else.'),
+      f('I have a triangle. I pull it about and it hits whoever is in the way. Me included. Pure chaos.'),
+      m('Blades that come back through you, an ultimate that turns on you if there is no one else.'),
       f('What it buys is coverage, Myth. The room is dangerous to be in. All of it.'),
     ],
     mid: [
@@ -500,12 +500,12 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
   subterfuge: {
     opener: [
       m('A man in a good coat with three red banknotes over his head. No intention of fighting me himself.'),
-      f('Correct. Bullets are bought. People are bought. Your ultimate, shortly, is bought.'),
+      f('Correct. Bullets are bought. People are bought. The bank, shortly, is opened.'),
       m('The daggers are the one thing you do with your own hands.'),
       f('And every point they deal pays me back. Even my hands are an investment.'),
     ],
     mid: [
-      m('A thief who fights with my kit rather than his own. The crowd is unsure who to cheer.'),
+      m('A thief who robs a bank in the middle of our duel. The crowd is unsure who to cheer.'),
       f('They will cheer whoever I paid. Which is everyone.'),
     ],
     closer: [
@@ -550,7 +550,7 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
   },
   dream: {
     opener: [
-      m('Dream. The element earned by sparing the Devourer of Kings. I know that mercy well.'),
+      m('Dream. The element earned by sparing Venom, under the bench. I know that mercy well.'),
       f('Two little guns and a pillow. You get sleepy, and then I come and visit.'),
       m('You will not hurt me while I sleep. The crowd has worked out what you do instead.'),
       f('I step inside. In there you are awake, and nothing I do will wake you up.'),
@@ -906,17 +906,17 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
   // ── Bosses ──────────────────────────────────────────────────────────────
   king: {
     opener: [
-      m('The Disgraced King. The first Sovereign to fall. The Devourer is what got into you.'),
-      f('It did not get in. It was invited. The throne was cold, storyteller. It was warm.'),
-      m('Every crown in the Hollow Court was lost after yours. The crowd remembers.'),
-      f('The crowd remembers a king. Let them see what one does without a kingdom.'),
+      m('Venom. A doctor who drank his own work. I keep the cork in mine.'),
+      f('Nothing I drank was ever wasted, storyteller. Look how much of me there is.'),
+      m('There used to be a doctor in that coat. The crowd remembers.'),
+      f('The doctor is still here. He is most of the third segment.'),
     ],
     mid: [
-      m('I have the Devourer\'s ending written. Spare it or kill it; the tale forks there.'),
+      m('I have two endings written for you. Spare or kill; the tale forks there.'),
       f('Then you know more than I did. Nobody told me there was a fork.'),
     ],
     closer: [
-      m('Every king is a story the next one tells badly.'),
+      m('Every cure is a story the next patient tells badly.'),
       f('Tell it well, Myth. Tell them I fought.'),
     ],
   },

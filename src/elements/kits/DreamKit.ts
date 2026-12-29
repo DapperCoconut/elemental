@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { FONT_DISPLAY } from '../../ui/Theme';
 import { Sfx } from '../../audio';
@@ -2529,6 +2530,16 @@ export class DreamKit {
       return { x: t.x, y: t.y };
     }
     return undefined;
+  }
+
+  getCharges(abilityId: string): AbilityCharges | null {
+    if (abilityId !== 'dream-sandmen') return null;
+    const g = this.guns.player;
+    if (this.realms.player) {
+      const ms = PISTOL_RELOAD_MS * this.api.player.dreamCooldownMult;
+      return { have: g.pistolMag, max: PISTOL_MAG, reload: this.now < g.pistolReloadUntil ? 1 - (g.pistolReloadUntil - this.now) / ms : undefined };
+    }
+    return { have: g.mag, max: this.magSize('player'), reload: this.now < g.reloadUntil ? 1 - (g.reloadUntil - this.now) / this.reloadMs('player') : undefined };
   }
 
   /**

@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, DamageOpts } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
@@ -1298,6 +1299,12 @@ export class LeatherKit implements KitModule {
 
   locksNpc(time: number): boolean {
     return this.isLeather('npc') && this.simulates('npc') && !!this.sides.npc.ride && time < this.sides.npc.ride.until;
+  }
+
+  /** On the horse the click is the hunting rifle, while it has rounds. */
+  getCharges(abilityId: string): AbilityCharges | null {
+    const ride = this.sides.player.ride;
+    return abilityId === LEATHER_ID.whip && ride && ride.ammo > 0 ? { have: ride.ammo, max: RIFLE_AMMO } : null;
   }
 
   getBarRatio(abilityId: string, time: number): number | null {

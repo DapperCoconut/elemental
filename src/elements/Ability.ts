@@ -158,12 +158,6 @@ export interface CastContext {
   magnetRecall: () => void;
   magnetZip: (tx: number, ty: number) => void;
   magnetHover: (on: boolean) => void;
-  // Plasma (abstract combined: electricity + light)
-  plasmaBurst: (tx: number, ty: number) => void;
-  plasmaUnstableArena: (tx: number, ty: number) => void;
-  plasmaCurrentLaunch: (tx: number, ty: number) => void;
-  plasmaChaosBlades: () => void;
-  plasmaPureChaos: () => void;
   // Rubber (abstract combined: slime + fate)
   rubberPunch: (tx: number, ty: number, pullRatio: number) => void;
   rubberSlingShotStart: (cursorAngle: number) => void;
@@ -194,8 +188,8 @@ export interface CastContext {
   subterfugeSpray: (tx: number, ty: number) => void;
   subterfugeRecruit: (tx: number, ty: number) => void;
   subterfugeBribe: (tx: number, ty: number) => void;
-  subterfugeTreachery: (tx: number, ty: number) => void;
-  // Justice (divine: the Devourer of Kings, killed). Ground stance, then flight stance.
+  subterfugeHeist: (tx: number, ty: number) => void;
+  // Justice (divine: corrupt Venom, killed). Ground stance, then flight stance.
   justiceStab: (tx: number, ty: number) => void;
   justiceColiseum: () => void;
   justiceSheerWill: () => void;
@@ -206,7 +200,7 @@ export interface CastContext {
   justicePillar: (tx: number, ty: number) => void;
   justiceDescend: () => void;
   justiceSeraphim: () => void;
-  // Dream (divine: the Devourer of Kings, spared). Each one is a waking/dreaming pair — the kit
+  // Dream (divine: corrupt Venom, spared). Each one is a waking/dreaming pair — the kit
   // decides which by whether the caster is in somebody's dream.
   dreamSandmen: (tx: number, ty: number) => void;
   dreamDelve: () => void;

@@ -4,7 +4,8 @@ import { DIFFICULTY_PRESETS } from '../entities/NpcOpponent';
 import { getCharm } from '../data/charms/CharmDefs';
 import { socketsOf } from '../data/charms/Crests';
 import { findElementDef } from '../data/ElementRoster';
-import { type EncounterFight, type EncounterFoe, rollEncounter } from '../data/Encounters';
+import { type DuelFormat, formatPay } from '../data/DuelFormats';
+import { encounterArena, type EncounterFight, type EncounterFoe, rollFight } from '../data/Encounters';
 import { mutationColor, mutationLevel, mutationRewardMult, sortedBuild } from '../data/MutationTree';
 import * as PlayerData from '../data/PlayerData';
 import { getElementUpgrades, SHARD_REWARDS } from '../data/Upgrades';
@@ -24,23 +25,18 @@ export const DIFFICULTY_COLORS = [0x22cc44, 0x88cc22, 0xddaa00, 0xee5500, 0xcc00
 
 /** Every encounter is launched here, a first meeting and a rematch alike. */
 export function startEncounterFight(scene: Phaser.Scene, fight: EncounterFight): void {
-  const { playerElement, foe } = fight;
-  scene.scene.start('ArenaScene', {
-    elementId: playerElement,
-    enemyElementId: foe.elementId,
-    difficulty: foe.difficulty,
-    mutations: foe.mutations,
-    playerFocus: PlayerData.getEquippedFocus(playerElement),
-    npcFocus: foe.focus,
-    npcLoadout: { upgrades: foe.upgrades, masteryOn: foe.masteryOn, masteryBinds: foe.binds },
-    encounter: fight,
-  });
+  scene.scene.start('ArenaScene', encounterArena(fight));
 }
 
 export interface EncounterSceneData {
   playerElement: string;
   difficulty: number;
   mutationLevel: number;
+  format?: DuelFormat;
+  /** Who the player brought: a tag team's three, or themselves and their 2V2 ally. */
+  team?: string[];
+  /** Tag team: which of the three is being read up on. Set when one is clicked, which redraws the screen. */
+  shown?: number;
   /** A fight already made up: a quest's bounty. */
   fight?: EncounterFight;
 }
@@ -50,6 +46,7 @@ export class EncounterScene extends Phaser.Scene {
   private noteTitle!: Phaser.GameObjects.Text;
   private noteBody!: Phaser.GameObjects.Text;
   private foe!: EncounterFoe;
+  private fight!: EncounterFight;
 
   constructor() {
     super({ key: 'EncounterScene' });
@@ -58,7 +55,8 @@ export class EncounterScene extends Phaser.Scene {
   create(data: EncounterSceneData): void {
     Music.play('menu');
     const { width, height } = this.scale;
-    const foe = (this.foe = data.fight?.foe ?? rollEncounter(data.playerElement, data.difficulty, data.mutationLevel)), bounty = data.fight?.bounty;
+    const fight = (this.fight = data.fight ?? rollFight(data.playerElement, data.difficulty, data.mutationLevel, data.format ?? 'duel', data.team ?? []));
+    const foe = (this.foe = fight.foes?.[data.shown ?? 0] ?? fight.foe), bounty = fight.bounty;
     const el = findElementDef(foe.elementId)!;
     const color = mix(el.color, 0xffffff, 0.15);
     const name = bounty?.id === 'mirror-match' ? 'YOURSELF' : (bounty?.name ?? el.name).toUpperCase();
@@ -69,11 +67,11 @@ export class EncounterScene extends Phaser.Scene {
       if (started || !shown) return;
       started = true;
       Sfx.play('ui-equip');
-      startEncounterFight(this, data.fight ?? { playerElement: data.playerElement, foe });
+      startEncounterFight(this, fight);
     };
     this.input.keyboard!.on('keydown-ESC', back);
     this.input.keyboard!.on('keydown-ENTER', start);
-    this.splash(el.color, () => {
+    const show = (): void => {
       shown = true;
       addPosterBackdrop(this, el.color, findElementDef(data.playerElement)?.color ?? C.steel);
       this.drawVersus(data.playerElement, name, bounty ? `WANTED  ·  ${el.name.toUpperCase()}` : foe.masteryOn ? 'MASTERED CHALLENGER' : 'CHALLENGER');
@@ -83,7 +81,8 @@ export class EncounterScene extends Phaser.Scene {
       this.drawNote(color);
       addPosterButton(this, { x: 60, y: 24, w: 88, h: 32, label: 'BACK', size: 14, color: 0x4a4a66, quiet: true, depth: DEPTH.content + 8, onClick: back });
       addPosterButton(this, { x: this.scale.width / 2, y: this.scale.height - 34, w: 420, h: 56, label: 'START FIGHT', icon: 'sword', size: 28, color: 0xe8213c, onClick: start }).pulse();
-    });
+    };
+    if (data.shown === undefined) this.splash(el.color, show); else show();
   }
 
   // ── The splash: a shape in the dark ────────────────────────────────
@@ -128,12 +127,42 @@ export class EncounterScene extends Phaser.Scene {
   // ── Top: the match-up ──────────────────────────────────────────────
 
   private drawVersus(playerElement: string, name: string, tag: string): void {
+    const { fight } = this;
+    if (fight.format === 'tag' || fight.format === 'pair') { this.drawSides(fight); return; }
     const { width } = this.scale, { foe } = this, you = findElementDef(playerElement), el = findElementDef(foe.elementId)!;
     const mastered = PlayerData.isMasteryEnabled(playerElement);
     addFighterCard(this, { ...leanSpan(-90, 477, -8, 200), elementId: playerElement, color: you?.color ?? C.steel, name: you?.name ?? '?', tag: 'YOU', mastered, look: 'right', scale: 2.5, from: 'left' });
     const card = addFighterCard(this, { ...leanSpan(483, width + 90, -8, 200), elementId: foe.elementId, color: el.color, name, tag, mastered: foe.masteryOn, look: 'left', scale: 2.5, skinId: null, from: 'right' });
     card.portrait?.poke('flex');
     addVsMark(this, width / 2 + (320 - 96) * LEAN, 92, 72, DEPTH.content + 6);
+  }
+
+  /** More than one a side: a card each. A tag team's foes can be clicked to see what each brings. */
+  private drawSides(fight: EncounterFight): void {
+    const { width } = this.scale, tag = fight.format === 'tag', team = fight.team ?? [], shown = fight.foes?.indexOf(this.foe) ?? 0;
+    const row = (ids: string[], foe: boolean): void => {
+      const n = ids.length, x0 = foe ? 483 : 0, w = 477 / n;
+      ids.forEach((id, i) => {
+        const el = findElementDef(id), first = i === 0, last = i === n - 1;
+        const span = leanSpan(!foe && first ? -90 : x0 + w * i + (first ? 0 : 3), foe && last ? width + 90 : x0 + w * (i + 1) - (last ? 0 : 3), -8, 200);
+        const lead = foe ? (tag ? i === shown : first) : first;
+        addFighterCard(this, {
+          ...span, elementId: id, color: lead || !tag || !foe ? el?.color ?? C.steel : mix(el?.color ?? C.steel, 0x0a0812, 0.55), name: el?.name ?? '?',
+          tag: tag ? (foe ? `FOE ${i + 1}` : first ? 'YOU START' : `THEN ${i + 1}`) : foe ? (first ? 'CHALLENGER' : 'ITS SECOND') : first ? 'YOU' : 'YOUR ALLY',
+          mastered: foe ? (tag ? fight.foes![i].masteryOn : first && this.foe.masteryOn) : (tag || first) && PlayerData.isMasteryEnabled(id),
+          look: foe ? 'left' : 'right', scale: tag ? 1.9 : 2.2, skinId: foe || (!tag && !first) ? null : undefined, from: foe ? 'right' : 'left',
+        });
+        if (!foe || !tag) return;
+        this.add.zone(x0 + w * (i + 0.5), 100, w - 8, 196).setDepth(DEPTH.content + 5).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+          if (i === shown) return;
+          Sfx.click();
+          this.scene.restart({ playerElement: fight.playerElement, difficulty: this.foe.difficulty, mutationLevel: this.foe.mutationLevel, fight, shown: i } satisfies EncounterSceneData);
+        });
+      });
+    };
+    row(team, false);
+    row(tag ? fight.foes!.map((f) => f.elementId) : [this.foe.elementId, fight.second!], true);
+    addVsMark(this, width / 2 + (320 - 96) * LEAN, 70, 60, DEPTH.content + 6);
   }
 
   /** How strong it is and what beating it pays, in one strip under the match-up. */
@@ -144,7 +173,7 @@ export class EncounterScene extends Phaser.Scene {
     g.fillStyle(rung, 1); g.fillPoints(leanPoints({ x: 100, y: 222, w: 210, h: 36 }), true, true);
     posterText(this, 106, 222, preset.label.toUpperCase(), { size: 20, max: 180, depth: DEPTH.content + 1 });
     // The likelier of the crates this foe can drop.
-    const label = CRATES[crateForWin(Math.round(SHARD_REWARDS[foe.difficulty - 1] * mutationRewardMult(foe.mutations)), () => 0.5)].tier.toUpperCase();
+    const label = CRATES[crateForWin(Math.round(SHARD_REWARDS[foe.difficulty - 1] * mutationRewardMult(foe.mutations) * formatPay(this.fight.format)), () => 0.5)].tier.toUpperCase();
     [[320, `${preset.hp} HP`, '#ffffff'], [530, `MUTATION LEVEL ${mutationLevel(foe.mutations)}`, hex(mix(C.verdant, 0xffffff, 0.5))], [800, `WIN  ${label} CRATE`, T.gold]]
       .forEach(([x, s, c]) => posterText(this, x as number, 222, s as string, { size: 18, stroke: 3, color: c as string, depth: DEPTH.content + 1 }));
   }
@@ -243,7 +272,10 @@ export class EncounterScene extends Phaser.Scene {
     addWell(this, width / 2, y, width - 36, h, color);
     this.noteTitle = this.add.text(32, y - h / 2 + 5, '', { fontSize: '13px', fontFamily: FONT_DISPLAY, color: T.bright }).setDepth(DEPTH.content);
     this.noteBody = this.add.text(32, y - h / 2 + 21, '', { fontSize: '12px', fontFamily: FONT_UI, color: T.normal, wordWrap: { width: width - 64 } }).setDepth(DEPTH.content);
-    this.tell('What it is bringing', color, ['Point at a charm, an upgrade or a mutation to read it.']);
+    this.tell('What it is bringing', color, [
+      this.fight.format === 'tag' ? 'Click a foe to see what it brings.' : this.fight.format === 'pair' ? 'All of this is the challenger\'s. Its second brings only its element.' : '',
+      'Point at a charm, an upgrade or a mutation to read it.',
+    ].filter(Boolean));
   }
 
   private explain(target: Phaser.GameObjects.GameObject, card: Card): void {

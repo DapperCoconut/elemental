@@ -305,6 +305,10 @@ export class OnlineKit {
         // Atom's big-body armour, likewise self-granted.
         // Pain's Endure: resistance from the pain bar.
         * p.painIncomingMult
+        // Plasma's Innate Instability: resistance from hurting itself.
+        * p.plasmaIncomingMult
+        // Fear's armour at a distance.
+        * p.fearIncomingMult
         // Fate's clovers, dice and Buff card, whichever of the two of us put them there.
         * p.fateIncomingMult
         * p.atomArmorMult * 1000) / 1000,

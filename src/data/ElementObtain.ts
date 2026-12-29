@@ -2,7 +2,7 @@ import { CRATES } from '../potions/Crates';
 import { SALES_FOR_ECONOMY } from '../hub/HubSave';
 import { SEASON_DAYS, SEEDS } from '../hub/HubGarden';
 import { SINS } from '../isles/sea/Runes';
-import { GIVERS } from '../quests/QuestData';
+import { ALL_LINES } from '../quests/QuestData';
 import { TRAITOR_PRIZE, VOID_PRIZE } from '../voidboss/VoidRewards';
 import { ABSTRACT_COMBINED_ELEMENTS, ABSTRACT_ELEMENT_UNLOCK_MAP, findElementDef, MINE_ELEMENTS } from './ElementRoster';
 import { RECIPES } from './Recipes';
@@ -13,13 +13,16 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 /** The ones no table gives out: each is a single line of code somewhere. */
 const ONE_OFFS: Record<string, string> = {
-  justice: 'Beat the Devourer of Kings under the Shop, and kill him.',
-  dream: 'Beat the Devourer of Kings under the Shop, and spare him.',
+  justice: 'Use the Forbidden Key on Venom\'s trapdoor (Quest Board), win, and kill it.',
+  dream: 'Use the Forbidden Key on Venom\'s trapdoor (Quest Board), win, and spare it.',
   astra: 'Beat the Obsidian King in the campaign.',
   quantum: 'Beat the Obsidian King in the Fall, the campaign\'s hard mode.',
   passion: 'Beat the final boss of a Legend.',
   miracle: 'One in five Legend Treasure Crates holds it.',
   economy: `Earn ${SALES_FOR_ECONOMY.toLocaleString('en-US')} shards by selling in the Hub.`,
+  adrenaline: 'Be the best player of a football match your team wins, on the pitch in the Hub. Bring the Adrenaline Shard to the Hub\'s shrine.',
+  glass: 'Beat the secret boss behind the climb in the Dunesea Court, on the campaign\'s Earth isle. Bring the Glass Shard to the Hub\'s shrine.',
+  code: 'Mend the broken computer in the Hush Court, on the campaign\'s Sound isle, and beat what lives in it. Bring the Code Shard to the Hub\'s shrine.',
   wax: 'Bees sometimes leave a Wax Shard in a plant in the Hub\'s garden. Bring it to the Hub\'s shrine.',
 };
 
@@ -42,10 +45,10 @@ export function howToGet(id: string): string {
   const unstable = UNSTABLE_RECIPES.find((r) => r.result === id);
   if (unstable) {
     const [a, b] = unstable.bases.map(named);
-    return `Forge ${a}, ${b} and any abstract element in the Disgraced Lab, then beat all three at once. The Disgraced King guards that lab.`;
+    return `Forge ${a}, ${b} and any abstract element in the Disgraced Lab, then beat all three at once. Beating Venom, under the trapdoor on the Quest Board, opens that lab.`;
   }
 
-  for (const g of GIVERS) {
+  for (const g of ALL_LINES) {
     const n = g.quests.findIndex((q) => q.reward.element === id);
     if (n >= 0) return `Finish ${g.name}'s quest "${g.quests[n].name}" (${n + 1} of ${g.quests.length}) on the Quest Board.`;
   }

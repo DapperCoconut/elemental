@@ -10,7 +10,7 @@ import type { HubUiScene } from '../HubUiScene';
 
 const commas = (n: number): string => n.toLocaleString('en-US');
 
-/** What to shout. 1 to 7 on the keyboard, or a click. */
+/** What to shout. 1 to 8 on the keyboard, or a click. */
 export function buildCalls(ui: HubUiScene, pick: (id: CallId) => void): void {
   const p = ui.plate({ w: 640, h: 440, accent: C.gold, title: 'CALL OUT', subtitle: 'Whoever is free comes over' });
   ui.closeButton(p.r, p.t);

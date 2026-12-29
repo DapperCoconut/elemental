@@ -271,7 +271,9 @@ export type Poi =
    * The fallen star at Fallpoint. Sealed until its locks are turned with keys; after that it is the door
    * between the waking world and the Fall. The engine runs the whole exchange from the bundle's `MeteorDef`.
    */
-  | { kind: 'meteor'; at: Pt };
+  | { kind: 'meteor'; at: Pt }
+  /** Something of a secret boss's: what it is and does is under this id in `world/SecretSpots.ts`. */
+  | { kind: 'secret'; id: string; at: Pt };
 
 /**
  * Dungeon dangers in the walkable world. There is no health out here: a hazard that catches

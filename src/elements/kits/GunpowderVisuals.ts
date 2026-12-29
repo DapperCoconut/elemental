@@ -168,6 +168,70 @@ export function smokePuff(
   }
 }
 
+/** A Napoleonic cavalry pistol: a bird's-head grip, brass furniture and a short fat barrel. (cx, cy) is the lock. */
+export function pistol(
+  g: Phaser.GameObjects.Graphics, tint: GunpowderColorFn, cx: number, cy: number, angle: number, heat: number, alpha: number,
+): void {
+  const flip = Math.cos(angle) < 0 ? -1 : 1;
+  const at0 = frame(cx, cy, angle);
+  const at = (x: number, y: number): Pt => at0(x, y * flip);
+  g.fillStyle(tint(GUNPOWDER.stock), alpha);
+  fillPts(g, [at(-5, -2.4), at(8, -1.6), at(8, 2), at(-2, 2.6), at(-7, 9.5), at(-11, 8), at(-8, 1)]);
+  g.fillStyle(tint(GUNPOWDER.wood), alpha * 0.9);
+  fillPts(g, [at(-5, -1.8), at(7, -1.2), at(7, 0.2), at(-4, 0.6), at(-8.4, 6.4), at(-9.6, 6)]);
+  // Butt cap, trigger guard and lock plate.
+  g.fillStyle(tint(GUNPOWDER.brass), alpha);
+  g.fillCircle(at(-9.2, 9).x, at(-9.2, 9).y, 2.4);
+  fillPts(g, [at(-3, -2), at(3, -2), at(3, 1.2), at(-3, 1.2)]);
+  g.lineStyle(1.3, tint(GUNPOWDER.brass), alpha);
+  const tg = at(0.5, 3.6);
+  g.strokeCircle(tg.x, tg.y, 2.2);
+  g.fillStyle(tint(GUNPOWDER.char), alpha);
+  fillPts(g, [at(-1.5, -2), at(-3.6, -5.6), at(-1.6, -5.8), at(0.8, -2.2)]);
+  const barrel = mixColor(GUNPOWDER.steel, GUNPOWDER.ember, heat);
+  g.fillStyle(tint(barrel), alpha);
+  fillPts(g, [at(2, -2.8), at(17, -2.6), at(17, 1), at(2, 0.8)]);
+  g.fillStyle(tint(mixColor(GUNPOWDER.chrome, GUNPOWDER.glow, heat)), alpha * 0.8);
+  fillPts(g, [at(2, -2.8), at(17, -2.6), at(17, -1.5), at(2, -1.7)]);
+  g.fillStyle(tint(GUNPOWDER.brass), alpha);
+  fillPts(g, [at(15.4, -3.2), at(18, -3.2), at(18, 1.6), at(15.4, 1.6)]);
+  const m = at(18, -0.8);
+  g.fillStyle(tint(GUNPOWDER.void), alpha);
+  g.fillCircle(m.x, m.y, 1.3);
+  if (heat > 0.05) smokePuff(g, tint, m.x, m.y - 5 * (1 - heat), 3 + 3 * (1 - heat), cx, GUNPOWDER.smoke, 0.35 * heat);
+}
+
+/** A light infantry sabre: curved blade, brass knuckle-bow and a red knot. (hx, hy) is the fist. */
+export function sabre(
+  g: Phaser.GameObjects.Graphics, tint: GunpowderColorFn, hx: number, hy: number, angle: number, alpha: number, t: number,
+): void {
+  const at = frame(hx, hy, angle);
+  const edge: Pt[] = [], back: Pt[] = [];
+  for (let i = 0; i <= 8; i++) {
+    const u = i / 8;
+    const bend = Math.sin(u * Math.PI * 0.62) * 6;
+    edge.push(at(4 + u * 40, bend + 1.8 * (1 - u * 0.9)));
+    back.unshift(at(4 + u * 39, bend - 1.6 * (1 - u * 0.7)));
+  }
+  g.fillStyle(tint(GUNPOWDER.steel), alpha);
+  fillPts(g, [...edge, ...back]);
+  g.lineStyle(1.1, tint(GUNPOWDER.white), alpha * 0.9);
+  for (let i = 1; i < edge.length; i++) g.lineBetween(edge[i - 1].x, edge[i - 1].y, edge[i].x, edge[i].y);
+  // A glint running up it.
+  const gl = edge[Math.floor(((t * 1.6) % 1) * edge.length)];
+  g.fillStyle(tint(GUNPOWDER.glow), alpha);
+  g.fillCircle(gl.x, gl.y, 1.8);
+  g.fillStyle(tint(GUNPOWDER.brass), alpha);
+  fillPts(g, [at(2.6, -4.6), at(4.6, -4.6), at(4.6, 4.8), at(2.6, 4.8)]);
+  g.lineStyle(1.8, tint(GUNPOWDER.brass), alpha);
+  const a0 = at(3.4, 4.6), a1 = at(-2, 6.6), a2 = at(-6.4, 2);
+  g.lineBetween(a0.x, a0.y, a1.x, a1.y); g.lineBetween(a1.x, a1.y, a2.x, a2.y);
+  const k = at(-7, 0);
+  g.fillStyle(tint(GUNPOWDER.crimson), alpha);
+  g.fillCircle(k.x, k.y, 2.2);
+  g.fillEllipse(k.x + Math.sin(t * 6) * 1.4, k.y + 5, 2.6, 7);
+}
+
 /**
  * A musket: a shaped wooden stock, a brass lock and trigger guard, a banded steel barrel with a
  * muzzle ring, and a ramrod tucked underneath. `heat` runs 0 (cold iron) → 1 (glowing).
@@ -990,9 +1054,10 @@ export class GunpowderAvatar extends BaseAvatar {
    * The musket in hand. `ready`: levelled along the aim in the lead fist (`heat` glows the barrel
    * just after a shot). `reload`: stood upright and loaded, `p` 0→1 through prime, cartridge,
    * ramrod and shoulder. `thrust`: run out on the bayonet. `slam`: turned round, butt first.
+   * `pistol`: a flintlock levelled in the lead fist. `sabre`: held high, to send the line in.
    * `none`: no gun drawn (portraits keep the old shako-only look by never calling `setGun`).
    */
-  private gunMode: 'ready' | 'reload' | 'thrust' | 'slam' | 'none' = 'none';
+  private gunMode: 'ready' | 'reload' | 'thrust' | 'slam' | 'pistol' | 'sabre' | 'none' = 'none';
   private gunP = 0;
   private gunHeat = 0;
 
@@ -1003,7 +1068,7 @@ export class GunpowderAvatar extends BaseAvatar {
   }
 
   /** What the musket is doing this frame (see `gunMode`). `p` is the reload's progress. */
-  setGun(mode: 'ready' | 'reload' | 'thrust' | 'slam' | 'none', p = 0, heat = 0): void {
+  setGun(mode: 'ready' | 'reload' | 'thrust' | 'slam' | 'pistol' | 'sabre' | 'none', p = 0, heat = 0): void {
     this.gunMode = mode;
     this.gunP = Phaser.Math.Clamp(p, 0, 1);
     this.gunHeat = Phaser.Math.Clamp(heat, 0, 1);
@@ -1219,6 +1284,16 @@ export class GunpowderAvatar extends BaseAvatar {
     const i = d1 >= d0 ? 1 : 0;
     const hx = this.armX[i], hy = this.armY[i];
     if (Math.hypot(hx - x, hy - y) > 70) return; // first frame: hands still at the origin
+    if (this.gunMode === 'pistol') {
+      pistol(g, this.tint, hx + cf * 8, hy + sf * 8, f, this.gunHeat, alpha);
+      return;
+    }
+    if (this.gunMode === 'sabre') {
+      // Whichever hand is higher has it, pointing up and a little forward.
+      const k = this.armY[0] < this.armY[1] ? 0 : 1;
+      sabre(g, this.tint, this.armX[k], this.armY[k], -Math.PI / 2 + Math.sign(cf || 1) * 0.3, alpha, this.t);
+      return;
+    }
     if (this.gunMode === 'slam') {
       // Turned round: the butt leads, the barrel trails back past the body.
       musket(g, this.tint, hx - cf * 8, hy - sf * 8, f + Math.PI, 42, 0, alpha, true);

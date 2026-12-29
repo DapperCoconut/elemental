@@ -180,12 +180,12 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   silence: {
     archetype: 'Phobia',
-    blurb: 'Masked shadow: delayed beams, creeping, cages, panic and a night shift.',
+    blurb: 'Masked shadow: hides, cages, silences with panic, and calls a night shift.',
     complexity: 4,
   },
   subterfuge: {
     archetype: 'Thief',
-    blurb: 'Crooked boss who buys a crew with dirty money and steals the enemy’s ultimate.',
+    blurb: 'Crooked boss who hires a crew with dirty money and cracks bank safes.',
     complexity: 4,
   },
 

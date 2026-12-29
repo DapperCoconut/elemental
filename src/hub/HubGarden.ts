@@ -1,8 +1,9 @@
 import { isCheatMode, saveKey } from '../data/Cheats';
 import * as PlayerData from '../data/PlayerData';
 import { CRATES, payPrize } from '../potions/Crates';
-import { bottleKey, bottleName, COMMON, PotionSize } from '../potions/PotionDefs';
+import { bottleKey, bottleName, COMMON, GROW_HOURS, PotionSize, X_GROW_HOURS } from '../potions/PotionDefs';
 import { CrateId, earned, giveCrate, givePotion } from '../potions/PotionSave';
+import { note } from '../quests/Quests';
 
 /**
  * The Hub's garden: seeds bought for shards, planted in your own beds, ripe some hours later whether or not the game is
@@ -107,6 +108,8 @@ export function bedAt(i: number, now = Date.now()): Bed | null {
   const seed = getSeed(b.seed)!, ms = growMs(seed), left = Math.max(0, b.at + ms - now);
   return { seed, got: b.got, left, k: 1 - left / ms, bees: b.bonus !== undefined };
 }
+/** Something is in the ground. */
+export const hasPlanted = (): boolean => load().beds.some((b) => !!b);
 export const ripeCount = (): number => load().beds.filter((_, i) => bedAt(i)?.left === 0).length;
 
 export function timeText(ms: number): string {
@@ -136,6 +139,7 @@ export function buyBed(): boolean {
   if (cost === null || !PlayerData.spendShards(cost)) return false;
   load().open++;
   persist();
+  note({ on: 'bed' });
   return true;
 }
 
@@ -168,8 +172,34 @@ export function plant(i: number, id: SeedId, rng: Rng = Math.random): boolean {
   const r = load();
   if (i < 0 || i >= r.open || r.beds[i] || !takeSeed(id)) return false;
   r.beds[i] = { seed: id, at: Date.now(), got: rollYield(id, rng) };
-  // An element is given once; everything else comes twice.
-  if (rng() < pollenChance(id)) r.beds[i]!.bonus = rollYield(id, rng).split(' ').filter((t) => !t.startsWith('el:')).join(' ');
+  if (rng() < pollenChance(id)) r.beds[i]!.bonus = rollBonus(id, rng);
+  persist();
+  note({ on: 'plant', seed: id });
+  return true;
+}
+
+/** What the bees add. An element is given once; everything else comes twice. */
+const rollBonus = (id: SeedId, rng: Rng): string => rollYield(id, rng).split(' ').filter((t) => !t.startsWith('el:')).join(' ');
+
+// ── Splashing ──────────────────────────────────────────────────────────
+
+/** A Splash Growth on these beds: how many it did anything for. Cheat saves count in minutes, so there it skips the same share of a plant. */
+export function hasten(beds: readonly number[], x = false): number {
+  let n = 0;
+  for (const i of beds) {
+    const b = bedAt(i);
+    if (!b || !b.left) continue;
+    load().beds[i]!.at -= (x ? X_GROW_HOURS : GROW_HOURS) * HOUR * (growMs(b.seed) / b.seed.ms);
+    n++;
+  }
+  if (n) { persist(); for (let k = 0; k < n; k++) note({ on: 'hasten' }); }
+  return n;
+}
+/** A Splash Pollination on this bed. False when the bees have been, or it is ripe already. */
+export function pollinate(i: number, rng: Rng = Math.random): boolean {
+  const b = bedAt(i);
+  if (!b || !b.left || b.bees) return false;
+  load().beds[i]!.bonus = rollBonus(b.seed.id, rng);
   persist();
   return true;
 }
@@ -208,5 +238,6 @@ export function harvest(i: number, rng: Rng = Math.random): Picked | null {
   const golden = id === 'golden' || rng() < GOLDEN_CHANCE, wax = b.bees && rng() < WAX_CHANCE;
   if (golden) giveSeed('golden');
   if (wax) PlayerData.addElementShard('wax');
+  note({ on: 'grow', seed: id, bees: b.bees });
   return { ...out, golden, wax };
 }

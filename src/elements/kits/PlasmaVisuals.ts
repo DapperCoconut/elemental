@@ -33,7 +33,7 @@ export const PLASMA = {
   pink: 0xff44ff,
   blush: 0xff88ff,
   mist: 0xffaaff,
-  /** Mastery — the storm wall and the orbital that rides it. */
+  /** Mastery's storm wall, and anything overcharged. */
   hot: 0xff2f8f,
   rose: 0xff88cc,
   /** Anything that has turned on its own caster. */
@@ -41,6 +41,9 @@ export const PLASMA = {
   blood: 0xff4466,
   white: 0xffffff,
 } as const;
+
+/** What an unstable body is made of: a handful of other elements' colours, never run through a skin. */
+const UNSTABLE_COLORS = [0xff4400, 0x0088ff, 0x44cc44, 0xaaddff, 0x9a6a3a, 0x7fe8ff, 0xffe14a, 0x3a2a5a, 0xaabbcc, 0xff6fb5, 0x9be02a, 0xe0c060, 0x18d0b0];
 
 export interface Pt { x: number; y: number }
 
@@ -142,7 +145,7 @@ export function arcFork(
 
 /**
  * A bead of contained plasma: a violet corona with irregular lobes, a magenta body, a white core
- * and arcs crawling over its surface. Every orb, seeker, blade and volt point is one of these,
+ * and arcs crawling over its surface. Every orb, seeker and pylon is one of these,
  * so they all read as the same substance at different sizes.
  */
 export function plasmaBead(
@@ -381,118 +384,294 @@ export class PlasmaFx extends FxBase {
   /** A seeker orb and its comet tail of spent plasma. */
   static drawSeeker(
     g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn,
-    x: number, y: number, trail: Pt[], hostile: boolean, t: number,
+    x: number, y: number, trail: Pt[], hostile: boolean, t: number, strong = false,
   ): void {
     const color = hostile ? PLASMA.blood : PLASMA.magenta;
+    if (strong) arcRing(g, tint, x, y, 15, 2.5, t * 34, 1.6, PLASMA.white, 0.8);
     for (let i = 1; i < trail.length; i++) {
       const a = trail[i - 1], b = trail[i];
       const fade = i / trail.length;
       g.lineStyle(1 + fade * 3.4, tint(color), 0.1 + fade * 0.42);
       strokePts(g, arcPath(a.x, a.y, b.x, b.y, 3 * fade, t * 30 + i * 7, 3));
     }
-    plasmaBead(g, tint, x, y, 6, t, color, 1, 3);
+    plasmaBead(g, tint, x, y, strong ? 9 : 6, t, color, 1, 3);
   }
 
-  /** A chaos blade: a bead drawn out into a spinning sliver of plasma. */
-  static drawBlade(
+  /** A chaos blade: a small dagger of plasma. Point, fuller, guard, wrapped grip, pommel. */
+  static drawDagger(
     g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn,
-    x: number, y: number, angle: number, t: number, color: number = PLASMA.pink,
+    x: number, y: number, angle: number, t: number, pivot: number,
   ): void {
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const at = (lx: number, ly: number): Pt => ({ x: x + lx * cos - ly * sin, y: y + lx * sin + ly * cos });
-    g.fillStyle(tint(color), 0.18);
-    fillPts(g, [at(-20, 0), at(0, -8), at(20, 0), at(0, 8)]);
-    g.fillStyle(tint(color), 0.9);
-    fillPts(g, [at(-15, 0), at(0, -4.4), at(15, 0), at(0, 4.4)]);
-    g.fillStyle(tint(PLASMA.white), 1);
-    fillPts(g, [at(-9, 0), at(0, -2), at(9, 0), at(0, 2)]);
-    // Arcs whipping off both tips.
-    for (const dir of [-1, 1]) {
-      const tip = at(dir * 15, 0);
-      g.lineStyle(1.4, tint(PLASMA.blush), 0.8);
-      strokePts(g, arcPath(tip.x, tip.y, tip.x + cos * dir * 10, tip.y + sin * dir * 10, 6, t * 50 + dir, 3));
-    }
-  }
-
-  /** The Unstable Arena floor: a crackling disc whose edge tightens as the fuse burns down. */
-  static drawZone(
-    g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn,
-    x: number, y: number, radius: number, urgency: number, t: number,
-  ): void {
-    const color = urgency > 0.5 ? PLASMA.hot : PLASMA.purple;
-    g.fillStyle(tint(PLASMA.deep), 0.18 + 0.16 * urgency);
-    g.fillCircle(x, y, radius);
-    // Static skittering across the floor of it.
-    for (let i = 0; i < 9; i++) {
-      const a = t * 0.6 + (i / 9) * TAU;
-      const d = radius * (0.2 + ((i * 0.37) % 1) * 0.7);
-      const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
-      g.lineStyle(1.4, tint(color), 0.35 + 0.35 * urgency);
-      strokePts(g, arcPath(px, py, px + Math.cos(a + 1) * 16, py + Math.sin(a + 1) * 16, 6, t * 40 + i * 9, 3));
-    }
-    arcRing(g, tint, x, y, radius, 3 + 5 * urgency, t * 30, 2.5 + 3 * urgency, color, 0.75 + 0.25 * urgency);
-    // The countdown: a bright arm sweeping the rim as the dwell timer fills.
-    if (urgency > 0) {
-      const a0 = -Math.PI / 2;
-      const pts: Pt[] = [];
-      for (let i = 0; i <= 24; i++) {
-        const a = a0 + (i / 24) * TAU * urgency;
-        pts.push({ x: x + Math.cos(a) * radius, y: y + Math.sin(a) * radius });
+    // Flying: a streak behind it. Pivoting: a ring that closes as it gets ready to go.
+    if (pivot <= 0) {
+      for (let i = 0; i < 2; i++) {
+        const o = at(-12, i ? 3 : -3), e = at(-44 - i * 8, i ? 5 : -5);
+        arcBolt(g, tint, o.x, o.y, e.x, e.y, 5, t * 60 + i * 9, 1.6, PLASMA.pink, 0.5, 4);
       }
-      g.lineStyle(4, tint(PLASMA.white), 0.5 + 0.4 * urgency);
-      strokePts(g, pts);
+    } else {
+      arcRing(g, tint, x, y, 15 + 13 * pivot, 2, t * 30, 1.4, PLASMA.blush, 0.75 - 0.4 * pivot);
     }
-  }
-
-  /** One end of a Plasma Current, with the live chain running between the pair. */
-  static drawCurrent(
-    g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn,
-    ax: number, ay: number, bx: number, by: number, stopped: boolean, t: number,
-  ): void {
-    const color = stopped ? PLASMA.hot : PLASMA.orchid;
-    // The chain: three arcs on their own beats, so it reads as current rather than as a wire.
-    for (let i = 0; i < 3; i++) {
-      arcBolt(g, tint, ax, ay, bx, by, 11 + i * 5, t * 60 + i * 23, 2.6 - i * 0.5, color, 0.85 - i * 0.2, 9);
-    }
-    plasmaBead(g, tint, ax, ay, 9, t, color, 1, 4);
-    plasmaBead(g, tint, bx, by, 9, t + 0.4, color, 1, 4);
-  }
-
-  /** A Volt Point: a socket of plasma waiting to relay, with its charge count showing as pips. */
-  static drawVoltPoint(
-    g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn,
-    x: number, y: number, charges: number, t: number,
-  ): void {
-    plasmaBead(g, tint, x, y, 11, t, PLASMA.magenta, 0.95, 5);
-    for (let i = 0; i < 3; i++) {
-      const a = -Math.PI / 2 + (i - 1) * 0.7;
-      const px = x + Math.cos(a) * 17, py = y + Math.sin(a) * 17;
-      g.fillStyle(tint(i < charges ? PLASMA.white : PLASMA.void), i < charges ? 0.95 : 0.5);
-      g.fillCircle(px, py, 2.4);
-    }
-    arcRing(g, tint, x, y, 15, 2, t * 25, 1.4, PLASMA.blush, 0.4 + 0.2 * Math.sin(t * 5));
+    g.fillStyle(tint(PLASMA.pink), 0.22);
+    fillPts(g, [at(-10, -9), at(8, -8), at(26, 0), at(8, 8), at(-10, 9)]);
+    // Grip and pommel.
+    g.fillStyle(tint(PLASMA.void), 1);
+    fillPts(g, [at(-14, -2.2), at(-4, -2.2), at(-4, 2.2), at(-14, 2.2)]);
+    g.lineStyle(1, tint(PLASMA.orchid), 0.9);
+    for (const lx of [-12, -9.5, -7]) { const q = at(lx, -2.2), w = at(lx + 1.4, 2.2); g.lineBetween(q.x, q.y, w.x, w.y); }
+    const pom = at(-15.5, 0);
+    g.fillStyle(tint(PLASMA.magenta), 1); g.fillCircle(pom.x, pom.y, 2.8);
+    g.fillStyle(tint(PLASMA.white), 1); g.fillCircle(pom.x, pom.y, 1.1);
+    // Blade: a dark edge, two lit halves and a white fuller.
+    g.fillStyle(tint(PLASMA.deep), 1);
+    fillPts(g, [at(-3, -5), at(12, -4), at(22, 0), at(12, 4), at(-3, 5)]);
+    g.fillStyle(tint(PLASMA.pink), 1);
+    fillPts(g, [at(-2, -3.8), at(12, -3), at(20, 0), at(-2, 0)]);
+    g.fillStyle(tint(PLASMA.orchid), 1);
+    fillPts(g, [at(-2, 3.8), at(12, 3), at(20, 0), at(-2, 0)]);
+    g.lineStyle(1.3, tint(PLASMA.white), 1);
+    const f0 = at(0, 0), f1 = at(16, 0);
+    g.lineBetween(f0.x, f0.y, f1.x, f1.y);
+    // Guard, curling toward the point.
+    g.fillStyle(tint(PLASMA.void), 1);
+    fillPts(g, [at(-5, -8), at(-1, -9), at(-2, 0), at(-1, 9), at(-5, 8)]);
+    g.lineStyle(1.2, tint(PLASMA.blush), 1);
+    strokePts(g, [at(-1.5, -8.4), at(-2.6, 0), at(-1.5, 8.4)]);
   }
 
   /**
-   * The Permanent Chaos orb: a heavy bead with its reach ring drawn around it, so "how close is
-   * too close" is never a guess.
+   * A Plasma Current: a braided rope of lightning inside a glowing sheath, strung between two
+   * ringed pylons, with pulses of charge running along it. `over`: it crosses another one.
    */
-  static drawPermanentOrb(
+  static drawCurrent(
     g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn,
-    x: number, y: number, radius: number, reach: number, arming: number, t: number,
+    ax: number, ay: number, bx: number, by: number, halted: boolean, over: boolean, a: number, t: number,
   ): void {
-    g.lineStyle(1.4, tint(PLASMA.magenta), (0.16 + 0.08 * Math.sin(t * 4)) * arming);
-    g.strokeCircle(x, y, reach * (2 - arming));
-    for (let i = 0; i < 6; i++) {
-      const a = t * 0.5 + (i / 6) * TAU;
-      g.lineStyle(1.2, tint(PLASMA.orchid), 0.22 * arming);
-      strokePts(g, arcPath(
-        x + Math.cos(a) * radius, y + Math.sin(a) * radius,
-        x + Math.cos(a) * reach, y + Math.sin(a) * reach,
-        14, t * 20 + i * 17, 4,
-      ));
+    const color = over ? PLASMA.hot : PLASMA.orchid;
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const ux = (bx - ax) / len, uy = (by - ay) / len;
+    const segs = Math.max(8, Math.round(len / 26));
+    // Sheath.
+    for (const [w, k] of [[34, 0.07], [22, 0.1], [11, 0.16]] as const) {
+      g.lineStyle(w * (over ? 1.35 : 1), tint(over ? PLASMA.hot : PLASMA.violet), k * a * (0.85 + 0.15 * Math.sin(t * 13)));
+      g.lineBetween(ax, ay, bx, by);
     }
-    plasmaBead(g, tint, x, y, radius, t, PLASMA.purple, 1, 6);
+    // The braid: two strands wound round each other.
+    for (const side of [-1, 1]) {
+      const pts: Pt[] = [];
+      for (let i = 0; i <= segs * 2; i++) {
+        const u = i / (segs * 2);
+        const off = side * Math.sin(u * len / 21 - t * 15) * (over ? 10 : 7) * Math.min(1, Math.sin(Math.PI * u) * 4)
+          + wob(i * 7.3 + Math.floor(t * 40) * 3.1) * 2.2;
+        pts.push({ x: ax + ux * len * u - uy * off, y: ay + uy * len * u + ux * off });
+      }
+      g.lineStyle(over ? 4 : 3, tint(side < 0 ? color : PLASMA.magenta), a * 0.9);
+      strokePts(g, pts);
+      g.lineStyle(1.1, tint(PLASMA.white), a * 0.9);
+      strokePts(g, pts);
+    }
+    arcBolt(g, tint, ax, ay, bx, by, over ? 26 : 16, Math.floor(t * 30) * 5.7, 1.6, PLASMA.blush, a * 0.75, segs);
+    // Pulses.
+    const n = Math.max(2, Math.round(len / 90));
+    for (let i = 0; i < n; i++) {
+      const u = (t * 1.5 + i / n) % 1;
+      g.fillStyle(tint(color), a * 0.4); g.fillCircle(ax + ux * len * u, ay + uy * len * u, 9);
+      g.fillStyle(tint(PLASMA.white), a); g.fillCircle(ax + ux * len * u, ay + uy * len * u, 3.4);
+    }
+    for (const [px, py, s] of [[ax, ay, 1], [bx, by, -1]] as const) {
+      plasmaBead(g, tint, px, py, 9, t + s, color, a, 4);
+      for (let k = 0; k < 2; k++) {
+        const q = t * (halted ? 1.4 : 4) * s + k * Math.PI;
+        g.lineStyle(2.4, tint(PLASMA.void), a); g.beginPath(); g.arc(px, py, 17, q, q + 2.1); g.strokePath();
+        g.lineStyle(1.1, tint(PLASMA.blush), a); g.beginPath(); g.arc(px, py, 17, q, q + 2.1); g.strokePath();
+      }
+    }
+  }
+
+  /** The Plasma Phaser: a triangle of caged lightning. `open` parts its three sides. */
+  static drawPhaser(
+    g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn, x: number, y: number, face: number, r: number, t: number,
+    o: { red: boolean; white: boolean; boost: number; charge: number; locked: boolean; open: number; speed: number },
+  ): void {
+    const main = o.white ? PLASMA.white : o.red ? PLASMA.red : PLASMA.purple;
+    const lit = o.white ? PLASMA.mist : o.red ? PLASMA.blood : PLASMA.magenta;
+    const jit = o.charge > 0 ? o.charge * 3 : 0;
+    const cx = x + wob(t * 61) * jit, cy = y + wob(t * 47 + 5) * jit;
+    const pt = (i: number, k: number, push = 0): Pt => {
+      const a = face + (i * TAU) / 3, m = face + (i * TAU) / 3 + Math.PI / 3;
+      const nose = i === 0 ? 1.28 : 1;
+      return { x: cx + Math.cos(a) * r * k * nose + Math.cos(m) * push, y: cy + Math.sin(a) * r * k * nose + Math.sin(m) * push };
+    };
+    // Speed streaks off the tail.
+    if (o.speed > 160) {
+      const l = Math.min(90, o.speed * 0.09);
+      for (const i of [1, 2]) {
+        const q = pt(i, 0.8);
+        arcBolt(g, tint, q.x, q.y, q.x - Math.cos(face) * l, q.y - Math.sin(face) * l, 7, t * 60 + i * 5, 2.4, lit, 0.6, 4);
+      }
+    }
+    // Halo.
+    for (const [k, a] of [[2.1, 0.08], [1.6, 0.13]] as const) {
+      g.fillStyle(tint(main), a * (1 + o.boost * 0.5));
+      fillPts(g, [pt(0, k), pt(1, k), pt(2, k)]);
+    }
+    g.fillStyle(tint(PLASMA.void), 0.92);
+    fillPts(g, [pt(0, 1), pt(1, 1), pt(2, 1)]);
+    g.fillStyle(tint(main), 0.5 + 0.12 * Math.sin(t * 9));
+    fillPts(g, [pt(0, 0.8), pt(1, 0.8), pt(2, 0.8)]);
+    // Lightning caged inside it, corner to corner through the heart.
+    for (let i = 0; i < 3; i++) {
+      const q = pt(i, 0.85);
+      arcBolt(g, tint, cx, cy, q.x, q.y, 5, Math.floor(t * 34) * 3.1 + i * 17, 1.8, lit, 0.95, 4);
+    }
+    // The three sides, each its own bar.
+    for (let i = 0; i < 3; i++) {
+      const push = o.open * 13;
+      const p0 = pt(i, 1), p1 = pt((i + 1) % 3, 1);
+      const m = face + (i * TAU) / 3 + Math.PI / 3;
+      const ox = Math.cos(m) * push, oy = Math.sin(m) * push;
+      g.lineStyle(7, tint(main), 0.28); g.lineBetween(p0.x + ox, p0.y + oy, p1.x + ox, p1.y + oy);
+      g.lineStyle(3.6, tint(lit), 1); g.lineBetween(p0.x + ox, p0.y + oy, p1.x + ox, p1.y + oy);
+      g.lineStyle(1.3, tint(PLASMA.white), 1); g.lineBetween(p0.x + ox, p0.y + oy, p1.x + ox, p1.y + oy);
+      g.fillStyle(tint(PLASMA.white), 1); g.fillCircle(p0.x, p0.y, 2.6);
+    }
+    const heart = 4.2 + Math.sin(t * 8) * 0.8 + o.open * 4;
+    g.fillStyle(tint(lit), 0.7); g.fillCircle(cx, cy, heart * 1.7);
+    g.fillStyle(tint(PLASMA.white), 1); g.fillCircle(cx, cy, heart);
+    // Fed by a current: arcs circling it, a second set when the current was an overlapped one.
+    for (let b = 0; b < o.boost; b++) {
+      for (let i = 0; i < 3; i++) {
+        const a = t * (b ? -5 : 4) + (i * TAU) / 3, R = r * (1.55 + b * 0.4);
+        arcBolt(g, tint, cx + Math.cos(a) * R, cy + Math.sin(a) * R, cx + Math.cos(a + 1.3) * R, cy + Math.sin(a + 1.3) * R,
+          6, t * 50 + i * 7 + b * 31, 2, b ? PLASMA.hot : PLASMA.blush, 0.9, 4);
+      }
+    }
+    if (o.charge > 0) {
+      arcRing(g, tint, cx, cy, r * (2.9 - 1.6 * o.charge), 3, t * 40, 1.6 + o.charge * 2, o.locked ? PLASMA.white : PLASMA.hot, 0.35 + 0.6 * o.charge);
+    }
+    if (o.white) arcRing(g, tint, cx, cy, r * 1.9, 5, t * 55, 2.4, PLASMA.white, 0.8);
+  }
+
+  /** Where a charging phaser will go: a dashed warning line that turns solid once it has picked its line. */
+  static drawDashLine(g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn, x: number, y: number, ang: number, len: number, k: number, locked: boolean, t: number): void {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    g.lineStyle(locked ? 4 : 2, tint(locked ? PLASMA.white : PLASMA.hot), locked ? 0.85 : 0.2 + 0.4 * k);
+    if (locked) { g.lineBetween(x, y, x + c * len, y + s * len); return; }
+    for (let d = (t * 90) % 26; d < len; d += 26) g.lineBetween(x + c * d, y + s * d, x + c * Math.min(len, d + 14), y + s * Math.min(len, d + 14));
+  }
+
+  /** The saw a blade leaves round a phaser: a spinning toothed disc of plasma. */
+  static drawSaw(g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn, x: number, y: number, r: number, a: number, t: number): void {
+    const teeth = Math.round(r / 4);
+    const spin = t * 13;
+    const rim = (k: number): Pt[] => {
+      const pts: Pt[] = [];
+      for (let i = 0; i < teeth; i++) {
+        const q = spin + (i / teeth) * TAU, step = TAU / teeth;
+        pts.push({ x: x + Math.cos(q) * r * 0.8 * k, y: y + Math.sin(q) * r * 0.8 * k });
+        pts.push({ x: x + Math.cos(q + step * 0.75) * r * 1.08 * k, y: y + Math.sin(q + step * 0.75) * r * 1.08 * k });
+      }
+      return pts;
+    };
+    g.fillStyle(tint(PLASMA.pink), 0.13 * a); fillPts(g, rim(1.1));
+    g.fillStyle(tint(PLASMA.violet), 0.3 * a); fillPts(g, rim(1));
+    g.lineStyle(5, tint(PLASMA.pink), 0.3 * a); strokePts(g, rim(1), true);
+    g.lineStyle(2.4, tint(PLASMA.blush), a); strokePts(g, rim(1), true);
+    g.lineStyle(1, tint(PLASMA.white), a); strokePts(g, rim(0.97), true);
+    for (let i = 0; i < 5; i++) {
+      const q = spin * 0.8 + (i / 5) * TAU;
+      g.lineStyle(2, tint(PLASMA.magenta), 0.55 * a);
+      g.beginPath(); g.arc(x, y, r * 0.62, q, q + 0.7); g.strokePath();
+    }
+    g.lineStyle(1.6, tint(PLASMA.orchid), 0.8 * a); g.strokeCircle(x, y, r * 0.48);
+    // Sparks thrown off the teeth.
+    for (let i = 0; i < 4; i++) {
+      const q = spin + i * 1.7, k = (t * 3 + i * 0.25) % 1;
+      g.fillStyle(tint(PLASMA.white), a * (1 - k));
+      g.fillCircle(x + Math.cos(q) * r * (1.05 + k * 0.5), y + Math.sin(q) * r * (1.05 + k * 0.5), 2.2 * (1 - k) + 0.6);
+    }
+  }
+
+  /** A plasmorb: a bead with a ring slung round it. Sped up, it drags a comet's tail round its orbit. */
+  static drawPlasmorb(
+    g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn, x: number, y: number, t: number,
+    orbit: { cx: number; cy: number; r: number; ang: number; dir: number; fast: number } | null,
+  ): void {
+    if (orbit) {
+      const n = orbit.fast > 0 ? 18 : 7;
+      for (let i = n; i > 0; i--) {
+        const a = orbit.ang - orbit.dir * i * 0.13, k = 1 - i / (n + 1);
+        g.fillStyle(tint(orbit.fast > 0 ? (i % 3 ? PLASMA.hot : PLASMA.white) : PLASMA.orchid), k * (orbit.fast > 0 ? 0.65 : 0.3));
+        g.fillCircle(orbit.cx + Math.cos(a) * orbit.r, orbit.cy + Math.sin(a) * orbit.r, (orbit.fast > 0 ? 9 : 6) * k + 1);
+      }
+      g.lineStyle(1.1, tint(PLASMA.orchid), 0.25); g.strokeCircle(orbit.cx, orbit.cy, orbit.r);
+    }
+    plasmaBead(g, tint, x, y, 9, t, orbit && orbit.fast > 0 ? PLASMA.hot : PLASMA.orchid, 1, 4);
+    g.lineStyle(1.8, tint(PLASMA.white), 0.9);
+    const pts: Pt[] = [];
+    for (let i = 0; i <= 18; i++) {
+      const a = (i / 18) * TAU, px = Math.cos(a) * 15, py = Math.sin(a) * 5, q = t * 2.2;
+      pts.push({ x: x + px * Math.cos(q) - py * Math.sin(q), y: y + px * Math.sin(q) + py * Math.cos(q) });
+    }
+    strokePts(g, pts);
+  }
+
+  /**
+   * Innate Instability: a thing that is nearly an element. The colours of three that have nothing to
+   * do with each other, a crown borrowed from some other one, and a face that will not stay put.
+   */
+  static drawUnstable(g: Phaser.GameObjects.Graphics, x: number, y: number, seed: number, left: number, t: number): void {
+    const pick = (i: number): number => UNSTABLE_COLORS[Math.floor(Math.abs(wob(seed * 3.3 + i * 17.7)) * 997) % UNSTABLE_COLORS.length];
+    const beat = Math.floor(t * 11);
+    const A = pick(1), B = pick(2), C = pick(3);
+    const jx = wob(beat + seed) * 3, jy = wob(beat * 1.7 + seed) * 3;
+    const cx = x + jx, cy = y + jy;
+    const fade = left < 0.35 && beat % 2 ? 0.7 : 1;
+    const blob = (r: number, rough: number, s: number): Pt[] => {
+      const pts: Pt[] = [];
+      for (let i = 0; i < 15; i++) {
+        const a = (i / 15) * TAU, k = r + wob(beat * 1.3 + i * 5.1 + s) * rough + Math.sin(t * 9 + i * 2) * 2;
+        pts.push({ x: cx + Math.cos(a) * k, y: cy + Math.sin(a) * k });
+      }
+      return pts;
+    };
+    g.fillStyle(C, 0.2 * fade); fillPts(g, blob(40, 9, 9));
+    // The crown: flames, crystals, leaves, bolts or bubbles, whichever it half remembers.
+    const kind = Math.floor(Math.abs(wob(seed * 9.1)) * 5) % 5;
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i - 2) * 0.42 + wob(beat + i * 3) * 0.12, h = 17 + Math.abs(wob(seed + i * 2.7)) * 15;
+      const bx = cx + Math.cos(a) * 21, by = cy + Math.sin(a) * 21, tx = cx + Math.cos(a) * (21 + h), ty = cy + Math.sin(a) * (21 + h);
+      const nx = -Math.sin(a), ny = Math.cos(a), c = i % 2 ? B : C;
+      g.fillStyle(c, fade);
+      if (kind === 4) { g.fillCircle(tx, ty, 4 + (i % 3) * 2); g.fillStyle(PLASMA.white, 0.6); g.fillCircle(tx - 2, ty - 2, 1.5); }
+      else if (kind === 3) { g.lineStyle(3, c, fade); strokePts(g, arcPath(bx, by, tx, ty, 9, beat + i, 4)); }
+      else {
+        const w = kind === 1 ? 4 : 7, mx = bx + (tx - bx) * (kind === 2 ? 0.5 : 0.25), my = by + (ty - by) * (kind === 2 ? 0.5 : 0.25);
+        fillPts(g, [{ x: bx, y: by }, { x: mx + nx * w, y: my + ny * w }, { x: tx, y: ty }, { x: mx - nx * w, y: my - ny * w }]);
+      }
+    }
+    g.fillStyle(PLASMA.void, 1); fillPts(g, blob(28, 4, 0));
+    g.fillStyle(A, 1); fillPts(g, blob(25, 5, 2));
+    // Patches of the other two, slipping over the body, and slices of it out of place.
+    for (let i = 0; i < 4; i++) {
+      const a = seed + i * 1.7 + t * (i % 2 ? 2.3 : -1.8);
+      g.fillStyle(i % 2 ? B : C, 0.85 * fade);
+      g.fillCircle(cx + Math.cos(a) * 12, cy + Math.sin(a) * 12, 7 + Math.sin(t * 7 + i) * 2.5);
+    }
+    for (let i = 0; i < 3; i++) {
+      const sy = cy - 16 + Math.abs(wob(beat + i * 4.4)) * 32, off = wob(beat * 2.1 + i) * 15;
+      g.fillStyle(i % 2 ? A : B, 0.9 * fade); g.fillRect(cx - 21 + off, sy, 42, 3.4);
+    }
+    // Eyes that do not match.
+    for (const [side, r, c] of [[-1, 6.4, PLASMA.white], [1, 4.2, C]] as const) {
+      const ex = cx + side * 8 + wob(beat + side * 3) * 2.4, ey = cy - 3 + wob(beat * 1.9 + side) * 3;
+      g.fillStyle(c, 1); g.fillCircle(ex, ey, r);
+      g.fillStyle(PLASMA.void, 1); g.fillCircle(ex + wob(beat * 0.7 + side) * 2, ey + wob(beat * 0.9) * 2, r * 0.45);
+    }
+    // The time left.
+    g.lineStyle(2.4, PLASMA.white, 0.8);
+    g.beginPath(); g.arc(x, y, 38, -Math.PI / 2, -Math.PI / 2 + TAU * Phaser.Math.Clamp(left, 0, 1)); g.strokePath();
   }
 
   /**
@@ -514,36 +693,6 @@ export class PlasmaFx extends FxBase {
         x + Math.cos(a) * r, y + Math.sin(a) * r, 7, t * 60 + i * 31, 2.4,
         i % 2 === 0 ? PLASMA.white : PLASMA.blush, 0.9 * flicker);
     }
-  }
-
-  /** The orbital electron and the tilted ring it rides, hotter the closer it gets. */
-  static drawOrbital(
-    g: Phaser.GameObjects.Graphics, tint: PlasmaColorFn,
-    cx: number, cy: number, ox: number, oy: number,
-    radius: number, angle: number, tilt: number, closeness: number, t: number,
-  ): void {
-    const urgency = closeness > 0.7 ? 0.55 + 0.45 * Math.sin(t * 20) : 1;
-    const project = (a: number, r: number): Pt => {
-      const px = Math.cos(a) * r, py = Math.sin(a) * r * 0.42;
-      return { x: cx + px * Math.cos(tilt) - py * Math.sin(tilt), y: cy + px * Math.sin(tilt) + py * Math.cos(tilt) };
-    };
-
-    const path: Pt[] = [];
-    for (let s = 0; s <= 48; s++) path.push(project((s / 48) * TAU, radius));
-    g.lineStyle(1.6, tint(PLASMA.hot), (0.2 + 0.4 * closeness) * urgency);
-    strokePts(g, path, true);
-
-    // Nucleus haze on the caster, so it's obvious who the orbital belongs to.
-    g.fillStyle(tint(PLASMA.hot), 0.1 + 0.16 * closeness);
-    g.fillCircle(cx, cy, 16 + 8 * closeness);
-
-    for (let s = 1; s <= 8; s++) {
-      const p = project(angle - s * 0.09, radius);
-      const fade = 1 - s / 9;
-      g.fillStyle(tint(PLASMA.hot), 0.32 * fade * urgency);
-      g.fillCircle(p.x, p.y, 7 * fade);
-    }
-    plasmaBead(g, tint, ox, oy, 9 + closeness * 3, t, PLASMA.hot, urgency, 4);
   }
 
   /**
@@ -600,7 +749,7 @@ export class PlasmaFx extends FxBase {
 export type PlasmaAuraStyle =
   | 'chaos'   // the Chaos debuff: something is going to burst out of you soon
   | 'pure'    // Pure CHAOS!: the caster wrapped in raw lightning
-  | 'wind';   // the R-hold wind-up, and any other charge held on the body
+  | 'wind';   // a held Plasma Current, and Final Chaos gathering
 
 /**
  * A persistent plasma effect riding on a fighter. One Graphics, driven by whoever owns it.

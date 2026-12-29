@@ -1879,7 +1879,7 @@ export class MercuryKit implements KitModule {
       if (b.dist < 180) {
         const a = Math.atan2(b.self.y - tgt.y, b.self.x - tgt.x);
         b.moveToward(b.self.x + Math.cos(a) * 120, b.self.y + Math.sin(a) * 120, 10);
-      } else b.stop();
+      }
       return null;
     }
 

@@ -19,9 +19,10 @@ export const SHRINE: Pt = { x: 262, y: 440 };
 /** The mine: a pit below the market with steps going down into it. The point is the last step. */
 export const CAVE: Pt = { x: 1050, y: 1316 };
 export const PIT = { x: 1050, y: 1336, rx: 168, ry: 84 };
-export const RING = { x: 2170, y: 650, rx: 330, ry: 226, wall: 86, gate: 58 };
+/** The football pitch: its middle and size inside the lines, and the foot of the stand on its far side. */
+export const FIELD = { x: 2170, y: 670, w: 640, h: 340, stand: { y: 448, w: 520 } };
 
-/** The garden, south of the coliseum: a fence with a gate in its west side, twelve beds, and the gardener by their bench. */
+/** The garden, south of the pitch: a fence with a gate in its west side, twelve beds, and the gardener by their bench. */
 export const GARDEN = { l: 1980, t: 1140, r: 2576, b: 1426, gate: 1290, half: 38, bench: { x: 2064, y: 1196 } };
 export const GARDENER: Pt = { x: 2086, y: 1230 };
 /** Beds in the order they are cleared: the row by the gate's path first. */
@@ -80,8 +81,8 @@ const inEllipse = (x: number, y: number, e: { x: number; y: number; rx: number; 
 /** On the bank of the fishing pool. */
 export const byPool = (x: number, y: number): boolean => inEllipse(x, y, POOL, 56);
 
-/** Standing on the coliseum's sand, where a challenge can be made. */
-export const inRing = (x: number, y: number): boolean => inEllipse(x, y, RING, 6);
+/** On the football pitch's grass, where a match is waited for. */
+export const onField = (x: number, y: number): boolean => Math.abs(x - FIELD.x) < FIELD.w / 2 + 14 && Math.abs(y - FIELD.y) < FIELD.h / 2 + 10;
 
 /** The bed you are standing at, or -1. */
 export function bedNear(x: number, y: number): number {
@@ -110,20 +111,13 @@ export function walkable(x: number, y: number, stalls: ReadonlySet<number>): boo
   if (inEllipse(x, y, { x: FOUNTAIN.x, y: FOUNTAIN.y, rx: FOUNTAIN.r + 14, ry: FOUNTAIN.r * 0.62 + 10 })) return false;
   if (inEllipse(x, y, POND, 8)) return false;
   if (inEllipse(x, y, { x: SHRINE.x, y: SHRINE.y - 30, rx: 112, ry: 34 })) return false;
-  // The coliseum's wall, open at its west gate.
-  if ((inEllipse(x, y, RING, RING.wall) || inEllipse(x, y - 44, RING, RING.wall)) && !inEllipse(x, y, RING, -4) && !(x < RING.x && Math.abs(y - RING.y) < RING.gate - 10)) return false;
+  // The stand, and the two nets.
+  if (Math.abs(x - FIELD.x) < FIELD.stand.w / 2 + 24 && y > FIELD.stand.y - 74 && y < FIELD.stand.y + 6) return false;
+  if (Math.abs(y - FIELD.y) < 66 && Math.abs(Math.abs(x - FIELD.x) - FIELD.w / 2 - 18) < 22) return false;
   for (const i of stalls) { const p = PLOT_AT[i]; if (Math.abs(x - p.x) < STALL_W / 2 + 6 && y > p.y - 22 && y < p.y + 8) return false; }
   for (const t of TREES) if (Math.abs(x - t[0]) < 15 && Math.abs(y - t[1]) < 9) return false;
   for (const l of LAMPS) if (Math.abs(x - l.x) < 8 && Math.abs(y - l.y) < 6) return false;
   return true;
-}
-
-/**
- * Where a fight's arena coordinates fall on the sand. The coliseum has three lanes, so several bouts can be watched
- * at once: the bots keep the first.
- */
-export function ringPoint(lane: number, x: number, y: number): Pt {
-  return { x: RING.x + (x - 480) * 0.46, y: RING.y + (lane === 0 ? -118 : lane === 1 ? 8 : 128) + (y - 320) * 0.17 };
 }
 
 /** The nearest place to `p` that can be stood on. */

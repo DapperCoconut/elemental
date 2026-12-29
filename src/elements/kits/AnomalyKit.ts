@@ -3,7 +3,7 @@ import { Sfx } from '../../audio';
 import { BossToolkit } from '../../boss/framework/BossToolkit';
 import { ELEMENT_DATA_MAP } from '../../data/ElementRoster';
 import { isCheatMode } from '../../data/Cheats';
-import { BodySection } from '../../entities/BodySection';
+import { SpreadSection, newLedger, type Ledger } from '../../entities/BodySection';
 import type { DamageOpts, Fighter } from '../../entities/Fighter';
 import type { DifficultyConfig, NpcOpponent } from '../../entities/NpcOpponent';
 import type { AnomalyKind } from '../../quests/QuestTypes';
@@ -71,27 +71,6 @@ const SHIFT_MS = 15000;
 const HALF_HP = 0.6, HALF_SIZE = 0.82;
 const SNAKE_HP = 2.5, SNAKE_PARTS = 15, SNAKE_GAP = 25;
 const ARENA_HP = 3.5, WALL_GAP = 66, WALL_R = 36;
-/** What one blow does to each further part of the body it reaches, after the first. */
-const SPREAD = 0.2;
-
-interface Ledger { at: number; amount: number; part: BodySection | null; body: boolean; busy: boolean }
-
-/** A body section that shares one ledger with the rest: a blast over ten of them is one good hit, not ten. */
-class SpreadSection extends BodySection {
-  constructor(scene: Phaser.Scene, owner: Fighter, radius: number, private ledger: Ledger) { super(scene, owner, 1, radius); }
-
-  takeDamage(amount: number, opts?: DamageOpts): void {
-    const l = this.ledger, now = this.scene?.time.now ?? 0;
-    if (l.at !== now) { l.at = now; l.amount = -1; l.part = null; l.body = false; }
-    const again = l.body || (l.amount === amount && l.part !== this);
-    if (!again) { l.amount = amount; l.part = this; }
-    const n = again ? Math.round(amount * SPREAD) : amount;
-    if (n <= 0) { this.lastIncomingDamage = 0; return; }
-    l.busy = true;
-    try { super.takeDamage(n, opts); } finally { l.busy = false; }
-  }
-}
-
 let cheatTurn = 0;
 
 export class AnomalyKit {
@@ -111,7 +90,7 @@ export class AnomalyKit {
   private prompt: Phaser.GameObjects.Text | null = null;
   private tk: BossToolkit | null = null;
   private parts: SpreadSection[] = [];
-  private ledger: Ledger = { at: -1, amount: -1, part: null, body: false, busy: false };
+  private ledger: Ledger = newLedger();
   private struckAt = 0;
   private struck: { x: number; y: number; at: number }[] = [];
   private nextMove = 0;

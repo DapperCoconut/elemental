@@ -521,7 +521,7 @@ export function drawCrewRank(
 
 // ── Money buttons ─────────────────────────────────────────────────────────
 
-export type MoneyIcon = 'daggers' | 'luxury' | 'crew' | 'enforcer' | 'sniper' | 'medic' | 'bard' | 'stash' | 'retainer' | 'reload' | 'chopper' | 'airstrike' | 'savior';
+export type MoneyIcon = 'daggers' | 'luxury' | 'crew' | 'enforcer' | 'sniper' | 'medic' | 'bard' | 'stash' | 'retainer' | 'reload' | 'chopper' | 'airstrike' | 'savior' | 'vault' | 'book';
 export interface MoneyButtonLook {
   /** 1..3 — this many tiny banknotes on the left. */
   cost: number;
@@ -562,14 +562,37 @@ function moneyGlyph(g: G, c: SubColorFn, icon: MoneyIcon, cx: number, cy: number
       break;
     }
     case 'luxury': {
-      // A gold bullet, standing on its base.
-      g.fillStyle(c(SUB.brass), a);
+      // A silver bullet, standing on its base.
+      g.fillStyle(c(SUB.steel), a);
       g.fillRect(cx - s * 0.42, cy - s * 0.15, s * 0.84, s * 1.05);
-      g.fillStyle(c(SUB.gold), a);
+      g.fillStyle(c(SUB.steelHi), a);
       g.fillTriangle(cx - s * 0.42, cy - s * 0.15, cx + s * 0.42, cy - s * 0.15, cx, cy - s * 1.05);
       g.fillRect(cx - s * 0.52, cy + s * 0.72, s * 1.04, s * 0.24);
       g.fillStyle(c(SUB.white), a * 0.8);
       g.fillRect(cx - s * 0.26, cy - s * 0.1, s * 0.16, s * 0.76);
+      break;
+    }
+    case 'vault': {
+      // A vault door and its wheel.
+      g.fillStyle(c(SUB.steel), a);
+      g.fillCircle(cx, cy, s * 1.05);
+      g.lineStyle(lw, c(SUB.gold), a);
+      g.strokeCircle(cx, cy, s * 0.8);
+      for (let i = 0; i < 3; i++) {
+        const an = t * 0.8 + (i / 3) * Math.PI;
+        g.lineBetween(cx - Math.cos(an) * s * 0.6, cy - Math.sin(an) * s * 0.6, cx + Math.cos(an) * s * 0.6, cy + Math.sin(an) * s * 0.6);
+      }
+      break;
+    }
+    case 'book': {
+      // An open ledger.
+      g.fillStyle(c(SUB.wine), a);
+      g.fillRect(cx - s * 1.1, cy - s * 0.75, s * 2.2, s * 1.6);
+      g.fillStyle(c(SUB.paper), a);
+      g.fillRect(cx - s * 0.95, cy - s * 0.65, s * 0.85, s * 1.3);
+      g.fillRect(cx + s * 0.1, cy - s * 0.65, s * 0.85, s * 1.3);
+      g.fillStyle(c(SUB.ashDark), a);
+      for (let i = 0; i < 3; i++) for (const sx of [-0.8, 0.25]) g.fillRect(cx + s * sx, cy + s * (-0.4 + i * 0.35), s * 0.55, s * 0.12);
       break;
     }
     case 'crew': {
@@ -761,7 +784,7 @@ export function drawMoneyButton(
   const gs = h * 0.34;
   const gx = x + w - h * 0.56;
   const chevW = look.open !== undefined && w > h * 3.5 ? h * 0.62 : 0;
-  const n = Math.max(1, Math.min(3, Math.round(look.cost)));
+  const n = Math.max(0, Math.min(3, Math.round(look.cost)));
   const room = gx - gs - chevW - (x + 2.5);
   const len = Math.max(5, Math.min(h * 0.92, room / (1 + (n - 1) * 0.55)));
   const stepX = len * 0.55;
@@ -787,7 +810,7 @@ export function drawMoneyButton(
   g.fillCircle(gx, cy, h * 0.44);
   moneyGlyph(g, c, look.icon, gx, cy, gs, t, a);
 
-  if (!ok) {
+  if (!ok && n > 0) {
     // Struck through: you cannot pay for this.
     g.lineStyle(Math.max(1, h * 0.08), tint(SUB.wine), 0.85);
     g.lineBetween(x + 2, y + h - 2.5, x + 2 + len + (n - 1) * stepX, y + 2.5);

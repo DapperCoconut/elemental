@@ -14,6 +14,8 @@ import { CallId, Calls } from '../hub/HubCalls';
 import { Duels } from '../hub/HubDuel';
 import { allOwned, drawGoods, goodsColor, goodsCount, GoodsKind, goodsKind, goodsLabel, goodsName, goodsState, goodsText, hasOnlyOne, ownsGoods, SHARD_ELEMENTS, shardId } from '../hub/HubGoods';
 import { myPlot } from '../hub/HubMe';
+import { Football } from '../football/BallLobby';
+import { buildFootball } from '../football/BallPanel';
 import { Hub } from '../hub/HubNet';
 import { hubElement, hubName, listCharm, myListings, mySales, SALES_FOR_ECONOMY, salesEarned, setHubElement, setHubName, setStallColor, stallColor, takeEconomyNews, unlist } from '../hub/HubSave';
 import { Trade } from '../hub/HubTrade';
@@ -52,8 +54,6 @@ export interface HubHost {
   stopFishing(): boolean;
   /** Shout one of the callouts. */
   call(id: CallId): void;
-  /** Is this one on the coliseum's sand? */
-  inRing(uid: string): boolean;
 }
 
 const TEAL = 0x2ee6c0;
@@ -136,7 +136,8 @@ export class HubUiScene extends Phaser.Scene {
       changed: () => { this.host.changed(); this.redo(); }, closed: () => { this.host.changed(); if (this.onShut) { this.onShut = null; this.closePanel(); } },
     };
     Auction.onChange = () => { if (this.bidding) this.redo(); };
-    this.events.once('shutdown', () => { Auction.onChange = null; Barter.cancel(); if (Barter.outgoing) Barter.unask(); Trade.events = null; Duels.onChange = null; Barter.events = null; });
+    Football.onChange = () => { if (this.again === this.football) this.redo(); };
+    this.events.once('shutdown', () => { Football.onChange = null; Auction.onChange = null; Barter.cancel(); if (Barter.outgoing) Barter.unask(); Trade.events = null; Duels.onChange = null; Barter.events = null; });
     this.drawDuel();
   }
 
@@ -357,10 +358,9 @@ export class HubUiScene extends Phaser.Scene {
         addButton(this, { x: bx(1), y: by, w: 180, h: 42, label: 'CHANGE ELEMENT', fontSize: 13, accent: C.ember, depth: DEPTH.modalContent, onClick: () => this.pickElement() });
         return;
       }
-      const ready = (this.host.inRing(uid) && this.host.inRing(Hub.uid)) || Calls.waiting(uid)?.call === 'fight', busy = Duels.linking || !!Duels.outgoing;
+      const busy = Duels.linking || !!Duels.outgoing;
       addButton(this, {
-        x: bn(0), y: by, w: 150, h: 46, label: 'CHALLENGE', iconArt: 'sword', fontSize: 14, accent: C.blood, variant: 'solid', disabled: !ready || busy, depth: DEPTH.modalContent,
-        sublabel: ready ? undefined : 'Coliseum only',
+        x: bn(0), y: by, w: 150, h: 46, label: 'CHALLENGE', iconArt: 'sword', fontSize: 14, accent: C.blood, variant: 'solid', disabled: busy, depth: DEPTH.modalContent,
         onClick: () => { this.closePanel(); if (bot) this.host.fightBot(uid); else Duels.challenge(uid); },
       });
       addButton(this, { x: bn(1), y: by, w: 150, h: 46, label: 'TRADE', iconArt: 'scales', fontSize: 14, accent: TEAL, variant: 'solid', disabled: !!Barter.outgoing, depth: DEPTH.modalContent, onClick: () => this.askTrade(uid) });
@@ -535,9 +535,25 @@ export class HubUiScene extends Phaser.Scene {
   pickElement(then?: () => void): void {
     this.closePanel();
     this.scene.launch('HubPickScene', {
-      title: then ? 'WHO GOES DOWN THE MINE?' : 'YOUR ELEMENT', sub: then ? 'Your whole kit works down there. Some of the crystals fight back.' : 'What you walk about as, and fight as in the coliseum.', accent: then ? 0xc77dff : C.ember, host: this.scene.key,
+      title: then ? 'WHO GOES DOWN THE MINE?' : 'YOUR ELEMENT', sub: then ? 'Your whole kit works down there. Some of the crystals fight back.' : 'What you walk about, fight and play football as.', accent: then ? 0xc77dff : C.ember, host: this.scene.key,
       onPick: (id) => { setHubElement(id); this.host.changed(); then?.(); },
     } satisfies HubPickData);
+    this.scene.bringToTop('HubPickScene');
+    this.scene.setVisible(false);
+    this.scene.pause();
+  }
+
+  // ── Football ─────────────────────────────────────────────────────────
+
+  openFootball(): void { this.show(this.football); }
+  private football = (): void => buildFootball(this);
+  /** Choose what a regular plays as, or yourself, and come back to the two sides. */
+  pickFor(seat: number, name: string): void { this.pickPlayer(`WHAT SHOULD ${name.toUpperCase()} PLAY?`, 'They bring its whole kit to the match.', (id) => Football.pick(seat, id)); }
+  pickMine(): void { this.pickPlayer('YOUR ELEMENT', 'Your whole kit works on the ball.', (id) => { setHubElement(id); this.host.changed(); Football.me(); }); }
+  private pickPlayer(title: string, sub: string, onPick: (id: string) => void): void {
+    this.closePanel();
+    this.events.once('resume', () => { if (Football.seat >= 0) this.openFootball(); });
+    this.scene.launch('HubPickScene', { title, sub, accent: 0x62b556, host: this.scene.key, onPick } satisfies HubPickData);
     this.scene.bringToTop('HubPickScene');
     this.scene.setVisible(false);
     this.scene.pause();
@@ -547,21 +563,54 @@ export class HubUiScene extends Phaser.Scene {
 
   // ── The shrine ───────────────────────────────────────────────────────
 
+  /** Drag a shard you hold onto the altar (or click it), then attune. */
   openShrine(): void {
+    let on: string | null = null;
     this.show(() => {
-      const p = this.plate({ w: 908, h: 368, accent: 0xb79cff, title: 'THE SHRINE', subtitle: 'One elemental shard, one element' });
+      const held = SHARD_ELEMENTS.filter((el) => PlayerData.getElementShards(el) > 0);
+      if (on && !held.includes(on)) on = null;
+      const p = this.plate({ w: 820, h: 424, accent: 0xb79cff, title: 'THE SHRINE', subtitle: 'One elemental shard, one element' });
       this.closeButton(p.r, p.t);
-      const g = this.add.graphics().setDepth(DEPTH.modalContent);
-      SHARD_ELEMENTS.forEach((el, i) => {
-        const x = p.l + 84 + i * 148, y = p.t + 102, c = goodsColor(shardId(el)), n = PlayerData.getElementShards(el), have = ownsElement(el);
-        addWell(this, x, y, 134, 176, c, DEPTH.modalContent - 2);
-        for (let k = 3; k > 0; k--) { g.fillStyle(c, n ? 0.08 : 0.03); g.fillCircle(x, y - 24, 18 + k * 12); }
-        drawGoods(g, shardId(el), x, y - 24, n ? 34 : 24);
-        this.label(x, y + 38, (findElementDef(el)?.name ?? el).toUpperCase(), 15, hex(mix(c, 0xffffff, 0.6)), { ox: 0.5 });
-        this.label(x, y + 62, n ? `You hold ${n}` : 'No shard', 11, n ? T.gold : T.dim, { ox: 0.5, ui: true });
-        addButton(this, { x, y: y + 116, w: 134, h: 40, label: have ? 'UNLOCKED' : 'OFFER IT', fontSize: 13, accent: c, variant: 'solid', disabled: have || !n, depth: DEPTH.modalContent, onClick: () => { this.closePanel(); this.host.ritual(el); } });
-      });
-      this.label(480, p.b - 26, 'Shards come from the dungeons under the mine, and Wax from pollinated plants. They sell on a stall, or trade with anyone in the market.', 12, T.dim, { ox: 0.5, ui: true });
+      const inX = p.l + 24, inW = 440, sx = p.r - 176, sy = p.t + 122, SLOT = 58;
+      this.label(inX + 4, p.t + 14, 'YOUR SHARDS', 11, T.dim);
+      const plate = this.add.graphics().setDepth(DEPTH.modalContent - 1), altar = this.add.graphics().setDepth(DEPTH.modalContent);
+      const COLS = 5, cw = inW / COLS, rh = 118;
+      for (let i = 0; i < COLS * 2; i++) {
+        const x = inX + (i % COLS + 0.5) * cw, y = p.t + 86 + Math.floor(i / COLS) * (rh + 6), el = held[i], c = el ? goodsColor(shardId(el)) : 0;
+        plate.fillStyle(el ? mix(C.plate, c, 0.2) : C.well, el ? 1 : 0.6); plate.fillRoundedRect(x - cw / 2 + 3, y - rh / 2, cw - 6, rh, 8);
+        if (!el) continue;
+        plate.lineStyle(1.5, c, 0.6); plate.strokeRoundedRect(x - cw / 2 + 3, y - rh / 2, cw - 6, rh, 8);
+        this.label(x, y + 30, findElementDef(el)?.name ?? el, 12, T.bright, { ox: 0.5 });
+        const n = PlayerData.getElementShards(el) - (on === el ? 1 : 0);
+        this.label(x, y + 46, ownsElement(el) ? `×${n}   unlocked` : `×${n}`, 10, ownsElement(el) ? T.dim : T.gold, { ox: 0.5, ui: true });
+        if (!n) { drawGoods(plate, shardId(el), x, y - 14, 14); continue; }
+        const g = this.add.graphics({ x, y: y - 14 }).setDepth(DEPTH.modalContent + 2);
+        drawGoods(g, shardId(el), 0, 0, 26);
+        g.setInteractive(new Phaser.Geom.Rectangle(-cw / 2 + 3, -rh / 2 + 14, cw - 6, rh), Phaser.Geom.Rectangle.Contains);
+        this.input.setDraggable(g);
+        g.input!.cursor = 'grab';
+        let moved = false;
+        g.on('dragstart', () => { moved = false; Sfx.play('ui-click'); });
+        g.on('drag', (q: Phaser.Input.Pointer) => { if (!moved && Math.hypot(q.worldX - x, q.worldY - g.y) < 8 && g.x === x) return; moved = true; g.setPosition(q.worldX, q.worldY).setScale(1.15).setDepth(DEPTH.modalContent + 6); });
+        // A press that never went anywhere puts it on the altar too.
+        g.on('dragend', () => { if (!moved || Math.hypot(g.x - sx, g.y - sy) < SLOT + 34) { on = el; Sfx.play('ui-equip'); this.redo(); } else g.setPosition(x, y - 14).setScale(1).setDepth(DEPTH.modalContent + 2); });
+      }
+      if (!held.length) this.label(inX + inW / 2, p.t + 148, 'You have no elemental shards.', 15, T.bright, { ox: 0.5 });
+      this.label(inX + inW / 2, p.b - 26, 'Found in the mine\'s dungeons, on pollinated plants, on the football field and with the campaign\'s secret bosses. Any of them sells or trades in the market.', 11, T.dim, { ox: 0.5, wrap: inW, ui: true }).setAlign('center');
+
+      const c = on ? goodsColor(shardId(on)) : 0xb79cff, have = !!on && ownsElement(on), name = on ? findElementDef(on)?.name ?? on : '';
+      this.ticker = () => {
+        const t = this.time.now / 1000;
+        altar.clear();
+        altar.fillStyle(0x0c0818, 1); altar.fillCircle(sx, sy, SLOT); altar.fillStyle(c, on ? 0.2 : 0.07); altar.fillCircle(sx, sy, SLOT);
+        for (let i = 0; i < 6; i++) { const a = t * (on ? 0.7 : 0.2) + i * Math.PI / 3; altar.lineStyle(4, c, on ? 0.95 : 0.4); altar.beginPath(); altar.arc(sx, sy, SLOT + 6, a, a + 0.66); altar.strokePath(); altar.fillStyle(mix(c, 0xffffff, 0.5), on ? 1 : 0.35); altar.fillCircle(sx + Math.cos(-a) * (SLOT + 17), sy + Math.sin(-a) * (SLOT + 17), 3); }
+        if (on) { for (let k = 3; k > 0; k--) { altar.fillStyle(c, 0.09); altar.fillCircle(sx, sy, 20 + k * 11 + Math.sin(t * 3) * 3); } drawGoods(altar, shardId(on), sx, sy + Math.sin(t * 2.2) * 4, 36); }
+      };
+      this.ticker();
+      if (on) this.hit(sx, sy, SLOT * 2, SLOT * 2, () => { on = null; Sfx.play('ui-click'); this.redo(); });
+      this.label(sx, sy + 98, on ? name.toUpperCase() : 'DRAG A SHARD HERE', on ? 20 : 13, on ? hex(mix(c, 0xffffff, 0.6)) : T.dim, { ox: 0.5 });
+      if (have) this.label(sx, sy + 122, 'You already have this element.', 12, T.dim, { ox: 0.5, ui: true });
+      addButton(this, { x: sx, y: sy + 160, w: 220, h: 48, label: 'ATTUNE', fontSize: 17, accent: c, variant: 'solid', disabled: !on || have, depth: DEPTH.modalContent, onClick: () => { const el = on; if (!el) return; this.closePanel(); this.host.ritual(el); } });
     });
   }
 
@@ -646,7 +695,7 @@ export class HubUiScene extends Phaser.Scene {
     else {
       const who = Hub.cardOf(c?.who ?? out?.who ?? '')?.name ?? 'Somebody', y = 66, w = c ? 430 : 330, g = this.add.graphics().setDepth(DEPTH.overlay);
       g.fillStyle(0x1a0d16, 0.95); g.fillRoundedRect(480 - w / 2, y - 38, w, 76, 10); g.lineStyle(2, C.blood, 0.9); g.strokeRoundedRect(480 - w / 2, y - 38, w, 76, 10);
-      this.add.text(480, y - 18, Duels.linking ? 'Getting the sand ready…' : c ? `${who} challenges you to a duel!` : `Waiting for ${who} to answer…`, { fontFamily: FONT_DISPLAY, fontSize: '14px', color: T.bright }).setOrigin(0.5).setDepth(DEPTH.overlay + 1);
+      this.add.text(480, y - 18, Duels.linking ? 'Getting the arena ready…' : c ? `${who} challenges you to a duel!` : `Waiting for ${who} to answer…`, { fontFamily: FONT_DISPLAY, fontSize: '14px', color: T.bright }).setOrigin(0.5).setDepth(DEPTH.overlay + 1);
       if (!Duels.linking && c) {
         addButton(this, { x: 390, y: y + 14, w: 160, h: 34, label: 'FIGHT', iconArt: 'sword', fontSize: 13, accent: C.blood, variant: 'solid', depth: DEPTH.overlay + 1, onClick: () => Duels.answer(c, true) });
         addButton(this, { x: 570, y: y + 14, w: 160, h: 34, label: 'NOT NOW', fontSize: 13, accent: C.steel, depth: DEPTH.overlay + 1, onClick: () => Duels.answer(c, false) });

@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { blockOutOfCircles } from './CircleBlock';
@@ -604,7 +605,6 @@ export class GrowthKit {
   /** The DNA double-helix gauge pinned under the HP bar — one Graphics, redrawn per frame. */
   private dnaHudBarGfx: Phaser.GameObjects.Graphics | null = null;
   private dnaHudBarText: Phaser.GameObjects.Text | null = null;
-  private chargePips: Phaser.GameObjects.Arc[] = [];
 
   private fighterContactNext: Map<Fighter, number> = new Map();
 
@@ -710,8 +710,6 @@ export class GrowthKit {
     if (this.npcDnaBarGfx) { this.npcDnaBarGfx.destroy(); this.npcDnaBarGfx = null; }
     if (this.dnaHudBarGfx) { this.dnaHudBarGfx.destroy(); this.dnaHudBarGfx = null; }
     if (this.dnaHudBarText) { this.dnaHudBarText.destroy(); this.dnaHudBarText = null; }
-    for (const p of this.chargePips) p.destroy();
-    this.chargePips = [];
   }
 
   /** Thicket: when each fighter can next be stung. */
@@ -1575,7 +1573,6 @@ export class GrowthKit {
     this.arena.player.setMenuGuard('growth-evolve', this.evolveOpen);
     this.drawDnaBar();
     this.drawDnaHudBar();
-    this.drawChargePips();
   }
 
   // ── Growth character rig ──────────────────────────────────────────────
@@ -1834,6 +1831,16 @@ export class GrowthKit {
   hasClone(owner: Owner): boolean { return this.clones.some((c) => c.owner === owner); }
   hasNest(owner: Owner): boolean { return this.nests.some((n) => n.owner === owner); }
   hasSweating(): boolean { return this.lvl(this.fighterBody, 'sweating') > 0; }
+
+  getCharges(abilityId: string, time: number): AbilityCharges | null {
+    if (abilityId === 'plague-pal') {
+      const max = this.palMaxCharges();
+      return max > 1 ? { have: Math.floor(this.palCharge), max, next: this.palCharge % 1 } : null;
+    }
+    if ((abilityId !== 'growth-virus' && abilityId !== 'spore-spray') || !this.hasSweating()) return null;
+    const have = abilityId === 'growth-virus' ? this.fighterBody.sweatR : this.fighterBody.sweatF;
+    return { have, max: SWEAT_MAX_CHARGES, next: have < SWEAT_MAX_CHARGES ? this.getChargeBarRatio(abilityId, time) : 0 };
+  }
 
   /** Ability-bar fill for R/F while Sweating banks charges: recharge progress, full when capped. */
   getChargeBarRatio(abilityId: string, time: number): number {
@@ -2832,41 +2839,6 @@ export class GrowthKit {
         b.sweatF++;
         b.sweatFStart = b.sweatF < SWEAT_MAX_CHARGES ? time : 0;
       }
-    }
-  }
-
-  /** Charge pips over the R/F cards on the reload bar while Sweating is owned. */
-  private drawChargePips(): void {
-    const owned = this.arena.elementId === 'growth' && this.lvl(this.fighterBody, 'sweating') > 0;
-    if (!owned) {
-      if (this.chargePips.length > 0) {
-        for (const p of this.chargePips) p.destroy();
-        this.chargePips = [];
-      }
-      return;
-    }
-    if (this.chargePips.length === 0) {
-      const bars = this.arena.abilityBars;
-      for (const abilityId of ['growth-virus', 'spore-spray']) {
-        const entry = bars.find((e) => e.abilityId === abilityId);
-        if (!entry) continue;
-        for (let i = 0; i < SWEAT_MAX_CHARGES; i++) {
-          const pip = this.arena.scene.add.circle(
-            entry.fill.x + entry.maxWidth - 10 - i * 10,
-            entry.fill.y - entry.fill.height / 2 + 7,
-            3.5, 0x335522, 1,
-          ).setStrokeStyle(1, 0xaaff66, 0.9).setDepth(24) as Phaser.GameObjects.Arc;
-          (pip as Phaser.GameObjects.Arc & { pipMeta?: { abilityId: string; idx: number } }).pipMeta = { abilityId, idx: i };
-          this.chargePips.push(pip);
-        }
-      }
-    }
-    const b = this.fighterBody;
-    for (const pip of this.chargePips) {
-      const meta = (pip as Phaser.GameObjects.Arc & { pipMeta?: { abilityId: string; idx: number } }).pipMeta;
-      if (!meta) continue;
-      const charges = meta.abilityId === 'growth-virus' ? b.sweatR : b.sweatF;
-      pip.setFillStyle(meta.idx < charges ? 0xaaff66 : 0x335522, 1);
     }
   }
 

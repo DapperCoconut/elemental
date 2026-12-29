@@ -1,3 +1,4 @@
+import { benchKeeper } from '../boss/venom/VenomSave';
 import { note, wants } from '../quests/Quests';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
@@ -83,9 +84,9 @@ export class LabScene extends Phaser.Scene {
     addBackButton(this, back);
     this.input.keyboard!.on('keydown-ESC', back);
 
-    // The King's own lab is below this one. Nothing hints at it until he is dead — after
+    // The Disgraced Lab is below this one. Nothing hints at it until Venom's trapdoor fight is won — after
     // that the floor is quietly marked.
-    if (PlayerData.isKingDefeated()) {
+    if (PlayerData.isVenomDefeated()) {
       const prompt = this.add.text(cx, height - 16, '◈   P R E S S   S P A C E   ◈', {
         fontSize: '10px', fontFamily: FONT_DISPLAY, color: hex(mix(C.corrupt, 0x000000, 0.25)), letterSpacing: 4,
       }).setOrigin(0.5).setDepth(DEPTH.content);
@@ -113,7 +114,7 @@ export class LabScene extends Phaser.Scene {
     this.purse = addCurrencyMenu(this, { lead: 'nuclei' });
 
     // ── The bench: Venom, flask, vials, the big red button ──
-    this.alchemist = new ElementKeeper(this, 150, BENCH_Y, { elementId: 'slime', scale: 3, depth: DEPTH.panel + 2 });
+    this.alchemist = new ElementKeeper(this, 150, BENCH_Y, { elementId: benchKeeper().element, skinId: benchKeeper().skinId, scale: 3, depth: DEPTH.panel + 2 });
     // The bubble sits over his head in the top-left (x ≤ 250): clear of the flask, the vials
     // and the result cards, which all live right of x = 250.
     const m = this.alchemist.mouth();

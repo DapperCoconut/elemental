@@ -33,6 +33,7 @@ export default Phaser;
 const entry = join(dir, 'entry.ts');
 writeFileSync(entry, `
 export * as R from ${JSON.stringify(join(process.cwd(), 'src/isles/IslesRegistry.ts'))};
+export { loadIsles } from ${JSON.stringify(join(process.cwd(), 'src/isles/IslesLoad.ts'))};
 export { ELEMENT_DATA_MAP } from ${JSON.stringify(join(process.cwd(), 'src/data/ElementRoster.ts'))};
 export { ALL_PERKS } from ${JSON.stringify(join(process.cwd(), 'src/data/Perks.ts'))};
 export { BossToolkit } from ${JSON.stringify(join(process.cwd(), 'src/boss/framework/BossToolkit.ts'))};
@@ -50,7 +51,8 @@ await build({
   entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
   plugins: [{ name: 'stub-phaser', setup(b) { b.onResolve({ filter: /^phaser$/ }, () => ({ path: stub })); } }],
 });
-const { R, ELEMENT_DATA_MAP, BossToolkit, ALL_PERKS, U, SV, UL, ST, PD, CRATES } = await import(pathToFileURL(out).href);
+const { loadIsles, R, ELEMENT_DATA_MAP, BossToolkit, ALL_PERKS, U, SV, UL, ST, PD, CRATES } = await import(pathToFileURL(out).href);
+await loadIsles();
 const PERK_IDS = new Set(ALL_PERKS.flatMap((e) => (e.perks ?? []).map((p) => p.id)));
 rmSync(dir, { recursive: true, force: true });
 

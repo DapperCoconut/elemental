@@ -15,6 +15,6 @@ export function noteFoeBeaten(arena: ArenaScene): void {
     on: 'win', as: arena.elementId, vs: arena.anomalyKit?.homeElement ?? arena.npcElement.id, difficulty: arena.npcDifficulty.level,
     mutation: mutationLevel(ids), capstone: mutationCapstones(ids).length > 0,
     hp: Math.max(0, arena.player.hp) / Math.max(1, arena.player.maxHp), seconds: arena.fightMs / 1000,
-    bounty: arena.encounter?.bounty?.id,
+    bounty: arena.encounter?.bounty?.id, focus: !!arena.focusKit?.def('player'),
   });
 }

@@ -2027,7 +2027,6 @@ export class HarvestKit implements KitModule {
       const a = Math.atan2(me.y - tgt.y, me.x - tgt.x);
       b.moveToward(me.x + Math.cos(a) * 120, me.y + Math.sin(a) * 120, 10);
     } else if (b.dist > 380) b.moveToward(tgt.x, tgt.y, 320);
-    else b.stop();
 
     if (!this.clickReady('npc')) return null;
     // In range: throw at them (a miss still plants). Out of range: sow the ground between.

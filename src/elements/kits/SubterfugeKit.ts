@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import { voidFight, voidReach, voidTint } from '../../voidboss/VoidHooks';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
@@ -10,6 +11,11 @@ import {
   CrewType, MoneyIcon, drawBomb, drawBomber, drawCrew, drawCrewRank, drawDropMarker, drawFlare,
   drawGrenade, drawHelicopter, drawMoneyBag, drawMoneyButton, drawSelectRing, drawStrikeZone,
 } from './SubterfugeCrewVisuals';
+import { SubterfugeGuns } from './SubterfugeGuns';
+import { HEIST_POOL_MAX, SubterfugeHeist } from './SubterfugeHeist';
+import { TrailPoint, drawBladeTrail, drawHeistPool, pushTrail, trimTrail } from './SubterfugeHeistVisuals';
+import { CrewBook } from '../../ui/CrewBook';
+import { Sfx } from '../../audio';
 import { RIDE_BY_TIER, RIDE_SPECS, SubterfugeRides } from './SubterfugeRide';
 import { RideKind, drawHijackCharge } from './SubterfugeRideVisuals';
 import { FONT_DISPLAY } from '../../ui/Theme';
@@ -40,6 +46,8 @@ export interface SubterfugeArenaApi {
    * bars sit on top of these, so a card a mastery ability has taken over simply has none.
    */
   cardRects(): Array<{ abilityId: string; x: number; y: number; w: number; h: number }>;
+  /** Put another name on a tray card. */
+  renameCard(abilityId: string, name: string): void;
   get projectiles(): Phaser.Physics.Arcade.Group;
   get nukeChanneling(): boolean;
   get elementId(): string;
@@ -102,6 +110,12 @@ interface SubDagger {
   dirY: number;
   state: 'flying' | 'planted' | 'returning';
   hitSet: Set<Fighter>;
+  /** Already cut this side's own safe on this pass. */
+  hitSafe: boolean;
+  /** It is standing in a wall, not in the floor. */
+  inWall: boolean;
+  /** Where it has just been, for the red and black wake. */
+  trail: TrailPoint[];
   /** Sonic Boom perk: where this blade was standing when the recall pulled it. */
   recallFromX?: number;
   recallFromY?: number;
@@ -197,6 +211,8 @@ interface MoneyButton {
   progress: number;
   /** Greyed out for a reason other than the price. */
   blocked?: boolean;
+  /** Drawn grey, but it still opens. */
+  dim?: boolean;
   open?: boolean;
   act: () => void;
 }
@@ -251,6 +267,8 @@ const DAGGER_THROW_DMG = 8;
 const DAGGER_RETURN_DMG = 18;
 const DAGGER_MAX = 3;
 const DAGGER_ARRIVE_R = 14;
+/** How far short of the wall's line a blade's middle stops. */
+const DAGGER_WALL_INSET = 12;
 const DAGGER_FILL: Record<'red' | 'black', number> = { red: 0xdd2233, black: 0x1a1a1a };
 /** The hand has to come back before it can throw again. */
 const DAGGER_GAP_MS = 380;
@@ -287,7 +305,8 @@ const SPRAY_DMG = 2;
 /** Perfect Void: chaos shards come back far slower than money. */
 const VOID_SHARD_MS = 11_000;
 const SPRAY_INTERVAL_MS = 80;
-const SPRAY_RANGE = 520;
+/** The gun stays out this long after the last round. */
+const TOMMY_OUT_MS = 420;
 const BULLETS_MAX = 50;
 const BULLETS_START = 25;
 const BULLETS_RELOAD = 25;
@@ -408,7 +427,11 @@ const STASH_MS = 3000;
 /** Take this much while the bag is out and the deal is off. */
 const STASH_FAIL_DMG = 50;
 
-// ── Q+ On Retainer ──────────────────────────────────────────────────────────
+// ── Q+ Grand Larceny ────────────────────────────────────────────────────────
+const LARCENY_COST = 1;
+const POOL_H = 9;
+
+// ── On Retainer (retired with Dark Treachery; nothing sells it now) ──────────
 const RETAINER_MS = 8000;
 const RETAINER_COST = 2;
 
@@ -458,10 +481,9 @@ const ACID_RAIN_TICK_DMG = 1.5;
 /** Every ability drives an arm gesture, on the NPC rig as well as the player's. */
 const CAST_GESTURES: Record<string, ArmGesture> = {
   'sub-cutter': 'punch',
-  'sub-spray': 'punch',
   'sub-recruit': 'clap',
   'sub-bribe': 'sweep',
-  'sub-treachery': 'raise',
+  'sub-heist': 'raise',
 };
 
 /** Depths for the kit's shared paint layers. */
@@ -518,6 +540,10 @@ export class SubterfugeKit {
   private tagGfx: Phaser.GameObjects.Graphics | null = null;
   private lastSprayShotAt = 0;
   private npcLastSprayShotAt = 0;
+  /** Which way the gun last pointed, and whether that round was silver. */
+  private sprayAngle = { player: 0, npc: 0 };
+  private sprayLux = { player: false, npc: false };
+  private readonly guns: SubterfugeGuns;
   private sprayFocusMs = 0;             // E+ Steady Hands
   private npcSprayFocusMs = 0;
   /** E+ Luxury Rounds: bought separately, fired first, never missed with. */
@@ -566,7 +592,14 @@ export class SubterfugeKit {
   private npcCensorBar: Phaser.GameObjects.Rectangle | null = null;
   private playerCensorBar: Phaser.GameObjects.Rectangle | null = null;
 
-  // ── Dark Treachery (Q) ───────────────────────────────────────────────────
+  // ── Heist (Q) ────────────────────────────────────────────────────────────
+  private readonly heist: SubterfugeHeist;
+  /** R+: the book of mobsters, open over the arena. */
+  private crewBook: CrewBook | null = null;
+  /** Perfect Void: the Q card has been given its name there. */
+  private voidCard = false;
+
+  // ── Dark Treachery — the old Q. Perfect Void still runs its channel; the theft itself is kept but unbound. ──
   private treacheryFiresAt = 0;        // player channel
   private npcTreacheryFiresAt = 0;     // npc channel
   private treacheryFogNextAt = 0;
@@ -636,7 +669,8 @@ export class SubterfugeKit {
       fx: (owner) => this.fx(owner),
       moveAxis: () => api.moveAxis(),
       pointer: () => ({ x: api.pointer.worldX, y: api.pointer.worldY }),
-      dealAoe: (owner, x, y, r, d) => api.dealAoeDamage(owner, x, y, r, d),
+      dealAoe: (owner, x, y, r, d) => this._aoe(owner, x, y, r, d),
+      ramSafe: (owner, x, y, r, d) => this.heist.blast(owner, x, y, r, d),
       spawnHitFlash: (x, y, c) => api.spawnHitFlash(x, y, c),
       knock: (f, vx, vy, ms) => this.knocks.set(f, { vx, vy, until: api.scene.time.now + ms }),
       authoritative: (owner) => !this._ghost(owner),
@@ -644,9 +678,69 @@ export class SubterfugeKit {
       onPlayerRideDestroyed: () => api.broadcastMasteryCast('subx-ride-boom'),
       restoreAbsorber: (owner) => this._rearmAbsorbers(owner),
     });
+    const kit = this;
+    this.heist = new SubterfugeHeist({
+      get scene() { return api.scene; },
+      fighter: (owner) => this._fighter(owner),
+      ghost: (owner) => this._ghost(owner),
+      col: (owner) => this.col(owner),
+      fx: (owner) => this.fx(owner),
+      bounds: () => this._bounds(),
+      hasRoom: (owner) => this._money(owner) < this._moneyMax(owner),
+      bank: (owner) => {
+        this._addMoney(owner, 1);
+        if (owner === 'player') api.recordMasteryStat('heistCash', 1);
+      },
+      payCrew: (owner, loyalty, levels) => this._payCrew(owner, loyalty, levels),
+      release: (owner, type, level, x, y) => this._spawnLackey(owner, type, undefined, undefined, undefined, { x, y, level }),
+      tell: (msg) => api.broadcastMasteryCast(msg),
+    });
+    this.guns = new SubterfugeGuns({
+      foes: (owner) => this._foes(owner),
+      reach: (f, normal) => voidReach(f, normal),
+      bounds: () => this._bounds(),
+      col: (owner) => this.col(owner),
+      safeOn: (owner, ax, ay, bx, by) => this.heist.meets(owner, ax, ay, bx, by),
+      marks: (owner) => kit.lackeys.filter((l) => l.owner !== owner && !l.lifted).map((l) => ({
+        x: l.x, y: l.y,
+        sting: () => {
+          // Behind a shield, bullets rattle off without shaking anyone's loyalty.
+          if (!this._crewShielded(l)) l.loyaltyMs -= 500;
+          api.spawnHitFlash(l.x, l.y, this.col(owner)(SUB.scarlet));
+        },
+      })),
+      onHit: (r, f) => {
+        f.takeDamage(voidFight?.empowered() && r.owner === 'player' && !r.crew ? r.dmg * 2 : r.dmg);
+        api.spawnHitFlash(f.x, f.y, this.col(r.owner)(r.style === 'silver' ? SUB.steelHi : SUB.scarlet));
+        if (r.suppress) this.suppressed.set(f, api.scene.time.now + SUPPRESS_MS);
+        if (r.crew) return;
+        this._addSprayAmmoFromDamage(r.owner, r.dmg);
+        this._noteSmokeAttack(r.owner);
+      },
+      onSafe: (r) => {
+        this.heist.hit(r.owner, r.dmg);
+        this.fx(r.owner).cut(r.x, r.y, r.angle + Math.PI, 16, { color: SUB.gold, scores: 1, duration: 140, depth: D_AIR });
+        if (!r.crew) this._addSprayAmmoFromDamage(r.owner, r.dmg);
+      },
+      onWall: (r) => this.fx(r.owner).cut(r.x, r.y, r.angle + Math.PI, 13,
+        { color: r.style === 'silver' ? SUB.steelHi : SUB.scarlet, scores: 1, duration: 130, depth: D_AIR }),
+    });
   }
 
   // ── Visual helpers ───────────────────────────────────────────────────────
+
+  /** The room's walls, and in Perfect Void the edge of its floor. */
+  private _bounds(): Phaser.Geom.Rectangle {
+    const b = this.api.scene.physics.world.bounds;
+    const bottom = voidFight ? Math.min(b.bottom, voidFight.bottom) : b.bottom;
+    return new Phaser.Geom.Rectangle(b.x, b.y, b.width, bottom - b.y);
+  }
+
+  /** A blast of this side's: everyone in it, and its own safe. */
+  private _aoe(owner: 'player' | 'npc', x: number, y: number, radius: number, damage: number): void {
+    this.api.dealAoeDamage(owner, x, y, radius, damage);
+    this.heist.blast(owner, x, y, radius, damage);
+  }
 
   /** Effect painter for a side. */
   private fx(owner: 'player' | 'npc'): SubterfugeFx { return owner === 'player' ? this.pfx : this.nfx; }
@@ -749,6 +843,11 @@ export class SubterfugeKit {
     this.sprayFocusMs = 0;
     this.npcSprayFocusMs = 0;
     this.lux = { player: 0, npc: 0 };
+    this.sprayLux = { player: false, npc: false };
+    this.guns.reset();
+    this.heist.reset();
+    this._closeBook();
+    this.voidCard = false;
     if (this.bulletCounterText?.active) this.bulletCounterText.destroy();
     this.bulletCounterText = null;
     if (this.tagGfx?.active) this.tagGfx.destroy();
@@ -922,7 +1021,11 @@ export class SubterfugeKit {
     const pressed = pointer.isDown && !this.pointerWasDown;
     this.pointerWasDown = pointer.isDown;
     let clickFree = pressed;
-    if (pressed && this._clickButtons(pointer.worldX, pointer.worldY)) {
+    if (this.crewBook) {
+      // The book is open: what it does not take puts it away.
+      if (pressed && !this.crewBook.contains(pointer.worldX - this._camX(), pointer.worldY - this._camY())) this._closeBook();
+      clickFree = false;
+    } else if (pressed && this._clickButtons(pointer.worldX, pointer.worldY)) {
       clickFree = false;
     } else if (pressed && this.heliAim) {
       this._clickHeliAim(pointer.worldX, pointer.worldY);
@@ -980,14 +1083,15 @@ export class SubterfugeKit {
       }
     }
 
-    // ── Q: Dark Treachery — or a retainer recast while the contract is open ──
-    if (Phaser.Input.Keyboard.JustDown(api.qKey) && this.treacheryFiresAt === 0) {
-      if (this.retainerElementId && time < this.retainerUntil) {
-        if (this._buyRetainer('player')) api.broadcastMasteryCast('subx-retainer');
-      } else if (player.getCooldownRatio('sub-treachery') >= 1) {
-        player.startCooldown('sub-treachery');
+    // ── Q: Heist. In the Perfect Void there is nothing to rob: it draws on the void instead. ──
+    if (Phaser.Input.Keyboard.JustDown(api.qKey) && this.treacheryFiresAt === 0 && player.getCooldownRatio('sub-heist') >= 1) {
+      if (voidFight) {
+        player.startCooldown('sub-heist');
         this.treacheryFiresAt = time + TREACHERY_DELAY_MS;
         this.treacheryFogNextAt = time;
+      } else if (this.heist.start('player')) {
+        player.startCooldown('sub-heist');
+        this.gesture('player', 'sub-heist');
       }
     }
 
@@ -1007,10 +1111,13 @@ export class SubterfugeKit {
       this._tickMoney('player', delta);
       this._renderBulletCounter(time);
       this._tickTreacheryChannel('player', time);
+      if (voidFight && !this.voidCard) { this.voidCard = true; this.api.renameCard('sub-heist', 'Q  Void Pact'); }
       this._tickRetainerWindow(time);
       this._buildButtons(time);
+      this.crewBook?.update(time);
     } else {
       this.buttons = [];
+      this._closeBook();
     }
     if (isNpcSub) {
       this._tickMoney('npc', delta);
@@ -1021,6 +1128,8 @@ export class SubterfugeKit {
 
     this._updateSmokeBreak(time, delta, dt);
 
+    this.heist.update(delta);
+    this.guns.update(time, Math.min(dt, 0.05));
     this._updateDaggers(this.playerDaggers, 'player', dt);
     this._updateDaggers(this.npcDaggers, 'npc', dt);
     this._updateBooms(time);
@@ -1072,8 +1181,10 @@ export class SubterfugeKit {
     this.rides.paintUnder(under, time);
     this._paintStashes(under, time);
     this.rides.paintOver(world, time);
+    this.heist.paint(ground, world, air);
     this._paintRecruits(world, t);
     this._paintDaggers(world, air, t);
+    this.guns.paint(air, time);
     this._paintOps(ground, air, time);
     this._paintBooms(air, time);
     this._paintDisco(air, t);
@@ -1245,8 +1356,9 @@ export class SubterfugeKit {
       for (const d of list) {
         // A planted dagger is scenery on the floor; one in the air is over everything.
         const g = d.state === 'planted' ? world : air;
+        drawBladeTrail(air, this.col(d.owner), d.trail, this.api.scene.time.now, 1, d.state === 'returning' ? 1.25 : 1);
         SubterfugeFx.drawDagger(g, this.col(d.owner), d.x, d.y, Math.atan2(d.dirY, d.dirX),
-          d.state, d.color === 'red' ? SUB.blood : SUB.ink, t, 1);
+          d.state, d.color === 'red' ? SUB.blood : SUB.ink, t, 1, d.inWall);
       }
     }
   }
@@ -1365,6 +1477,15 @@ export class SubterfugeKit {
     for (const id of [...this.auras.keys()]) if (!live.has(id)) this.dropAura(id);
   }
 
+  /** What the rig needs to know about the gun, or null while it is under the coat. */
+  private _tommy(owner: 'player' | 'npc', now: number): { firedAgoMs: number; silver: boolean; empty: boolean } | null {
+    const last = owner === 'player' ? this.lastSprayShotAt : this.npcLastSprayShotAt;
+    const ago = last > 0 ? now - last : Infinity;
+    if (!(owner === 'player' && this.sprayHeld) && ago > TOMMY_OUT_MS) return null;
+    const left = (owner === 'player' ? this.bullets : this.npcBullets) + this.lux[owner];
+    return { firedAgoMs: ago, silver: this.lux[owner] > 0 || (this.sprayLux[owner] && ago < TOMMY_OUT_MS), empty: left <= 0 };
+  }
+
   /** Drive the rig for whichever sides are playing Subterfuge. Built lazily; torn down otherwise. */
   private _updateAvatars(delta: number, isPlayerSub: boolean, isNpcSub: boolean): void {
     const { player, npc, scene } = this.api;
@@ -1381,8 +1502,9 @@ export class SubterfugeKit {
       av.setCigarette(cig ? cig.msLeft / CIG_BURN_MS : -1);
       // A live Q channel visibly swells the rig, so "mid-deal" reads off the character alone.
       av.setIntensity(this.treacheryFiresAt > now ? 1.35 : 1);
-      av.setHold(this.hijackChargeAt > 0 ? 'brace' : this.sprayHeld ? 'spray' : null,
-        Math.atan2(p.worldY - player.y, p.worldX - player.x));
+      const aim = Math.atan2(p.worldY - player.y, p.worldX - player.x);
+      av.setTommy(this.hijackChargeAt > 0 ? null : this._tommy('player', now), aim);
+      if (this.hijackChargeAt > 0) av.setHold('brace', aim);
       av.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
     } else if (this.playerAvatar) {
       this.playerAvatar.destroy();
@@ -1399,6 +1521,7 @@ export class SubterfugeKit {
       const cig = this._cigaretteOf('npc');
       av.setCigarette(cig ? cig.msLeft / CIG_BURN_MS : -1);
       av.setIntensity(this.npcTreacheryFiresAt > now ? 1.35 : 1);
+      av.setTommy(this._tommy('npc', now), this.sprayAngle.npc);
       av.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
     } else if (this.npcAvatar) {
       this.npcAvatar.destroy();
@@ -1460,7 +1583,6 @@ export class SubterfugeKit {
 
   private _fireSprayShot(owner: 'player' | 'npc', tx: number, ty: number): void {
     const caster = owner === 'player' ? this.api.player : this.api.npc;
-    this.gesture(owner, 'sub-spray', Math.atan2(ty - caster.y, tx - caster.x));
     // Luxury Rounds go first: they were paid for, and they do not miss.
     const luxe = this.lux[owner] > 0;
     if (luxe) {
@@ -1478,13 +1600,17 @@ export class SubterfugeKit {
     if (owner === 'player') this.lastSprayShotAt = now;
     else this.npcLastSprayShotAt = now;
     const baseAngle = Math.atan2(ty - caster.y, tx - caster.x);
+    this.sprayAngle[owner] = baseAngle;
+    this.sprayLux[owner] = luxe;
     const dmg = luxe ? LUX_DMG : SPRAY_DMG;
-    this._hitscanBeam(owner, caster.x, caster.y, baseAngle + Phaser.Math.FloatBetween(-cone, cone), dmg, luxe ? SUB.gold : 0xff3333);
+    const style = luxe ? 'silver' : 'house';
+    this.guns.fire({ owner, x: caster.x, y: caster.y, angle: baseAngle + Phaser.Math.FloatBetween(-cone, cone), dmg, style });
+    Sfx.playAt('musket', caster.x, { volume: luxe ? 0.24 : 0.2, rate: luxe ? 2.3 : 1.7 });
 
     // Crystal copy: active clones also shoot guns with E
     for (const pos of this.api.crystalClonePositions(owner)) {
       const cloneAngle = Math.atan2(ty - pos.y, tx - pos.x);
-      this._hitscanBeam(owner, pos.x, pos.y, cloneAngle + Phaser.Math.FloatBetween(-cone, cone), dmg, 0xff8888);
+      this.guns.fire({ owner, x: pos.x, y: pos.y, angle: cloneAngle + Phaser.Math.FloatBetween(-cone, cone), dmg, style });
     }
   }
 
@@ -1501,31 +1627,6 @@ export class SubterfugeKit {
     if (owner === 'player') this.sprayFocusMs = focus;
     else this.npcSprayFocusMs = focus;
     return SPRAY_CONE_HALF * (1 - focus / SPRAY_FOCUS_FULL_MS);
-  }
-
-  /** Hitscan beam: damages the first enemy near the ray, draws a fading tracer. */
-  private _hitscanBeam(owner: 'player' | 'npc', sx: number, sy: number, angle: number, dmg: number, color: number): void {
-    const ex = sx + Math.cos(angle) * SPRAY_RANGE;
-    const ey = sy + Math.sin(angle) * SPRAY_RANGE;
-    for (const t of this._foes(owner)) {
-      if (!t.active || t.hp <= 0) continue;
-      if (this._pointToSegmentDist(t.x, t.y, sx, sy, ex, ey) <= voidReach(t, 24)) {
-        t.takeDamage(voidFight?.empowered() && owner === 'player' ? dmg * 2 : dmg);
-        this.api.spawnHitFlash(t.x, t.y, this.col(owner)(color));
-        this._addSprayAmmoFromDamage(owner, dmg);
-        this._noteSmokeAttack(owner);
-      }
-    }
-    // A player's spray also stings enemy lackeys (NPC subterfuge mirror)
-    const enemyLackeys = this.lackeys.filter(l => l.owner !== owner);
-    for (const l of enemyLackeys) {
-      if (this._pointToSegmentDist(l.x, l.y, sx, sy, ex, ey) <= 20) {
-        // Behind a shield, bullets rattle off without shaking anyone's loyalty.
-        if (!this._crewShielded(l)) l.loyaltyMs -= 500;
-        this.api.spawnHitFlash(l.x, l.y, color);
-      }
-    }
-    this.fx(owner).tracer(sx, sy, ex, ey, { color, depth: D_AIR });
   }
 
   /** Every 10 damage dealt (daggers + spray) grants 3 bullets. */
@@ -1585,15 +1686,15 @@ export class SubterfugeKit {
     if (visible) {
       const luxe = this.lux.player > 0;
       this.bulletCounterText.setText(`${luxe ? this.lux.player : this.bullets}`)
-        .setColor(luxe ? '#ffdd33' : '#ff4455').setPosition(player.x + 6, player.y - 58);
+        .setColor(luxe ? '#e8eef6' : '#ff4455').setPosition(player.x + 6, player.y - 58);
       // A tag behind the number, with a brass cartridge laid on its left end.
       const g = this._tags();
       const w = this.bulletCounterText.width + 26;
-      this._paintTag(g, player.x, player.y - 58, w, 18, this.bullets > 0 ? SUB.crimson : SUB.ashDark);
+      this._paintTag(g, player.x, player.y - 58, w, 18, luxe ? SUB.steelHi : this.bullets > 0 ? SUB.crimson : SUB.ashDark);
       const bx = player.x - w / 2 + 12, by = player.y - 58;
-      g.fillStyle(this.pcol(this.bullets > 0 ? SUB.brass : SUB.ashDark), 1);
+      g.fillStyle(this.pcol(luxe ? SUB.steel : this.bullets > 0 ? SUB.brass : SUB.ashDark), 1);
       g.fillRect(bx - 3, by - 2.4, 5, 4.8);
-      g.fillStyle(this.pcol(this.bullets > 0 ? SUB.gold : SUB.ash), 1);
+      g.fillStyle(this.pcol(luxe ? SUB.white : this.bullets > 0 ? SUB.gold : SUB.ash), 1);
       g.fillRect(bx - 3, by - 2.4, 5, 1.4);
       g.fillStyle(this.pcol(SUB.steel), 1);
       g.fillCircle(bx + 3, by, 2.4);
@@ -1648,7 +1749,7 @@ export class SubterfugeKit {
 
   private _spawnLackey(
     owner: 'player' | 'npc', type: RecruitType = 'thug', tx?: number, ty?: number,
-    net?: { nid: number; x: number; y: number },
+    net?: { nid: number; x: number; y: number }, vault?: { x: number; y: number; level: number },
   ): void {
     // A replica's payroll is whatever its owner's machine says it is (`subx-crew`): it never
     // takes a man on by its own reckoning, or the two crews stop matching.
@@ -1669,6 +1770,7 @@ export class SubterfugeKit {
       angle += 0.9;
     }
     if (net) { x = net.x; y = net.y; }
+    if (vault) { x = vault.x; y = vault.y; }
     // Moral perk: the whole payroll signs on for a quarter longer, Bards included.
     const loyalty = RECRUIT_LOYALTY_MS[type]
       * (this.api.hasPerk(owner, 'moral') ? MORAL_LOYALTY_MULT : 1)
@@ -1677,7 +1779,7 @@ export class SubterfugeKit {
       nid: net?.nid ?? ++this.crewSeq,
       owner, type, x, y,
       facing: Math.atan2(aimY - y, aimX - x),
-      level: 0,
+      level: vault?.level ?? 0,
       loyaltyMs: loyalty, loyaltyMaxMs: loyalty,
       bullets: 0, reloadingUntil: 0, nextShotAt: 0, lastShotAt: -99999,
       ignited: false,
@@ -1688,9 +1790,14 @@ export class SubterfugeKit {
     };
     l.bullets = this._mag(l);
     // Hired right beside your ride, he gets in — if there is a seat going.
-    if (type !== 'bard' && this.rides.near(owner, caster.x, caster.y, CREW_SEAT_RANGE)) l.seat = this._freeSeat(owner);
+    if (type !== 'bard' && !vault && this.rides.near(owner, caster.x, caster.y, CREW_SEAT_RANGE)) l.seat = this._freeSeat(owner);
     this.lackeys.push(l);
-    if (owner === 'player') this.api.broadcastMasteryCast(`subx-crew:${type}:${l.nid}:${Math.round(x)}:${Math.round(y)}`);
+    if (owner === 'player') this.api.broadcastMasteryCast(`subx-crew:${type}:${l.nid}:${Math.round(x)}:${Math.round(y)}${vault ? `:${vault.level}` : ''}`);
+    if (vault) {
+      this.fx(owner).cash(x, y, 6, { speed: 150, size: 13, life: 620, depth: D_AIR, seal: SUB.gold });
+      this.fx(owner).smoke(x, y, 7, { speed: 90, size: 8, life: 560, depth: D_WORLD - 1 });
+      return;
+    }
     // Hired on the spot: cash changes hands from the caster to the new man.
     this.fx(owner).payment(caster.x, caster.y, x, y, { count: RECRUIT_COST[type] * 2, depth: D_AIR });
     this.fx(owner).smoke(x, y, 4, { speed: 40, size: 6, life: 520, depth: D_WORLD - 1 });
@@ -1785,7 +1892,10 @@ export class SubterfugeKit {
         continue;
       }
 
-      const enemy = this._nearestFoe(l.owner, l.x, l.y);
+      // The safe first, while there is one he can reach; whoever is nearest otherwise.
+      const safe = this.heist.target(l.owner);
+      const enemy = safe && Phaser.Math.Distance.Between(l.x, l.y, safe.x, safe.y) - safe.r <= this._crewRange(l)
+        ? safe : this._nearestFoe(l.owner, l.x, l.y);
       if (enemy) l.facing = Math.atan2(enemy.y - l.y, enemy.x - l.x);
       if (l.type === 'medic') this._medicTend(l, delta);
       if (enemy) this._fireRecruit(l, enemy, time);
@@ -1823,9 +1933,31 @@ export class SubterfugeKit {
     this.fx(l.owner).ring(boss.x, boss.y, 6, 26, SUB.moneyGreen, 320, D_AIR, 2);
   }
 
+  private _crewRange(l: Lackey): number {
+    if (l.type === 'thug') return THUG_RANGE;
+    if (l.type === 'enforcer') return l.level >= 2 ? ENF_RANGE_L2 : ENF_RANGE;
+    return l.type === 'sniper' ? SNIPER_RANGE : MEDIC_RANGE;
+  }
+
+  /** The crew's cut of a heist: loyalty back, and `levels` promotions all round. */
+  private _payCrew(owner: 'player' | 'npc', loyalty: number, levels: number): void {
+    for (const l of this._crewOf(owner)) {
+      l.loyaltyMs = Math.max(l.loyaltyMs, Math.min(l.loyaltyMaxMs * LACKEY_BRIBE_BONUS, l.loyaltyMs + l.loyaltyMaxMs * loyalty));
+      this.fx(owner).cash(l.x, l.y, 5, { speed: 150, size: 13, life: 640, depth: D_AIR, seal: SUB.gold });
+      if (levels <= 0 || l.type === 'bard' || l.level >= CREW_MAX_LEVEL) continue;
+      l.level = Math.min(CREW_MAX_LEVEL, l.level + levels);
+      if (l.reloadingUntil <= 0 && l.bullets > 0) l.bullets = Math.max(l.bullets, this._mag(l));
+      this.fx(owner).ring(l.x, l.y, 8, 30 + l.level * 6, SUB.gold, 420, D_AIR, 2.6);
+      if (owner !== 'player') continue;
+      this.api.recordMasteryBestStat('recruitBestLevel', l.level);
+      this.api.broadcastMasteryCast(`subx-lvl:${l.nid}:${l.level}`);
+    }
+  }
+
   /** Per-type offence. Nobody on the payroll walks anywhere: they shoot from where they stand. */
-  private _fireRecruit(l: Lackey, enemy: Fighter, time: number): void {
-    const dist = Phaser.Math.Distance.Between(l.x, l.y, enemy.x, enemy.y);
+  private _fireRecruit(l: Lackey, enemy: { x: number; y: number; r?: number }, time: number): void {
+    // A safe is reached at its door, not at its middle.
+    const dist = Phaser.Math.Distance.Between(l.x, l.y, enemy.x, enemy.y) - (enemy.r ?? 0);
     if (l.reloadingUntil > 0) {
       if (time < l.reloadingUntil) return;
       l.reloadingUntil = 0;
@@ -1842,9 +1974,11 @@ export class SubterfugeKit {
         l.lastShotAt = time;
         l.bullets -= 1;
         const cone = l.level >= 1 ? THUG_CONE_HALF_L1 : SPRAY_CONE_HALF;
-        const hit = this._crewHitscan(l, aim + Phaser.Math.FloatBetween(-cone, cone), THUG_DMG, THUG_RANGE, SUB.rust, false);
-        // Suppressing Fire: whoever he is hosing down takes more from everybody.
-        if (l.level >= 3) for (const f of hit) this.suppressed.set(f, time + SUPPRESS_MS);
+        // Suppressing Fire (level 3): whoever he is hosing down takes more from everybody.
+        this.guns.fire({
+          owner: l.owner, x: l.x, y: l.y, angle: aim + Phaser.Math.FloatBetween(-cone, cone),
+          dmg: THUG_DMG * graftDamageMult(l), style: 'crew', suppress: l.level >= 3, muzzle: 26,
+        });
         if (l.bullets <= 0) {
           l.reloadingUntil = time + THUG_RELOAD_MS;
           // Active Reload: the drum comes out and a grenade goes over.
@@ -1909,13 +2043,19 @@ export class SubterfugeKit {
     const onLine = this._foes(l.owner)
       .filter((f) => f.active && f.hp > 0 && this._pointToSegmentDist(f.x, f.y, sx, sy, ex, ey) <= voidReach(f, 24))
       .sort((a, b) => Phaser.Math.Distance.Between(sx, sy, a.x, a.y) - Phaser.Math.Distance.Between(sx, sy, b.x, b.y));
-    const hit = pierce ? onLine : onLine.slice(0, 1);
     dmg *= graftDamageMult(l);
+    // Their own safe is as solid as anyone: a round that does not pierce stops in it.
+    const at = this.heist.meets(l.owner, sx, sy, ex, ey);
+    const inFront = at === null ? onLine : onLine.filter((f) => Phaser.Math.Distance.Between(sx, sy, f.x, f.y) < at * range);
+    const stopped = at !== null && (pierce || inFront.length === 0);
+    if (stopped) this.heist.hit(l.owner, dmg);
+    const hit = pierce ? onLine : inFront.slice(0, 1);
     for (const f of hit) {
       f.takeDamage(dmg);
       this.api.spawnHitFlash(f.x, f.y, this.col(l.owner)(color));
     }
-    this.fx(l.owner).tracer(sx, sy, ex, ey, { color, depth: D_WORLD, duration: width > 2 ? 240 : 110, width });
+    const end = stopped && !pierce ? at : 1;
+    this.fx(l.owner).tracer(sx, sy, sx + (ex - sx) * end, sy + (ey - sy) * end, { color, depth: D_WORLD, duration: width > 2 ? 240 : 110, width });
     return hit;
   }
 
@@ -2090,7 +2230,7 @@ export class SubterfugeKit {
         if (time < b.dropAt + STRIKE_FALL_MS) { live = true; continue; }
         b.done = true;
         const bombR = splashOf(this._fighter(s.owner), STRIKE_BOMB_RADIUS);
-        this.api.dealAoeDamage(s.owner, b.x, b.y, bombR, STRIKE_BOMB_DMG);
+        this._aoe(s.owner, b.x, b.y, bombR, STRIKE_BOMB_DMG);
         const fx = this.fx(s.owner);
         fx.flash(b.x, b.y, 30, D_AIR, SUB.flame);
         fx.deal(b.x, b.y, bombR, { notes: 0, rings: 2, duration: 420, color: SUB.ember });
@@ -2140,7 +2280,7 @@ export class SubterfugeKit {
       if (time < n.bornAt + GRENADE_FLIGHT_MS) continue;
       this.grenades.splice(i, 1);
       const r = splashOf(this._fighter(n.owner), GRENADE_RADIUS);
-      this.api.dealAoeDamage(n.owner, n.tx, n.ty, r, GRENADE_DMG);
+      this._aoe(n.owner, n.tx, n.ty, r, GRENADE_DMG);
       const fx = this.fx(n.owner);
       fx.flash(n.tx, n.ty, 26, D_AIR, SUB.flame);
       fx.deal(n.tx, n.ty, r, { notes: 0, rings: 2, duration: 380, color: SUB.ember });
@@ -2212,7 +2352,7 @@ export class SubterfugeKit {
   /** Soul copy: an ignited lackey erupts in a burning AoE when it expires. */
   private _lackeyBurnout(l: Lackey): void {
     const r = splashOf(this._fighter(l.owner), 90);
-    this.api.dealAoeDamage(l.owner, l.x, l.y, r, 20);
+    this._aoe(l.owner, l.x, l.y, r, 20);
     // He goes up, and everything he was carrying goes up with him.
     this.fx(l.owner).deal(l.x, l.y, r, { notes: 10, rings: 2, duration: 520, color: SUB.ember });
     this.fx(l.owner).smoke(l.x, l.y, 8, { speed: 130, size: 9, life: 900, depth: D_AIR, color: SUB.ashDark });
@@ -2320,7 +2460,7 @@ export class SubterfugeKit {
       if (owner === 'player') this.treacheryFiresAt = 0;
       else this.npcTreacheryFiresAt = 0;
       // The deal closes: everything that gathered comes back out at once.
-      this.gesture(owner, 'sub-treachery');
+      this.gesture(owner, 'sub-heist');
       this.fx(owner).deal(caster.x, caster.y, 110, {
         notes: 16, rings: 3, duration: 700, color: SUB.neon, mark: false,
       });
@@ -2329,7 +2469,22 @@ export class SubterfugeKit {
     }
   }
 
-  /** NPC AI entry: begin the 2s channel. */
+  /** Q for the bot. A replica only makes the call: the safe arrives as its own `subx-safe`. */
+  doNpcHeist(): void {
+    this.gesture('npc', 'sub-heist');
+    if (!this._ghost('npc')) this.heist.start('npc');
+  }
+  /** False while its last safe is still shut, so the bot does not spend its charge on nothing. */
+  getNpcCanHeist(): boolean { return !this.heist.target('npc'); }
+  /** The bot's own safe, to aim at. */
+  getNpcHeistAim(): { x: number; y: number } | null { return this.heist.target('npc'); }
+  /** Loose cash worth walking to: only with room in the wallet, and not on its last legs. */
+  getNpcLootAt(): { x: number; y: number } | null {
+    const { npc } = this.api;
+    return npc.hp / npc.maxHp < 0.2 ? null : this.heist.nearestLoot('npc');
+  }
+
+  /** The old Q's channel, unbound since Heist. */
   doNpcTreachery(): void {
     if (this.npcTreacheryFiresAt > 0) return;
     const time = this.api.scene.time.now;
@@ -2594,15 +2749,25 @@ export class SubterfugeKit {
     const dx = tx - ox, dy = ty - oy;
     const d = Math.hypot(dx, dy) || 1;
     void scene;
+    const end = this._wallAt(ox, oy, dx / d, dy / d);
     const list = owner === 'player' ? this.playerDaggers : this.npcDaggers;
     // Thrown, not fired: a puff off the hand and a flash off the blade.
     this.fx(owner).smoke(ox, oy, 2, { angle: Math.atan2(dy, dx), spread: 0.5, speed: 60, size: 3, life: 300, depth: D_AIR - 1 });
     list.push({
       owner, color,
       x: ox, y: oy,
-      destX: tx, destY: ty, dirX: dx / d, dirY: dy / d,
-      state: 'flying', hitSet: new Set<Fighter>(),
+      destX: end.x, destY: end.y, dirX: dx / d, dirY: dy / d,
+      state: 'flying', hitSet: new Set<Fighter>(), hitSafe: false, inWall: false, trail: [],
     });
+  }
+
+  /** Where a line out of (x, y) runs into the room's edge. */
+  private _wallAt(x: number, y: number, dx: number, dy: number): { x: number; y: number } {
+    const b = this._bounds(), m = DAGGER_WALL_INSET;
+    const kx = dx > 0 ? (b.right - m - x) / dx : dx < 0 ? (b.x + m - x) / dx : Infinity;
+    const ky = dy > 0 ? (b.bottom - m - y) / dy : dy < 0 ? (b.y + m - y) / dy : Infinity;
+    const k = Math.max(0, Math.min(kx, ky));
+    return Number.isFinite(k) ? { x: x + dx * k, y: y + dy * k } : { x, y };
   }
 
   // ── Sonic Boom (perk) ────────────────────────────────────────────────────
@@ -2614,7 +2779,7 @@ export class SubterfugeKit {
   private _sonicBoom(x: number, y: number, owner: 'player' | 'npc'): void {
     const time = this.api.scene.time.now;
     const boomR = splashOf(this._fighter(owner), BOOM_RADIUS);
-    this.api.dealAoeDamage(owner, x, y, boomR, BOOM_DAMAGE);
+    this._aoe(owner, x, y, boomR, BOOM_DAMAGE);
 
     for (const f of this._foes(owner)) {
       if (!f || !f.active || f.hp <= 0) continue;
@@ -2680,7 +2845,7 @@ export class SubterfugeKit {
     let any = false;
     for (const d of list) {
       if (d.state !== 'returning') {
-        d.state = 'returning'; d.hitSet.clear(); any = true;
+        d.state = 'returning'; d.hitSet.clear(); d.hitSafe = false; d.inWall = false; d.trail = []; any = true;
         // Sonic Boom perk: the blade leaves a hole in the air where it was standing.
         d.recallFromX = d.x; d.recallFromY = d.y; d.boomed = false;
       }
@@ -2717,23 +2882,28 @@ export class SubterfugeKit {
   private _updateDaggers(list: SubDagger[], owner: 'player' | 'npc', dt: number): void {
     const caster = owner === 'player' ? this.api.player : this.api.npc;
     const enemies = this._foes(owner);
+    const now = this.api.scene.time.now;
     for (let i = list.length - 1; i >= 0; i--) {
       const d = list[i];
+      const px = d.x, py = d.y;
+      if (d.state === 'planted') trimTrail(d.trail, now); else pushTrail(d.trail, d.x, d.y, now);
       if (d.state === 'flying') {
         d.x += d.dirX * DAGGER_SPEED * dt;
         d.y += d.dirY * DAGGER_SPEED * dt;
         const remaining = (d.destX - d.x) * d.dirX + (d.destY - d.y) * d.dirY;
         if (remaining <= 0 || Phaser.Math.Distance.Between(d.x, d.y, d.destX, d.destY) <= DAGGER_ARRIVE_R) {
-          d.x = d.destX; d.y = d.destY; d.state = 'planted';
+          d.x = d.destX; d.y = d.destY; d.state = 'planted'; d.inWall = true;
+          pushTrail(d.trail, d.x, d.y, now);
+          this.fx(owner).cut(d.x, d.y, Math.atan2(-d.dirY, -d.dirX), 20, { color: SUB.scarlet, scores: 2, duration: 200, depth: D_AIR });
         }
-        this._daggerHit(d, enemies, this._throwDmg(owner));
+        this._daggerHit(d, enemies, this._throwDmg(owner), px, py);
       } else if (d.state === 'returning') {
         const dx = caster.x - d.x, dy = caster.y - d.y;
         const dist = Math.hypot(dx, dy) || 1;
         d.dirX = dx / dist; d.dirY = dy / dist;
         d.x += d.dirX * DAGGER_SPEED * dt;
         d.y += d.dirY * DAGGER_SPEED * dt;
-        this._daggerHit(d, enemies, this._returnDmg(owner));
+        this._daggerHit(d, enemies, this._returnDmg(owner), px, py);
         if (dist <= DAGGER_ARRIVE_R + 6) {
           // Sonic Boom perk: it got home ahead of its own noise, which lands where it left.
           if (!d.boomed && this.api.hasPerk(owner, 'sonic-boom')
@@ -2747,10 +2917,17 @@ export class SubterfugeKit {
     }
   }
 
-  private _daggerHit(d: SubDagger, enemies: Fighter[], dmg: number): void {
+  private _daggerHit(d: SubDagger, enemies: Fighter[], dmg: number, px: number, py: number): void {
+    // His own safe: the blade goes through it and on, once a pass.
+    if (!d.hitSafe && this.heist.meets(d.owner, px, py, d.x, d.y) !== null) {
+      d.hitSafe = true;
+      this.heist.hit(d.owner, dmg);
+      this.fx(d.owner).cut(d.x, d.y, Math.atan2(d.dirY, d.dirX), 34, { color: SUB.gold, scores: 2, depth: D_AIR });
+      this._addSprayAmmoFromDamage(d.owner, dmg);
+    }
     for (const t of enemies) {
       if (!t.active || t.hp <= 0 || d.hitSet.has(t)) continue;
-      if (Phaser.Math.Distance.Between(d.x, d.y, t.x, t.y) <= voidReach(t, 20)) {
+      if (this._pointToSegmentDist(t.x, t.y, px, py, d.x, d.y) <= voidReach(t, 20)) {
         d.hitSet.add(t);
         t.takeDamage(dmg);
         this.api.spawnHitFlash(t.x, t.y, this.col(d.owner)(DAGGER_FILL[d.color]));
@@ -2874,11 +3051,24 @@ export class SubterfugeKit {
     if (rBar) {
       b.push({
         ...rBar, id: 'rolodex', cost: RECRUIT_COST.enforcer, icon: 'crew', progress: -1,
-        blocked: full, open: this.rolodexOpen,
+        blocked: false, dim: full, open: this.rolodexOpen,
         act: () => { this.rolodexOpen = !this.rolodexOpen; },
       });
+      if (this.rolodexOpen && full) {
+        // No room to hire, but the book can still be read.
+        b.push({
+          x: rBar.x, y: rBar.y - (BAR_H + 2), w: rBar.w, h: BAR_H, id: 'book', cost: 0, icon: 'book', progress: -1,
+          act: () => { this.rolodexOpen = false; this._openBook(); },
+        });
+      }
       if (this.rolodexOpen && !full) {
-        this._recruitOrder('player').forEach((type, i) => {
+        const order = this._recruitOrder('player');
+        b.push({
+          x: rBar.x, y: rBar.y - (BAR_H + 2) * (order.length + 1), w: rBar.w, h: BAR_H,
+          id: 'book', cost: 0, icon: 'book', progress: -1,
+          act: () => { this.rolodexOpen = false; this._openBook(); },
+        });
+        order.forEach((type, i) => {
           b.push({
             x: rBar.x, y: rBar.y - (BAR_H + 2) * (i + 1), w: rBar.w, h: BAR_H,
             id: `hire:${type}`, cost: RECRUIT_COST[type], icon: RECRUIT_ICON[type], progress: -1,
@@ -2905,13 +3095,13 @@ export class SubterfugeKit {
       });
     }
 
-    const qBar = this._up('player', 'q') && this.retainerElementId && time < this.retainerUntil
-      ? bar('sub-treachery') : null;
+    // Q+ — one more note into the next job, whether or not this one is over.
+    const qBar = this._up('player', 'q') && !voidFight ? bar('sub-heist') : null;
     if (qBar) {
+      const full5 = this.heist.pool('player') >= HEIST_POOL_MAX;
       b.push({
-        ...qBar, id: 'retainer', cost: RETAINER_COST, icon: 'retainer',
-        progress: (this.retainerUntil - time) / RETAINER_MS,
-        act: () => { if (this._buyRetainer('player')) tell('subx-retainer'); },
+        ...qBar, id: 'larceny', cost: LARCENY_COST, icon: 'vault', progress: -1, blocked: full5,
+        act: () => { if (this._stake('player')) tell('subx-stake'); },
       });
     }
 
@@ -2952,6 +3142,31 @@ export class SubterfugeKit {
         });
       }
     });
+  }
+
+  private _stake(owner: 'player' | 'npc'): boolean {
+    if (this.heist.pool(owner) >= HEIST_POOL_MAX || !this._canPay(owner, LARCENY_COST)) return false;
+    this._pay(owner, LARCENY_COST);
+    this.heist.stake(owner);
+    if (owner === 'player') Sfx.play('money', { volume: 0.5, rate: 0.9 + this.heist.pool(owner) * 0.08 });
+    return true;
+  }
+
+  private _camX(): number { return this.api.scene.cameras.main?.scrollX ?? 0; }
+  private _camY(): number { return this.api.scene.cameras.main?.scrollY ?? 0; }
+
+  /** R+: the book of mobsters. The fight goes on underneath; walking still works. */
+  private _openBook(): void {
+    if (this.crewBook) { this._closeBook(); return; }
+    const w = Math.min(720, this.api.sceneWidth - 40), h = Math.min(400, this.api.sceneHeight - 170);
+    this.crewBook = new CrewBook(this.api.scene, (this.api.sceneWidth - w) / 2, 62, w, h, {
+      depth: 42, fixed: true, tint: this.pcol, onClose: () => this._closeBook(),
+    });
+    Sfx.play('ui-page', { volume: 0.4 });
+  }
+  private _closeBook(): void {
+    this.crewBook?.destroy();
+    this.crewBook = null;
   }
 
   /** A press landed on a money bar: it is spent there and never becomes a dagger. */
@@ -2997,9 +3212,14 @@ export class SubterfugeKit {
     for (const b of this.buttons) {
       const hover = p.worldX >= b.x && p.worldX <= b.x + b.w && p.worldY >= b.y && p.worldY <= b.y + b.h;
       drawMoneyButton(g, voidFight ? voidTint(this.pcol) : this.pcol, b.x, b.y, b.w, b.h, t, {
-        cost: b.cost, affordable: this.money >= b.cost && !b.blocked, hover: hover && !b.blocked,
+        cost: b.cost, affordable: this.money >= b.cost && !b.blocked && !b.dim, hover: hover && !b.blocked,
         progress: b.progress < 0 ? -1 : Phaser.Math.Clamp(b.progress, 0, 1), icon: b.icon, open: b.open,
       });
+    }
+    // Q+: what is staked on the next job, in green, over the bar that sells it.
+    const stake = this.buttons.find((b) => b.id === 'larceny');
+    if (stake) {
+      drawHeistPool(g, this.pcol, stake.x, stake.y - POOL_H - 3, stake.w, POOL_H, this.heist.pool('player'), HEIST_POOL_MAX, t, this.heist.sinceStake('player'));
     }
     // Helicopter targeting: who can be picked up, then where he is going.
     if (this.heliAim) {
@@ -3072,6 +3292,13 @@ export class SubterfugeKit {
   getNpcSpeedMult(): number {
     return this.lackeys.some((l) => l.owner === 'npc' && l.type === 'medic' && l.level >= 3 && l.healing && !l.lifted)
       ? MEDIC_SPEED_L3 : 1;
+  }
+
+  /** Spray's drum, luxury rounds first, as the counter over the head shows it. */
+  getCharges(abilityId: string): AbilityCharges | null {
+    if (abilityId !== 'sub-spray') return null;
+    const lux = this.lux.player;
+    return lux > 0 ? { have: lux, max: Math.max(LUX_ROUNDS, lux) } : { have: this.bullets, max: this._bulletsMax('player') };
   }
 
   /**
@@ -3219,6 +3446,10 @@ export class SubterfugeKit {
           && Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y) > 260
           && Math.random() < 0.4 && this._buyStash('npc')) return;
     }
+    // Grand Larceny: it banks toward the next job with whatever the crew does not need.
+    if (this._up('npc', 'q') && this.heist.pool('npc') < HEIST_POOL_MAX
+        && (this.npcMoney >= this._moneyMax('npc') || (this.npcMoney >= 2 && this._crewOf('npc').length >= 2))
+        && this._stake('npc')) return;
     if (this._up('npc', 'e') && this.npcBullets < 10 && this._buyLux('npc')) return;
     if (this._up('npc', 'click') && this.npcMoney >= FIVE_COST + 1
         && this.npcDaggers.length >= DAGGER_MAX - 1 && this._buyFive('npc')) return;
@@ -3248,12 +3479,16 @@ export class SubterfugeKit {
         if (!(type in RECRUIT_COST) || !Number.isFinite(nid) || at(args[1])) break;
         // Their payroll has room for him, so ours must: whoever we still hold past the cap
         // already left over there and the word has not reached us.
-        for (let over = crew.length - this._crewMax('npc'); over >= 0; over--) {
+        // The men out of a vault are over the cap on purpose, and come with their rank.
+        const vault = args[4] !== undefined;
+        for (let over = vault ? -1 : crew.length - this._crewMax('npc'); over >= 0; over--) {
           const stale = this._crewOf('npc')[0];
           if (stale) this.lackeys.splice(this.lackeys.indexOf(stale), 1);
         }
         // Positions cross the wire mirrored, like every other coordinate.
         this._spawnLackey('npc', type, tx, ty, { nid, x: this.api.sceneWidth - Number(args[2]), y: Number(args[3]) });
+        const l = this.lackeys[this.lackeys.length - 1];
+        if (vault && l?.nid === nid) { l.level = Phaser.Math.Clamp(Number(args[4]) || 0, 0, CREW_MAX_LEVEL); l.bullets = this._mag(l); }
         break;
       }
       case 'gone': {
@@ -3288,6 +3523,9 @@ export class SubterfugeKit {
         this.rides.spawn('npc', kind, npc.x + Math.cos(aim) * reach, npc.y + Math.sin(aim) * reach, aim);
         break;
       }
+      case 'stake': case 'safe': case 'dent': case 'crack': case 'loot': case 'got':
+        this.heist.replay(head, args, (x) => this.api.sceneWidth - x);
+        break;
       case 'ride-in': this.rides.mount('npc'); break;
       case 'ride-out': this.rides.dismount('npc', true); break;
       case 'ride-boom': this.rides.destroyRemote('npc'); break;
@@ -3595,7 +3833,7 @@ export class SubterfugeKit {
 
     void scene;
     this.fx(owner).deal(x, y, radius, { notes: 8, rings: 2, duration: 480, color: SUB.neon });
-    api.dealAoeDamage(owner, x, y, radius, 25);
+    this._aoe(owner, x, y, radius, 25);
 
     const dist = Math.hypot(caster.x - x, caster.y - y);
     if (dist <= radius) {

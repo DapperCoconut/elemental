@@ -137,10 +137,10 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
 
   // ── Subterfuge (element id `subterfuge`) ──
   'sub-cutter': 'stab',
-  'sub-spray': 'claw',
+  'sub-spray': 'reload',
   'sub-recruit': 'money',
   'sub-bribe': ['money', 0.85],
-  'sub-treachery': 'curse-cast',
+  'sub-heist': 'stone-rise',
 
   // ── Venom (element id `slime`) ──
   'venom-inject': ['acid-spray', 1.5, 0.7],
@@ -181,6 +181,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'math-rate': ['dark-drain', 1.1],
   'math-derive': ['crystal-shatter', 0.9],
   'math-42': 'incantation',
+  'math-by-parts': null,
 
   // ── Growth ──
   'growth-click': ['slime-splat', 1.25, 0.9],
@@ -196,6 +197,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'gunpowder-mortar-battery': null,
   'gunpowder-cannon-barrage': null,
   'gunpowder-fire-at-will': null,
+  'blast-infuse': null,
 
   // ── Hunt — hunter form ──
   'hunt-crossbow': 'crossbow',
@@ -239,8 +241,8 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'tech-admin': ['robot-power', 0.9, 1.2],
 
   // ── Plasma ──
-  'plasma-burst': 'plasma-arc',
-  'plasma-arena': ['plasma-arc', 0.7, 1.1],
+  'plasma-phaser': ['plasma-arc', 1.5, 0.22],
+  'plasma-unstable-charge': ['electric-charge', 0.8, 0.9],
   'plasma-current': 'electric-charge',
   'plasma-chaos-blades': 'chaos',
   'plasma-pure-chaos': ['chaos', 0.7, 1.35],
@@ -752,7 +754,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'unstoppable': 'status-invincible',
   'vibration-detection': 'echo-ping',
   'big-pockets': 'money',
-  'unstable-orbital': ['plasma-arc', 0.8, 1.05],
+  'plasmorb': ['plasma-arc', 0.8, 1.05],
   'weak-points': 'status-mark',
   'puppetmaster': ['curse-cast', 0.85, 1.15],
 
@@ -773,6 +775,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'secret-upgrades': 'mutate',
   'shed-skin': ['acid-spray', 0.8, 1.2],
   'blood-letter': ['spear-throw', 1.1, 1],
+  'banshee-wail': ['ghost-wail', 0.8, 1],
   'vulcanization': ['boing', 0.75, 1.15],
   'fireworks': ['explosion-small', 1.3, 0.9],
   'killer-kebab': 'spear-throw',

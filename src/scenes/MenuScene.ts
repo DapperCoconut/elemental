@@ -2,15 +2,17 @@ import { renderJourneyChart } from '../ui/JourneyChart';
 import Phaser from 'phaser';
 import { DIFFICULTY_PRESETS } from '../entities/NpcOpponent';
 import { SHARD_REWARDS } from '../data/Upgrades';
-import { chosenMutations, mutationColor, mutationLabel, mutationLevel, mutationRewardMult, rollMutations, sortedBuild } from '../data/MutationTree';
+import { chosenMutations, mutationColor, mutationLevel, mutationRewardMult, rollMutations, sortedBuild } from '../data/MutationTree';
 import { openMutationTree } from '../ui/MutationTreeView';
 import * as PlayerData from '../data/PlayerData';
 import { applyKonamiCheat } from '../data/CheatSave';
 import { focusLabel, rollNpcFocus } from '../data/Focuses';
 import { buildNpcLoadout } from '../data/NpcLoadout';
 import { INVASION_DIFFICULTIES, InvasionDifficultyId } from '../invasion/InvasionKit';
-import { Bounty, difficultyLabel } from '../data/Bounties';
-import { TagTeamState, freshKingTagTeam } from '../data/FightFormats';
+import { elementsUsed, VENOM_PAY } from '../boss/venom/VenomSave';
+import { CRATES } from '../potions/Crates';
+import { TagTeamState, freshVenomTagTeam } from '../data/FightFormats';
+import { DUEL_FORMATS, type DuelFormat, formatPay } from '../data/DuelFormats';
 import {
   SECRET_MODES, SCREWS_PER_PLATE, SecretModeDef, SecretModeId,
   secretModeForDifficulty, getSecretMode, freshSecretTag,
@@ -19,7 +21,7 @@ import { SECRET_MAPS, SecretMapId } from '../data/SecretMaps';
 import { setProgressLocked } from '../data/ProgressLock';
 import { ENCOUNTER_TIERS, MAX_ENCOUNTER_LEVEL } from '../data/Encounters';
 import { DIFFICULTY_COLORS as DIFF_COLORS } from './EncounterScene';
-import { openBounties } from '../quests/Quests';
+import { hasForbiddenKey, openBounties } from '../quests/Quests';
 import { bountyFight } from '../quests/BountyFoes';
 import { drawBountyPosters } from '../ui/quests/BountyPosters';
 import { getUnstableRecipe } from '../data/UnstableRecipes';
@@ -27,7 +29,7 @@ import { getUnstableRecipe } from '../data/UnstableRecipes';
 import { ElementDef, findElementDef } from '../data/ElementRoster';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, addSlider, addSectionLabel, addWell, ElementPanels, renderElementGrid,
-  addDial, addFighterCard, addPosterBackdrop, addPosterButton, addPosterHeader, addPosterPanel, addVsMark, leanSpan, PosterHeader, posterText,
+  addDial, addFighterCard, addPosterBackdrop, addPosterButton, addPosterHeader, addPosterPanel, addVsMark, leanSpan, type PosterButton, PosterHeader, posterText,
 } from '../ui';
 import { paintMap } from '../ui/MapArt';
 import { Music, Sfx } from '../audio';
@@ -37,7 +39,7 @@ import { Music, Sfx } from '../audio';
 const KONAMI_SEQUENCE = ['W','W','S','S','A','D','A','D','B','A'];
 
 /** What FIGHT was last set to, so coming back to it finds it as it was. Not saved. */
-const encounterSetup = { difficulty: 2, level: 5 };
+const encounterSetup: { difficulty: number; level: number; format: DuelFormat } = { difficulty: 2, level: 5, format: 'duel' };
 
 /** What a difficulty's name and numbers do not say. */
 const DIFF_DESCRIPTIONS = [
@@ -59,6 +61,8 @@ export class MenuScene extends Phaser.Scene {
     | 'player' | 'enemy' | 'difficulty'
     // A plain duel asks FIGHT or CUSTOM once the player has an element. FIGHT needs only a mutation level.
     | 'encounterChoice' | 'encounterSetup' | 'questBounty'
+    // A 2V2's ally, picked after either set-up screen.
+    | 'partner'
     // Secret-mode follow-ups, each entered from the difficulty screen.
     | 'duoEnemy' | 'teamPlayer' | 'teamEnemy' | 'mapSelect' = 'player';
   private playerChoice: string | null = null;
@@ -66,25 +70,28 @@ export class MenuScene extends Phaser.Scene {
   private elemPage = 0;
   /** The secret mode being loaded out, while its extra picks are being made. */
   private pendingSecret: SecretModeId | null = null;
+  /** The set-up screen a 2V2 or tag team's extra picks were entered from, and go back to. */
+  private setupPhase: 'encounterSetup' | 'difficulty' = 'encounterSetup';
+  /** 2V2: the bot fighting beside the player. */
+  private partnerChoice: string | null = null;
   /** Tag Team benches, built up over the two team phases. */
   private teamPlayer: string[] = [];
   private teamEnemy: string[] = [];
   private isInvasion = false;
   /**
-   * The Disgraced content reuses this screen rather than carrying its own
+   * The Venom boss reuses this screen rather than carrying its own
    * element picker — masteries, skins, focuses and the info panels all live here,
    * and a secret fight should still be loaded out like any other.
    */
   private isBoss = false;
-  /** The Devourer of Kings — the hard mode behind the same door. */
+  /** The hard mode, by the Forbidden Key. */
   private isBossHard = false;
   /**
-   * The King's tag-team run: three elements, two switches. Present from the
+   * Venom's tag-team run: three elements, two switches. Present from the
    * first pick onward, and handed back here by ArenaScene every time an element
-   * falls — carrying the elements already burned and the body the King is on.
+   * falls — carrying the elements already burned and the body it is in.
    */
   private bossTag: TagTeamState | null = null;
-  private bounty: Bounty | null = null;
   /**
    * The unstable forge this visit is here to settle, read off the save rather
    * than passed in — the Disgraced Lab records it before it sends us here, so a
@@ -110,7 +117,7 @@ export class MenuScene extends Phaser.Scene {
     super({ key: 'MenuScene' });
   }
 
-  create(data?: { mode?: string; bounty?: Bounty; hard?: boolean; tagTeam?: TagTeamState; /** Back from the fight screen: the element already picked. */ encounterWith?: string; /** …and it was a quest bounty being looked at. */ bounties?: boolean }): void {
+  create(data?: { mode?: string; hard?: boolean; tagTeam?: TagTeamState; /** Back from the fight screen: the element already picked. */ encounterWith?: string; /** …and it was a quest bounty being looked at. */ bounties?: boolean }): void {
     Music.play('menu');
     // Backing out of the practice range comes through here. Lowering the lock on
     // the way past means nothing can strand a profile with its progress frozen.
@@ -119,10 +126,9 @@ export class MenuScene extends Phaser.Scene {
     this.isBoss = data?.mode === 'boss';
     // Guarded rather than trusted: the door is the only way in, but a stale
     // scene payload must never open hard mode for a save that has not earned it.
-    this.isBossHard = this.isBoss && data?.hard === true && PlayerData.isDevourerUnlocked();
+    this.isBossHard = this.isBoss && data?.hard === true && hasForbiddenKey();
     // Absent on the way in through the door, present on every tag-in after a fall.
     this.bossTag = this.isBoss ? (data?.tagTeam ?? null) : null;
-    this.bounty = data?.mode === 'bounty' ? (data.bounty ?? null) : null;
     this.stabilize = data?.mode === 'stabilize' ? PlayerData.getPendingUnstable() : null;
     this.invasionDifficultyId = 'normal';
     chosenMutations.clear();
@@ -133,6 +139,7 @@ export class MenuScene extends Phaser.Scene {
     this.elemPage = 0;
     this.phaseObjects = [];
     this.pendingSecret = null;
+    this.partnerChoice = null;
     this.teamPlayer = [];
     this.teamEnemy = [];
 
@@ -158,7 +165,6 @@ export class MenuScene extends Phaser.Scene {
 
     // ── Persistent chrome ──────────────────────────────────────────
     const sceneAccent = this.isInvasion || this.isBoss ? C.corrupt
-      : this.bounty ? C.gold
       : this.stabilize ? 0x7cc93d
       : 0xe8213c;
     this.sceneAccent = sceneAccent;
@@ -208,14 +214,13 @@ export class MenuScene extends Phaser.Scene {
     }
     this.phaseObjects = [];
 
-    this.controls.setVisible(!this.isInvasion && !this.isBoss && !this.bounty && (this.selectionPhase === 'difficulty' || this.selectionPhase === 'encounterSetup'));
+    this.controls.setVisible(!this.isInvasion && !this.isBoss && (this.selectionPhase === 'difficulty' || this.selectionPhase === 'encounterSetup'));
 
     if (this.selectionPhase === 'difficulty' && this.isInvasion) {
       const playerEl = findElementDef(this.playerChoice ?? '');
       this.renderInvasionStartPhase(width, height, cx, playerEl);
-    } else if (this.selectionPhase === 'difficulty' && (this.isBoss || this.bounty)) {
-      const playerEl = findElementDef(this.playerChoice ?? '');
-      this.renderDisgracedStartPhase(width, height, cx, playerEl);
+    } else if (this.selectionPhase === 'difficulty' && this.isBoss) {
+      this.renderBossStartPhase(height, findElementDef(this.playerChoice ?? ''));
     } else if (this.selectionPhase === 'difficulty') {
       this.renderDifficultyPhase(width, height, cx);
     } else if (this.selectionPhase === 'mapSelect') {
@@ -232,7 +237,8 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private renderElementPhase(width: number, height: number, cx: number): void {
-    const isPlayerPhase = this.selectionPhase === 'player' || this.selectionPhase === 'teamPlayer';
+    const isPlayerPhase = this.selectionPhase === 'player' || this.selectionPhase === 'teamPlayer' || this.selectionPhase === 'partner';
+    const partnering = this.selectionPhase === 'partner', pairing = partnering || (this.selectionPhase === 'duoEnemy' && !this.pendingSecret);
     // Secret-mode phases pick several elements, so the grid's "already taken"
     // list and the heading both come from whichever bench is being filled.
     const secret = getSecretMode(this.pendingSecret);
@@ -247,21 +253,20 @@ export class MenuScene extends Phaser.Scene {
     const [title, sub] = this.stabilize
       ? ['STABILISATION', `${getUnstableRecipe(this.stabilize.result)?.resultName ?? this.stabilize.result}. Your bench ${this.teamPlayer.length}/${TAG_TEAM_SIZE}${picked}. Against ${this.teamEnemy.map(nameOf).join(', ')}, on Expert.`]
       : bench ? [this.selectionPhase === 'teamPlayer' ? 'YOUR BENCH' : 'THEIR SIDE', `${secret?.name ?? 'TAG TEAM'}  ${bench.length}/${TAG_TEAM_SIZE}${picked}`]
+      : partnering ? ['CHOOSE YOUR ALLY', 'A bot wearing this element fights beside you.']
       : this.selectionPhase === 'duoEnemy' ? ['SECOND FOE', `Already facing ${nameOf(this.enemyChoice ?? '')}.`]
       : !isPlayerPhase ? ['CHOOSE YOUR FOE', '']
-      : tagIn ? ['TAG IN', `${this.bossTag!.pledgesLeft ?? 0} switches left. He kept every wound.`]
+      : tagIn ? ['TAG IN', `${this.bossTag!.pledgesLeft ?? 0} switches left. It kept every wound.`]
       : this.isInvasion ? ['INVASION', 'Choose your element']
-      : this.isBoss ? [this.isBossHard ? 'THE DOOR BEHIND THE DOOR' : 'THE SEALED DOOR', 'Choose your element']
-      : this.bounty ? ['BOUNTY CONTRACT', `${this.bounty.name}. Choose your element.`]
+      : this.isBoss ? [this.isBossHard ? 'THE FORBIDDEN KEY' : 'THE TRAPDOOR', 'Choose your element']
       : ['CHOOSE YOUR ELEMENT', ''];
     this.header.set(title, sub, isPlayerPhase ? this.sceneAccent : 0xd11f38);
 
     // Whoever already stands in the far corner of the match-up.
     const other = !isPlayerPhase ? { elementId: this.playerChoice }
       : this.isInvasion || this.isBoss ? null
-      : this.bounty ? { elementId: this.bounty.elementId, tag: 'WANTED' }
       : this.stabilize ? { elementId: this.teamEnemy[0] ?? null }
-      : { elementId: this.selectionPhase === 'teamPlayer' ? this.enemyChoice : null };
+      : { elementId: this.selectionPhase === 'teamPlayer' || partnering ? this.enemyChoice : null };
 
     this.phaseObjects.push(...renderElementGrid(this, {
       page: this.elemPage,
@@ -271,40 +276,31 @@ export class MenuScene extends Phaser.Scene {
       panels: this.panels,
       onPageChange: (pg) => { this.elemPage = pg; this.renderPhase(width, height, cx); },
       onSelect: (id) => this.handleElementClick(id, width, height, cx),
-      // Tag team: an element fights the King at most once per run. Burned ones
+      // Tag team: an element fights Venom at most once per run. Burned ones
       // stay on the board, greyed, so the roster you have left is legible.
       lockedLabel: (el) => {
         if (isPlayerPhase && this.bossTag?.usedElements.includes(el.id) === true) return 'ALREADY FOUGHT';
         // A Tag Team side fields three *different* elements — one body cannot tag itself in.
         if (bench?.includes(el.id)) return 'ON THE BENCH';
+        if (partnering && el.id === this.playerChoice) return 'THAT IS YOU';
+        // Splice is several elements in one body, which a second cannot be.
+        if (pairing && el.id === 'quantum') return 'FIGHTS ALONE';
         // Duo's two foes must be different, or "pick a second element" means nothing.
         if (this.selectionPhase === 'duoEnemy' && el.id === this.enemyChoice) return 'ALREADY FACING';
         return null;
       },
       // You load out the element you are about to play, not the one you are fighting.
-      showCustomize: isPlayerPhase,
+      showCustomize: isPlayerPhase && !partnering,
     }));
 
   }
 
-  /**
-   * Briefing + START for the two Disgraced fights. Both are fixed encounters —
-   * there is no enemy or difficulty left to choose — so this phase exists purely
-   * to state what you are walking into and let you back out to change loadout.
-   */
-  private renderDisgracedStartPhase(
-    width: number, height: number, cx: number, playerEl: ElementDef | undefined,
-  ): void {
-    void width;
-    const boss = this.isBoss;
-    const hard = this.isBossHard;
-    const b = this.bounty;
-    const accent = hard ? C.blood : boss ? C.corrupt : C.gold;
-    this.header.set(hard ? 'THE DOOR BEHIND THE DOOR' : boss ? 'THE SEALED DOOR' : 'BOUNTY CONTRACT',
-      hard ? 'Four phases. No heals. Three elements, two tags.' : boss ? 'Two phases. Three elements, two tags.' : 'Complete the contract to claim its Divine Nuclei.');
+  /** The briefing before the trapdoor: there is no foe or difficulty to choose, only a loadout to go back and change. */
+  private renderBossStartPhase(height: number, playerEl: ElementDef | undefined): void {
+    const hard = this.isBossHard, accent = hard ? C.blood : 0x66cc44, cx = 652;
+    this.header.set(hard ? 'THE FORBIDDEN KEY' : 'THE TRAPDOOR', 'Four bodies. Three elements, two switches.');
 
     // Your fighter down the left; everything else is centred on what is left of the screen.
-    cx = 652;
     if (playerEl) {
       const box = leanSpan(-80, 320, 74, height + 6);
       this.phaseObjects.push(addPosterPanel(this, {
@@ -312,134 +308,67 @@ export class MenuScene extends Phaser.Scene {
         fighters: [{ id: playerEl.id, mastered: PlayerData.isMasteryEnabled(playerEl.id), scale: 3.9, dx: 36, dy: -40, look: 'right' }],
       }).container);
     }
-    const heading = posterText(this, cx, 148, hard ? 'THE DEVOURER OF KINGS' : boss ? 'THE DISGRACED KING' : 'CONTRACT', { size: 42, max: 560, color: hex(mix(accent, 0xffffff, 0.5)) });
-    this.phaseObjects.push(heading);
+    this.phaseObjects.push(posterText(this, cx, 148, hard ? 'VENOM, CORRUPTED' : 'VENOM', { size: 48, max: 560, color: hex(mix(accent, 0xffffff, 0.5)) }));
 
     if (playerEl) {
-      const masteryOn = PlayerData.isMasteryEnabled(playerEl.id);
       const focusBadge = focusLabel(PlayerData.getEquippedFocus(playerEl.id));
-      // Restates the loadout that is actually going into the fight, so the
-      // mastery/focus toggles a step back are visibly in effect.
       const bits = [playerEl.name.toUpperCase()];
-      if (masteryOn) bits.push('MASTERY ON');
+      if (PlayerData.isMasteryEnabled(playerEl.id)) bits.push('MASTERY ON');
       if (focusBadge) bits.push(`${focusBadge.toUpperCase()} FOCUS`);
-      const indicator = this.add.text(cx, 206, bits.join('   ·   '), {
-        fontSize: '15px', fontFamily: FONT_UI, fontStyle: 'bold', color: T.gold,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(indicator);
+      const used = elementsUsed(hard).includes(playerEl.id), pay = VENOM_PAY[hard ? 'hard' : 'normal'];
+      const prize = used ? CRATES[pay.crate].name : `${pay.divine} Divine Nucle${pay.divine === 1 ? 'us' : 'i'}`;
+      this.phaseObjects.push(
+        this.add.text(cx, 200, bits.join('   ·   '), { fontSize: '15px', fontFamily: FONT_UI, fontStyle: 'bold', color: T.gold }).setOrigin(0.5).setDepth(DEPTH.content),
+        this.add.text(cx, 224, `Win with ${playerEl.name}: ${prize}`, { fontSize: '15px', fontFamily: FONT_UI, fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setDepth(DEPTH.content),
+      );
     }
 
-    // Mid-run: what is left of the team, and what the King is still standing on.
-    if (boss && this.bossTag && this.bossTag.usedElements.length > 0) {
+    // Mid-run: what is left of the team.
+    if (this.bossTag && this.bossTag.usedElements.length > 0) {
       const left = this.bossTag.pledgesLeft ?? 0;
-      const burned = this.bossTag.usedElements
-        .map((id) => findElementDef(id)?.name.toUpperCase() ?? id.toUpperCase())
-        .join('  ·  ');
-      const tagLine = this.add.text(cx, 232,
-        `⟳  ${'●'.repeat(left)}${'○'.repeat(this.bossTag.usedElements.length)}   SWITCHES LEFT      FALLEN:  ${burned}`, {
+      const burned = this.bossTag.usedElements.map((id) => findElementDef(id)?.name.toUpperCase() ?? id.toUpperCase()).join('  ·  ');
+      this.phaseObjects.push(this.add.text(cx, 248, `⟳  ${'●'.repeat(left)}${'○'.repeat(this.bossTag.usedElements.length)}   SWITCHES LEFT      FALLEN:  ${burned}`, {
         fontSize: '12px', fontFamily: FONT_DISPLAY, color: hex(C.frost), letterSpacing: 1.5,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(tagLine);
+      }).setOrigin(0.5).setDepth(DEPTH.content));
     }
 
-    const bodyY = 262;
-
-    if (boss) {
-      this.phaseObjects.push(addSectionLabel(this, {
-        x: cx, y: bodyY,
-        text: hard ? 'WHAT WAS ALWAYS BEHIND HIM' : 'WHAT WAITS BEHIND THE DOOR',
-        accent, width: 560,
-      }));
-      const lines = hard ? [
-        'The same four bodies. Harder, faster, and worth more when they land.',
-        'NO REPAIR CELLS.  Nothing in the hall will heal you.',
-        '',
-        'PHASE IV  ·  the crown splits, and something you have not met steps out.',
-        '',
-        'It will not die at the end. You will have to decide what to do about that.',
-      ] : [
-        'PHASE I  ·  a war-mech that barely fits the hall. Only its head can be hurt.',
-        'PHASE II  ·  the King himself, and whatever he has left.',
-        '',
-        'He does not repeat himself by accident. Learn the order.',
-      ];
-      // The tag rules are the same in both modes, so they are stated once here
-      // rather than folded into either briefing.
-      lines.push('',
-        'TAG TEAM  ·  three elements, two switches. Fall, and a fresh element',
-        'takes the floor — he keeps the body and every wound you put in it.');
-      const body = this.add.text(cx, bodyY + 44, lines.join('\n'), {
-        fontSize: '14px', fontFamily: FONT_UI, color: '#ffffff',
-        align: 'center', lineSpacing: 8,
-      }).setOrigin(0.5, 0).setDepth(DEPTH.content);
-      this.phaseObjects.push(body);
-    } else if (b) {
-      this.phaseObjects.push(addSectionLabel(this, {
-        x: cx, y: bodyY, text: 'THE TARGET', accent, width: 560,
-      }));
-
-      const target = this.add.text(cx, bodyY + 44, `${b.emoji}  ${b.name.toUpperCase()}   ·   ${difficultyLabel(b.difficulty)}`, {
-        fontSize: '20px', fontFamily: FONT_DISPLAY,
-        color: hex(mix(b.color, 0xffffff, 0.55)), letterSpacing: 2,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(target);
-
-      const mods = b.mutationIds.length === 0 ? 'No modifiers' : mutationLabel(b.mutationIds, 3);
-      const modText = this.add.text(cx, bodyY + 82, mods, {
-        fontSize: '13px', fontFamily: FONT_DISPLAY,
-        color: b.mutationIds.length === 0 ? T.normal : T.gold, letterSpacing: 1,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(modText);
-
-      const claimed = PlayerData.isBountyCompleted(b.key);
-      const payout = this.add.text(cx, bodyY + 126, claimed ? '✔  ALREADY CLAIMED' : `💠  ×${b.reward}  ON COMPLETION`, {
-        fontSize: '17px', fontFamily: FONT_DISPLAY,
-        color: claimed ? T.good : hex(mix(C.corrupt, 0xffffff, 0.55)), letterSpacing: 2,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(payout);
-    }
+    const bodyY = 278;
+    this.phaseObjects.push(addSectionLabel(this, { x: cx, y: bodyY, text: 'WHAT IS DOWN THERE', accent, width: 560 }));
+    const lines = [
+      hard ? 'It takes in abstract elements, two of them, then one too many.' : 'It starts plain, takes in one element, then a second, then one too many.',
+      hard ? 'Every attack is worse. Its bubbles hatch by themselves.' : 'Which ones is different every time, and so is the fight.',
+      hard ? 'One of the hatchlings heals it. Kill that one first.' : 'Its acid bubbles hurt whoever is beside them. That can be it.',
+      hard ? 'At the end you choose what happens to it.' : 'The last body is fast, and is falling apart by itself.',
+      '',
+      'TAG TEAM: fall, and a fresh element takes over.',
+      'It keeps the body it is in and every wound.',
+    ];
+    this.phaseObjects.push(this.add.text(cx, bodyY + 34, lines.join('\n'), {
+      fontSize: '15px', fontFamily: FONT_UI, color: '#ffffff', align: 'center', lineSpacing: 8,
+    }).setOrigin(0.5, 0).setDepth(DEPTH.content));
 
     const startBtn = addPosterButton(this, {
-      x: cx - 20, y: height - 64, w: 480, h: 78, size: 34,
-      label: hard ? 'GO DOWN' : boss ? 'OPEN THE DOOR' : 'ACCEPT CONTRACT',
-      icon: boss ? 'door' : 'sword', color: mix(accent, 0x000000, 0.15),
-      onClick: () => this.launchDisgracedFight(),
+      x: cx - 20, y: height - 64, w: 480, h: 78, size: 34, label: hard ? 'TURN THE KEY' : 'GO DOWN', icon: 'door',
+      color: mix(accent, 0x000000, 0.3), onClick: () => this.launchBoss(),
     });
     startBtn.pulse();
     this.phaseObjects.push(startBtn.container);
   }
 
-  private launchDisgracedFight(): void {
+  private launchBoss(): void {
     const elementId = this.playerChoice;
     if (!elementId) return;
-
-    if (this.isBoss) {
-      this.cameras.main.shake(this.isBossHard ? 420 : 240, this.isBossHard ? 0.010 : 0.006);
-      this.scene.start('ArenaScene', {
-        elementId,
-        // The boss body sits in the npc slot, so it needs an element no kit
-        // reacts to — every attack comes from DisgracedKingKit instead.
-        enemyElementId: 'king',
-        difficulty: 3,
-        mode: 'boss',
-        bossHard: this.isBossHard,
-        playerFocus: PlayerData.getEquippedFocus(elementId),
-        // Carried across a tag-in; minted here on the way in through the door.
-        tagTeam: this.bossTag ?? freshKingTagTeam(),
-      });
-      return;
-    }
-
-    const b = this.bounty;
-    if (!b) return;
-
+    this.cameras.main.shake(this.isBossHard ? 420 : 240, this.isBossHard ? 0.010 : 0.006);
     this.scene.start('ArenaScene', {
       elementId,
-      enemyElementId: b.elementId,
-      difficulty: b.difficulty,
-      mutations: b.mutationIds,
+      // The boss body sits in the npc slot, so it needs an element no kit reacts to: every attack comes from VenomKit.
+      enemyElementId: 'venom-beast',
+      difficulty: 3,
+      mode: 'boss',
+      bossHard: this.isBossHard,
       playerFocus: PlayerData.getEquippedFocus(elementId),
-      bounty: { key: b.key, reward: b.reward },
+      // Carried across a tag-in; made here on the way in.
+      tagTeam: this.bossTag ?? freshVenomTagTeam(),
     });
   }
 
@@ -544,7 +473,8 @@ export class MenuScene extends Phaser.Scene {
   private renderEncounterSetupPhase(cx: number): void {
     void cx;
     this.header.set('SET THE FIGHT', this.youSub(), 0xe8213c);
-    this.difficultyDial(236, 404, 214, () => refresh());
+    this.formatPicker(112, 58, () => refresh());
+    this.difficultyDial(236, 420, 214, () => refresh());
     this.matchup(null, 78, 226);
 
     const mid = 706, wellW = 452;
@@ -570,22 +500,25 @@ export class MenuScene extends Phaser.Scene {
         tier.charms[0] >= 9 ? 'Full crest' : span(tier.charms),
         tier.mastery === 0 ? 'Never' : tier.mastery >= 1 ? 'If it can be' : tier.mastery < 0.3 ? 'Rarely' : 'Often',
         // 7% a level, as `mutationRewardMult` pays; capstones add to it.
-        `${Math.round(SHARD_REWARDS[difficulty - 1] * (1 + 0.07 * level))}${level ? '+' : ''} shards`,
+        `${Math.round(SHARD_REWARDS[difficulty - 1] * (1 + 0.07 * level) * formatPay(encounterSetup.format))}${level ? '+' : ''} shards`,
       ].forEach((v, i) => facts[i].setText(v));
+      find?.setLabel(encounterSetup.format === 'duel' ? 'FIND A FOE' : encounterSetup.format === 'pair' ? 'PICK YOUR ALLY' : 'PICK YOUR TEAM');
     };
-    refresh();
 
-    this.phaseObjects.push(addPosterButton(this, {
+    const find: PosterButton = addPosterButton(this, {
       x: mid, y: 558, w: 440, h: 76, label: 'FIND A FOE', icon: 'sword', color: 0xe8213c, size: 34,
-      onClick: () => this.scene.start('EncounterScene', { playerElement: this.playerChoice, difficulty: encounterSetup.difficulty, mutationLevel: encounterSetup.level }),
-    }).pulse().container);
+      onClick: () => { if (encounterSetup.format === 'duel') this.findFoe(); else this.pickSides('encounterSetup'); },
+    }).pulse();
+    this.phaseObjects.push(find.container);
+    refresh();
   }
 
   private renderDifficultyPhase(width: number, height: number, cx: number): void {
     this.header.set('CUSTOM FIGHT', `${findElementDef(this.playerChoice ?? '')?.name ?? '?'} against ${findElementDef(this.enemyChoice ?? '')?.name ?? '?'}`, 0x7a3fe0);
     // Plates that have come off are a permanent second set of buttons, under the dial.
     const revealed = SECRET_MODES.filter((m) => PlayerData.isSecretModeUnlocked(m.id)), hasRow = revealed.length > 0;
-    const dialY = hasRow ? 306 : 380, dialR = hasRow ? 200 : 212;
+    const dialY = hasRow ? 322 : 400, dialR = hasRow ? 182 : 212;
+    this.formatPicker(hasRow ? 92 : 112, hasRow ? 44 : 58, () => this.refreshRewardsPanel());
     const dial = this.difficultyDial(236, dialY, dialR, () => this.refreshRewardsPanel());
     // The four screws on each plate are drawn from the very first visit, whether or not the
     // player owns anything that could turn them. They are the hint.
@@ -593,25 +526,69 @@ export class MenuScene extends Phaser.Scene {
     if (hasRow) this.renderSecretRow(revealed, width, height, cx);
 
     this.phaseObjects.push(addPosterButton(this, {
-      x: 236, y: hasRow ? 582 : 510, w: 420, h: hasRow ? 64 : 84, label: 'START FIGHT', icon: 'sword', color: 0xe8213c, size: 30,
+      x: 236, y: hasRow ? 584 : 556, w: 420, h: hasRow ? 60 : 80, label: 'START FIGHT', icon: 'sword', color: 0xe8213c, size: 30,
       onClick: () => {
-        const { difficulty } = encounterSetup;
-        this.scene.start('ArenaScene', {
-          elementId: this.playerChoice,
-          enemyElementId: this.enemyChoice,
-          difficulty,
-          mutations: [...chosenMutations],
-          playerFocus: PlayerData.getEquippedFocus(this.playerChoice ?? ''),
-          npcFocus: rollNpcFocus(this.enemyChoice ?? '', difficulty),
-          // Hard+ bots fight upgraded; Nightmare bots fight mastered. Computed here
-          // rather than in ArenaScene so only plain 1v1 launches carry a loadout.
-          npcLoadout: buildNpcLoadout(this.enemyChoice ?? '', difficulty),
-        });
+        if (encounterSetup.format === 'duel') this.launchCustom({}); else this.pickSides('difficulty');
       },
     }).pulse().container);
 
     this.matchup(this.enemyChoice, 78, 206);
     this.renderMutationPanel();
+  }
+
+  // ── How many a side ─────────────────────────────────────────────────
+
+  /** 1V1, 2V2 or TAG TEAM, over the dial on both set-up screens. */
+  private formatPicker(y: number, h: number, onPick: () => void): void {
+    const buttons = DUEL_FORMATS.map((f, i) => addPosterButton(this, {
+      x: 90 + i * 146, y, w: 138, h, label: f.label, sub: f.sub, size: h > 50 ? 21 : 17, color: 0x4a4a66,
+      onClick: () => { encounterSetup.format = f.id; paint(); onPick(); },
+    }));
+    const paint = (): void => buttons.forEach((b, i) => {
+      const on = DUEL_FORMATS[i].id === encounterSetup.format;
+      b.setColor(on ? 0x1f8fd6 : 0x3a3a52);
+      b.container.setAlpha(on ? 1 : 0.8);
+    });
+    paint();
+    this.phaseObjects.push(...buttons.map((b) => b.container));
+  }
+
+  /** On to who else is fighting: an ally for a 2V2, a bench for a tag team. */
+  private pickSides(from: 'encounterSetup' | 'difficulty'): void {
+    const { width, height } = this.scale;
+    this.setupPhase = from;
+    this.pendingSecret = null;
+    this.elemPage = 0;
+    this.teamPlayer = this.playerChoice ? [this.playerChoice] : [];
+    this.teamEnemy = from === 'difficulty' && this.enemyChoice ? [this.enemyChoice] : [];
+    this.selectionPhase = encounterSetup.format === 'pair' ? 'partner' : 'teamPlayer';
+    this.renderPhase(width, height, width / 2);
+  }
+
+  /** FIGHT, with everyone on your side settled: roll the other side. */
+  private findFoe(team?: string[]): void {
+    this.scene.start('EncounterScene', {
+      playerElement: this.playerChoice, difficulty: encounterSetup.difficulty, mutationLevel: encounterSetup.level, format: encounterSetup.format, team,
+    });
+  }
+
+  /** What a hand-picked foe fights with. Hard and up are upgraded; Nightmare is mastered. */
+  private foeData(id: string): Record<string, unknown> {
+    const { difficulty } = encounterSetup;
+    return { enemyElementId: id, npcFocus: rollNpcFocus(id, difficulty), npcLoadout: buildNpcLoadout(id, difficulty) };
+  }
+
+  /** CUSTOM, with both sides settled. */
+  private launchCustom(extra: Record<string, unknown>): void {
+    this.scene.start('ArenaScene', {
+      elementId: this.playerChoice,
+      difficulty: encounterSetup.difficulty,
+      mutations: [...chosenMutations],
+      playerFocus: PlayerData.getEquippedFocus(this.playerChoice ?? ''),
+      format: encounterSetup.format,
+      ...this.foeData(this.enemyChoice ?? ''),
+      ...extra,
+    });
   }
 
   // ── Screws, plates, and what is under them ──────────────────────────
@@ -765,12 +742,12 @@ export class MenuScene extends Phaser.Scene {
    * needs (a second foe, two benches, a map).
    */
   private renderSecretRow(modes: SecretModeDef[], width: number, height: number, cx: number): void {
-    this.phaseObjects.push(posterText(this, 236, 358, 'UNDER THE PLATES', { size: 15, color: T.gold }));
+    this.phaseObjects.push(posterText(this, 236, 376, 'UNDER THE PLATES', { size: 15, color: T.gold }));
     modes.forEach((mode, i) => {
       // An odd one out at the end takes the whole row.
       const alone = i === modes.length - 1 && i % 2 === 0, w = alone ? 420 : 206;
       this.phaseObjects.push(addPosterButton(this, {
-        x: alone ? 236 : 129 + (i % 2) * 214, y: 394 + Math.floor(i / 2) * 50, w, h: 44, label: mode.name, size: 17, color: mix(mode.color, 0x000000, 0.25),
+        x: alone ? 236 : 129 + (i % 2) * 214, y: 409 + Math.floor(i / 2) * 47, w, h: 41, label: mode.name, size: 17, color: mix(mode.color, 0x000000, 0.25),
         sub: mode.shardReward > 0 ? `+${mode.shardReward} shards` : 'no reward', onClick: () => this.startSecretMode(mode, width, height, cx),
       }).container);
     });
@@ -949,7 +926,7 @@ export class MenuScene extends Phaser.Scene {
       out.push(chip);
     }
     this.mutTip = this.add.text(left, box.bottom - 66, '', { fontSize: '12px', fontFamily: FONT_UI, color: '#ffffff', wordWrap: { width: right - left } }).setDepth(6);
-    const mult = mutationRewardMult(chosenMutations), shards = Math.round((SHARD_REWARDS[encounterSetup.difficulty - 1] ?? 0) * mult);
+    const mult = mutationRewardMult(chosenMutations), shards = Math.round((SHARD_REWARDS[encounterSetup.difficulty - 1] ?? 0) * mult * formatPay(encounterSetup.format));
     out.push(this.mutTip, posterText(this, right, box.bottom - 18, `WIN  +${shards} SHARDS   ×${mult.toFixed(2)}`, { size: 18, ox: 1, color: T.gold, depth: 6 }));
   }
   private mutTip: Phaser.GameObjects.Text | null = null;
@@ -959,8 +936,7 @@ export class MenuScene extends Phaser.Scene {
     const cx = width / 2;
     if (this.selectionPhase === 'player') {
       // Each mode backs out to wherever it was entered from.
-      if (this.isBoss) this.scene.start('ShopScene', { page: 999 });
-      else if (this.bounty) this.scene.start('DisgracedLabScene', { tab: 'bounties' });
+      if (this.isBoss) this.scene.start('QuestScene', { giver: 'venom' });
       else this.scene.start('TitleScene');
     } else if (this.selectionPhase === 'enemy' || this.selectionPhase === 'encounterSetup' || this.selectionPhase === 'questBounty') {
       this.selectionPhase = 'encounterChoice';
@@ -968,6 +944,10 @@ export class MenuScene extends Phaser.Scene {
     } else if (this.selectionPhase === 'encounterChoice') {
       this.playerChoice = null;
       this.selectionPhase = 'player';
+      this.elemPage = 0;
+      this.renderPhase(width, height, cx);
+    } else if (this.selectionPhase === 'partner' || (this.selectionPhase === 'duoEnemy' && !this.pendingSecret)) {
+      this.selectionPhase = this.selectionPhase === 'partner' ? this.setupPhase : 'partner';
       this.elemPage = 0;
       this.renderPhase(width, height, cx);
     } else if (this.selectionPhase === 'duoEnemy' || this.selectionPhase === 'mapSelect') {
@@ -984,7 +964,7 @@ export class MenuScene extends Phaser.Scene {
         this.elemPage = 0;
         this.renderPhase(width, height, cx);
       } else {
-        this.scene.start('DisgracedLabScene', { tab: 'synthesis' });
+        this.scene.start('DisgracedLabScene');
       }
     } else if (this.selectionPhase === 'teamPlayer' || this.selectionPhase === 'teamEnemy') {
       // Backs a pick off the bench at a time; emptying your bench leaves the mode.
@@ -996,14 +976,14 @@ export class MenuScene extends Phaser.Scene {
         this.selectionPhase = 'teamPlayer';
         this.teamPlayer.pop();
       } else {
+        this.selectionPhase = this.pendingSecret ? 'difficulty' : this.setupPhase;
         this.pendingSecret = null;
         this.teamPlayer = [];
-        this.selectionPhase = 'difficulty';
       }
       this.elemPage = 0;
       this.renderPhase(width, height, cx);
     } else if (this.selectionPhase === 'difficulty') {
-      if (this.isInvasion || this.isBoss || this.bounty) {
+      if (this.isInvasion || this.isBoss) {
         // These modes skip the enemy phase, so back up to element selection.
         this.playerChoice = null;
         this.selectionPhase = 'player';
@@ -1029,7 +1009,7 @@ export class MenuScene extends Phaser.Scene {
     Sfx.play('ui-equip');
     if (this.selectionPhase === 'player') {
       this.playerChoice = elementId;
-      if (this.isInvasion || this.isBoss || this.bounty) {
+      if (this.isInvasion || this.isBoss) {
         // These modes have no enemy to pick — the fight is already decided.
         this.selectionPhase = 'difficulty';
       } else {
@@ -1038,6 +1018,14 @@ export class MenuScene extends Phaser.Scene {
     } else if (this.selectionPhase === 'enemy') {
       this.enemyChoice = elementId;
       this.selectionPhase = 'difficulty';
+    } else if (this.selectionPhase === 'partner') {
+      this.partnerChoice = elementId;
+      if (this.setupPhase === 'encounterSetup') { this.findFoe([this.playerChoice!, elementId]); return; }
+      this.selectionPhase = 'duoEnemy';
+      this.elemPage = 0;
+    } else if (this.selectionPhase === 'duoEnemy' && !this.pendingSecret) {
+      this.launchCustom({ pair: { ally: this.partnerChoice, foe: elementId } });
+      return;
     } else if (this.selectionPhase === 'duoEnemy') {
       // The second foe: nothing left to ask, so this click is the start button.
       const mode = getSecretMode('duo');
@@ -1054,12 +1042,20 @@ export class MenuScene extends Phaser.Scene {
         // Your bench is set — the element at the front of it is the one that
         // takes the floor, so it becomes the loadout the fight actually boots with.
         this.playerChoice = this.teamPlayer[0];
+        // FIGHT rolls the other three.
+        if (!this.pendingSecret && this.setupPhase === 'encounterSetup') { this.findFoe([...this.teamPlayer]); return; }
         this.selectionPhase = 'teamEnemy';
         this.elemPage = 0;
       }
     } else if (this.selectionPhase === 'teamEnemy') {
       if (!this.teamEnemy.includes(elementId)) this.teamEnemy.push(elementId);
       if (this.teamEnemy.length >= TAG_TEAM_SIZE) {
+        if (!this.pendingSecret) {
+          this.enemyChoice = this.teamEnemy[0];
+          const foeData = this.teamEnemy.map((id) => this.foeData(id));
+          this.launchCustom({ ...foeData[0], secretTag: { ...freshSecretTag([...this.teamPlayer], [...this.teamEnemy]), foeData } });
+          return;
+        }
         const mode = getSecretMode('tagteam');
         if (mode) {
           this.enemyChoice = this.teamEnemy[0];

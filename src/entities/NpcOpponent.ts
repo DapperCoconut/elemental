@@ -260,10 +260,10 @@ export interface NpcAiState {
     shuffleThreat: boolean; clover: boolean; holdFire: boolean; allIn: boolean; wagerCards: number;
     form: { play: boolean; draft: boolean; modify: boolean; reroll: boolean; purge: boolean } | null;
   };
-  /** How far off Plasma Burst is worth throwing (Livewire focus: far). */
-  npcPlasmaBurstRange?: number;
   /** Resonance focus: where to shout so it comes back off a wall into the target. */
   npcEchoBankAim?: { x: number; y: number } | null;
+  /** Echo's right button: what form it is in, whether claws or whips would reach, and whether the target wears lash marks. */
+  npcEchoHunt?: { bat: boolean; alpha: boolean; inClaws: boolean; whip: boolean; lashed: boolean };
   // Rubber
   npcRubberBounceFormActive?: boolean;
   npcRubberageActive?: boolean;
@@ -288,6 +288,10 @@ export interface NpcAiState {
   npcMathDeriveHits?: boolean;
   /** Differentiating would put the graph over the target. */
   npcMathDeriveCovers?: boolean;
+  /** Throwing now would shove the target out of burning ground: wait for the clump to come round. */
+  npcMathHoldVolley?: boolean;
+  /** Tangent (E+): integrating would throw a line that reaches the target. */
+  npcMathTangentHits?: boolean;
   /** The bot's own exam is still being sat. */
   npcMathExamRunning?: boolean;
   /** The NPC's target cannot be seen (Fear's slasher has cut its sight to a flashlight) — wander, don't fight. */
@@ -333,6 +337,12 @@ export interface NpcAiState {
   /** Subterfuge: an own recruit a Bribe would promote (F+) or keep from walking out. */
   subBribeAim?: { x: number; y: number } | null;
   subBullets?: number;
+  /** Subterfuge: no safe of its own still standing, so a Heist would land. */
+  subCanHeist?: boolean;
+  /** Subterfuge: its own safe, to shoot at. */
+  subHeistAim?: { x: number; y: number } | null;
+  /** Subterfuge: the nearest loose cash it has room for. */
+  subLootAt?: { x: number; y: number } | null;
   subLackeys?: number;
   // Justice
   npcJusticeWill?: number;
@@ -884,6 +894,11 @@ export class NpcOpponent extends Fighter {
   /** The next moment the ability-decision pass is allowed to run (see DECISION_MS). */
   private nextDecisionAt = 0;
   /**
+   * Where a registered kit's bot last asked to walk (`moveToward`), or to stand still (`stop`), kept up every frame until
+   * its next decision. `chase` follows the target rather than the spot it stood on when the order was given.
+   */
+  private kitSteer: { x: number; y: number; within: number; chase: boolean; hold: boolean; until: number } | null = null;
+  /**
    * Where an Expert+ bot expects the target to *be*: the target's position led by a
    * fraction of its velocity over an estimated projectile flight time. Aim fuzz still
    * applies on top. Phase-3 ability rewrites read these for projectile abilities;
@@ -1224,6 +1239,10 @@ export class NpcOpponent extends Fighter {
       }
     }
 
+    // ── A registered kit's bot: the walk it asked for at its last decision ──
+    // Under everything that keeps the bot alive (dodges, the pillar, World Shift's seeks), over its own footwork.
+    if (!dodging) this.followKitSteer(target, time);
+
     // ── Pillar of Flame: walk around it, not through it ──────────
     // Applied after movement so it overrides whatever chase/strafe just decided. The push
     // is sideways only, so the NPC still closes distance while it clears the band.
@@ -1461,6 +1480,7 @@ export class NpcOpponent extends Fighter {
     this.nextDecisionAt = time + tickMs * Phaser.Math.FloatBetween(0.75, 1.25);
 
     // ── Ability decisions ─────────────────────────────────────────
+    this.kitSteer = null;
     if (aiState.kitBot?.bot) return aiState.kitBot.bot(this.kitBotDriver(target, buildContext, time, dist, hpRatio, aimX, aimY));
     if (this.element.id === 'fire') {
       return this.doFireAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
@@ -1506,9 +1526,6 @@ export class NpcOpponent extends Fighter {
     }
     if (this.element.id === 'magnet') {
       return this.doMagnetAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
-    if (this.element.id === 'plasma') {
-      return this.doPlasmaAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
     if (this.element.id === 'rubber') {
       return this.doRubberAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
@@ -4034,8 +4051,9 @@ export class NpcOpponent extends Fighter {
         if (dist < 500) {
           if (this.castAbility('hunt-roar', buildContext(aimX, aimY))) return 'hunt-roar';
         }
-        // Blood Scent when the quarry is nearly done.
-        if (this.castAbility('hunt-blood-scent', buildContext(this.x, this.y))) return 'hunt-blood-scent';
+        // Blood Scent when the quarry is nearly done: it does nothing otherwise, and a mastered hunter's
+        // beastling keeps what it gives for the rest of the match.
+        if (target.hp <= target.maxHp * 0.3 && this.castAbility('hunt-blood-scent', buildContext(this.x, this.y))) return 'hunt-blood-scent';
         // Close the gap with a pounce, or pick them up and throw them at point blank.
         if (dist > 140 && dist < 320) {
           if (this.castAbility('hunt-pounce', buildContext(aimX, aimY))) return 'hunt-pounce';
@@ -4106,45 +4124,6 @@ export class NpcOpponent extends Fighter {
     if (coin && dist < 460 && !aiState.npcMagnetHover) {
       if (this.castAbility('magnet-coin', buildContext(coin.x, coin.y))) return 'magnet-coin';
     }
-    return null;
-  }
-
-  private doPlasmaAbilities(
-    _target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    _time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-
-    if (!skipSpecials) {
-      // Q: Pure CHAOS! — only worth it with the enemy in volley range, or as a low-HP swing
-      if (dist < 280 || hpRatio < 0.35) {
-        if (this.castAbility('plasma-pure-chaos', buildContext(aimX, aimY))) return 'plasma-pure-chaos';
-      }
-      // F: Chaos Blades at medium range
-      if (dist < 250) {
-        if (this.castAbility('plasma-chaos-blades', buildContext(aimX, aimY))) return 'plasma-chaos-blades';
-      }
-      // R: Plasma Current — fire toward player
-      if (dist < 320 && (this.aiState === 'attack' || this.aiState === 'chase')) {
-        if (this.castAbility('plasma-current', buildContext(aimX, aimY))) return 'plasma-current';
-      }
-      // E: Unstable Arena near player
-      if (dist < 220) {
-        if (this.castAbility('plasma-arena', buildContext(aimX, aimY))) return 'plasma-arena';
-      }
-    }
-
-    // Click: Plasma Burst when close
-    if (dist <= (aiState.npcPlasmaBurstRange ?? 130)) {
-      if (this.castAbility('plasma-burst', buildContext(aimX, aimY))) return 'plasma-burst';
-    }
-
     return null;
   }
 
@@ -4245,6 +4224,11 @@ export class NpcOpponent extends Fighter {
         const id = cast('math-integrate');
         if (id) return id;
       }
+      // Synergy (E+): the new curve passes near enough for its tangent to reach them.
+      if (aiState.npcMathTangentHits) {
+        const id = cast('math-integrate');
+        if (id) return id;
+      }
       if (aiState.npcMathRateActive && aiState.npcMathDeriveCovers) {
         const id = cast('math-derive');
         if (id) return id;
@@ -4252,7 +4236,7 @@ export class NpcOpponent extends Fighter {
     }
 
     // Cornered or hurt: throw whatever is banked rather than wait for the ring to close.
-    if (pillars > 0 && (dist < 150 || hpRatio < 0.3 || aiState.npcMathRingFull)) {
+    if (pillars > 0 && (dist < 150 || hpRatio < 0.3 || (aiState.npcMathRingFull && !aiState.npcMathHoldVolley))) {
       const id = cast('math-crunch');
       if (id) return id;
     }
@@ -4309,19 +4293,32 @@ export class NpcOpponent extends Fighter {
     buildContext: (tX: number, tY: number) => CastContext,
     time: number, dist: number, hpRatio: number, aimX: number, aimY: number,
   ): KitBot {
-    const body = this.body as Phaser.Physics.Arcade.Body;
-    const stop = (): void => { body.setVelocity(0, 0); };
+    const order = (x: number, y: number, within: number, hold: boolean): void => {
+      // A little past the next decision, so a frame that comes late does not drop it; a lock or a stun does.
+      this.kitSteer = { x, y, within, hold, chase: !hold && x === target.x && y === target.y, until: this.nextDecisionAt + 60 };
+    };
     return {
       self: this, target, time, dist, hpRatio, aimX, aimY,
       skipSpecials: this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance,
       cast: (id, x = aimX, y = aimY) => this.castAbility(id, buildContext(x, y)),
-      moveToward: (x, y, within = 8) => {
-        if (this.stationary || Phaser.Math.Distance.Between(this.x, this.y, x, y) <= within) { stop(); return; }
-        const a = Math.atan2(y - this.y, x - this.x);
-        body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
-      },
-      stop,
+      moveToward: (x, y, within = 8) => order(x, y, within, false),
+      stop: () => order(this.x, this.y, 0, true),
     };
+  }
+
+  /** Carry out `kitSteer` for this frame. Once it is close enough to its target, the bot's own footwork takes over again. */
+  private followKitSteer(target: Fighter, time: number): void {
+    const s = this.kitSteer;
+    if (!s) return;
+    if (time > s.until) { this.kitSteer = null; return; }
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    const x = s.chase ? target.x : s.x, y = s.chase ? target.y : s.y;
+    if (s.hold || Phaser.Math.Distance.Between(this.x, this.y, x, y) <= s.within) {
+      if (!s.chase) body.setVelocity(0, 0);
+      return;
+    }
+    const a = Math.atan2(y - this.y, x - this.x);
+    body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
   }
 
   /**
@@ -4403,7 +4400,7 @@ export class NpcOpponent extends Fighter {
   }
 
   private doEchoAbilities(
-    _target: Fighter,
+    target: Fighter,
     buildContext: (tX: number, tY: number) => CastContext,
     _time: number,
     dist: number,
@@ -4413,12 +4410,29 @@ export class NpcOpponent extends Fighter {
     aiState: NpcAiState,
   ): string | null {
     const skip = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
+    const hunt = aiState.npcEchoHunt;
+
+    // A bat is claws: get on them and rake. An Alpha shouts on the way in, and with nothing in reach
+    // for long it is better off on its feet. (`echo-claws`, `echo-whip` and `echo-fold` are EchoKit's to act on.)
+    if (hunt?.bat) {
+      this.kitSteer = { x: target.x, y: target.y, within: 34, hold: false, chase: true, until: this.nextDecisionAt + 60 };
+      if (hunt.inClaws) return 'echo-claws';
+      if (hunt.alpha && dist < 420 && this.castAbility('echo-shot', buildContext(aimX, aimY))) return 'echo-shot';
+      return dist > 420 && Math.random() < 0.1 ? 'echo-fold' : null;
+    }
 
     if (!skip) {
+      // Lashed: claws cut half as deep again, so turn bat for the barrage. Aimed off them, or it would latch.
+      if (hunt?.lashed && dist < 280 && Math.random() < 0.6) {
+        const a = Math.atan2(target.y - this.y, target.x - this.x) + Math.PI / 2;
+        if (this.castAbility('echo-bat', buildContext(target.x + Math.cos(a) * 90, target.y + Math.sin(a) * 90))) return 'echo-bat';
+      }
       // F: Bat attach when very close
       if (dist < 100) {
         if (this.castAbility('echo-bat', buildContext(aimX, aimY))) return 'echo-bat';
       }
+      // Right click: whips, which also leave them lashed for the bat.
+      if (hunt?.whip && Math.random() < 0.5) return 'echo-whip';
       // E: Guess when in range
       if (dist < 250 && Math.random() < 0.7) {
         if (this.castAbility('echo-guess', buildContext(aimX, aimY))) return 'echo-guess';
@@ -4429,7 +4443,9 @@ export class NpcOpponent extends Fighter {
       }
       // Q: Eclipse occasionally
       if (Math.random() < 0.05) {
-        if (this.castAbility('echo-eclipse', buildContext(aimX, aimY))) return 'echo-eclipse';
+        // Half the time the lines, half the flash (aimed at nobody).
+        const lines = Math.random() < 0.5;
+        if (this.castAbility('echo-eclipse', buildContext(lines ? target.x : this.x, lines ? target.y : this.y))) return 'echo-eclipse';
       }
     }
 
@@ -4455,6 +4471,14 @@ export class NpcOpponent extends Fighter {
     const skip = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
     const money = aiState.subMoney ?? 0;
     const bullets = aiState.subBullets ?? 0;
+    const safe = aiState.subHeistAim;
+    const loot = aiState.subLootAt;
+
+    // Loose cash is worth the walk; it keeps shooting on the way.
+    if (loot && !this.stationary) this.kitSteer = { x: loot.x, y: loot.y, within: 6, hold: false, chase: false, until: this.nextDecisionAt + 60 };
+    // A safe of its own is worth about half its shots: the crew does the rest.
+    const crack = !!safe && Math.random() < 0.5;
+    const shotX = crack ? safe.x : aimX, shotY = crack ? safe.y : aimY;
 
     if (!skip) {
       // Synergy — Bribe a recruit of its own: a promotion under F+, or a refill for one about
@@ -4463,9 +4487,9 @@ export class NpcOpponent extends Fighter {
       if (promote && Math.random() < 0.08) {
         if (this.castAbility('sub-bribe', buildContext(promote.x, promote.y))) return 'sub-bribe';
       }
-      // Q: Dark Treachery — steal the player's ultimate once things get serious
-      if (hpRatio < 0.85 && Math.random() < 0.04) {
-        if (this.castAbility('sub-treachery', buildContext(aimX, aimY))) return 'sub-treachery';
+      // Q: Heist — best with a crew on the floor to help break the safe
+      if (aiState.subCanHeist && Math.random() < ((aiState.subLackeys ?? 0) > 0 ? 0.08 : 0.02)) {
+        if (this.castAbility('sub-heist', buildContext(aimX, aimY))) return 'sub-heist';
       }
       // R: Recruit — recruits stand where they are hired, so hire them in range of the fight
       if (aiState.subCanRecruit && dist < 480 && Math.random() < 0.05) {
@@ -4476,14 +4500,14 @@ export class NpcOpponent extends Fighter {
         if (this.castAbility('sub-bribe', buildContext(aimX, aimY))) return 'sub-bribe';
       }
       // E: Spray — burst fire at mid range; also buys a reload when dry
-      if (dist < 420 && (bullets > 0 || money >= 1)) {
-        if (this.castAbility('sub-spray', buildContext(aimX, aimY))) return 'sub-spray';
+      if ((crack || dist < 420) && (bullets > 0 || money >= 1)) {
+        if (this.castAbility('sub-spray', buildContext(shotX, shotY))) return 'sub-spray';
       }
     }
 
     // Click: Molecular Cutter dagger cadence at range
-    if (dist < 500 && (this.aiState === 'attack' || this.aiState === 'chase')) {
-      if (this.castAbility('sub-cutter', buildContext(aimX, aimY))) return 'sub-cutter';
+    if (crack || (dist < 500 && (this.aiState === 'attack' || this.aiState === 'chase'))) {
+      if (this.castAbility('sub-cutter', buildContext(shotX, shotY))) return 'sub-cutter';
     }
 
     return null;

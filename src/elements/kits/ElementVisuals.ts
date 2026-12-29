@@ -116,6 +116,7 @@ export type ArmHold =
   | 'ride'     // arms thrown out wide for balance while something carries you
   | 'reach'    // one hand thrown far out along the aim, the other tucked in (grapples, long limbs)
   | 'gun'      // the right hand levelled along the aim, the left at rest (a weapon strapped to one hand)
+  | 'tommy'    // both hands on a long gun held out along the aim (Subterfuge poses it)
   | 'behind'   // both hands clasped out of sight behind the back, perfectly still
   | null;
 

@@ -12,7 +12,6 @@ import * as slime from './slime';
 import * as light from './light';
 import * as magnet from './magnet';
 import * as metal from './metal';
-import * as plasma from './plasma';
 import * as gunpowder from './gunpowder';
 import * as magic from './magic';
 import * as dream from './dream';
@@ -254,18 +253,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'metal:metal-scrap-shield:up': metal.shieldUp,
   'metal:metal-bloodsteel': metal.bloodsteel,
   'metal:metal-bloodsteel:up': metal.bloodsteelUp,
-
-  // ── Plasma ──
-  'plasma:plasma-burst': plasma.plasmaBurst,
-  'plasma:plasma-burst:up': plasma.plasmaBurstUpgraded,
-  'plasma:plasma-arena': plasma.unstableArena,
-  'plasma:plasma-arena:up': plasma.unstableArenaUpgraded,
-  'plasma:plasma-current': plasma.plasmaCurrent,
-  'plasma:plasma-current:up': plasma.plasmaCurrentUpgraded,
-  'plasma:plasma-chaos-blades': plasma.chaosBlades,
-  'plasma:plasma-chaos-blades:up': plasma.chaosBladesUpgraded,
-  'plasma:plasma-pure-chaos': plasma.pureChaos,
-  'plasma:plasma-pure-chaos:up': plasma.pureChaosUpgraded,
 
   // ── Gunpowder ──
 
@@ -605,8 +592,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'subterfuge:sub-recruit:up': subterfuge.recruitUpgraded,
   'subterfuge:sub-bribe': subterfuge.bribe,
   'subterfuge:sub-bribe:up': subterfuge.bribeUpgraded,
-  'subterfuge:sub-treachery': subterfuge.treachery,
-  'subterfuge:sub-treachery:up': subterfuge.treacheryUpgraded,
+  'subterfuge:sub-heist': subterfuge.heist,
+  'subterfuge:sub-heist:up': subterfuge.heistUpgraded,
 
   // ── Rubber ──
   'rubber:rubber-punch': rubber.punch,
@@ -684,8 +671,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'light:passive:the-acceleration-meter': light.passiveAccelMeter,
   'magnet:passive:scrap': magnet.passiveScrap,
   'metal:passive:blood-puddles': metal.passivePuddles,
-  'plasma:passive:it-hits-you-too': plasma.passiveItHitsYouToo,
-  'plasma:passive:chaos': plasma.passiveChaos,
   'magic:passive:the-graph': magic.passiveTheGraph,
   'dream:passive:drowsiness': dream.passiveDrowsiness,
   'psychic:passive:opened-eyes': psychic.openedEyes,
@@ -740,7 +725,7 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'death:mastery:inevitability': death.masteryInevitability,
   'death:mastery:delay-the-inevitable': death.masteryDelay,
   'echo:passive:the-dark': echo.theDark,
-  'echo:passive:psychic-eyes': echo.psychicEye,
+  'echo:passive:hypersense': echo.hypersense,
   'subterfuge:passive:dirty-money': subterfuge.dirtyMoney,
   'subterfuge:passive:kickbacks': subterfuge.kickbacks,
   'rubber:passive:stored-tension': rubber.storedTension,
@@ -770,7 +755,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'hunt:perk:hell': hunt.perkHell,
   'light:perk:flicker': light.perkFlicker,
   'magnet:perk:blade': magnet.perkBlade,
-  'plasma:perk:solar': plasma.perkSolar,
 
   'echo:perk:beacon': echo.perkBeacon,
   'subterfuge:perk:sonic-boom': subterfuge.perkSonicBoom,
@@ -807,8 +791,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'light:mastery:killer-kebab': light.masteryKillerKebab,
   'metal:mastery:bloodsteel-flail': metal.masteryFlail,
   'metal:mastery:blood-letter': metal.masterySpear,
-  'plasma:mastery:chaos-storm': plasma.masteryChaosStorm,
-  'plasma:mastery:unstable-orbital': plasma.masteryUnstableOrbital,
   'gunpowder:mastery:fireworks': gunpowder.masteryFireworks,
   'echo:mastery:vibration-detection': echo.masteryVibrationDetection,
   'echo:mastery:echo-bloom': echo.masteryEchoBloom,

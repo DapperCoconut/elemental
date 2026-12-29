@@ -76,3 +76,26 @@ export class BodySection extends Fighter {
 
   applySelfDamage(): void { /* no-op */ }
 }
+
+/** What one blow does to each further part of the body it reaches, after the first. */
+const SPREAD = 0.2;
+
+export interface Ledger { at: number; amount: number; part: BodySection | null; body: boolean; busy: boolean }
+
+export const newLedger = (): Ledger => ({ at: -1, amount: -1, part: null, body: false, busy: false });
+
+/** A body section that shares one ledger with the rest: a blast over ten of them is one good hit, not ten. */
+export class SpreadSection extends BodySection {
+  constructor(scene: Phaser.Scene, owner: Fighter, radius: number, private ledger: Ledger) { super(scene, owner, 1, radius); }
+
+  takeDamage(amount: number, opts?: DamageOpts): void {
+    const l = this.ledger, now = this.scene?.time.now ?? 0;
+    if (l.at !== now) { l.at = now; l.amount = -1; l.part = null; l.body = false; }
+    const again = l.body || (l.amount === amount && l.part !== this);
+    if (!again) { l.amount = amount; l.part = this; }
+    const n = again ? Math.round(amount * SPREAD) : amount;
+    if (n <= 0) { this.lastIncomingDamage = 0; return; }
+    l.busy = true;
+    try { super.takeDamage(n, opts); } finally { l.busy = false; }
+  }
+}

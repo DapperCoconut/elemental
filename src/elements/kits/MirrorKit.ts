@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { splashOf, type Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
@@ -1616,6 +1617,29 @@ export class MirrorKit implements KitModule {
     if (just(qKey)) p.castAbility(MIRROR_ID.q, ctx());
   }
 
+  /** The enemy ability standing on one of the Mirror's cards right now: Copycat's, or the House's. */
+  borrowedOn(abilityId: string): Ability | null {
+    if (!this.isHost('player')) return null;
+    const own = mirrorElement.abilities.find((a) => a.id === abilityId);
+    if (!own || own.id === MIRROR_ID.q) return null;
+    const house = this.side('player').house?.el;
+    if (house) return ELEMENT_MAP[house]?.abilities.find((a) => a.displayKey === own.displayKey) ?? null;
+    return own.id === MIRROR_ID.e ? this.stolenAbility('player') : null;
+  }
+
+  /** Twin Pane: the copy holds a second charge on top of its cooldown. */
+  getCharges(abilityId: string, time: number): AbilityCharges | null {
+    const ab = this.borrowedOn(abilityId);
+    const s = this.side('player');
+    if (!ab || !s.alts.includes('twin') || !this.alteredIds('player').includes(ab.id)) return null;
+    const tw = s.twin.get(ab.id) ?? { bank: 1, refillAt: 0 };
+    const p = this.api.player;
+    const cd = p.getCooldownRatio(ab.id, ab);
+    const ready = cd >= 1;
+    const bank = 1 - Phaser.Math.Clamp((tw.refillAt - time) / Math.max(1, ab.cooldown * (p.abilityCooldownMults.get(ab.id) ?? 1)), 0, 1);
+    return { have: (ready ? 1 : 0) + tw.bank, max: 2, next: !ready ? cd : tw.bank < 1 ? bank : 0 };
+  }
+
   getBarRatio(abilityId: string, time: number): number | null {
     if (!this.isHost('player')) return null;
     const s = this.side('player');
@@ -1741,7 +1765,7 @@ export class MirrorKit implements KitModule {
     else if (b.dist < band.min) {
       const a = Math.atan2(b.self.y - tgt.y, b.self.x - tgt.x);
       b.moveToward(b.self.x + Math.cos(a) * 120, b.self.y + Math.sin(a) * 120, 10);
-    } else b.stop();
+    }
 
     if (this.clickReady('npc') && b.dist < band.max + 140) return cast(MIRROR_ID.click, b.aimX, b.aimY);
     return null;

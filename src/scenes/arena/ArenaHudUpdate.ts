@@ -2,7 +2,26 @@
 
 import { Fighter } from '../../entities/Fighter';
 import { ARK_ID } from '../../elements/kits/PassionKit';
+import type { AbilityCharges } from '../../data/AbilityTags';
+import type { MirrorKit } from '../../elements/kits/MirrorKit';
 import type { ArenaScene } from '../ArenaScene';
+
+/** The charges behind a card, from whichever kit stores them. */
+function chargesOf(arena: ArenaScene, abilityId: string, time: number): AbilityCharges | null {
+  const own = arena.kits.charges(abilityId, time);
+  if (own) return own;
+  // A copied ability keeps its charges in its own kit.
+  const id = (arena.kits.get('mirror') as MirrorKit | undefined)?.borrowedOn(abilityId)?.id;
+  if (id) { const lent = arena.kits.charges(id, time); if (lent) return lent; }
+  for (const kit of [
+    arena.dreamKit, arena.growthKit, arena.huntKit, arena.lightKit, arena.magmaKit,
+    arena.passionKit, arena.radiationKit, arena.slimeKit, arena.subterfugeKit, arena.tempestKit,
+  ]) {
+    const c = kit.getCharges(id ?? abilityId, time);
+    if (c) return c;
+  }
+  return null;
+}
 
 export function updateArenaHud(arena: ArenaScene, time: number, delta: number): void {
   // ── Update HUD cooldown bars ─────────────────────────────────
@@ -11,6 +30,12 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
   arena.trayFx?.update(time);
 
   for (const entry of arena.abilityBars) {
+    const ch = entry.charges = chargesOf(arena, entry.abilityId, time);
+    if (ch) {
+      const ratio = ch.reload ?? (ch.have + (ch.next ?? 0)) / Math.max(1, ch.max);
+      entry.fill.setSize(entry.maxWidth * Math.max(0, Math.min(1, ratio)), entry.fill.height);
+      continue;
+    }
     // Registered kits own their cards' fill when they return a ratio.
     const buildRatio = arena.kits.barRatio(entry.abilityId, time);
     if (buildRatio !== null) {
@@ -142,12 +167,12 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
     } else if (entry.abilityId.startsWith('emotion-')) {
       // Euphoria's card fills with its wind-up and Nationalism's drains with the standard.
       entry.fill.setSize(entry.maxWidth * arena.emotionKit.getBarRatio(entry.abilityId), entry.fill.height);
+    } else if (entry.abilityId === 'math-by-parts') {
+      entry.fill.setSize(entry.maxWidth * arena.mathKit.getPartsRatio(), entry.fill.height);
     } else if (entry.abilityId === 'pre-move') {
       // Pre-move is on the kit's own clock: the card shows the choosing/armed window, then
       // the cooldown.
       entry.fill.setSize(entry.maxWidth * arena.psychicKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-    } else if (entry.abilityId === 'unstable-orbital') {
-      entry.fill.setSize(entry.maxWidth * arena.plasmaKit.getOrbitalCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'fateweaver') {
       entry.fill.setSize(entry.maxWidth * arena.fateKit.weaverBarRatio(), entry.fill.height);
     } else if (entry.abilityId === 'flame-body') {

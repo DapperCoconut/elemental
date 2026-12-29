@@ -407,9 +407,13 @@ export const VICTORIOUS_SKIN: SkinDef = {
   remap: goldify,
 };
 
+/** What Venom wears at the bench after being spared (`boss/venom/VenomSave.ts`). In no list: nobody can put it on. */
+const EMPEROR_COSTUME: SkinDef = { id: 'emperor', name: 'Emperor', description: '', elementId: 'slime', avatar: 'emperor', bodyTint: [0xf4f2ec, 0xb9b6b4] };
+
 export function getSkinDef(id: string | null | undefined): SkinDef | undefined {
   if (!id) return undefined;
   if (id === VICTORIOUS_SKIN.id) return VICTORIOUS_SKIN;
+  if (id === EMPEROR_COSTUME.id) return EMPEROR_COSTUME;
   return SKINS.find((s) => s.id === id);
 }
 

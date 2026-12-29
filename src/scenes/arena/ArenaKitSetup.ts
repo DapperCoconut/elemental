@@ -18,7 +18,9 @@ import { SlimeKit, SlimeArenaApi } from '../../elements/kits/SlimeKit';
 import { WaterKit, WaterArenaApi } from '../../elements/kits/WaterKit';
 import { LifeKit, LifeArenaApi } from '../../elements/kits/LifeKit';
 import { GrowthKit, GrowthArenaApi } from '../../elements/kits/GrowthKit';
+import type { Ability } from '../../elements/Ability';
 import { EchoKit, EchoArenaApi } from '../../elements/kits/EchoKit';
+import { DOUBLE_DAMAGE } from '../../elements/kits/EchoDouble';
 import { ELEMENT_MAP } from '../../elements/ElementRegistry';
 import { QuantumKit, QuantumArenaApi } from '../../elements/kits/QuantumKit';
 import { upgradesFor } from '../../data/QuantumLoadout';
@@ -57,13 +59,57 @@ import { StringKit, StringArenaApi } from '../../elements/kits/StringKit';
 import { InkKit, InkArenaApi } from '../../elements/kits/InkKit';
 import { MathKit, MathArenaApi } from '../../elements/kits/MathKit';
 import type { TimeKit } from '../../elements/kits/TimeKit';
-import { PlasmaKit, PlasmaArenaApi } from '../../elements/kits/PlasmaKit';
 import { SoulKit, SoulArenaApi } from '../../elements/kits/SoulKit';
 import { SkinsKit, SkinsArenaApi } from '../../elements/kits/SkinsKit';
 import { StatusHudKit, StatusHudArenaApi } from '../../elements/kits/StatusHudKit';
 import { masteryBinds } from '../../data/Mastery';
 import * as PlayerData from '../../data/PlayerData';
 import type { ArenaScene, ArenaSceneData } from '../ArenaScene';
+
+/**
+ * Echo's double: cast `ability` for `owner` from somewhere the owner is not. The body stands there for the
+ * synchronous call and is put straight back, and nothing the cast does to its caster (a channel's lock, a shield,
+ * a push) is kept: the double pressed it, not them. What it lands there and then is the double's share.
+ */
+function castFromElsewhere(
+  arena: ArenaScene, owner: 'player' | 'npc', ability: Ability, fx: number, fy: number, tx: number, ty: number,
+): void {
+  const f: Fighter = owner === 'player' ? arena.player : arena.npc;
+  if (!f.active || f.hp <= 0) return;
+  const body = f.body as Phaser.Physics.Arcade.Body;
+  const keep = {
+    x: f.x, y: f.y, vx: body.velocity.x, vy: body.velocity.y, inv: f.isInvincible,
+    hp: f.hp, shieldHp: f.shieldHp, shieldCharges: f.shieldCharges, weakHp: f.weakHp,
+    lock: arena.nukeChanneling, lockEnd: arena.nukeChannelEnd, npcLock: arena.npcNukeChanneling, npcLockEnd: arena.npcNukeChannelEnd,
+  };
+  const hit = owner === 'player' ? arena.reachableEnemies : [arena.player];
+  const suppressed = arena.foreignCastSuppress;
+  arena.foreignCastSuppress = true;
+  for (const t of hit) t.echoIncomingMult = DOUBLE_DAMAGE;
+  try {
+    f.setPosition(fx, fy);
+    ability.cast(owner === 'player' ? arena.buildPlayerContext(tx, ty) : arena.buildNpcContext(tx, ty));
+  } catch (err) {
+    console.warn('[Echo] a double could not cast', ability.id, err);
+  } finally {
+    for (const t of hit) t.echoIncomingMult = 1;
+    arena.foreignCastSuppress = suppressed;
+    if (f.active) {
+      f.setPosition(keep.x, keep.y);
+      body.setVelocity(keep.vx, keep.vy);
+    }
+    f.isInvincible = keep.inv;
+    // A price paid in health is the double's to pay, and so is a sip of it.
+    if (f.hp > 0) f.hp = keep.hp;
+    f.shieldHp = keep.shieldHp;
+    f.shieldCharges = keep.shieldCharges;
+    f.weakHp = keep.weakHp;
+    arena.nukeChanneling = keep.lock;
+    arena.nukeChannelEnd = keep.lockEnd;
+    arena.npcNukeChanneling = keep.npcLock;
+    arena.npcNukeChannelEnd = keep.npcLockEnd;
+  }
+}
 
 /** Soul through Shadow, plus the upgrade/mastery/skin settlement that sits among them. */
 export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
@@ -149,6 +195,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       setHudForm: (form) => arena.huntSetHudForm(form),
       get masteryActive() { return arena.huntMasteryOn && arena.playerIs('hunt'); },
       get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'hunt'; },
+      get npcIsAlly() { return arena.isInvasion; },
       masteryBindFor: (slot) => arena.masteryBindForElement('hunt', slot),
       broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
       recordMasteryStat: (key, amount) => {
@@ -647,7 +694,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
         if (f === arena.player) return f.castAimed(id, arena.buildPlayerContext(x, y));
         // Only a duelling bot has a kit behind it: a boss, a husk or a practice dummy just goes down.
         const bare = arena.isInvasion || arena.isBossFight || !!arena.worldBossId || arena.isles?.kind === 'voyage'
-          || !!arena.reality || arena.dummyPractice || arena.hubRoom;
+          || !!arena.reality || arena.dummyPractice || arena.hubRoom || !!arena.secretRun;
         return f === arena.npc && !arena.isOnline && !bare && f.castAimed(id, arena.buildNpcContext(x, y));
       },
       broadcast: (id) => arena.broadcastMasteryCast(id),
@@ -730,47 +777,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
       },
     };
     arena.magnetKit = new MagnetKit(magnetApi);
-  }
-
-  // Plasma kit
-  if (arena.plasmaKit) {
-    arena.plasmaKit.reset();
-  } else {
-    const plasmaApi: PlasmaArenaApi = {
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get scene(): Phaser.Scene { return arena; },
-      get eKey() { return arena.keyFor('plasma', arena.eKey); },
-      get rKey() { return arena.keyFor('plasma', arena.rKey); },
-      get fKey() { return arena.keyFor('plasma', arena.fKey); },
-      get qKey() { return arena.keyFor('plasma', arena.qKey); },
-      get shiftKey() { return arena.keyFor('plasma', arena.shiftKey); },
-      get nukeChanneling() { return arena.nukeChanneling; },
-      get pointerWasDown() { return arena.pointerWasDown; },
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      get elementId() { return arena.liveElementFor('plasma'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get npcCastId() { return arena.npcCastId; },
-      plasmaColor: (owner, base) => arena.skinsKit.plasmaColor(owner, base),
-      hasUpgrade: (slot) => arena.hasUpgradeFor('plasma', slot),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      buildPlayerContext: (mx, my) => arena.buildPlayerContext(mx, my),
-      dealAoeDamage: (cx, cy, radius, damage, owner) => arena.dealAoeDamageFromOwner(cx, cy, radius, damage, owner),
-      get masteryActive() { return arena.plasmaMasteryOn && arena.playerIs('plasma'); },
-      get npcMasteryActive() { return arena.npcMasteryActive && arena.npcElement.id === 'plasma'; },
-      masteryBindFor: (slot) => arena.masteryBindForElement('plasma', slot),
-      broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('plasma')) PlayerData.addMasteryStat('plasma', key, amount);
-      },
-    };
-    arena.plasmaKit = new PlasmaKit(plasmaApi);
   }
 
   // ── Justice kit ───────────────────────────────────────────
@@ -976,7 +982,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
       setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
       get masteryActive() { return arena.magmaMasteryOn && arena.playerIs('magma'); },
       get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'magma'; },
-      barFor: (id) => arena.abilityBars.find((e) => e.abilityId === id),
     };
     arena.magmaKit = new MagmaKit(magmaApi);
   }
@@ -1226,7 +1231,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get height() { return arena.scale.height; },
       get isOnline() { return arena.isOnline && !arena.isInvasion; },
       get isInvasion() { return arena.isInvasion; },
-      get bossFight() { return arena.isBossFight || !!arena.worldBossId; },
+      get bossFight() { return arena.isBossFight || !!arena.worldBossId || !!arena.secretRun; },
       isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
       huskShotsNear: (x, y, r) => (arena.isInvasion ? arena.invasionKit.huskShotsNear(x, y, r) : []),
       passionColor: (owner, base) => arena.skinsKit.passionColor(owner, base),
@@ -1878,6 +1883,11 @@ export function setUpLaterKits(arena: ArenaScene): void {
   } else {
     const mathApi: MathArenaApi = {
       hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
+      hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('magic', slot) : arena.hasNpcUpgrade(slot)),
+      masteryOn: (owner) => (owner === 'player' ? arena.magicMasteryOn && arena.playerIs('magic') : arena.npcMasteryOn && arena.npcElement.id === 'magic'),
+      masteryBind: (owner) => (owner === 'player' ? arena.masteryBindForElement('magic', 'shift') : arena.npcMasteryBindFor('shift')),
+      addMasteryStat: (key, amount) => { if (arena.playerIs('magic')) PlayerData.addMasteryStat('magic', key, amount); },
+      get shiftKey() { return arena.keyFor('magic', arena.shiftKey); },
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1960,6 +1970,14 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get projectiles() { return arena.projectiles; },
       get nukeChanneling() { return arena.nukeChanneling; },
       get npcElementId() { return arena.npcElement?.id ?? ''; },
+      get enemies() { return arena.reachableEnemies; },
+      get isInvasion() { return arena.isInvasion; },
+      hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
+      elementOf: (f) => (f === arena.player ? arena.elementId : f === arena.npc ? arena.npcElement.id
+        : (f as Fighter & { variant?: { elementId?: string } }).variant?.elementId ?? f.element?.id ?? ''),
+      foeKit: (owner) => arena.kits.get(owner === 'player' ? arena.npcElement.id : arena.elementId) ?? null,
+      notifyAoe: (owner, x, y, r, dmg) => arena.kits.notifyAoeDamage(x, y, r, owner, dmg),
+      castFrom: (owner, ability, fx, fy, tx, ty) => castFromElsewhere(arena, owner, ability, fx, fy, tx, ty),
       get npcCastId() { return arena.npcCastId; },
       get masteryActive() { return arena.echoMasteryOn && arena.playerIs('echo'); },
       masteryBindFor: (slot) => arena.masteryBindForElement('echo', slot),
@@ -2031,6 +2049,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       cardRects: () => arena.abilityBars.filter((b) => b.fill.visible).map((b) => ({
         abilityId: b.abilityId, x: b.fill.x, y: b.fill.y - b.fill.height / 2, w: b.maxWidth, h: b.fill.height,
       })),
+      renameCard: (abilityId, name) => { arena.abilityBars.find((b) => b.abilityId === abilityId)?.lbl?.setText(name); },
       get projectiles() { return arena.projectiles; },
       get nukeChanneling() { return arena.nukeChanneling; },
       get elementId() { return arena.liveElementFor('subterfuge'); },

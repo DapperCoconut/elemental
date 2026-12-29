@@ -36,28 +36,28 @@ const clay: ElementCodex = {
       effects: [
         { tag: 'damage', label: 'Impact', detail: '20 damage within 118px of the golem.' },
         { tag: 'control', label: 'Shove', detail: 'Everyone hit is thrown away from the impact at 250px/s (knockback-immune fighters excepted).' },
-        { tag: 'damage', label: 'On the wall', detail: 'While Slinking, Click is an 8-shard barrage toward the cursor instead — 25 each, piercing, three barrages per run.' },
+        { tag: 'damage', label: 'On the wall', detail: 'While Slinking, Click is an 8-shard barrage toward the cursor instead — 5 each, piercing, three barrages per run.' },
       ],
       upgrade: {
         basics: 'Shard Smash throws three piercing shards out of every slam — the golem\'s, your fused one, and the Bedrock crash.',
-        effects: [{ tag: 'damage', label: 'Impact shards', detail: '3 shards at 475px/s from the centre of every Slam, 25 damage each, piercing, 1.8s in the air.', requiresUpgrade: 'click' }],
+        effects: [{ tag: 'damage', label: 'Impact shards', detail: '3 shards at 475px/s from the centre of every Slam, 5 damage each, piercing, 1.8s in the air.', requiresUpgrade: 'click' }],
       },
     },
 
     'clay-rupture': {
       basics:
         'The golem bursts into eight piercing shards, one every 45°, and re-forms 0.4s later. Each shard '
-        + 'is 25 damage and keeps going after it hits, so a close enemy can be struck by more than one. '
+        + 'is 5 damage and keeps going after it hits, so a close enemy can be struck by more than one. '
         + 'Fused, the burst comes from you.',
       cast: 'E. At the golem (or you, fused). 8s cooldown.',
       effects: [
-        { tag: 'damage', label: 'Eight shards', detail: '8 shards at 475px/s, 25 damage each, every 45° (offset 22.5°), alive 1.8s or until the arena edge.' },
+        { tag: 'damage', label: 'Eight shards', detail: '8 shards at 475px/s, 5 damage each, every 45° (offset 22.5°), alive 1.8s or until the arena edge.' },
         { tag: 'utility', label: 'Piercing', detail: 'A shard hits each enemy once and continues.' },
         { tag: 'utility', label: 'Re-forming', detail: 'The golem is gone for 0.42s after the burst and swallows nothing in that time.' },
       ],
       upgrade: {
         basics: 'Fractal leaves three more shards circling the golem (or you, fused) for 6 seconds, each spent on its first hit.',
-        effects: [{ tag: 'damage', label: 'Orbiting shards', detail: '3 shards at 62px for 6s, 25 damage each, piercing, gone after their first hit.', requiresUpgrade: 'e' }],
+        effects: [{ tag: 'damage', label: 'Orbiting shards', detail: '3 shards at 62px for 6s, 5 damage each, piercing, gone after their first hit.', requiresUpgrade: 'e' }],
       },
     },
 
@@ -78,7 +78,7 @@ const clay: ElementCodex = {
         basics: 'Protector opens a second circle round the golem — clay dragged there rides with it — and every shot either rope stops throws three piercing shards from the impact.',
         effects: [
           { tag: 'shield', label: 'Golem canvas', detail: 'The stroke anchors to whichever is nearer, you or the golem; golem clay travels with the golem.', requiresUpgrade: 'r' },
-          { tag: 'damage', label: 'Shards back', detail: 'Every stopped shot throws 3 shards (25, piercing) from where it landed.', requiresUpgrade: 'r' },
+          { tag: 'damage', label: 'Shards back', detail: 'Every stopped shot throws 3 shards (5, piercing) from where it landed.', requiresUpgrade: 'r' },
         ],
       },
     },
@@ -92,7 +92,7 @@ const clay: ElementCodex = {
       cast: 'F to run the wall; F again to drop off. 15s cooldown from the launch.',
       effects: [
         { tag: 'movement', label: 'The wall', detail: 'Launch at 900px/s to the nearest edge; on it, 650px/s along the rim, carrying round corners.' },
-        { tag: 'damage', label: 'Barrages', detail: 'Click: 8 shards at 475px/s toward the cursor, 25 each, piercing. Three per run.' },
+        { tag: 'damage', label: 'Barrages', detail: 'Click: 8 shards at 475px/s toward the cursor, 5 each, piercing. Three per run.' },
         { tag: 'cost', label: 'Still a target', detail: 'The smear can be hit.' },
         { tag: 'movement', label: 'Fused dash', detail: 'While fused, F dashes you to the cursor at 920px/s, drops a slip puddle every 54px, and lands a 20-damage Slam.' },
       ],
@@ -115,7 +115,7 @@ const clay: ElementCodex = {
         { tag: 'buff', label: 'Unshakeable', detail: 'Knockback-immune, and every debuff is purged each frame for as long as the body holds.' },
         { tag: 'buff', label: 'Bigger, faster', detail: '1.42× size, 1.35× move speed.' },
         { tag: 'control', label: 'Slip', detail: 'The dash\'s puddles last 5.5s, 44px across; enemies standing in one move at 55% speed.' },
-        { tag: 'damage', label: 'The split', detail: 'Q again throws 6 piercing shards (25 each) per layer left — 48 shards from a fresh body — and restores you.' },
+        { tag: 'damage', label: 'The split', detail: 'Q again throws 6 piercing shards (5 each) per layer left — 48 shards from a fresh body — and restores you.' },
       ],
       upgrade: {
         basics: 'Frenzy makes every lost layer shrink the fused body by 8% and quicken it by 8%, stacking until the fuse ends.',

@@ -1,4 +1,4 @@
-/** Fights that go on past the player's fall: the Disgraced King's tags and Reality's vessels. */
+/** Fights that go on past the player's fall: Venom's tags and Reality's vessels. */
 
 /**
  * Tag-team run state, carried between ArenaScene restarts and the element
@@ -22,15 +22,13 @@ export interface TagTeamState {
    * HP lives in per-phase pools, so `enemyHp` alone would hand the Amalgam its first phase
    * back every time somebody died.
    *
-   * `setPieceUsed` is the Disgraced King's addition: two of his bodies fire a once-per-fight
-   * set piece off an HP threshold, and a body handed on below that threshold would open with
-   * the set piece it had already spent.
+   * `eaten` is Venom's: the elements he has taken in, which decide what his body is.
    */
-  bossResume?: { phaseIdx: number; hp: number; setPieceUsed?: boolean } | null;
+  bossResume?: { phaseIdx: number; hp: number; eaten?: string[] } | null;
   /**
    * Reality only. Five phases and, in one of them, two bodies — `bossResume`'s
    * single `{phaseIdx, hp}` cannot carry that, and widening it would drag every
-   * King and Sovereign code path along. A parallel slot keeps them untouched.
+   * Venom and Sovereign code path along. A parallel slot keeps them untouched.
    */
   realityResume?: RealityResumeState | null;
   /** Wood's Cycle of Life: where this bout's Woods fell. Their roots stay for every later element. */
@@ -59,21 +57,21 @@ export function isPledgeFight(t: TagTeamState | null | undefined): boolean {
 }
 
 /**
- * The Disgraced King and the Devourer behind him are fought as a tag team:
+ * Venom is fought as a tag team, both ways:
  * three elements, two switches. Mechanically that is the pledge system — one
  * foe, several elements, every wound sticks — rather than a chain of opponents,
  * so it travels in the same `TagTeamState` and the same `bossResume` slot.
  */
-export const KING_TAG_SWITCHES = 2;
+export const VENOM_TAG_SWITCHES = 2;
 
-/** A fresh tag-team run at the sealed door. */
-export function freshKingTagTeam(): TagTeamState {
+/** A fresh tag-team run under Venom's counter. */
+export function freshVenomTagTeam(): TagTeamState {
   return {
-    enemies: ['king'],
+    enemies: ['venom-beast'],
     index: 0,
     enemyHp: null,
     usedElements: [],
-    pledgesLeft: KING_TAG_SWITCHES,
+    pledgesLeft: VENOM_TAG_SWITCHES,
     bossResume: null,
   };
 }

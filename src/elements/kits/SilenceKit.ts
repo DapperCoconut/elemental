@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
@@ -1046,6 +1047,12 @@ export class SilenceKit implements KitModule {
     const n = this.api.npc;
     const s = this.sides.npc;
     return !!(s.barrage || s.dash || s.exec) || this.sides.player.exec?.victim === n;
+  }
+
+  /** Loaded hollow points sit on the click, which fires them. */
+  getCharges(abilityId: string): AbilityCharges | null {
+    const s = this.sides.player;
+    return abilityId === MUTE_ID.technique && s.rounds > 0 ? { have: s.rounds, max: this.roundsMax('player') } : null;
   }
 
   getBarRatio(abilityId: string, time: number): number | null {

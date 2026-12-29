@@ -36,7 +36,7 @@ export const ELEMENT_TEXTURES: Record<string, string> = {
   echo: 'elem-echo',
   subterfuge: 'elem-subterfuge',
   quantum: 'elem-quantum',
-  king: 'elem-king',
+  'venom-beast': 'elem-venom-beast',
   justice: 'elem-justice',
   dream: 'elem-dream',
   chalk: 'elem-chalk',

@@ -378,6 +378,12 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     write: (f, t) => { f.exposedUntil = t; },
   },
   {
+    id: 'math-headache', name: 'Headache', emoji: '🤯', color: 0xff5a4e, priority: 40.5, kind: 'timer',
+    description: 'Too many numbers. Rate of Pain and Derivitize deal 35% more damage to you.',
+    read: (f) => f.mathHeadacheUntil,
+    write: (f, t) => { f.mathHeadacheUntil = t; },
+  },
+  {
     id: 'marked', name: 'Marked', emoji: '🦴', color: 0xddccaa, priority: 39, kind: 'flag',
     description: 'The next hit you take deals double damage, then this is consumed.',
     read: (f) => (f.vulnerableNextHit ? 1 : 0),

@@ -1,3 +1,4 @@
+import { drawBeastling } from '../../../elements/kits/HuntBeastlingVisuals';
 import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import { BaseAvatar } from '../../../elements/kits/ElementVisuals';
@@ -1317,70 +1318,72 @@ export const masteryWeakPoints: PreviewScript = {
 export const masteryBeastling: PreviewScript = {
   duration: 9000,
   scale: 0.9,
-  caption: 'Mastery — a 15s pup: bites 5 every 2s, double on a studded target, and fetches your grenades',
+  caption: 'Mastery — sent to maul, sent to fetch a grenade back red, and changed for good by Blood Scent',
   run(ctx) {
     const { fx, hv, tones } = stage(ctx);
-    const tx = ctx.cx + 330;
+    const tx = ctx.cx + 300;
     dummy(ctx, tx, ctx.ty);
-    // The pup, drawn by the kit's own `drawBeastling` and walked at its real 210 px/s.
-    const pupG = ctx.adopt(ctx.scene.add.graphics().setDepth(6));
-    const pup = {
-      x: ctx.cx - 30, y: ctx.cy + 16, gait: 0, tailPhase: 0, earLag: 0,
-      blinkUntil: 0, nextBlinkAt: 1800, lungeUntil: 0, carrying: false, heading: 0,
-    };
-    let dest = { x: ctx.cx - 30, y: ctx.cy + 16 };
-    let arriveR = 12;
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(7));
+    const heel = { x: ctx.cx - 44, y: ctx.cy + 16 };
+    const pup = { ...heel, gait: 0, heading: 0, swipeAt: -1000, side: 1 as 1 | -1, blood: 0, bloodTo: 0, carrying: false, away: false };
+    let dest = { ...heel };
+    let speed = 210;
     ctx.onFrame((dtms, elapsed) => {
-      if (elapsed < 500) { pupG.clear(); return; }
       const dt = dtms / 1000;
-      const dx = dest.x - pup.x, dy = dest.y - pup.y;
-      const d = Math.hypot(dx, dy);
-      if (d > arriveR) {
-        const step = Math.min(210 * dt, d - arriveR);
+      const dx = dest.x - pup.x, dy = dest.y - pup.y, d = Math.hypot(dx, dy);
+      if (d > 1) {
+        const step = Math.min(speed * dt, d);
         pup.x += (dx / d) * step; pup.y += (dy / d) * step;
+        pup.gait += step / 8;
         pup.heading = Math.atan2(dy, dx);
-        pup.gait += step / 7;
-      } else {
-        pup.gait += dt * 1.6;
+      } else pup.heading = 0;
+      pup.blood += (pup.bloodTo - pup.blood) * Math.min(1, dt * 3);
+      const swipe = (elapsed - pup.swipeAt) / 190;
+      g.clear();
+      drawBeastling(g, pup.x, pup.y, elapsed, pup.blood, {
+        heading: pup.heading, gait: pup.gait, tailPhase: elapsed / 120, angry: pup.away,
+        swipe: swipe >= 0 && swipe < 1 ? swipe : 0, swipeSide: pup.side, carrying: pup.carrying ? 'red' : null,
+      });
+    });
+    const go = (x: number, y: number, v: number, away: boolean): void => { dest = { x, y }; speed = v; pup.away = away; };
+    const maul = (at: number, dmg: number): void => {
+      ctx.at(at, () => { hv?.play('sweep', ctx.aim); fx.smoke(pup.x, pup.y + 6, 3, 16, 4); go(tx - 19, ctx.ty - 4, 760, true); });
+      for (let i = 0; i < 4; i++) ctx.at(at + 460 + i * 240, () => {
+        pup.swipeAt = at + 460 + i * 240;
+        pup.side = pup.side === 1 ? -1 : 1;
+        const shade = pup.bloodTo ? MOON_TONES : tones;
+        fx.rake(tx, ctx.ty, pup.side * 0.6, pup.bloodTo ? 44 : 34, 3, 9, shade, 9);
+        fx.splatter(tx, ctx.ty, 4, { speed: 140, angle: 0, spread: 1.3, size: 2.4, life: 420, depth: 8, tones: BEAST_TONES });
+        shout(ctx, tx, ctx.ty - 26, String(dmg), '#d9a066');
+      });
+      ctx.at(at + 1500, () => go(heel.x, heel.y, 580, false));
+    };
+    maul(500, 6);
+    // Fetch: out to the frag, back with it red, and thrown again.
+    const fragX = ctx.cx + 145;
+    const frag = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
+    ctx.onFrame((_dt, elapsed) => {
+      frag.clear();
+      const first = elapsed - 3000, again = elapsed - 4900;
+      if (first >= 0 && elapsed < 3700) {
+        const k = Math.min(1, first / 290);
+        HuntFx.drawGrenade(frag, ctx.tint, tones, ctx.cx + 145 * k, ctx.cy, elapsed / 1000, 3000 - first, false, k * 5, k >= 1);
+      } else if (again >= 0 && again < 1100) {
+        const k = Math.min(1, again / 290);
+        HuntFx.drawGrenade(frag, ctx.tint, tones, ctx.cx + 145 * k, ctx.cy, elapsed / 1000, 1100 - again, false, k * 5, k >= 1, true);
       }
-      pup.tailPhase += dt * (pup.carrying ? 15 : 8);
-      pup.earLag += (Math.sin(pup.gait * 0.5) * 0.25 - pup.earLag) * Math.min(1, dt * 6);
-      if (elapsed >= pup.nextBlinkAt) { pup.blinkUntil = elapsed + 110; pup.nextBlinkAt = elapsed + 2400; }
-      HuntFx.drawBeastling(pupG, pup.x, pup.y, elapsed, false, pup);
     });
-    ctx.at(500, () => {
-      hv?.play('sweep');
-      fx.bloom(ctx.cx - 30, ctx.cy + 16, 22, 7, 5, tones);
-      fx.smoke(ctx.cx - 30, ctx.cy + 16, 3, 16, 4);
-      shout(ctx, ctx.cx, ctx.cy - 44, '🐕 BEASTLING! 15s', '#d9a066');
-    });
-    // It goes for whoever is closest and bites on its real 2s clock.
-    ctx.at(900, () => { dest = { x: tx - 30, y: ctx.ty + 10 }; arriveR = 26; });
-    [2200, 4200].forEach((at) => ctx.at(at, () => {
-      pup.lungeUntil = at + 200;
-      fx.rake(pup.x + 16, pup.y, 0, 26, 2, 8, tones, 9);
-      fx.splatter(pup.x + 16, pup.y, 3, { speed: 110, angle: 0, spread: 1.2, size: 2.2, life: 400, depth: 8, tones: BEAST_TONES });
-      shout(ctx, tx, ctx.ty - 26, '5', '#d9a066');
-    }));
-    // Then the trick nobody expects: it fetches the frag and the fuse stops in its mouth.
-    ctx.at(5000, () => {
-      hv?.play('slam', ctx.aim);
-      dest = { x: ctx.cx + 150, y: ctx.cy };
-      arriveR = 8;
-    });
-    grenade(ctx, {
-      from: { x: ctx.cx, y: ctx.cy }, angle: ctx.aim, born: 5000, tones, fuseMs: 9000,
-    });
+    ctx.at(3000, () => hv?.play('slam', ctx.aim));
+    ctx.at(3450, () => go(fragX, ctx.cy, 760, true));
+    ctx.at(3700, () => { pup.carrying = true; go(heel.x, heel.y, 580, false); });
+    ctx.at(4100, () => { pup.carrying = false; });
+    ctx.at(4900, () => hv?.play('slam', ctx.aim));
     ctx.at(6000, () => {
-      pup.carrying = true;
-      dest = { x: tx - 40, y: ctx.ty };
-      arriveR = 20;
-      shout(ctx, pup.x, pup.y - 30, '🐕 GOT IT! FUSE FROZEN', '#ffcc66');
+      fx.frag(fragX, ctx.cy, 195 * 0.72, { tones: MOON_TONES, shards: 20, smoke: 5, duration: 620 });
+      shout(ctx, tx, ctx.ty - 30, '70', '#ff5544');
     });
-    ctx.at(7600, () => {
-      pup.carrying = false;
-      fx.frag(tx - 20, ctx.ty, 130 * 0.72, { tones, shards: 12, smoke: 3, duration: 460 });
-      shout(ctx, tx, ctx.ty - 48, '🐕 FETCH! — 35 IN 130px', '#ffaa44');
-    });
+    // Blood.
+    ctx.at(6600, () => { pup.bloodTo = 1; fx.howl(pup.x, pup.y, 58, 560, 8, MOON_TONES); });
+    maul(7200, 9);
   },
 };

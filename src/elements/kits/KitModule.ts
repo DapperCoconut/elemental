@@ -6,6 +6,7 @@ import type { SummonPurgeTarget } from '../../combat/SummonPurge';
 import type { SummonGraftTarget } from '../../combat/SummonGraft';
 import type { FormRevertTarget } from '../../combat/FormRevert';
 import type { CustomStatus } from './StatusHudKit';
+import type { AbilityCharges } from '../../data/AbilityTags';
 
 /**
  * The kit registry — how an element kit plugs into ArenaScene and NpcOpponent without either
@@ -109,8 +110,13 @@ export interface KitBot {
   readonly skipSpecials: boolean;
   /** Cast if off cooldown; aims at (aimX, aimY) unless given a point. */
   cast(id: string, x?: number, y?: number): boolean;
-  /** Steer straight at a point at full speed; stops inside `within` px or when stationary. */
+  /**
+   * Walk straight at a point at full speed, every frame until the next decision (dodges and hazards still win). Within
+   * `within` px it stands still there; given the target's own position it follows the target, and hands back to the
+   * bot's normal footwork (strafing, giving ground) once that close.
+   */
   moveToward(x: number, y: number, within?: number): void;
+  /** Stand still until the next decision. For bracing or lining up a shot; to just fight on from here, steer nowhere. */
   stop(): void;
 }
 
@@ -133,6 +139,8 @@ export interface KitModule {
   playerVelocity?(speed: number): { vx: number; vy: number } | null;
   /** Tray fill for an ability card, or null to leave the card to the cooldown. */
   getBarRatio?(abilityId: string, time: number): number | null;
+  /** An ability that stores charges (or has a magazine): the tray draws its card in cells. */
+  getCharges?(abilityId: string, time: number): AbilityCharges | null;
   /** The player's WASD/dodge are taken away (e.g. dragged, feared). */
   isPlayerControlLost?(): boolean;
   /** Space belongs to this kit right now (Alkaline's form swap): the dodge is not offered it. */
@@ -216,6 +224,14 @@ export class KitRegistry {
     for (const k of this.all) {
       const r = k.getBarRatio?.(abilityId, time);
       if (r !== undefined && r !== null) return r;
+    }
+    return null;
+  }
+
+  charges(abilityId: string, time: number): AbilityCharges | null {
+    for (const k of this.all) {
+      const c = k.getCharges?.(abilityId, time);
+      if (c) return c;
     }
     return null;
   }

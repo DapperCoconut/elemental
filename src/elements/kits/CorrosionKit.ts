@@ -1596,7 +1596,6 @@ export class CorrosionKit implements KitModule {
 
     // Anchored fling: run in, stop short.
     if (b.dist > 150) b.moveToward(tgt.x, tgt.y, 120);
-    else if (b.dist < 115) b.stop();
     return null;
   }
 }

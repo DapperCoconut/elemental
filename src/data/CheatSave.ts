@@ -25,14 +25,14 @@ const MAX_SHARDS = 999999;
 const MAX_NUCLEI = 999;
 
 /**
- * Registry entries that are not player elements: the body the Disgraced King fights in.
+ * Registry entries that are not player elements: the body Venom fights in as a boss.
  * Everything else in `ELEMENT_MAP` is something a cheat profile is supposed to own.
  */
-const NON_PLAYER_ELEMENT_IDS = new Set(['king']);
+const NON_PLAYER_ELEMENT_IDS = new Set(['venom-beast']);
 
 /**
  * Every element the profile should have, taken from the element registry rather than from
- * the routes that normally grant them (Lab recipes, the Devourer's two endings, the
+ * the routes that normally grant them (Lab recipes, corrupt Venom's two endings, the
  * Obsidian King). Reading the registry is the point: an element added later is in the
  * cheat save the moment it exists, without anyone remembering to come back here.
  */
@@ -71,11 +71,11 @@ function maxOutCurrentProfile(): void {
   // ── Alternate ultimates (unlocked, not swapped in — that is a choice too) ──
   for (const elementId of Object.keys(ALT_ULTS)) PlayerData.unlockAltUlt(elementId);
 
-  // ── The Disgraced King: door open, laboratory found ────────────────
-  PlayerData.markKingDefeated();
-  // ...and the Devourer behind it. Recorded as the kill ending because that is the one
+  // ── Venom: trapdoor open, laboratory found ────────────────
+  PlayerData.markVenomDefeated();
+  // ...and the corrupt form of it. Recorded as the kill ending because that is the one
   // that grants Justice; both divine elements are unlocked above regardless.
-  PlayerData.markDevourerDefeated('kill');
+  PlayerData.markVenomHardDefeated('kill');
 
   // ── Secret modes: screwdriver in hand, every plate already off ─────
   PlayerData.findScrewdriver();
@@ -189,8 +189,8 @@ export function verifyCheatSave(): string[] {
     want(PlayerData.getLabLevel() >= PlayerData.MAX_LAB_LEVEL, 'lab not fully upgraded');
     want(PlayerData.isGauntletUnlocked(), 'gauntlet locked');
     want(PlayerData.isGauntletHardUnlocked(), 'hard gauntlet locked');
-    want(PlayerData.isKingDefeated(), 'Disgraced King not felled');
-    want(PlayerData.isDevourerDefeated(), 'Devourer not felled');
+    want(PlayerData.isVenomDefeated(), 'Venom not beaten');
+    want(PlayerData.isVenomHardDefeated(), 'corrupt Venom not beaten');
     want(PlayerData.isScrewdriverFound(), 'screwdriver not found');
     for (const mode of SECRET_MODES) {
       want(PlayerData.isSecretModeUnlocked(mode.id), `secret mode ${mode.id} still bolted down`);

@@ -4,7 +4,7 @@
  *
  * The whole feature runs inside ArenaScene as a mode (like invasion): the
  * trials are full-screen rooms sequenced by `RealityDungeonKit`, and the boss
- * takes the `npc` slot the way the Disgraced King does. Everything here is
+ * takes the `npc` slot the way every boss does. Everything here is
  * plain data so the scenes and kits can share it without importing each other.
  */
 import type { TagTeamState } from '../data/FightFormats';

@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
 import { splashOf } from '../../entities/Fighter';
@@ -1567,6 +1568,10 @@ export class TimeKit implements KitModule {
 
   notifyAoeDamage(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
     this.arsenal.notifyAoe(x, y, radius, attacker, damage);
+  }
+
+  getCharges(abilityId: string): AbilityCharges | null {
+    return this.isTime('player') && abilityId === TIME_ID.click ? this.arsenal.chargesOf('player') : null;
   }
 
   getBarRatio(abilityId: string, _time: number): number | null {

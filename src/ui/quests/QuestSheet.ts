@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { getGiver } from '../../quests/QuestData';
-import { currentQuest, giverPhase, questsDone, taskCount, vileOn } from '../../quests/Quests';
+import { getGiver, lineLength, TRAPDOOR_QUEST } from '../../quests/QuestData';
+import { busyWith, currentQuest, giverPhase, questsDone, taskCount, vileOn } from '../../quests/Quests';
 import { rewardChips, taskGoal, taskText, taskWhere } from '../../quests/QuestText';
-import type { GiverId } from '../../quests/QuestTypes';
+import type { LineId } from '../../quests/QuestTypes';
 import { drawIcon } from '../Icons';
 import { drawMeter, drawOrnateRule } from '../Shapes';
 import { C, FONT_DISPLAY, FONT_UI, hex, mix, T } from '../Theme';
@@ -12,7 +12,7 @@ import { C, FONT_DISPLAY, FONT_UI, hex, mix, T } from '../Theme';
  * the Quest Board and the TAB log. Returns its objects and the first free y underneath.
  */
 export function drawQuestSheet(
-  scene: Phaser.Scene, id: GiverId, box: { x: number; y: number; w: number }, depth: number, opts: { where?: boolean } = {},
+  scene: Phaser.Scene, id: LineId, box: { x: number; y: number; w: number }, depth: number, opts: { where?: boolean } = {},
 ): { objects: Phaser.GameObjects.GameObject[]; bottom: number } {
   const giver = getGiver(id), phase = giverPhase(id), quest = currentQuest(id), accent = giver.accent;
   const objects: Phaser.GameObjects.GameObject[] = [];
@@ -29,8 +29,9 @@ export function drawQuestSheet(
   };
 
   if (phase === 'locked') {
-    y += line('They are not talking to you yet.', 14, T.normal).height + 8;
+    y += line(id === 'venomHard' || id === 'venomEndless' ? 'Not yet.' : 'They are not talking to you yet.', 14, T.normal).height + 8;
     y += line(giver.unlock, 15, hex(mix(accent, 0xffffff, 0.5)), { display: true }).height;
+    if (id === 'venomHard') y += 8 + line(`The key to it is the pay for quest ${TRAPDOOR_QUEST} on the first tab.`, 14, T.normal).height;
     return { objects, bottom: y };
   }
   if (!quest) {
@@ -38,26 +39,22 @@ export function drawQuestSheet(
     y += line(`All ${giver.quests.length}. Nothing left on the list.`, 14, T.normal).height;
     return { objects, bottom: y };
   }
-  if (phase === 'king') {
-    y += line('THE SHELF BEHIND THE SHELF', 19, hex(mix(accent, 0xffffff, 0.5)), { display: true }).height + 8;
-    y += line(`${giver.quests.length - questsDone(id)} harder quests, paid in Divine Nuclei. They need the Disgraced King beaten first: his door is under the Shop.`, 14, T.normal).height;
-    return { objects, bottom: y };
-  }
-
-  line(`QUEST ${questsDone(id) + 1} OF ${giver.quests.length}`, 10, hex(mix(accent, 0xffffff, 0.35)), { display: true }).setLetterSpacing(2);
+  line(`QUEST ${questsDone(id) + 1} ${giver.endless ? '' : `OF ${lineLength(giver)}`}`, 10, hex(mix(accent, 0xffffff, 0.35)), { display: true }).setLetterSpacing(2);
   // A green skull for each Vile Potion on it.
   for (let i = 0; i < vileOn(id); i++) drawIcon(g, 'skull', x + w - 10 - i * 22, y + 6, 9, 0x8fd61e);
   y += 17;
   const name = line(quest.name, 21, T.bright, { display: true });
   for (let s = 21; s > 15 && name.height > 32; s--) name.setFontSize(s);
   y += name.height + 4;
-  y += line(quest.brief, 13, '#d8cdb8', { italic: true }).height + 10;
+  // While another of this counter's quests is running there is only one thing to say.
+  const other = phase === 'offer' ? busyWith(id) : null;
+  y += (other ? line(`Finish "${currentQuest(other)?.name}" first: one quest at a time from this counter.`, 13, T.gold) : line(quest.brief, 13, '#d8cdb8', { italic: true })).height + 10;
   drawOrnateRule(g, x + w / 2, y, w / 2 - 6, accent, 0.5);
   y += 10;
 
   const live = phase === 'active' || phase === 'ready';
   quest.tasks.forEach((t, i) => {
-    const goal = taskGoal(t), have = live || t.on === 'fused' || t.on === 'stabilised' ? taskCount(id, i) : 0, done = have >= goal;
+    const goal = taskGoal(t), have = live || t.on === 'fused' || t.on === 'stabilised' || t.on === 'mixed' ? taskCount(id, i) : 0, done = have >= goal;
     const mark = mix(done ? C.verdant : accent, 0xffffff, 0.2);
     g.lineStyle(1.5, mark, 0.9); g.strokeRoundedRect(x + 1, y + 2, 14, 14, 3);
     if (done) drawIcon(g, 'check', x + 8, y + 9, 7, mark);

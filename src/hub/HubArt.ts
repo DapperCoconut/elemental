@@ -3,7 +3,8 @@ import { mulberry32 } from '../campaign/town/TownLayout';
 import { drawProp } from '../campaign/town/TownProps';
 import { getTownTheme } from '../campaign/town/TownTheme';
 import { FONT_DISPLAY, mix } from '../ui';
-import { BENCHES, CAVE, EXIT, FOUNTAIN, GARDEN, isBotPlot, LAMPS, NORTH, PIT, PLAZA, PLOT_AT, POND, POOL, Pt, RING, SHRINE, STALL_W, TREES, WORLD } from './HubMap';
+import { BENCHES, CAVE, EXIT, FOUNTAIN, GARDEN, isBotPlot, LAMPS, NORTH, PIT, PLAZA, PLOT_AT, POND, POOL, Pt, SHRINE, STALL_W, TREES, WORLD } from './HubMap';
+import { buildPitchProps, drawPitchGround } from '../football/HubPitch';
 import { buildAuction } from './AuctionStage';
 import { buildGardenProps, drawGardenGround } from './GardenArt';
 import { drawGoods } from './HubGoods';
@@ -19,7 +20,7 @@ type G = Phaser.GameObjects.Graphics;
 const dk = (c: number, t: number): number => mix(c, 0x000000, t);
 const lt = (c: number, t: number): number => mix(c, 0xffffff, t);
 
-const GRASS = 0x33614c, STONE = 0x8d8499, SAND = 0xd8b67c, WALL = 0xa8937c, WARM = 0xffc873;
+const GRASS = 0x33614c, STONE = 0x8d8499, WARM = 0xffc873;
 const THEME = getTownTheme('life');
 
 function road(g: G, pts: Pt[], w: number, r: () => number): void {
@@ -55,50 +56,6 @@ function paveRings(g: G, x: number, y: number, rx: number, ry: number, r: () => 
       g.fillPoints([P(a0 + gap, k - 0.008), P(a1 - gap, k - 0.008), P(a1 - gap, next + 0.008), P(a0 + gap, next + 0.008)], true, true);
     }
   }
-}
-
-function coliseum(g: G, r: () => number): void {
-  const { x, y, rx, ry, wall } = RING, FACE = 46;
-  const E = (grow: number, dy: number, c: number, a = 1): void => { g.fillStyle(c, a); g.fillEllipse(x, y + dy, (rx + grow) * 2, (ry + grow) * 2, 72); };
-  E(wall + 16, FACE + 12, 0x000000, 0.28);
-  // The outside of the wall, seen from the front, with its arches.
-  for (let i = FACE; i > 0; i -= 2) E(wall, i, mix(dk(WALL, 0.5), dk(WALL, 0.24), 1 - i / FACE));
-  for (let i = 0; i < 25; i++) {
-    const a = 0.16 + (i / 24) * (Math.PI - 0.32), px = x + Math.cos(a) * (rx + wall), py = y + Math.sin(a) * (ry + wall), w = 9 + Math.sin(a) * 9, h = FACE - 14;
-    if (Math.sin(a) < 0.2) continue;
-    g.fillStyle(0x2a2024, 0.92); g.fillRect(px - w / 2, py + 12, w, h - 6); g.fillEllipse(px, py + 12, w, 11);
-    g.lineStyle(1.5, lt(WALL, 0.12), 0.5); g.strokeEllipse(px, py + 12, w + 3, 13);
-  }
-  E(wall, 0, lt(WALL, 0.16)); E(wall - 5, 0, dk(WALL, 0.18));
-  // Rows of seats, stepping down.
-  for (let t = 0; t < 4; t++) {
-    const out = wall - 8 - t * 18;
-    E(out, 0, dk(WALL, 0.34 + t * 0.03)); E(out - 5, 1, mix(WALL, 0x7a5c6a, 0.22 + t * 0.06)); E(out - 14, 1, dk(WALL, 0.22 + t * 0.05));
-    const n = 60 - t * 6;
-    g.lineStyle(1, dk(WALL, 0.5), 0.5);
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; g.lineBetween(x + Math.cos(a) * (rx + out - 5), y + Math.sin(a) * (ry + out - 5), x + Math.cos(a) * (rx + out - 14), y + Math.sin(a) * (ry + out - 14)); }
-  }
-  // Stairways up through the seats.
-  for (const a of [-2.2, -1.57, -0.94, -0.1, 0.62, 1.57, 2.5]) for (let s = 0; s < 12; s++) {
-    const q = 12 + s * 5.6, px = x + Math.cos(a) * (rx + q), py = y + Math.sin(a) * (ry + q);
-    g.fillStyle(s % 2 ? lt(WALL, 0.2) : dk(WALL, 0.1), 1); g.fillEllipse(px, py, 20, 6);
-  }
-  // The pit's own wall, and the sand.
-  E(10, 0, dk(WALL, 0.55)); E(4, 0, dk(WALL, 0.38));
-  g.fillStyle(dk(SAND, 0.22), 1); g.fillEllipse(x, y + 8, (rx - 2) * 2, (ry - 8) * 2, 72);
-  g.fillStyle(SAND, 1); g.fillEllipse(x, y + 11, (rx - 10) * 2, (ry - 14) * 2, 72);
-  for (let i = 0; i < 420; i++) {
-    const a = r() * Math.PI * 2, q = Math.sqrt(r()) * 0.94;
-    g.fillStyle(r() < 0.5 ? lt(SAND, 0.16) : dk(SAND, 0.16), 0.5); g.fillEllipse(x + Math.cos(a) * rx * q, y + 11 + Math.sin(a) * (ry - 14) * q, 4 + r() * 12, 2 + r() * 2);
-  }
-  // Three lanes, raked into the sand.
-  g.lineStyle(2, dk(SAND, 0.25), 0.55);
-  for (const dy of [-54, 68]) { const half = (rx - 24) * Math.sqrt(Math.max(0, 1 - (dy / ry) ** 2)); for (let q = -half; q < half; q += 18) g.lineBetween(x + q, y + dy, x + q + 9, y + dy); }
-  // The way in.
-  const gx = x - rx - wall - 14;
-  g.fillStyle(dk(SAND, 0.2), 1); g.fillRect(gx, y - RING.gate + 6, wall + 46, RING.gate * 2 - 12);
-  g.fillStyle(dk(SAND, 0.05), 1); g.fillRect(gx, y - RING.gate + 14, wall + 52, RING.gate * 2 - 26);
-  g.fillStyle(dk(WALL, 0.45), 1); g.fillRect(gx, y - RING.gate - 2, wall + 20, 10);
 }
 
 function pit(g: G, r: () => number): void {
@@ -160,7 +117,7 @@ export function bakeGround(scene: Phaser.Scene): void {
   }
   road(g, [{ x: 150, y: EXIT.y }, { x: 520, y: EXIT.y }], 84, r);
   road(g, [{ x: 392, y: EXIT.y }, { x: 372, y: 540 }, { x: SHRINE.x + 40, y: SHRINE.y + 30 }], 56, r);
-  road(g, [{ x: 1560, y: 640 }, { x: 1700, y: 645 }, { x: RING.x - RING.rx - 80, y: RING.y }], 88, r);
+  road(g, [{ x: 1560, y: 640 }, { x: 1700, y: 622 }, { x: 1826, y: 556 }], 88, r);
   road(g, [{ x: 1050, y: 900 }, { x: 1050, y: 1110 }, { x: 1050, y: PIT.y - PIT.ry - 8 }], 84, r);
   road(g, [{ x: 1050, y: 340 }, { x: 1050, y: 150 }, { x: 1050, y: 34 }], 76, r);
   // Its own dice, so the rest of the ground falls as it always has.
@@ -176,7 +133,7 @@ export function bakeGround(scene: Phaser.Scene): void {
   for (const [dx, dy] of [[-90, 20], [-60, 36], [70, -22], [96, 12], [20, 44]]) { g.fillStyle(0x3f8a55, 1); g.slice(POND.x + dx, POND.y + dy, 12, 0.4, 5.9); g.fillPath(); g.fillStyle(0xf6b6d2, 1); g.fillCircle(POND.x + dx + 2, POND.y + dy - 3, 3.5); }
   drawShrineGround(g);
   pit(g, r);
-  coliseum(g, r);
+  drawPitchGround(g);
   // Pools of lamplight.
   for (const l of LAMPS) for (let k = 4; k > 0; k--) { g.fillStyle(WARM, 0.045); g.fillEllipse(l.x, l.y + 2, k * 46, k * 22); }
   // The way home.
@@ -222,16 +179,6 @@ export function buildProps(scene: Phaser.Scene): { caveSign: Phaser.GameObjects.
   for (const [x, y, k, s] of [[655, 870, 'crate', 1], [1440, 940, 'barrel', 1], [1540, 470, 'crate', 1.1], [545, 470, 'barrel', 1], [880, 1246, 'crystal', 1.2], [1228, 1252, 'crystal', 1.35], [860, 1330, 'crystal', 0.9], [1246, 1360, 'crystal', 1], [905, 1428, 'crystal', 1.3], [1190, 1434, 'crystal', 1.1], [932, 1240, 'mineCart', 1.1]] as const) {
     drawProp(at(y), k, x, y, s, getTownTheme(k === 'crystal' ? 'crystal' : 'life'), mulberry32(x));
   }
-  // The coliseum's gate: two pillars and their banners.
-  for (const side of [-1, 1]) {
-    const x = RING.x - RING.rx - RING.wall - 6, y = RING.y + side * (RING.gate + 8) + 12, g = at(y);
-    g.fillStyle(0x000000, 0.3); g.fillEllipse(x, y, 52, 14);
-    g.fillStyle(dk(WALL, 0.3), 1); g.fillRect(x - 22, y - 14, 44, 14); g.fillStyle(WALL, 1); g.fillRect(x - 16, y - 100, 32, 88); g.fillStyle(lt(WALL, 0.22), 1); g.fillRect(x - 16, y - 100, 9, 88); g.fillStyle(dk(WALL, 0.2), 1); g.fillRect(x + 8, y - 100, 8, 88);
-    g.fillStyle(lt(WALL, 0.12), 1); g.fillRect(x - 22, y - 112, 44, 13); g.fillStyle(dk(WALL, 0.35), 1); g.fillRect(x - 22, y - 101, 44, 3);
-    g.fillStyle(0x9c2f3d, 1); g.fillRect(x - 11, y - 92, 22, 46); g.fillTriangle(x - 11, y - 46, x, y - 46, x - 11, y - 34); g.fillTriangle(x + 11, y - 46, x, y - 46, x + 11, y - 34);
-    g.fillStyle(0xffd27a, 1); g.fillCircle(x, y - 70, 6); g.fillStyle(0x9c2f3d, 1); g.fillCircle(x, y - 70, 3);
-    g.fillStyle(0x3a3038, 1); g.fillEllipse(x, y - 114, 28, 9);
-  }
   // The portal home.
   {
     const g = at(EXIT.y - 12), x = EXIT.x, y = EXIT.y - 6;
@@ -242,11 +189,12 @@ export function buildProps(scene: Phaser.Scene): { caveSign: Phaser.GameObjects.
   drawShrine(at(SHRINE.y - 4));
   sign(scene, 44, 466, 'THE SHRINE', 0xb79cff);
   sign(scene, 1196, 214, '▲  FISHING', 0x3a9aff);
-  sign(scene, 1604, 540, 'COLISEUM  ►', 0xd84a4a);
+  sign(scene, 1604, 540, 'FOOTBALL  ►', 0x62b556);
   sign(scene, 1735, 850, 'GARDEN  ▼', 0x6ac46a);
   sign(scene, 2340, GARDEN.t + 2, 'THE GARDEN', 0x6ac46a);
   buildGardenProps(at);
   buildAuction(at);
+  buildPitchProps(scene, at);
   sign(scene, 1190, 1010, 'AUCTION  ►', 0xe0566a);
   sign(scene, 236, 756, '◄  LEAVE', 0xb79cff);
   // The fountain's basin; its water is drawn live.
@@ -308,12 +256,6 @@ export function animate(ground: G, air: G, t: number, view: Phaser.Geom.Rectangl
   if (near(CAVE.x, CAVE.y, 260)) {
     const cols = [0x4fc3ff, 0xc77dff, 0xff6b8a, 0x5fe0a0, 0xffc44d];
     for (let i = 0; i < 16; i++) { const k = (s * 0.17 + i * 0.137) % 1, a = i * 2.39; air.fillStyle(cols[i % 5], Math.sin(k * Math.PI) * 0.85); air.fillCircle(PIT.x + Math.cos(a) * 118 * (1 - k * 0.2), PIT.y + 34 + Math.sin(a) * 26 - k * 110, 1.4 + (i % 3) * 0.7); }
-  }
-  for (const side of [-1, 1]) {
-    const x = RING.x - RING.rx - RING.wall - 6, y = RING.y + side * (RING.gate + 8) - 102;
-    if (!near(x, y, 60)) continue;
-    air.fillStyle(0xff8a3c, 0.12); air.fillCircle(x, y - 12, 34);
-    for (let i = 0; i < 5; i++) { const f = Math.sin(s * 9 + i * 1.7 + side) * 3; air.fillStyle([0xe8482e, 0xf5792f, 0xffb03c, 0xffdc72, 0xfff6cc][i], 0.95); air.fillTriangle(x - 11 + i * 2 , y, x + 11 - i * 2, y, x + f, y - 28 + i * 4.4); }
   }
   if (near(POND.x, POND.y, 240)) for (let i = 0; i < 5; i++) { const k = (s * 0.25 + i * 0.21) % 1; ground.lineStyle(1.5, 0xcdeffb, (1 - k) * 0.45); ground.strokeEllipse(POND.x - 90 + i * 47, POND.y - 18 + ((i * 29) % 40), k * 52, k * 19); }
   // Fireflies over the grass.

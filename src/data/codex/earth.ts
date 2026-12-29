@@ -146,9 +146,6 @@ const earth: ElementCodex = {
           { tag: 'damage', label: 'Spikes', detail: 'Thorns of 35% of what the plate blocks; Bash, Strike and Tectonic Shift strikes ×1.35.', requiresUpgrade: 'q' },
         ],
       },
-      notes: [
-        'Borrowed by Subterfuge\'s Dark Treachery, the titan pilots itself and leaves no scrap.',
-      ],
     },
   },
 

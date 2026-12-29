@@ -30,5 +30,6 @@ function reflection(element: string): EncounterFoe {
 export function bountyFight(b: QuestBounty, playerElement: string): EncounterFight {
   if (b.mirror) return { playerElement, foe: reflection(playerElement), bounty: { id: b.id, name: b.name } };
   const foe = rollEncounter(playerElement, bountyDifficulty(b.level), b.level, { element: b.element, rng: seededRng(b.id) });
-  return { playerElement, foe: { ...foe, mutations: [...foe.mutations, ...(b.mega ?? [])] }, bounty: { id: b.id, name: b.name } };
+  const duo = b.pair ? { format: 'pair' as const, team: [playerElement, b.pair.ally], second: b.pair.second } : {};
+  return { playerElement, ...duo, foe: { ...foe, mutations: [...foe.mutations, ...(b.mega ?? [])] }, bounty: { id: b.id, name: b.name } };
 }

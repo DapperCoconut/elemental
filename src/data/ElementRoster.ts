@@ -256,7 +256,7 @@ export const ABSTRACT_ELEMENTS: ElementDef[] = [
 ];
 
 /**
- * The two endings of the Devourer of Kings. Killing it grants Justice, sparing
+ * The two endings of corrupt Venom, under the trapdoor. Killing it grants Justice, sparing
  * it grants Dream — one run can only ever take one ending, so most saves will
  * only ever show one of these.
  *
@@ -405,6 +405,14 @@ export const QUEST_ELEMENTS: ElementDef[] = [
   { id: 'arcana', name: 'Magic', emoji: '🪄', color: 0x7a4ad0, available: true },
   // The ultimate element, and the last thing the last quest giver has to give.
   { id: 'myth', name: 'Myth', emoji: '🌠', color: 0x7d5cff, available: true },
+  // A black-and-white rubber-hose cartoon: finger guns, banana peels and a six-ton anvil.
+  { id: 'ink', name: 'Ink', emoji: '🖋️', color: 0x1a1a1a, available: true },
+  // A purple Greek god of wine in a toga, a grape branch out of his head: flasks, Molotovs, puddles of alcohol, drunkenness for everyone, a drunken rage and a poisoned toast.
+  { id: 'alcohol', name: 'Alcohol', emoji: '🍷', color: 0x8a3fbf, available: true },
+  // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault line.
+  { id: 'friction', name: 'Friction', emoji: '⛸️', color: 0x4b4d55, available: true },
+  // A blue riot cop: a shield held out to the right, a crippling baton, protestors, tear gas, a taser and Martial Law.
+  { id: 'authority', name: 'Authority', emoji: '🚔', color: 0x2a5bd7, available: true },
 ];
 
 /**
@@ -508,6 +516,19 @@ export const GARDEN_ELEMENTS: ElementDef[] = [
 ];
 
 /**
+ * Won as an elemental shard and given by the Hub's shrine for it: Adrenaline by the best player of a won football match
+ * (`src/football/`), Glass and Code by the campaign's secret bosses (`src/boss/`). Cheat mode hands these out by the mode alone.
+ */
+export const TROPHY_ELEMENTS: ElementDef[] = [
+  // A glass cannon, a mosaic of many colours: blows splitting glass bulbs, forges glass weapons for one rush, tempers its health and throws enemies out through the arena wall.
+  { id: 'glass', name: 'Glass', emoji: '🪟', color: 0x7fd8d0, available: true },
+  // A green-and-black hacker made of code: a dragged terminal that burns, five click modifiers, If[] statements, Codex stat edits, Force Quit and a Mod Editor that rewrites the enemy.
+  { id: 'code', name: 'Code', emoji: '💻', color: 0x22ff66, available: true },
+  // An all-sports athlete in a football helmet: golf balls that bounce and score their strokes, springs, a touchdown pass to wide receivers, a baseball bat that drives balls and knocks shots back on fire, a skateboard with tricks and rails, and a dunk that cracks the floor. Sprints on a stamina bar.
+  { id: 'adrenaline', name: 'Adrenaline', emoji: '🏈', color: 0xff5a1f, available: true },
+];
+
+/**
  * Elements with no obtainment yet. They exist to be played and tuned, so they are handed to a
  * cheat profile by the mode alone and are invisible to every unlock system in the game — no
  * recipe, no chest, no Lab tier. When one earns a real obtainment, move its row into whichever
@@ -517,20 +538,6 @@ export const GARDEN_ELEMENTS: ElementDef[] = [
 export const TEST_ELEMENTS: ElementDef[] = [
   // A golden god who cannot be hurt: it spends 400 power building champions (host + mods) to fight for it.
   { id: 'immortality', name: 'Immortality', emoji: '👑', color: 0xffd34a, available: true },
-  // A black-and-white rubber-hose cartoon: finger guns, banana peels and a six-ton anvil.
-  { id: 'ink', name: 'Ink', emoji: '🖋️', color: 0x1a1a1a, available: true },
-  // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault line.
-  { id: 'friction', name: 'Friction', emoji: '⛸️', color: 0x4b4d55, available: true },
-  // A blue riot cop: a shield held out to the right, a crippling baton, protestors, tear gas, a taser and Martial Law.
-  { id: 'authority', name: 'Authority', emoji: '🚔', color: 0x2a5bd7, available: true },
-  // A purple Greek god of wine in a toga, a grape branch out of his head: flasks, Molotovs, puddles of alcohol, drunkenness for everyone, a drunken rage and a poisoned toast.
-  { id: 'alcohol', name: 'Alcohol', emoji: '🍷', color: 0x8a3fbf, available: true },
-  // A glass cannon, a mosaic of many colours: blows splitting glass bulbs, forges glass weapons for one rush, tempers its health and throws enemies out through the arena wall.
-  { id: 'glass', name: 'Glass', emoji: '🪟', color: 0x7fd8d0, available: true },
-  // A green-and-black hacker made of code: a dragged terminal that burns, five click modifiers, If[] statements, Codex stat edits, Force Quit and a Mod Editor that rewrites the enemy.
-  { id: 'code', name: 'Code', emoji: '💻', color: 0x22ff66, available: true },
-  // An all-sports athlete in a football helmet: golf balls that bounce and score their strokes, springs, a touchdown pass to wide receivers, a baseball bat that drives balls and knocks shots back on fire, a skateboard with tricks and rails, and a dunk that cracks the floor. Sprints on a stamina bar.
-  { id: 'adrenaline', name: 'Adrenaline', emoji: '🏈', color: 0xff5a1f, available: true },
 ];
 
 /** Abstract combined elements — created by fusing two abstract elements in a Lvl 1+ Lab. */
@@ -561,7 +568,7 @@ export function unlockedExtraElements(): ElementDef[] {
     return neededGauntlet ? completedGauntlets.includes(neededGauntlet) : false;
   });
   const unlockedAbstractCombined = ABSTRACT_COMBINED_ELEMENTS.filter((e) => PlayerData.isElementUnlocked(e.id));
-  // Earned from the Devourer. Listed last so the rarest thing in the game sits
+  // Earned from corrupt Venom. Listed last so the rarest thing in the game sits
   // at the end of the roster rather than in the middle of it.
   const unlockedDivine = DIVINE_ELEMENTS.filter((e) => PlayerData.isElementUnlocked(e.id));
   const unlockedFinale = unlockedFinaleElements();
@@ -579,11 +586,12 @@ export function unlockedExtraElements(): ElementDef[] {
   const unlockedKing = KING_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
   const unlockedVoid = VOID_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
   const unlockedGarden = GARDEN_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  const unlockedTrophy = TROPHY_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
   // No obtainment at all — the cheat profile is the only save that may pick these.
   const unlockedTest = isCheatMode() ? TEST_ELEMENTS : [];
   return [
     ...unlockedCombined, ...unlockedAbstract, ...unlockedAbstractCombined, ...unlockedDivine,
-    ...unlockedFinale, ...unlockedUnstable, ...unlockedVault, ...unlockedQuest, ...unlockedMine, ...unlockedCrate, ...unlockedMarket, ...unlockedSea, ...unlockedInvasion, ...unlockedKing, ...unlockedGarden, ...unlockedVoid, ...unlockedTest,
+    ...unlockedFinale, ...unlockedUnstable, ...unlockedVault, ...unlockedQuest, ...unlockedMine, ...unlockedCrate, ...unlockedMarket, ...unlockedSea, ...unlockedInvasion, ...unlockedKing, ...unlockedGarden, ...unlockedVoid, ...unlockedTrophy, ...unlockedTest,
   ];
 }
 
@@ -598,7 +606,7 @@ export function lockedElements(): ElementDef[] {
   return [
     ...COMBINED_ELEMENTS, ...ABSTRACT_ELEMENTS, ...ABSTRACT_COMBINED_ELEMENTS, ...DIVINE_ELEMENTS, ...FINALE_ELEMENTS, ...UNSTABLE_ELEMENTS,
     ...VAULT_ELEMENTS, ...QUEST_ELEMENTS, ...MINE_ELEMENTS, ...CRATE_ELEMENTS, ...MARKET_ELEMENTS, ...SEA_ELEMENTS, ...INVASION_ELEMENTS,
-    ...KING_ELEMENTS, ...GARDEN_ELEMENTS, ...VOID_ELEMENTS, ...TEST_ELEMENTS,
+    ...KING_ELEMENTS, ...GARDEN_ELEMENTS, ...VOID_ELEMENTS, ...TROPHY_ELEMENTS, ...TEST_ELEMENTS,
   ].filter((e) => !owned.has(e.id));
 }
 
@@ -624,5 +632,6 @@ export function findElementDef(id: string): ElementDef | undefined {
     ?? KING_ELEMENTS.find((e) => e.id === id)
     ?? GARDEN_ELEMENTS.find((e) => e.id === id)
     ?? VOID_ELEMENTS.find((e) => e.id === id)
+    ?? TROPHY_ELEMENTS.find((e) => e.id === id)
     ?? TEST_ELEMENTS.find((e) => e.id === id);
 }

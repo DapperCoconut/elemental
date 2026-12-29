@@ -47,6 +47,7 @@ export function drawEmblem(g: G, id: PotionEmblem, x: number, y: number, r: numb
     case 'snowflake': g.lineStyle(w * 0.75, c, 1); for (let i = 0; i < 6; i++) { const q = i * TAU / 6 + Math.PI / 6, C = Math.cos(q), S = Math.sin(q); line(0, 0, C * 0.92, S * 0.92); for (const k of [-0.6, 0.6]) line(C * 0.52, S * 0.52, C * 0.52 + Math.cos(q + k) * 0.32, S * 0.52 + Math.sin(q + k) * 0.32); } break;
     case 'burst': for (let i = 0; i < 8; i++) { const a = i * TAU / 8, l = i % 2 ? 0.62 : 0.98; tri(Math.cos(a) * l, Math.sin(a) * l, Math.cos(a + 0.6) * 0.36, Math.sin(a + 0.6) * 0.36, Math.cos(a - 0.6) * 0.36, Math.sin(a - 0.6) * 0.36); } dot(0, 0, 0.4); dot(0, 0, 0.2, back); break;
     case 'wilt': tri(0, 0.9, -0.66, 0.16, 0.66, 0.16); g.fillRect(x - r * 0.25, y - r * 0.9, r * 0.5, r * 1.12); g.lineStyle(w * 0.6, back, 1); line(-0.3, -0.5, 0.05, -0.3, -0.05, -0.12, 0.3, 0.08); break;
+    case 'bee': for (const k of [-1, 1]) { g.fillEllipse(x + k * r * 0.42, y - r * 0.52, r * 0.62, r * 0.5); } g.fillEllipse(x, y + r * 0.2, r * 1.05, r * 1.35); g.lineStyle(w * 0.7, back, 1); line(-0.44, 0.02, 0.44, 0.02); line(-0.5, 0.36, 0.5, 0.36); tri(-0.14, 0.82, 0.14, 0.82, 0, 1.05); break;
     case 'cup': g.fillRect(x - r * 0.55, y - r * 0.7, r * 1.1, r * 0.45); tri(-0.55, -0.27, 0.55, -0.27, 0, 0.45); line(0, 0.2, 0, 0.7); g.fillRect(x - r * 0.42, y + r * 0.66, r * 0.84, r * 0.2); break;
   }
 }

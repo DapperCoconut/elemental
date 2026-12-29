@@ -21,6 +21,7 @@ export * as K from ${src('data/charms/Crests.ts')};
 export * as A from ${src('ui/charms/RuneArt.ts')};
 export * as E from ${src('data/ElementRoster.ts')};
 export * as R from ${src('isles/IslesRegistry.ts')};
+export { loadIsles } from ${src('isles/IslesLoad.ts')};
 export { MASTERY_DEFS } from ${src('data/Mastery.ts')};
 `);
 const store = new Map();
@@ -29,7 +30,8 @@ globalThis.window = globalThis; globalThis.navigator ??= { userAgent: 'node' }; 
 const out = join(dir, 'bundle.mjs');
 await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
   plugins: [{ name: 'stub-phaser', setup(b) { b.onResolve({ filter: /^phaser$/ }, () => ({ path: stub })); } }] });
-const { D, T, S, K, A, E, R, MASTERY_DEFS } = await import(pathToFileURL(out).href);
+const { loadIsles, D, T, S, K, A, E, R, MASTERY_DEFS } = await import(pathToFileURL(out).href);
+await loadIsles();
 rmSync(dir, { recursive: true, force: true });
 
 let errors = 0;

@@ -64,17 +64,18 @@ export const SHOCK = { reach: 58, spread: 1.15, thick: 16 } as const;
  * travelling along `angle`. Pure geometry: the band around the crescent's arc, within its sweep.
  */
 export function shockwaveHits(
-  x: number, y: number, angle: number, tx: number, ty: number, bodyR = 14,
+  x: number, y: number, angle: number, tx: number, ty: number, bodyR = 14, scale = 1,
 ): boolean {
-  const fx = x - Math.cos(angle) * SHOCK.reach;
-  const fy = y - Math.sin(angle) * SHOCK.reach;
+  const reach = SHOCK.reach * scale;
+  const fx = x - Math.cos(angle) * reach;
+  const fy = y - Math.sin(angle) * reach;
   const dx = tx - fx, dy = ty - fy;
   // Nearest point of the arc to the body: its own bearing, clamped to the sweep (so past a horn
   // it is the horn tip itself), then a plain circle test against that point.
   const off = Phaser.Math.Clamp(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - angle), -SHOCK.spread, SHOCK.spread);
-  const ax = fx + Math.cos(angle + off) * SHOCK.reach;
-  const ay = fy + Math.sin(angle + off) * SHOCK.reach;
-  return Math.hypot(tx - ax, ty - ay) <= SHOCK.thick * 0.6 + bodyR;
+  const ax = fx + Math.cos(angle + off) * reach;
+  const ay = fy + Math.sin(angle + off) * reach;
+  return Math.hypot(tx - ax, ty - ay) <= SHOCK.thick * scale * 0.6 + bodyR;
 }
 
 // ── Path helpers ──────────────────────────────────────────────────────────
@@ -250,7 +251,7 @@ export function batSilhouette(
  * a lid that can be closed down over it.
  *
  * Echo's whole fantasy is *seeing in the dark*, so an eye is the second half of its vocabulary.
- * Blooms, psychic eyes, revealed targets and the mastered rig's third eye all come through here.
+ * Blooms and the mastered rig's third eye all come through here.
  *
  * @param open 1 = wide, 0 = shut
  */
@@ -516,7 +517,62 @@ export class EchoFx extends FxBase {
     });
   }
 
-  /** An eye snapping open on something, then narrowing shut. The tell for a revealed target. */
+  /** A sonic whip: a wave run down a line of sound, cracking on whoever is at the end of it. */
+  whip(x1: number, y1: number, x2: number, y2: number, side: number): void {
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const at = frame(x1, y1, a);
+    this.anim(18, 260, (g, t) => {
+      const head = Math.min(1, t / 0.4);
+      const fade = t < 0.4 ? 1 : 1 - (t - 0.4) / 0.6;
+      const pts: Pt[] = [];
+      for (let i = 0; i <= 26; i++) {
+        const u = (i / 26) * head;
+        const swing = Math.sin(u * Math.PI) * side * (46 - 70 * t) + Math.sin(u * 13 - t * 22) * 7 * u;
+        pts.push(at(u * len, swing));
+      }
+      g.lineStyle(9, this.tint(ECHO.terrorDeep), 0.35 * fade);
+      strokePts(g, pts);
+      g.lineStyle(4.5, this.tint(ECHO.terror), 0.8 * fade);
+      strokePts(g, pts);
+      g.lineStyle(1.6, this.tint(ECHO.white), fade);
+      strokePts(g, pts);
+      const tip = pts[pts.length - 1];
+      if (t >= 0.35) {
+        const k = (t - 0.35) / 0.65;
+        for (let i = 0; i < 3; i++) {
+          echoChirpLayered(g, this.tint, tip.x, tip.y, a + (i - 1) * 0.9, 8 + 26 * easeOut(k), 0.5, 9 * (1 - k),
+            i === 1 ? ECHO.ghost : ECHO.terrorHi, 0.9 * (1 - k), 3, i, false);
+        }
+      }
+    });
+  }
+
+  /** One swipe of a bat's claws: three hooked gashes raked across the front. */
+  claws(x: number, y: number, angle: number, reach: number, side: number, alpha = false): void {
+    const color = alpha ? ECHO.terrorHi : ECHO.ghost;
+    this.anim(18, 170, (g, t) => {
+      const sweep = easeOut(Math.min(1, t / 0.55));
+      const fade = t < 0.45 ? 1 : 1 - (t - 0.45) / 0.55;
+      for (let i = 0; i < 3; i++) {
+        const r = reach * (0.55 + i * 0.22);
+        const from = angle - side * 0.95, to = from + side * 1.9 * sweep;
+        const outer: Pt[] = [], inner: Pt[] = [];
+        for (let j = 0; j <= 12; j++) {
+          const u = j / 12, a = from + (to - from) * u, w = Math.sin(u * Math.PI) * 4.6 + u * 1.5;
+          outer.push({ x: x + Math.cos(a) * (r + w), y: y + Math.sin(a) * (r + w) });
+          inner.push({ x: x + Math.cos(a) * (r - w), y: y + Math.sin(a) * (r - w) });
+        }
+        inner.reverse();
+        g.fillStyle(this.tint(alpha ? ECHO.terrorDeep : ECHO.dusk), 0.5 * fade);
+        fillPts(g, outer.concat(inner).map((p) => ({ x: p.x + 1.5, y: p.y + 2 })));
+        g.fillStyle(this.tint(color), 0.95 * fade);
+        fillPts(g, outer.concat(inner));
+      }
+    });
+  }
+
+  /** A bloom's eye snapping open, then narrowing shut. */
   eyeOpen(
     x: number, y: number, size: number,
     o: { color?: number; duration?: number; depth?: number; tilt?: number } = {},
@@ -665,19 +721,20 @@ export class EchoFx extends FxBase {
    */
   static drawBolt(
     g: Phaser.GameObjects.Graphics, tint: EchoColorFn,
-    x: number, y: number, angle: number, bounces: number, t: number,
+    x: number, y: number, angle: number, bounces: number, t: number, scale = 1,
   ): void {
+    const reach = SHOCK.reach * scale, thick = SHOCK.thick * scale;
     const lobes = 4 + Math.min(3, bounces);
     const cos = Math.cos(angle), sin = Math.sin(angle);
     // The focus every crescent is swung from sits `reach` behind the crest.
-    const fx = x - cos * SHOCK.reach, fy = y - sin * SHOCK.reach;
+    const fx = x - cos * reach, fy = y - sin * reach;
     for (let i = 2; i >= 1; i--) {
       const back = i * 11;
       echoChirpLayered(g, tint, fx - cos * back, fy - sin * back, angle,
-        SHOCK.reach + i * 4, SHOCK.spread + i * 0.06, SHOCK.thick * (0.9 - i * 0.15),
+        reach + i * 4, SHOCK.spread + i * 0.06, thick * (0.9 - i * 0.15),
         i === 1 ? ECHO.lilac : ECHO.mist, 0.55 - i * 0.14, lobes, i * 0.9, false);
     }
-    echoChirpLayered(g, tint, fx, fy, angle, SHOCK.reach, SHOCK.spread, SHOCK.thick,
+    echoChirpLayered(g, tint, fx, fy, angle, reach, SHOCK.spread, thick,
       ECHO.ghost, 0.95, lobes, 0);
     // The crest itself pulses — the point the whole front is being driven from.
     g.fillStyle(tint(ECHO.white), 0.6 + 0.3 * Math.sin(t * 16));
@@ -737,38 +794,6 @@ export class EchoFx extends FxBase {
   }
 
   /**
-   * An Echo summon: a hollow double of whoever it was torn out of — a body of pure wavefront with
-   * an eye where a face would be, coming apart at the edges and knitting itself back together.
-   */
-  static drawSummon(
-    g: Phaser.GameObjects.Graphics, tint: EchoColorFn,
-    x: number, y: number, look: number, hpRatio: number, t: number,
-  ): void {
-    const solid = 0.35 + 0.5 * hpRatio;
-    g.fillStyle(tint(ECHO.voidBlack), 0.3);
-    g.fillEllipse(x, y + 13, 26, 9);
-
-    // Body — concentric chirps facing outward, breathing.
-    for (let i = 0; i < 5; i++) {
-      const a = t * 0.7 + (i / 5) * TAU;
-      echoChirpLayered(g, tint, x, y, a, 11 + Math.sin(t * 3 + i) * 1.6, 0.66, 7,
-        ECHO.slate, solid * 0.8, 3, i, false);
-    }
-    g.fillStyle(tint(ECHO.umbra), solid * 0.75);
-    g.fillCircle(x, y, 10);
-    g.lineStyle(1.6, tint(ECHO.pale), solid);
-    g.strokeCircle(x, y, 12.5);
-    eyeGlyph(g, tint, x, y - 1, 0, look, 6.4, ECHO.pale, solid + 0.15, 1);
-    // Motes shedding off a thing that is not quite holding together.
-    for (let i = 0; i < 3; i++) {
-      const p = (t * 0.6 + i / 3) % 1;
-      const a = i * 2.1 + t;
-      mote(g, tint, x + Math.cos(a) * (13 + p * 10), y + Math.sin(a) * (13 + p * 10) - p * 6,
-        1.4 * (1 - p), ECHO.pale, 0.6 * (1 - p));
-    }
-  }
-
-  /**
    * An Eclipse line: a standing wave laid across the whole arena. Chirps march along it in both
    * directions, pinching tighter and burning brighter as detonation closes in.
    */
@@ -811,40 +836,104 @@ export class EchoFx extends FxBase {
     strokePts(g, [{ x: ax, y: ay }, at(len, 0)]);
   }
 
-  /** A Psychic Eye orbiting its owner, blinking on its own clock and going red once armed. */
-  static drawPsychicEye(
+  /** A body found by sound: its outline, drawn in a line that will not hold still. */
+  static drawSquiggle(
     g: Phaser.GameObjects.Graphics, tint: EchoColorFn,
-    x: number, y: number, look: number, armed: boolean, seed: number, t: number,
+    x: number, y: number, r: number, alpha: number, t: number,
   ): void {
-    const blink = Math.sin(t * 1.7 + seed * 3);
-    const open = blink > 0.93 ? Phaser.Math.Clamp((1 - blink) * 14, 0.05, 1) : 1;
-    const iris = armed ? ECHO.terrorHi : ECHO.pale;
-    g.fillStyle(tint(iris), 0.16 + (armed ? 0.14 : 0));
-    g.fillCircle(x, y, 13);
-    eyeGlyph(g, tint, x, y, Math.sin(t + seed) * 0.3, look, 7.5, iris, 0.95, open);
-    if (armed) {
-      // Armed: three barbs of intent, turning.
-      for (let i = 0; i < 3; i++) {
-        const a = t * 3 + (i / 3) * TAU;
-        echoChirpLayered(g, tint, x, y, a, 11, 0.42, 5, ECHO.terror, 0.8, 2, 0, false);
+    for (const [off, color, w, a] of [[3, ECHO.sonar, 5, 0.22], [0, ECHO.white, 2.2, 0.95], [5, ECHO.pale, 1.4, 0.5]] as const) {
+      const pts: Pt[] = [];
+      for (let i = 0; i < 44; i++) {
+        const a0 = (i / 44) * TAU;
+        const d = r + off + Math.sin(a0 * 9 + t * 13 + off) * 3 + Math.sin(a0 * 5 - t * 8) * 1.8;
+        pts.push({ x: x + Math.cos(a0) * d, y: y + Math.sin(a0) * d });
       }
+      g.lineStyle(w, tint(color), alpha * a);
+      strokePts(g, pts, true);
     }
   }
 
-  /** The light-trail left behind a psychic dodge: a rope of overlapping chirps burning down. */
-  static drawLightTrail(
+  /** One red welt left hanging in the air by a sonic whip. `k` runs 1 → 0 as it fades. */
+  static drawLashMark(
     g: Phaser.GameObjects.Graphics, tint: EchoColorFn,
-    pts: Pt[], alpha: number, t: number,
+    x: number, y: number, angle: number, len: number, k: number,
   ): void {
-    if (pts.length < 2) return;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = Math.atan2(pts[i + 1].y - pts[i].y, pts[i + 1].x - pts[i].x);
-      const pulse = 0.7 + 0.3 * Math.sin(t * 6 - i);
-      echoChirpLayered(g, tint, pts[i].x, pts[i].y, a, 10, 1.0, 12 * pulse,
-        ECHO.lamp, alpha * 0.8, 3, i * 0.5, false);
+    const at = frame(x, y, angle);
+    const slit = (w: number): Pt[] => {
+      const top: Pt[] = [], bot: Pt[] = [];
+      for (let i = 0; i <= 10; i++) {
+        const u = i / 10, bow = Math.sin(u * Math.PI) * len * 0.13, hw = Math.sin(u * Math.PI) * w;
+        top.push(at((u - 0.5) * len, -bow - hw));
+        bot.push(at((u - 0.5) * len, -bow + hw));
+      }
+      return top.concat(bot.reverse());
+    };
+    g.fillStyle(tint(ECHO.terrorDeep), 0.5 * k);
+    fillPts(g, slit(6.5));
+    g.fillStyle(tint(ECHO.terror), 0.9 * k);
+    fillPts(g, slit(3.6));
+    g.fillStyle(tint(ECHO.terrorHi), k);
+    fillPts(g, slit(1.3));
+  }
+
+  /** Flash-banged: light packed into the eyes until there is nothing else in them. */
+  static drawEyeFlash(
+    g: Phaser.GameObjects.Graphics, tint: EchoColorFn,
+    x: number, y: number, k: number, t: number, size = 1,
+  ): void {
+    const r = 15 * size;
+    g.fillStyle(tint(ECHO.lamp), 0.16 * k);
+    g.fillCircle(x, y, r * (2.5 + 0.2 * Math.sin(t * 11)));
+    g.fillStyle(tint(ECHO.lampCore), 0.35 * k);
+    g.fillEllipse(x, y, r * 3.4, r * 1.7);
+    for (const side of [-1, 1]) {
+      const ex = x + side * 6.5 * size;
+      const long = r * (1.5 + 0.35 * Math.sin(t * 17 + side));
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * TAU + 0.12 * Math.sin(t * 5 + side);
+        const reach = i % 2 === 0 ? long : long * 0.7;
+        const w = 2.6 * size;
+        g.fillStyle(tint(ECHO.white), 0.85 * k);
+        g.fillTriangle(
+          ex + Math.cos(a) * reach, y + Math.sin(a) * reach,
+          ex - Math.sin(a) * w, y + Math.cos(a) * w, ex + Math.sin(a) * w, y - Math.cos(a) * w,
+        );
+      }
+      g.fillStyle(tint(ECHO.white), k);
+      g.fillCircle(ex, y, 6.2 * size);
     }
-    g.lineStyle(3, tint(ECHO.white), alpha * 0.7);
-    strokePts(g, pts);
+  }
+
+  /** One pool of the light a carried lantern spills behind it. */
+  static drawSpill(
+    g: Phaser.GameObjects.Graphics, tint: EchoColorFn, x: number, y: number, k: number, seed: number, t: number,
+  ): void {
+    const flick = 1 + 0.08 * Math.sin(t * 7 + seed);
+    g.fillStyle(tint(ECHO.lamp), 0.1 * k);
+    g.fillCircle(x, y, 26 * flick);
+    g.fillStyle(tint(ECHO.lampCore), 0.2 * k);
+    g.fillCircle(x, y, 11 * flick);
+    g.fillStyle(tint(ECHO.gold), 0.7 * k);
+    g.fillCircle(x + Math.sin(t * 2 + seed) * 5, y - ((t * 9 + seed * 7) % 16), 1.5);
+  }
+
+  /** The cell a bloom's light runs on: four bars, red when it is nearly out. */
+  static drawBattery(
+    g: Phaser.GameObjects.Graphics, tint: EchoColorFn, x: number, y: number, frac: number, t: number,
+  ): void {
+    const w = 26, h = 10, low = frac < 0.25;
+    g.fillStyle(tint(ECHO.voidBlack), 0.85);
+    g.fillRoundedRect(x - w / 2, y - h / 2, w, h, 2.5);
+    g.fillStyle(tint(low ? ECHO.terror : ECHO.lamp), low ? 0.6 + 0.4 * Math.sin(t * 14) : 0.95);
+    const inner = (w - 4) * Phaser.Math.Clamp(frac, 0, 1);
+    for (let i = 0; i < 4; i++) {
+      const x0 = i * (w - 4) / 4, fill = Math.min((w - 4) / 4 - 1.2, inner - x0);
+      if (fill > 0) g.fillRect(x - w / 2 + 2 + x0, y - h / 2 + 2, fill, h - 4);
+    }
+    g.lineStyle(1.3, tint(low ? ECHO.terrorHi : ECHO.ghost), 0.95);
+    g.strokeRoundedRect(x - w / 2, y - h / 2, w, h, 2.5);
+    g.fillStyle(tint(low ? ECHO.terrorHi : ECHO.ghost), 0.95);
+    g.fillRect(x + w / 2 + 0.5, y - 2, 2.2, 4);
   }
 
   /** The Vibration Detection ring: one quadrant flare, drawn as an arc of chirps. */

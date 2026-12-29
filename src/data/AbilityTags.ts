@@ -8,6 +8,9 @@
  *   - `recast` pressing the key again while it is out does something (a toggle, a detonation,
  *              a second placement, a recall)
  *
+ * On the card, HOLD is an amber rail along the foot and RECAST a violet loop round the keycap; stored
+ * charges (`AbilityCharges`) cut the card into cells.
+ *
  * Keyed by ability id. An ability that is none of the three is simply absent. Read off each
  * element's ability text and its Codex `cast` line; keep it current when an ability's controls
  * change.
@@ -19,7 +22,6 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'jov-ornament': ['rmb'],
   // Fire
   'flame-body': ['recast'],
-  // Fear (element id `silence`): Haunt is recast to swing the hook, and again to slam whoever it caught
   // Emotion (element id `conquest`): the click also drags soldiers; Q again slams the standard down
   'emotion-stab': ['hold'],
   'emotion-nationalism': ['recast'],
@@ -43,6 +45,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Shadow: hold the claw to keep throwing; R again detonates the bomb
   'shd-claw': ['hold'],
   'shd-blight': ['recast'],
+  // E again while planting the trap cancels it
+  'shd-trap': ['recast'],
   // Ice
   crackshot: ['recast'],
   'snow-shovel': ['recast'],
@@ -170,6 +174,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'pick-your-poison': ['hold'],
   'acid-reflux': ['recast'],
   'venom-burrow': ['recast'],
+  // Q again takes the bow early
+  'call-of-the-void': ['recast'],
   // Sound
   fermata: ['recast'],
   // Light
@@ -182,10 +188,13 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Metal
   'metal-scrap-shield': ['hold'],
   // Plasma
+  'plasma-phaser': ['hold'],
   'plasma-current': ['hold', 'recast'],
   // Gunpowder
   'gunpowder-mortar-battery': ['hold'],
+  // Q again sends the soldiers in (Q+); F again changes the shot (F+)
   'gunpowder-cannon-barrage': ['recast'],
+  'gunpowder-fire-at-will': ['recast'],
   // Rubber
   'rubber-punch': ['hold'],
   'rubber-sling': ['hold'],
@@ -193,10 +202,25 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Technology
   'tech-webdrag': ['hold'],
   // Echo
+  'echo-shot': ['rmb', 'hold'],
   'echo-lantern': ['recast'],
+  'echo-bat': ['recast'],
+  // Debt: hold the mouse and drag to work the bolt
+  'debt-bolt': ['hold'],
+  // Mute's knife and pistol keep going while the button is down
+  'mute-technique': ['hold'],
   // Subterfuge
+  // The click after the last dagger recalls them all
+  'sub-cutter': ['recast'],
   'sub-spray': ['hold'],
   hijack: ['hold', 'recast'],
+  // Mastery abilities (SHIFT)
+  'tectonic-shift': ['recast'],
+  'echo-bloom': ['hold'],
+  'dream-music-box': ['hold'],
+  'marrow-brainstem': ['recast'],
+  turret: ['hold', 'recast'],
+  'time-bomb': ['recast'],
   // Splice (id `quantum`)
   'splice-slash': ['hold'],
   'splice-divide': ['recast'],
@@ -226,6 +250,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Paper
   'paper-storybook': ['rmb'],
   'paper-plane': ['hold'],
+  // The cue is drawn back by holding the button
+  'fortune-billiards': ['hold'],
   // Gold
   'fortune-fray': ['hold'],
   // Cloth
@@ -246,6 +272,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'bind-daggers': ['rmb', 'hold'],
   'bind-chain': ['recast'],
   'bind-siphon': ['recast'],
+  // Q again ends the sprite
+  'wood-woodland-sprite': ['recast'],
   // Wood: the brew is cooked while E is held, served on the release.
   'wood-oakbrew': ['hold'],
   // Pressure: everything is held to charge. Release banks its charge and fires on a tap.
@@ -262,6 +290,94 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // String: R again snaps the hex strand.
   'string-hexing-strand': ['recast'],
 };
+
+/**
+ * Tags an ability only has once its slot's upgrade is owned. The tray leaves them off until then.
+ * (A tag may also sit in ABILITY_TAGS, for the readers that ask about the ability in general.)
+ */
+export const UPGRADE_TAGS: Record<string, { slot: string; tags: readonly AbilityTag[] }> = {
+  'tide-run': { slot: 'r', tags: ['recast'] },
+  // Fear: Stalk
+  'fear-creep': { slot: 'e', tags: ['recast'] },
+  'bull-rush': { slot: 'f', tags: ['hold'] },
+  'barrel-roll': { slot: 'e', tags: ['hold'] },
+  'ice-spike': { slot: 'click', tags: ['hold'] },
+  'crystal-place': { slot: 'e', tags: ['recast'] },
+  'lightning-ball': { slot: 'e', tags: ['hold'] },
+  'metal-scrap-shield': { slot: 'f', tags: ['hold'] },
+  'gunpowder-cannon-barrage': { slot: 'f', tags: ['recast'] },
+  'gunpowder-fire-at-will': { slot: 'q', tags: ['recast'] },
+  'hunt-blast': { slot: 'e', tags: ['hold'] },
+  'hunt-adrenaline': { slot: 'f', tags: ['recast'] },
+  blink: { slot: 'e', tags: ['hold'] },
+  'illusion-guise': { slot: 'f', tags: ['recast'] },
+  'marrow-dendricles': { slot: 'f', tags: ['recast'] },
+  'passion-crucifix': { slot: 'f', tags: ['recast'] },
+  'psychic-rook': { slot: 'f', tags: ['recast'] },
+  'fate-all-in': { slot: 'q', tags: ['hold'] },
+};
+
+/**
+ * Cards a kit renames mid-match (forms, eras, champions), by ability id and then by the name on the
+ * card. A renamed card that is not listed is a different ability, and shows no tags. `*` is any name.
+ */
+export const FORM_TAGS: Record<string, Record<string, readonly AbilityTag[]>> = {
+  'ecl-strike': { 'Sun Strikes': ['rmb', 'hold'], 'Lunar Cleave': ['rmb', 'hold'] },
+  'ecl-path': { 'Path of Flame': ['rmb'], Moonleap: ['rmb'] },
+  'atom-click': { '*': ['hold'] },
+  'atom-q': { Invade: [], 'Atomic Split': ['recast'], 'Super-Size Me': [] },
+  'alk-click': { 'Bleach Cube': ['hold', 'rmb'], 'Acid Spear': ['hold', 'rmb'] },
+  'alk-q': { Dictatorship: ['recast'], Anarchy: ['recast'] },
+  'time-strike': { Scythe: ['recast'], 'War Hammer': ['hold'] },
+  'time-bad-time': { 'Trojan Horse': ['recast'], 'Burst Out!': ['recast'] },
+  'myth-whip': { Pistol: ['hold'] },
+  'gunpowder-cannon-barrage': { 'Round Shot': ['recast'], 'Canister Shot': ['recast'], 'Hot Shot': ['recast'] },
+  'gunpowder-fire-at-will': { 'Charge!': ['recast'] },
+  beastling: { Latch: ['hold'] },
+  'pain-shoulder': { 'Leap Slam': ['recast'], 'Combo King': ['recast'] },
+  'imm-click': { '*': ['hold'] },
+  'imm-f': { Grapple: ['recast'] },
+  'imm-q': { Martyrdom: [], 'Abyssal Martyrdom': ['hold'] },
+  'astra-antimatter': { Judgement: ['hold'] },
+  'dream-sandmen': { 'Dream Pistols': ['hold'] },
+  'wood-escape-root': { 'Root Road': ['recast'] },
+};
+
+/** A card that names no usable ability. */
+const DEAD_CARD = /^—$|FORECLOSED/;
+
+/**
+ * What the tray shows for a card, given the name written on it: the tags, or null when a form has
+ * put a different ability there. `ownName` is the ability's real name, `owns` asks for a slot's upgrade.
+ */
+export function trayTags(
+  abilityId: string, shown: string, ownName: string | undefined, owns: (slot: string) => boolean,
+): readonly AbilityTag[] | null {
+  if (DEAD_CARD.test(shown)) return null;
+  const forms = FORM_TAGS[abilityId];
+  const form = forms?.[shown] ?? forms?.['*'];
+  if (form) return form;
+  // A kit may add to the real name ("Coin Toss ($5k)", "Jumpscare — instant").
+  if (ownName !== undefined && !shown.startsWith(ownName)) return null;
+  const base = abilityTags(abilityId);
+  const up = UPGRADE_TAGS[abilityId];
+  if (!up) return base;
+  const rest = base.filter((t) => !up.tags.includes(t));
+  return owns(up.slot) ? [...rest, ...up.tags] : rest;
+}
+
+/**
+ * Charges an ability stores, as its kit reports them (`getCharges`). The tray cuts the card into one
+ * cell per charge. A big magazine (Sandmen's 30 rounds) is printed as a count instead.
+ */
+export interface AbilityCharges {
+  have: number;
+  max: number;
+  /** 0–1: how far the next charge has come back. */
+  next?: number;
+  /** 0–1: the whole magazine is being refilled at once, and this is how far along it is. */
+  reload?: number;
+}
 
 /** The tags for one ability id, in tray order. Empty for an ability with none. */
 export function abilityTags(abilityId: string): readonly AbilityTag[] {

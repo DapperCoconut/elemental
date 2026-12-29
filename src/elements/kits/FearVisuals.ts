@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import { drawDreadBack, drawDreadFront, drawScream, drawWail } from './FearDreadVisuals';
 
 /**
  * Fear's drawing kit (element id `silence`): a black shadow that drips goo, hidden behind a cracked
@@ -627,6 +628,8 @@ export class FearAvatar extends BaseAvatar {
   private drops: Array<{ ox: number; y: number; v: number; r: number }> = [];
   private dropAt = 0;
   private seed = Math.random() * 100;
+  private dreadK = 0;
+  private dreadTarget = 0;
 
   constructor(scene: Phaser.Scene, tint: FearColorFn, owner: 'player' | 'npc', depth = 6) {
     super(scene, tint, depth, FEAR_AVATAR);
@@ -639,6 +642,7 @@ export class FearAvatar extends BaseAvatar {
 
   update(delta: number, x: number, y: number, alpha: number): void {
     this.glowK += (this.glowTarget - this.glowK) * Math.min(1, delta / 90);
+    this.dreadK += (this.dreadTarget - this.dreadK) * Math.min(1, delta / 260);
     this.dropAt -= delta;
     if (this.dropAt <= 0) {
       this.dropAt = 260 + Math.random() * 380;
@@ -649,9 +653,13 @@ export class FearAvatar extends BaseAvatar {
     super.update(delta, x, y, alpha);
   }
 
-  protected applyMastery(_on: boolean): void { /* Fear has no mastery. */ }
+  /** The mastery's passive: 0 beside the enemy, 1 far away from them. */
+  setDread(k: number): void { this.dreadTarget = k; }
+
+  protected applyMastery(_on: boolean): void { /* Drawn every frame, from `mastered` and `dreadK`. */ }
 
   protected drawGlow(g: G, x: number, y: number, a: number, alpha: number): void {
+    if (this.mastered) drawDreadBack(g, this.tint, x, y, this.dreadK, this.t, this.seed, alpha);
     shadowBlob(g, x, y + 18, 26, 9, this.seed, this.t, 0.06, this.tint(F.ink), 0.5 * alpha);
     shadowBlob(g, x, y, 31, 29, this.seed + 1, this.t, 0.06, this.tint(F.ink), a * 0.25);
     if (this.glowK > 0.02) {
@@ -678,6 +686,7 @@ export class FearAvatar extends BaseAvatar {
       g.lineStyle(d.r * 0.8, this.tint(F.ink), alpha);
       g.lineBetween(x + d.ox, y + 15, x + d.ox, y + 17 + d.y);
     }
+    if (this.mastered) drawDreadFront(g, this.tint, x, y, this.dreadK, t, this.seed, this.facing, alpha);
     // The mask: it bobs a hair behind the body, so it reads as worn, not painted on.
     drawMask(g, this.tint, x, y + Math.sin(t * 2.6) * 0.6, 1, this.facing, this.glowK, this.openK, alpha, t);
   }
@@ -711,6 +720,36 @@ export class FearFx extends FxBase {
   /** Uncloaking, for everyone to see. `power` 0..1 how much fear it gave. */
   uncloak(x: number, y: number, power: number): void {
     this.anim(AIR, 480, (g, t) => drawUncloak(g, this.tint, x, y, t, power));
+  }
+
+  /** The trap's scream, out to its rim. */
+  scream(x: number, y: number, r: number): void {
+    this.anim(AIR, 900, (g, t) => drawScream(g, this.tint, x, y, r, t));
+  }
+
+  /** Banshee Wail. */
+  wail(x: number, y: number, ang: number, half: number, range: number): void {
+    this.anim(AIR, 750, (g, t) => drawWail(g, this.tint, x, y, ang, half, range, t, t * 0.75));
+  }
+
+  /** The body goes back to its soul: a streak between the two and a ring where they meet. */
+  snap(x0: number, y0: number, x: number, y: number): void {
+    this.flashIn(x, y, 26, 0xdcf6ff, 0x4fc4ff, AIR + 0.2);
+    this.anim(AIR, 420, (g, t) => {
+      g.lineStyle(14 * (1 - t), this.tint(0x4fc4ff), 0.6 * (1 - t));
+      g.lineBetween(x0 + (x - x0) * t, y0 + (y - y0) * t, x, y);
+      g.lineStyle(4 * (1 - t), this.tint(0xdcf6ff), 1 - t);
+      g.strokeCircle(x, y, 16 + 40 * easeOut(t));
+    });
+  }
+
+  /** Body and soul in one blow. */
+  bothStruck(x0: number, y0: number, x: number, y: number): void {
+    const seed = Math.random() * 100;
+    this.anim(AIR, 300, (g, t) => {
+      bolt(g, x0, y0, x, y, seed + Math.floor(t * 8), 14, 6, this.tint(0x4fc4ff), 0.5 * (1 - t));
+      bolt(g, x0, y0, x, y, seed + Math.floor(t * 8), 14, 2.4, this.tint(0xdcf6ff), 1 - t);
+    });
   }
 
   /** The cage lands: rust and dust thrown out from its floor ring. */
@@ -760,18 +799,6 @@ export class FearFx extends FxBase {
       }
       g.fillStyle(this.tint(F.redHot), 0.8 * (1 - t));
       g.fillCircle(x, y, 10 * (1 - t) + 3);
-    });
-  }
-
-  /** A panicking body casts: a jolt of red through them. */
-  panicJolt(x: number, y: number, r: number): void {
-    const seed = Math.random() * 100;
-    this.anim(AIR, 320, (g, t) => {
-      for (let i = 0; i < 5; i++) {
-        const a = hash(seed, i) * TAU;
-        bolt(g, x, y, x + Math.cos(a) * r * 1.8, y + Math.sin(a) * r * 1.8, seed + i + Math.floor(t * 10), 7, 2, this.tint(F.red), 1 - t);
-      }
-      drawHeart(g, this.tint, x, y - r - 12 - 10 * t, 6, 1 - t, 1 - t);
     });
   }
 

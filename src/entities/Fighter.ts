@@ -57,6 +57,8 @@ export interface DamageOpts {
   fireDot?: boolean;
   /** A tick of damage over time (burn, poison, bleed, standing in a pool). Charms make these hit harder. */
   dot?: boolean;
+  /** Something from Fear's night got into the office: the one thing that reaches a fighter who is `fearNight`. */
+  nightBite?: boolean;
   source?: object;
   sourceX?: number;
   sourceY?: number;
@@ -492,6 +494,9 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public timeSlowMult = 1;
   /** Gravity (GravityKit): the slow of a tentacle, the jet's guns or a rocket. */
   public gravitySlowMult = 1;
+  /** Math: dragged at by a bound of Integration by parts (MathKit is the one writer), and a Headache (game clock): Rate of Pain and Derivitize hurt more. */
+  public mathSlowMult = 1;
+  public mathHeadacheUntil = 0;
   /** Depths (DepthsKit): sawtooth / whirlpool / frost / barb slows on whoever the Depths' sim reaches. */
   public depthsSlowMult = 1;
   /** Fear (FearKit): a frightened body slows near the Fear user. Written only by the sim that decides it. */
@@ -520,6 +525,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    * MirrorKit is its one writer, every frame.
    */
   public mirrorOutgoingMult = 1;
+  /** Echo: set for the length of one cast by a summoned double, so what lands there and then is only its share. */
+  public echoIncomingMult = 1;
   /** Splice: standing in your own domination zone hits harder. Written every frame by SpliceKit. */
   public spliceOutgoingMult = 1;
   /** Code: a husk's slow from If[] / a Mod Editor rewrite (Husk.moveSpeed). Duellists use the kit's speed mult. CodeKit writes it. */
@@ -532,6 +539,12 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public mercuryIncomingMult = 1;
   /** Pain: just back from the dead — nothing lands for a moment. PainKit writes it. */
   public painGhost = false;
+  /** Plasma's Innate Instability: nothing lands at all, relayed hits and its own plasma included. PlasmaKit writes it. */
+  public plasmaUnstable = false;
+  /** Plasma: resistance built up by hurting itself. PlasmaKit writes it. */
+  public plasmaIncomingMult = 1;
+  /** Fear: its own armour at a distance, or what a scream trap opened in a victim. FearKit writes it. */
+  public fearIncomingMult = 1;
   /** Pain mastery (Endure): resistance from a full pain bar. PainKit writes it. */
   public painIncomingMult = 1;
   /**
@@ -553,6 +566,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public immortalityGhost = false;
   /** Forsake (Hell of Your Own Making): down in a ring of hell — nothing in the arena lands. ForsakeKit writes it. */
   public forsakeHell = false;
+  /** Fear's Haunt with its upgrade: away from the fight, one in the office and one at the map. Only what gets in (`nightBite`) hurts. FearKit writes it. */
+  public fearNight = false;
   /** Forsake: a husk under depth pressure / held by sinner hands (Husk.moveSpeed). Duellists use the kit's speed mult. */
   public forsakeSlowMult = 1;
   /** Forsake: depth pressure weakens what this fighter deals. Read off the hit's `source`. ForsakeKit is the one writer. */
@@ -2027,6 +2042,12 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     return vuln * jeer;
   }
 
+  /** Every element's slow and haste on this body, as one factor, for bodies that are neither the player nor the npc (husks, companions). */
+  statusSpeedMult(): number {
+    const frost = this.frostStacks > 0 ? Math.max(0.2, 1 - this.frostStacks * 0.1) : 1;
+    return frost * this.walkSpeedMult * this.purgeSpeedMult * this.despressSlowMult() * this.overRadiatedSpeedMult() * this.devotionSlowMult() * this.pressureSlowMult() * this.astraSlowMult() * this.emotionSlowMult() * this.airWindedSpeedMult() * this.inkFlatSlowMult() * this.stringSlowMult() * this.soundDissonanceSlowMult() * this.premoveSlowMult() * this.goldSpeedMult * this.magnetSlowMult * this.tempestSlowMult * this.dreamSlowMult * this.paintSlowMult * this.snowSlowMult * this.giftSpeedMult * this.leatherSlowMult * this.gooSlowMult * this.savorSlowMult * this.authoritySlowMult * this.amberSlowMult * this.corrosionSlowMult * this.eclipseSlowMult * this.copperSlowMult * this.voltSlowMult * this.codeSlowMult * this.mercurySlowMult * this.forsakeSlowMult * this.adrenalineSlowMult * this.alkalineSlowMult * this.atomSlowMult * this.timeSlowMult * this.gravitySlowMult * this.depthsSlowMult * this.fearSlowMult * this.shadowSlowMult * this.mathSlowMult;
+  }
+
   takeDamage(amount: number, opts?: DamageOpts): void {
     // Invasion co-op: friendly fire from the ally replica never lands. Checked
     // before anything else so a blocked hit can't consume a buff or a shield.
@@ -2034,8 +2055,10 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     // Wax: the swarm has no body of its own to hit — the kit lands this on a bee (which hands it
     // straight back here, flagged `waxBee`, with that bee's health as the most it can cost).
     if (this.waxRedirect && !opts?.waxBee && amount > 0 && this.waxRedirect(amount, opts)) return;
+    if (this.plasmaUnstable && amount > 0) { this.lastIncomingDamage = 0; return; }
     // Glass's Defenestrate: out through the wall, nobody can reach them until they fall back in.
     // A relayed hit was already decided on the attacker's sim (the wall itself, landing late).
+    if (this.fearNight && amount > 0 && !opts?.nightBite && !opts?.netApplied) return;
     if ((this.glassAway || this.woodTreeForm || this.atomInside || this.mercuryGhost || this.immortalityGhost || this.painGhost || this.forsakeHell) && amount > 0 && !opts?.selfInflicted && !opts?.netApplied) return;
     // Atom's Consume: inside a stomach only the stomach's acid reaches them.
     if (this.atomSwallowedBy && amount > 0 && opts?.source !== this.atomSwallowedBy && !opts?.selfInflicted && !opts?.netApplied) return;
@@ -2148,7 +2171,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       // Tallied here: after the crit roll (a crit really is a bigger hit) but before every
       // mitigation multiplier on the line below, which is what "damage aimed at you" means.
       this.rawDamageTaken += amount;
-      let mitigation = trueDamage ? 1 : this.incomingDamageMultiplier * this.gauntletDamageTakenMult * this.bribeIncomingMult * this.smokeIncomingMult * this.cardDamageTakenMult * this.droneArmorMult * this.kineticShieldMult * this.empoweredIncomingMult * this.potionArmorMult * this.hopelessIncomingMult * this.justiceIncomingMult * this.magmaIncomingMult * this.waxIncomingMult * this.clayIncomingMult * this.conquestIncomingMult * this.passionIncomingMult * this.quantumIncomingMult * this.deathIncomingMult * this.journalIncomingMult * this.paperIncomingMult * this.psychicIncomingMult * this.bindIncomingMult * this.illusionIncomingMult * this.soundIncomingMult * this.artifactIncomingMult * this.clothIncomingMult * this.marrowIncomingMult * this.woodIncomingMult * this.orderIncomingMult * this.wardIncomingMult * this.soulTankIncomingMult * this.bossWardIncomingMult * this.fortuneIncomingMult * this.dreamIncomingMult * this.duneIncomingMult * this.radiationIncomingMult * this.lifeIncomingMult * this.magicIncomingMult * this.mutationIncomingMult * this.mapArmorMult * this.starIncomingMult * this.perkIncomingMult * this.paintIncomingMult * this.savorArmorMult * this.savorIncomingMult * this.netDefenseMult * this.islesIncomingMult * this.bossSigIncomingMult * this.giftIncomingMult * this.leatherIncomingMult * this.romanceIncomingMult * this.gooIncomingMult * this.alcoholIncomingMult * this.amberIncomingMult * this.corrosionIncomingMult * this.eclipseIncomingMult * this.glassIncomingMult * this.stoneIncomingMult * this.timeIncomingMult * this.atomArmorMult * this.atomVulnMult * this.mercuryIncomingMult * this.alkalineIncomingMult * this.shadowIncomingMult * this.iceIncomingMult * this.painIncomingMult * this.fateIncomingMult * (1 + 0.05 * this.glassShards)
+      let mitigation = trueDamage ? 1 : this.incomingDamageMultiplier * this.fearIncomingMult * this.gauntletDamageTakenMult * this.bribeIncomingMult * this.smokeIncomingMult * this.cardDamageTakenMult * this.droneArmorMult * this.kineticShieldMult * this.empoweredIncomingMult * this.potionArmorMult * this.hopelessIncomingMult * this.justiceIncomingMult * this.magmaIncomingMult * this.waxIncomingMult * this.clayIncomingMult * this.conquestIncomingMult * this.passionIncomingMult * this.quantumIncomingMult * this.deathIncomingMult * this.journalIncomingMult * this.paperIncomingMult * this.psychicIncomingMult * this.bindIncomingMult * this.illusionIncomingMult * this.soundIncomingMult * this.artifactIncomingMult * this.clothIncomingMult * this.marrowIncomingMult * this.woodIncomingMult * this.orderIncomingMult * this.wardIncomingMult * this.soulTankIncomingMult * this.bossWardIncomingMult * this.fortuneIncomingMult * this.dreamIncomingMult * this.duneIncomingMult * this.radiationIncomingMult * this.lifeIncomingMult * this.magicIncomingMult * this.mutationIncomingMult * this.mapArmorMult * this.starIncomingMult * this.perkIncomingMult * this.paintIncomingMult * this.savorArmorMult * this.savorIncomingMult * this.netDefenseMult * this.islesIncomingMult * this.bossSigIncomingMult * this.giftIncomingMult * this.leatherIncomingMult * this.romanceIncomingMult * this.gooIncomingMult * this.alcoholIncomingMult * this.amberIncomingMult * this.corrosionIncomingMult * this.eclipseIncomingMult * this.glassIncomingMult * this.stoneIncomingMult * this.timeIncomingMult * this.atomArmorMult * this.atomVulnMult * this.mercuryIncomingMult * this.alkalineIncomingMult * this.shadowIncomingMult * this.iceIncomingMult * this.painIncomingMult * this.plasmaIncomingMult * this.fateIncomingMult * this.echoIncomingMult * (1 + 0.05 * this.glassShards)
         * (opts?.source instanceof Fighter && opts.source !== this ? opts.source.romanceOutgoingMult * opts.source.savorOutgoingMult * opts.source.codeOutgoingMult * opts.source.forsakeOutgoingMult * opts.source.alkalineOutgoingMult * opts.source.mirrorOutgoingMult * opts.source.spliceOutgoingMult * opts.source.fateOutgoingMult : 1);
       // Ruin's spikes turn armour inside out — 25% less damage taken comes back as 25% more.
       // Only a net *buff* is flipped; a fighter already taking extra damage is left alone.
@@ -2516,7 +2539,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
 
   /** Like takeDamage but bypasses isInvincible — used for self-inflicted effects. */
   applySelfDamage(amount: number): void {
-    if (this.netGhost) return;
+    if (this.netGhost || this.plasmaUnstable) return;
     // Divine perk Order: the other self-harm route — see `selfDamageImmune`.
     if (this.selfDamageImmune) { this.onSelfDamageBlocked?.(amount); return; }
     this.damageWasSelfInflicted = true;
@@ -2795,6 +2818,12 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       this.cooldownScales.set(a.id, 1);
     }
     this.ultCharge = 0;
+  }
+
+  /** Winds one ability back onto its full cooldown. Like `restartCooldowns`, not a cast: nothing is announced or relayed. */
+  putOnCooldown(abilityId: string): void {
+    this.cooldowns.set(abilityId, Date.now());
+    this.cooldownScales.set(abilityId, 1);
   }
 
   /** Starts the cooldown for an ability without calling cast() — for charge-and-release abilities. */

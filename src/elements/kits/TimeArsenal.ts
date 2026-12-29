@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
@@ -341,6 +342,13 @@ export class TimeArsenal {
     }
     if (s.rocketAt !== null) return 'held';
     return null;
+  }
+
+  /** The Future laser's cells. */
+  chargesOf(o: Owner): AbilityCharges | null {
+    if (this.era(o) !== 'future') return null;
+    const s = this.side(o);
+    return { have: s.charges, max: LASER_CHARGES, next: s.charges < LASER_CHARGES ? Phaser.Math.Clamp((this.now - s.chargeAt) / LASER_RELOAD, 0, 1) : 0 };
   }
 
   barRatio(o: Owner, abilityId: string): number | null {

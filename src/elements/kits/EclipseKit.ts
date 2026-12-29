@@ -1610,7 +1610,6 @@ export class EclipseKit implements KitModule {
 
     const reach = (s.form === 'sun' ? SUN_STRIKE_RANGE : MOON_STRIKE_RANGE) * (this.penumbra('npc')?.range ?? 1);
     if (b.dist > reach * 0.8) b.moveToward(tgt.x, tgt.y, reach * 0.6);
-    else b.stop();
     if (b.dist < reach + 20 && this.strikeReady('npc')) {
       const c = cast(ECLIPSE_ID.strike, tgt.x, tgt.y);
       if (c) return c;

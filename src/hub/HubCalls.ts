@@ -19,7 +19,7 @@ import { VOID_PADS } from './HubMap';
  * machine sends some of them to whoever called; only the caller's own can be dealt with, and what they want is worked out there.
  */
 
-export type CallId = 'mine' | 'sell' | 'buy' | 'trade' | 'fight' | 'bid' | 'void';
+export type CallId = 'mine' | 'sell' | 'buy' | 'trade' | 'fight' | 'bid' | 'void' | 'ball';
 export const CALLS: readonly { id: CallId; say: string; what: string; icon: IconName; color: number }[] = [
   { id: 'mine', say: "I'm mining!", what: 'They come down the mine with you.', icon: 'rock', color: 0xc77dff },
   { id: 'sell', say: "I'm selling!", what: 'They make offers for your things.', icon: 'shard', color: 0xffc44d },
@@ -28,6 +28,7 @@ export const CALLS: readonly { id: CallId; say: string; what: string; icon: Icon
   { id: 'fight', say: "I'm fighting!", what: 'They come to challenge you.', icon: 'sword', color: 0xe8483c },
   { id: 'bid', say: "I'm auctioning!", what: 'More bidders for your lot.', icon: 'coin', color: 0xf08a3c },
   { id: 'void', say: 'To the shrine!', what: 'They take the empty platforms.', icon: 'skull', color: 0xa94dff },
+  { id: 'ball', say: 'I want a match!', what: 'They come to the pitch and join in.', icon: 'target', color: 0x62b556 },
 ];
 
 const letters = (s: string): string => s.toLowerCase().replace(/[^a-z]/g, '');
@@ -97,6 +98,11 @@ class HubCalls {
     const lot = Hub.lot, busy = new Set([...this.visits.map((v) => v.bot.id), ...(lot && !lot.end ? [lot.by, ...crowdOf(lot).map((b) => b.id)] : [])]);
     const free = BOTS.filter((b) => b.job === 'regular' && !busy.has(b.id)).sort(() => Math.random() - 0.5), used = new Set<string>();
     let n = 2 + Math.floor(Math.random() * 2), spot = 0;
+    if (call === 'ball') {
+      // The same five for everybody, so whoever keeps the lobby sits down the ones who are walking there.
+      free.sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, 5).forEach((bot, i) => this.visits.push({ bot, who, call, spot: i, state: 'coming', at: Hub.now, ask: null }));
+      return free.length > 0;
+    }
     if (call === 'void') {
       // Everybody works out the same bots for the same platforms, so all of a party see it filled.
       const mine = Hub.cardOf(who)?.element, stood = (el: VoidEl, i: number): boolean => [...Hub.others.values()].some((o) => o.uid !== who && o.pos.z === 'hub' && o.card.element === el && Math.hypot(o.pos.x - VOID_PADS[i].x, o.pos.y - VOID_PADS[i].y) < 60) || this.visits.some((v) => v.el === el);
@@ -146,6 +152,7 @@ class HubCalls {
     const a = v.ask, p = a?.price.toLocaleString('en-US');
     if (v.call === 'mine') return 'Room for one more down there?';
     if (v.call === 'void') return 'Ready.';
+    if (v.call === 'ball') return 'Which side am I on?';
     if (v.call === 'fight') return 'I will take you on.';
     if (!a) return 'What have you got?';
     return a.kind === 'sell' ? `${p} for your ${goodsName(a.it.id)}?` : v.call === 'trade' ? `Swap you for my ${goodsName(a.it.id)}?` : `${goodsName(a.it.id)}, ${p}.`;
@@ -153,7 +160,7 @@ class HubCalls {
 
   visitOf(bot: string): Visit | undefined { return this.visits.find((v) => v.bot.id === bot); }
   /** One of them, here to see me. */
-  waiting(bot: string): Visit | null { const v = this.visitOf(bot); return v && v.who === Hub.uid && v.call !== 'void' && v.state === 'here' ? v : null; }
+  waiting(bot: string): Visit | null { const v = this.visitOf(bot); return v && v.who === Hub.uid && v.call !== 'void' && v.call !== 'ball' && v.state === 'here' ? v : null; }
 
   // ── Dealing with them ────────────────────────────────────────────────
 
@@ -217,14 +224,14 @@ class HubCalls {
     if (v.state !== 'coming') return;
     v.state = 'here';
     v.at = Hub.now;
-    this.speak?.(v.bot.id, v.who === Hub.uid ? this.opener(v) : v.call === 'mine' ? 'Room for one more?' : v.call === 'void' ? 'Ready.' : 'What have you got?');
+    this.speak?.(v.bot.id, v.who === Hub.uid ? this.opener(v) : v.call === 'mine' ? 'Room for one more?' : v.call === 'void' ? 'Ready.' : v.call === 'ball' ? 'Which side am I on?' : 'What have you got?');
   }
 
   /** Time runs out on them. `open`: the one being talked to, who waits. */
   tick(now: number, there: (uid: string) => boolean, open: string | null): void {
     for (const v of [...this.visits]) {
       if (v.bot.id === open) { v.at = now; continue; }
-      const age = now - v.at, most = { coming: COME_MS, here: v.call === 'void' ? PAD_MS : STAY_MS, with: WITH_MS }[v.state];
+      const age = now - v.at, most = { coming: COME_MS, here: v.call === 'void' || v.call === 'ball' ? PAD_MS : STAY_MS, with: WITH_MS }[v.state];
       if (!there(v.who) || !getBot(v.bot.id)) this.leave(v);
       // Never got through to where you are, or you moved on.
       else if (age > most || age < -5000) this.leave(v, v.state === 'coming' ? undefined : 'Another time.');

@@ -145,6 +145,8 @@ house(BOOTSHOP.x, BOOTSHOP.y, 140, 96, { felt: FELT_MOSS, sign: bootSign });
 house(260, 560, 130, 92, { felt: FELT_OAT, ribbon: true });
 house(240, 300, 120, 86, { felt: FELT_BLUE, lit: false, chimney: false, fined: true });
 house(760, 300, 130, 90, { felt: FELT_PLUM });
+// The old computer's desk, behind it (drawn by its own spot).
+solids.push({ kind: 'rect', x: 56, y: 296, w: 96, h: 22 });
 // Fleece's own house behind her stall.
 house(250, 800, 120, 86, { felt: FELT_PLUM, sign: boltSign });
 // The Ashbys' cottage across the mere.
@@ -379,6 +381,9 @@ export const HUSH_AREA: AreaDef = {
     },
     { kind: 'chest', id: 'hush-chest-mill', at: { x: 300, y: 1470 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'hush-chest-quiet-house', at: { x: 2310, y: 600 }, crate: 'treasure-common', orbs: 2, open: { prince: 'mute' } },
+    // Dumped behind the house with no lights, and nothing says so: `src/boss/virus/VirusSpots.ts`.
+    { kind: 'secret', id: 'virus-computer', at: { x: 104, y: 322 } },
+    { kind: 'secret', id: 'virus-disc', at: { x: 452, y: 178 } },
   ],
   npcs: HUSH_NPCS,
   crowd: HUSH_CROWD,

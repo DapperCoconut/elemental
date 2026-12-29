@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
-import { HealthBar } from '../../combat/HealthBar';
+import type { Ability } from '../Ability';
+import { Sfx } from '../../audio';
+import { EchoDoubles, nearest } from './EchoDouble';
 import {
   ArmGesture, ECHO, EchoAura, EchoAuraStyle, EchoAvatar, EchoColorFn, EchoFx,
   chirpRing, echoChirpLayered, eyeGlyph, shockwaveHits,
@@ -24,6 +26,18 @@ export interface EchoArenaApi {
   get shiftKey(): Phaser.Input.Keyboard.Key;
   get spaceKey(): Phaser.Input.Keyboard.Key;
   get projectiles(): Phaser.Physics.Arcade.Group;
+  /** Everything the player can hit: the opponent in a duel, the husks in reach in an Invasion. */
+  get enemies(): Fighter[];
+  get isInvasion(): boolean;
+  /** The element a body fights with, for the double torn off it. */
+  elementOf(f: Fighter): string;
+  /** The registered kit `owner`'s opponent plays, for shots that never enter the shared group. */
+  foeKit(owner: 'player' | 'npc'): object | null;
+  /** Tell the other kits' field objects (Void's crystal, a pylon) about a blast that landed here. */
+  notifyAoe(owner: 'player' | 'npc', x: number, y: number, r: number, damage: number): void;
+  /** Cast `ability` for `owner` as if stood at (fx, fy), leaving the owner's own body as it was. */
+  castFrom(owner: 'player' | 'npc', ability: Ability, fx: number, fy: number, tx: number, ty: number): void;
+  hasNpcUpgrade(slot: string): boolean;
   get nukeChanneling(): boolean;
   get npcElementId(): string;
   /** The ability id the NPC cast this frame, or null. Drives Vibration Detection's cast pings. */
@@ -63,35 +77,14 @@ interface EchoProj {
   lastBounceAt: number;
   owner: 'player' | 'npc';
   active: boolean;
+  /** 1, or less for the shouts an Alpha Bat squeaks out. */
+  scale: number;
 }
 
 interface GuessReveal {
   x: number;
   y: number;
   expiresAt: number;
-}
-
-interface EchoSummon {
-  hpBar: HealthBar;
-  hp: number;
-  maxHp: number;
-  x: number;
-  y: number;
-  owner: 'player' | 'npc';
-  expiresAt: number;
-  shootAccum: number;
-  /** R+ lantern summons carry their own light. */
-  lit: boolean;
-}
-
-/** A shot spat by an Echo summon — plain data, painted with the rest of the kit's air layer. */
-interface SummonShot {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  owner: 'player' | 'npc';
-  bornAt: number;
 }
 
 interface EclipseLine {
@@ -105,21 +98,37 @@ interface EclipseLine {
 
 interface BatAttach {
   targetRef: Fighter;
-  drainAccum: number;
+  nextBiteAt: number;
   endsAt: number;
   owner: 'player' | 'npc';
 }
 
-interface PsychicEye {
-  angleOffset: number;
-  x: number;
-  y: number;
+type Owner = 'player' | 'npc';
+
+/** A body lashed by a sonic whip, and the welts hanging in the air round it. */
+interface Lashed {
+  f: Fighter;
+  owner: Owner;
+  until: number;
+  marks: { ox: number; oy: number; a: number; len: number; bornAt: number }[];
 }
 
-interface LightTrail {
-  pts: { x: number; y: number }[];
-  expiresAt: number;
-  lastTickAt: number;
+/** A pool of light spilt by a carried lantern (R+). */
+interface Spill { x: number; y: number; owner: Owner; bornAt: number; seed: number }
+
+/** What each side has running of the things both sides can do. */
+interface SideState {
+  lantern: { on: boolean; hp: number; hits: number; hitAt: number; litMs: number; lastX: number; lastY: number };
+  /** Hypersense is ready again at this time. */
+  senseAt: number;
+  whipAt: number;
+  clawAt: number;
+  relayAt: number;
+  swing: number;
+  /** The untouchable moment after a latch lets go. */
+  safeUntil: number;
+  /** This side is the one stood in the dark (the other's Q+). */
+  darkUntil: number;
 }
 
 interface BatTracker {
@@ -127,6 +136,58 @@ interface BatTracker {
   expiresAt: number;
   lastPingAt: number;
 }
+
+// ── Hypersense, whips and claws ──────────────────────────────────────────────
+
+const SENSE_MS = 3000;
+/** In bat form the ears do the work. */
+const SENSE_BAT_MS = 1000;
+/** A bullet is dodged once it is this long from landing, if it would land within this far of the middle of you. */
+const SENSE_LEAD_S = 0.3;
+const SENSE_WIDTH = 34;
+const SENSE_DASH_SPEED = 520, SENSE_DASH_MS = 280;
+
+const EXPOSE_MS = 2000;
+
+const WHIP_MS = 400;
+const WHIP_DAMAGE = 10;
+const WHIP_RANGE = 340;
+/** How near the cursor has to be to somebody to count as holding it over them. */
+const WHIP_HOLD_R = 42;
+const LASH_MS = 5000;
+const LASH_AREA = 95;
+const LASH_CLAW_MULT = 1.5;
+
+const CLAW_MS = 160;
+const CLAW_DAMAGE = 4;
+const CLAW_REACH = 62, ALPHA_CLAW_REACH = 98;
+const CLAW_HALF = 1.0;
+
+const ALPHA_SHOUT_SCALE = 0.6, ALPHA_SHOUT_DAMAGE = 0.55;
+/** Knocked off the shout's 2s cooldown when it is an Alpha Bat's. */
+const ALPHA_SHOUT_REFUND_MS = 1100;
+
+const BITE_MS = 500;
+const BITE = 5;
+const LATCH_SAFE_MS = 2000;
+
+const LANTERN_HITS = 3;
+/** Two losses of health closer together than this are one shot. */
+const LANTERN_HIT_GAP_MS = 120;
+const SPILL_MS = 5000, SPILL_STEP = 24, SPILL_R = 48;
+
+/** Guess: right on them, and the wash round it. */
+const GUESS_DIRECT_R = 44, GUESS_AOE_R = 90;
+
+/** The radius an Echo sees by, and what its Q+ leaves the enemy with. */
+const SIGHT_R = 90;
+const FLASH_MS = 4000;
+const LINES = 8, LINES_AT_CURSOR = 6;
+
+const makeSide = (): SideState => ({
+  lantern: { on: false, hp: 0, hits: 0, hitAt: 0, litMs: 0, lastX: 0, lastY: 0 },
+  senseAt: 0, whipAt: 0, clawAt: 0, relayAt: 0, swing: 1, safeUntil: 0, darkUntil: 0,
+});
 
 // ── Mastery: Echo Bloom ──────────────────────────────────────────────────────
 
@@ -136,9 +197,14 @@ const BLOOM_MAX = 3;
 const BLOOM_SEED_SPEED = 540;
 /** Hold SHIFT this long to open the bloom's eye instead of planting a seed. */
 const BLOOM_HOLD_MS = 220;
-const BLOOM_VIEW_RADIUS = 76;
-/** Terror blooms see by heat trail, so their own pool of light is deliberately meaner. */
-const TERROR_VIEW_RADIUS = 50;
+/** A bloom sees by a thin beam at your cursor, with a glimmer round its own petals. */
+const BLOOM_BEAM = 300, TERROR_BEAM = 210;
+const BLOOM_BEAM_HALF = Phaser.Math.DegToRad(12);
+const BLOOM_GLIMMER = 20;
+/** The beam's cell: how long it burns, how long it takes to fill again unwatched, and when a dead one relights. */
+const BLOOM_CELL_MS = 7000, BLOOM_REFILL_MS = 11000, BLOOM_RELIGHT = 0.3;
+/** Total Eclipse makes blooms flourish: bigger, and spitting on their own. */
+const FLOURISH_MS = 8000, FLOURISH_SIZE = 1.7, FLOURISH_SHOT_MS = 850, FLOURISH_RANGE = 460;
 const BLOOM_SHOT_COOLDOWN_MS = 350;
 const BLOOM_SHOT_SPEED = 620;
 const BLOOM_SHOT_DAMAGE = 5;
@@ -178,6 +244,12 @@ interface Blossom {
   /** True while this bloom's 25% weaken is folded into its host's outgoingDamageMult. */
   weakenApplied: boolean;
   swaySeed: number;
+  /** What is left in its beam's cell, 0–1. */
+  charge: number;
+  /** Ran dry: dark until the cell is back to `BLOOM_RELIGHT`. */
+  flat: boolean;
+  flourishUntil: number;
+  nextShotAt: number;
 }
 
 interface BloomSeed {
@@ -207,6 +279,9 @@ interface VibeArc {
   strong: boolean;
 }
 
+/** How long a footstep's flare and a cast's stay on the ring. */
+const VIBE_STEP_MS = 420, VIBE_CAST_MS = 700;
+
 interface HeatSample {
   x: number;
   y: number;
@@ -223,9 +298,9 @@ const RESONANCE_PER_BOUNCE = 8;
 const RESONANCE_SPEED = 1.3;
 /** Oracle: a surer, sharper Guess. */
 const ORACLE_DIRECT = 38;
-const ORACLE_REACH = 50;
-/** Vampire: a longer latch that feeds. */
-const VAMPIRE_DRAIN = 5;
+const ORACLE_REACH = 62;
+/** Vampire: a longer, deeper latch. */
+const VAMPIRE_DRAIN = 8;
 const VAMPIRE_LATCH_MS = 4000;
 const VAMPIRE_FLIGHT_MS = 8000;
 
@@ -255,7 +330,7 @@ export class EchoKit {
   /**
    * Two layers, because these objects are not all in the same place. Blooms rooted in a fighter,
    * listening marks and summon light lie under the fog and under the fighters; bolts, lines,
-   * summons and psychic eyes are thrown out in front and must clear it.
+   * doubles and blooms are thrown out in front and must clear it.
    */
   private groundGfx: Phaser.GameObjects.Graphics | null = null;
   private airGfx: Phaser.GameObjects.Graphics | null = null;
@@ -280,17 +355,21 @@ export class EchoKit {
   private playerGuessSlowUntil = 0;
   private npcGuessSlowUntil = 0;
 
-  // Q+ Hypersense (auto-dodge window granted by a non-direct eclipse)
-  private playerHypersenseUntil = 0;
+  private sides: Record<Owner, SideState> = { player: makeSide(), npc: makeSide() };
+  /** Bodies a shout has found, and until when their outline shows. */
+  private exposed = new Map<Fighter, { owner: Owner; until: number }>();
+  private lashed: Lashed[] = [];
+  /** Bodies whose eyes are full of a Total Eclipse. */
+  private flashed = new Map<Fighter, { owner: Owner; until: number }>();
+  private spills: Spill[] = [];
+  /** The bot's held buttons: how long it goes on lashing or clawing, and a Hypersense dash in flight. */
+  private npcWhipUntil = 0;
+  private npcWhipNextAt = 0;
+  private npcClawUntil = 0;
+  private npcDash: { vx: number; vy: number; until: number } | null = null;
 
-  // Lantern
-  private playerLanternActive = false;
-  private playerLanternHp = 0;
-  private npcLanternActive = false;
-
-  // Echo summons
-  private echoSummons: EchoSummon[] = [];
-  private summonShots: SummonShot[] = [];
+  /** The doubles torn off enemies by a direct Lantern. */
+  private readonly doubles: EchoDoubles;
 
   // Bat form
   private playerBatFormActive = false;
@@ -302,8 +381,6 @@ export class EchoKit {
 
   // Eclipse lines
   private eclipseLines: EclipseLine[] = [];
-  private eclipseRevealNpcRandomDir = 0;
-  private eclipseRevealNpcChangeDirAt = 0;
 
   // NPC cooldown tracking
   private npcShotAt = 0;
@@ -312,15 +389,7 @@ export class EchoKit {
   private npcBatAt = 0;
   private npcEclipseAt = 0;
 
-  // Psychic eyes (E+/Q+)
-  private playerEyes: PsychicEye[] = [];
-  private playerEyePowerUpArmed = false;
-  private playerLightTrails: LightTrail[] = [];
   private _prevRightDown = false;
-
-  // Lantern heal (R+)
-  private playerLanternHealAccum = 0;
-  private playerLanternHealTextAccum = 0;
 
   // Bat tracker (F+)
   private playerBatTracker: BatTracker | null = null;
@@ -352,10 +421,10 @@ export class EchoKit {
   // ── Mastery: Vibration Detection ────────────────────────────────────
   private vibeGfx: Phaser.GameObjects.Graphics | null = null;
   private vibeArcs: VibeArc[] = [];
-  private vibeLastEnemyX = 0;
-  private vibeLastEnemyY = 0;
+  private vibeLast = new Map<Fighter, { x: number; y: number }>();
   private vibeNextSampleAt = 0;
-  private vibeNextMoveArcAt = 0;
+  /** Per quadrant, so a crowd on one side does not drown out the other three. */
+  private vibeNextMoveArcAt = [0, 0, 0, 0];
 
   // Heat trail (painted only while looking through a terror bloom)
   private heatTrail: HeatSample[] = [];
@@ -369,7 +438,36 @@ export class EchoKit {
     this.ncol = (base) => arena.echoColor('npc', base);
     this.pfx = new EchoFx(arena.scene, this.pcol);
     this.nfx = new EchoFx(arena.scene, this.ncol);
+    this.doubles = new EchoDoubles({
+      get scene() { return arena.scene; },
+      get projectiles() { return arena.projectiles; },
+      get width() { return arena.getSceneWidth(); },
+      get height() { return arena.getSceneHeight(); },
+      fighter: (o) => this.fighter(o),
+      foes: (o) => this.foes(o),
+      fx: (o) => this.fx(o),
+      col: (o) => this.col(o),
+      hitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
+      castFrom: (o, a, fx, fy, tx, ty) => arena.castFrom(o, a, fx, fy, tx, ty),
+    });
   }
+
+  // ── Who is there to hit ────────────────────────────────────────────────
+
+  private foes(owner: Owner): Fighter[] {
+    const list = owner === 'player' ? this.arena.enemies : [this.arena.player];
+    return list.filter((f) => f.active && f.hp > 0);
+  }
+  /** Whoever of `owner`'s enemies is within `r` of a point (the cursor, usually), nearest first. */
+  private foeAt(owner: Owner, x: number, y: number, r: number): Fighter | null {
+    const f = nearest(this.foes(owner), x, y);
+    return f && Phaser.Math.Distance.Between(x, y, f.x, f.y) <= r * Math.max(1, f.sizeMult) ? f : null;
+  }
+  private upgrade(owner: Owner, slot: string): boolean {
+    return owner === 'player' ? this.arena.hasUpgrade(slot) : this.arena.hasNpcUpgrade(slot);
+  }
+  private isBat(owner: Owner): boolean { return owner === 'player' ? this.playerBatFormActive : this.npcBatFormActive; }
+  private attachOf(owner: Owner): BatAttach | null { return owner === 'player' ? this.playerBatAttach : this.npcBatAttach; }
 
   // ── Visual helpers ─────────────────────────────────────────────────────
 
@@ -497,17 +595,21 @@ export class EchoKit {
     this.lastAimY = 0;
 
     this.echoProjs = [];
-    for (const s of this.echoSummons) s.hpBar.destroy();
-    this.echoSummons = [];
-    this.summonShots = [];
+    this.doubles.reset();
     this.eclipseLines = [];
     this.guessReveals = [];
 
     this.playerGuessSlowUntil = 0;
     this.npcGuessSlowUntil = 0;
-    this.playerHypersenseUntil = 0;
-    this.playerLanternActive = false;
-    this.npcLanternActive = false;
+    this.sides = { player: makeSide(), npc: makeSide() };
+    this.exposed.clear();
+    this.lashed = [];
+    this.flashed.clear();
+    this.spills = [];
+    this.npcWhipUntil = 0;
+    this.npcWhipNextAt = 0;
+    this.npcClawUntil = 0;
+    this.npcDash = null;
     this.playerBatFormActive = false;
     this.playerBatFormEndsAt = 0;
     this.playerBatAttach = null;
@@ -517,12 +619,6 @@ export class EchoKit {
     this._eclipseRevealActive = false;
     this.eclipseRevealUntil = 0;
 
-    // Psychic eyes / light trails
-    this.playerEyes = [];
-    this.playerEyePowerUpArmed = false;
-    this.playerLightTrails = [];
-    this.playerLanternHealAccum = 0;
-    this.playerLanternHealTextAccum = 0;
     this.playerBatTracker = null;
 
     // Beacon perk reset
@@ -552,9 +648,8 @@ export class EchoKit {
     // destroys the old ones, so drop the stale handles rather than reusing them.
     this.vibeArcs = [];
     this.vibeNextSampleAt = 0;
-    this.vibeNextMoveArcAt = 0;
-    this.vibeLastEnemyX = 0;
-    this.vibeLastEnemyY = 0;
+    this.vibeNextMoveArcAt = [0, 0, 0, 0];
+    this.vibeLast.clear();
     this.heatTrail = [];
     this.heatNextSampleAt = 0;
     for (const g of [this.vibeGfx, this.heatGfx]) g?.destroy();
@@ -570,18 +665,25 @@ export class EchoKit {
 
     // The fog itself. Echo is the only element that darkens the arena, so the render texture
     // lives here rather than in ArenaScene.
-    if (needed) {
-      if (!this.fogOverlayRT || !this.fogOverlayRT.active) {
-        this.fogOverlayRT = this.arena.scene.add
-          .renderTexture(0, 0, this.arena.getSceneWidth(), this.arena.getSceneHeight())
-          .setDepth(16)
-          .setScrollFactor(0)
-          .setOrigin(0, 0);
-      }
-    } else if (this.fogOverlayRT) {
-      this.fogOverlayRT.destroy();
-      this.fogOverlayRT = null;
-    }
+    this.playerIsEcho = needed;
+    if (needed) this.ensureFog();
+    else this.dropFog();
+  }
+
+  private playerIsEcho = false;
+
+  private ensureFog(): void {
+    if (this.fogOverlayRT?.active) return;
+    this.fogOverlayRT = this.arena.scene.add
+      .renderTexture(0, 0, this.arena.getSceneWidth(), this.arena.getSceneHeight())
+      .setDepth(16)
+      .setScrollFactor(0)
+      .setOrigin(0, 0);
+  }
+
+  private dropFog(): void {
+    this.fogOverlayRT?.destroy();
+    this.fogOverlayRT = null;
   }
 
   // Called by ArenaScene to know if eclipse is active (for NPC random aim)
@@ -589,9 +691,118 @@ export class EchoKit {
     return this._eclipseRevealActive;
   }
 
-  /** Q+ Hypersense window — ArenaScene auto-dodges incoming attacks while this is true. */
-  isHypersenseActive(): boolean {
-    return this.arena.scene.time.now < this.playerHypersenseUntil;
+  // ── Hypersense (passive) ───────────────────────────────────────────────
+
+  /**
+   * The way out of a bullet about to land on the player, or null. ArenaScene makes the dash and then
+   * reports it with `onHypersenseDodge`.
+   */
+  hypersenseDodge(time: number): { dx: number; dy: number } | null {
+    if (time < this.sides.player.senseAt || this.playerBatAttach || this.arena.player.isInvincible) return null;
+    return this.dodgeFor('player');
+  }
+
+  onHypersenseDodge(time: number): void {
+    this.sides.player.senseAt = time + (this.playerBatFormActive ? SENSE_BAT_MS : SENSE_MS);
+    this.pingEars('player');
+    this.arena.recordMasteryStat('hypersenseDodges', 1);
+  }
+
+  /** The tell that it was the ears and not you: they twitch, and a ring of sound goes out. */
+  private pingEars(owner: Owner): void {
+    const f = this.fighter(owner);
+    this.fx(owner).sonar(f.x, f.y, 46, { pulses: 2, color: ECHO.sonar, duration: 420 });
+    this.fx(owner).ring(f.x, f.y - 14, 6, 30, ECHO.white, 260, 18, 5);
+  }
+
+  private dodgeFor(owner: Owner): { dx: number; dy: number } | null {
+    const me = this.fighter(owner);
+    let soonest = SENSE_LEAD_S, out: { dx: number; dy: number } | null = null;
+    const consider = (x: number, y: number, vx: number, vy: number): void => {
+      const sp = Math.hypot(vx, vy);
+      if (sp < 120) return;
+      const ux = vx / sp, uy = vy / sp;
+      const tx = me.x - x, ty = me.y - y;
+      const along = tx * ux + ty * uy;
+      const eta = along / sp;
+      if (along <= 0 || eta > soonest) return;
+      // Which side of its line we are already on, and how far off it.
+      const off = tx * -uy + ty * ux;
+      if (Math.abs(off) > SENSE_WIDTH) return;
+      soonest = eta;
+      let side = off < 0 ? -1 : 1;
+      const reach = (SENSE_DASH_SPEED * SENSE_DASH_MS) / 1000;
+      const ex = me.x - uy * side * reach, ey = me.y + ux * side * reach;
+      const w = this.arena.getSceneWidth(), h = this.arena.getSceneHeight();
+      // Not into a wall.
+      if (ex < 36 || ex > w - 36 || ey < 36 || ey > h - 36) side = -side;
+      out = { dx: -uy * side, dy: ux * side };
+    };
+    for (const go of this.arena.projectiles.getChildren()) {
+      const p = go as Phaser.Physics.Arcade.Sprite & { isFromPlayer?: boolean; isHeal?: boolean };
+      const body = p.body as Phaser.Physics.Arcade.Body | null;
+      if (!p.active || !body || p.isHeal || p.isFromPlayer === (owner === 'player')) continue;
+      consider(p.x, p.y, body.velocity.x, body.velocity.y);
+    }
+    // Plenty of kits fly their own shots: any record of the other side's with a place and a speed.
+    const theirs: Owner = owner === 'player' ? 'npc' : 'player';
+    const kit = this.arena.foeKit(owner);
+    if (kit) for (const list of Object.values(kit)) {
+      if (!Array.isArray(list)) continue;
+      for (const r of list as Partial<{ x: number; y: number; vx: number; vy: number; owner: unknown }>[]) {
+        if (!r || typeof r !== 'object' || r.owner !== theirs) continue;
+        if (typeof r.x === 'number' && typeof r.y === 'number' && typeof r.vx === 'number' && typeof r.vy === 'number') consider(r.x, r.y, r.vx, r.vy);
+      }
+    }
+    return out;
+  }
+
+  /** The bot has the same ears. Written over its footwork, so it runs after the AI. */
+  private updateNpcSense(time: number): void {
+    const npc = this.arena.npc;
+    const body = npc.body as Phaser.Physics.Arcade.Body | null;
+    if (npc.netGhost || !npc.active || !body) return;
+    if (this.npcDash) {
+      if (time < this.npcDash.until) {
+        body.setVelocity(this.npcDash.vx, this.npcDash.vy);
+        npc.isInvincible = true;
+      } else {
+        this.npcDash = null;
+        if (!this.npcBatAttach) npc.isInvincible = false;
+      }
+      return;
+    }
+    const s = this.sides.npc;
+    if (time < s.senseAt || this.npcBatAttach || npc.isInvincible || npc.hp <= 0) return;
+    if (npc.frozenUntil > time || npc.earthStunnedUntil > time || npc.mobilityBlockedUntil > time) return;
+    const way = this.dodgeFor('npc');
+    if (!way) return;
+    s.senseAt = time + (this.npcBatFormActive ? SENSE_BAT_MS : SENSE_MS);
+    this.npcDash = { vx: way.dx * SENSE_DASH_SPEED, vy: way.dy * SENSE_DASH_SPEED, until: time + SENSE_DASH_MS };
+    npc.isInvincible = true;
+    this.pingEars('npc');
+  }
+
+  // ── What the bot reads ─────────────────────────────────────────────────
+
+  /** A bot fighting an Echo's Q+ sees what an Echo sees: nothing past its own circle. */
+  npcInDark(): boolean {
+    const { player, npc } = this.arena;
+    return this.arena.scene.time.now < this.sides.npc.darkUntil
+      && Phaser.Math.Distance.Between(player.x, player.y, npc.x, npc.y) > SIGHT_R;
+  }
+
+  npcHunt(): { bat: boolean; alpha: boolean; inClaws: boolean; whip: boolean; lashed: boolean } {
+    const { player, npc } = this.arena;
+    const d = Phaser.Math.Distance.Between(player.x, player.y, npc.x, npc.y);
+    const time = this.arena.scene.time.now;
+    const alpha = this.upgrade('npc', 'f');
+    return {
+      bat: this.npcBatFormActive && !this.npcBatAttach, alpha,
+      inClaws: d <= this.clawReach('npc') + 8,
+      whip: !this.npcBatFormActive && time >= this.npcWhipNextAt && d <= WHIP_RANGE - 40,
+      lashed: this.isLashed('npc', player),
+    };
   }
 
   // Speed mults for ArenaScene to apply
@@ -623,7 +834,6 @@ export class EchoKit {
 
   handleInput(time: number, _delta: number, pointer: Phaser.Input.Pointer, mx: number, my: number): void {
     const player = this.arena.player;
-    const enemy = this.arena.npc;
     // `update` has no pointer, and the rig has to keep facing the cursor between casts.
     this.lastAimX = mx;
     this.lastAimY = my;
@@ -633,105 +843,72 @@ export class EchoKit {
     // the eye can still be closed if something roots you mid-view.
     const bloom = this.arena.masteryActive ? this.hasBloom() : null;
     if (bloom) this.handleBloomInput(time, pointer, mx, my);
-    if (this.viewing) {
-      this._prevPointerDown = pointer.isDown;
-      this._prevRightDown = pointer.rightButtonDown();
-      return;
-    }
+    const left = pointer.leftButtonDown(), right = pointer.rightButtonDown();
+    const click = left && !this._prevPointerDown;
+    this._prevPointerDown = left;
+    this._prevRightDown = right;
+    if (this.viewing) return;
 
-    // Block input during bat attach
+    // Latched on: nothing to do but bite.
     if (this.playerBatAttach) return;
-    // Block non-shot input during bat form
-    const batBlocked = this.playerBatFormActive;
+    const bat = this.playerBatFormActive;
 
-    // Click — Echolocation
-    if (pointer.isDown && !this._prevPointerDown) {
-      if (player.getCooldownRatio('echo-shot') >= 1) {
-        this.doEcholocation(mx, my, 'player');
-        player.startCooldown('echo-shot');
-      }
+    // Click — Echolocation. A bat is all claws, unless it is an Alpha.
+    if (click && (!bat || this.arena.hasUpgrade('f')) && player.getCooldownRatio('echo-shot') >= 1) {
+      this.doEcholocation(mx, my, 'player');
+      player.startCooldown('echo-shot');
+      if (bat) player.reduceCooldown('echo-shot', ALPHA_SHOUT_REFUND_MS);
     }
-    this._prevPointerDown = pointer.isDown;
 
-    // Right-click — Psychic Energy power-up (E+/Q+)
-    const rightDown = pointer.rightButtonDown();
-    if (rightDown && !this._prevRightDown && this.playerEyes.length > 0 && !this.playerEyePowerUpArmed) {
-      if (this.arena.hasUpgrade('e') || this.arena.hasUpgrade('q')) {
-        const consumed = this.playerEyes.shift()!;
-        // The eye is spent, and what it saw arms the next cast.
-        this.pfx.flash(consumed.x, consumed.y, 14, 19, ECHO.terrorHi);
-        this.pfx.motes(consumed.x, consumed.y, 7, { speed: 100, size: 2, life: 480, color: ECHO.terror });
-        this.pfx.ring(player.x, player.y, 34, 8, ECHO.terror, 360, 18, 5);
-        this.playerEyePowerUpArmed = true;
-        this.arena.showFloatingText(player.x, player.y - 36, '👁 Power!', '#ff5566');
-      }
+    // Right click, held — sonic whips on whoever is under the cursor; in bat form, claws.
+    if (right && bat) this.claw('player', Math.atan2(my - player.y, mx - player.x), time);
+    else if (right) {
+      const f = this.foeAt('player', mx, my, WHIP_HOLD_R);
+      if (f) this.whip('player', f, time);
     }
-    this._prevRightDown = rightDown;
 
-    if (!batBlocked) {
+    if (!bat) {
       // E — Guess
-      if (Phaser.Input.Keyboard.JustDown(this.arena.eKey)) {
-        if (player.getCooldownRatio('echo-guess') >= 1) {
-          let etx = mx, ety = my;
-          if (this.playerEyePowerUpArmed) { etx = enemy.x; ety = enemy.y; this.playerEyePowerUpArmed = false; }
-          const hit = this.doGuess(etx, ety, 'player');
-          player.startCooldown('echo-guess');
-          // E+ Paranoia: a correct guess drops the guess cooldown to 1s (base 5s).
-          if (hit && this.arena.hasUpgrade('e')) {
-            player.reduceCooldown('echo-guess', 4000);
-            this.arena.showFloatingText(player.x, player.y - 52, '👁 Paranoia', '#ffbbff');
-          }
-        }
+      if (Phaser.Input.Keyboard.JustDown(this.arena.eKey) && player.getCooldownRatio('echo-guess') >= 1) {
+        const hit = this.doGuess(mx, my, 'player');
+        player.startCooldown('echo-guess');
+        // E+ Paranoia: a correct guess drops the guess cooldown to 1s (base 5s).
+        if (hit && this.arena.hasUpgrade('e')) player.reduceCooldown('echo-guess', 4000);
       }
 
       // R — Lantern (Beacon perk: battery-gated)
-      if (Phaser.Input.Keyboard.JustDown(this.arena.rKey)) {
-        if (player.getCooldownRatio('echo-lantern') >= 1) {
-          let rtx = mx, rty = my;
-          if (this.playerEyePowerUpArmed) { rtx = enemy.x; rty = enemy.y; this.playerEyePowerUpArmed = false; }
-          if (this.arena.hasPerk('player', 'beacon')) {
-            const nearEnemy = Phaser.Math.Distance.Between(rtx, rty, enemy.x, enemy.y) <= 35 && enemy.hp > 0;
-            const need = nearEnemy ? 2 : 1;
-            if (this.playerBeaconBatteries >= need) {
-              const now = this.arena.scene.sys.game.loop.now;
-              this._spendBeaconBatteries(need, now);
-              if (!nearEnemy) this.playerBeaconConeBoostUntil = now + 2000;
-              this.doLantern(rtx, rty, 'player');
-              player.startCooldown('echo-lantern');
-              this._updateBeaconIcons();
-            } else {
-              this.arena.showFloatingText(player.x, player.y - 36, '🔋 EMPTY', '#ff9900');
-            }
-          } else {
-            this.doLantern(rtx, rty, 'player');
+      if (Phaser.Input.Keyboard.JustDown(this.arena.rKey) && player.getCooldownRatio('echo-lantern') >= 1) {
+        if (this.arena.hasPerk('player', 'beacon')) {
+          const nearEnemy = !!this.foeAt('player', mx, my, 35);
+          const need = nearEnemy ? 2 : 1;
+          if (this.playerBeaconBatteries >= need) {
+            const now = this.arena.scene.sys.game.loop.now;
+            this._spendBeaconBatteries(need, now);
+            if (!nearEnemy) this.playerBeaconConeBoostUntil = now + 2000;
+            this.doLantern(mx, my, 'player');
             player.startCooldown('echo-lantern');
+            this._updateBeaconIcons();
           }
+        } else {
+          this.doLantern(mx, my, 'player');
+          player.startCooldown('echo-lantern');
         }
       }
 
       // Q — Eclipse
-      if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) {
-        if (player.getCooldownRatio('echo-eclipse') >= 1) {
-          let qtx = mx, qty = my;
-          if (this.playerEyePowerUpArmed) { qtx = enemy.x; qty = enemy.y; this.playerEyePowerUpArmed = false; }
-          this.doEclipse(qtx, qty, 'player');
-          player.startCooldown('echo-eclipse');
-        }
+      if (Phaser.Input.Keyboard.JustDown(this.arena.qKey) && player.getCooldownRatio('echo-eclipse') >= 1) {
+        this.doEclipse(mx, my, 'player');
+        player.startCooldown('echo-eclipse');
       }
     }
 
-    // F — Bat Form (F+ allows recast to cancel; otherwise only usable outside bat form)
+    // F — Bat Form, and F again to drop it (free: the cooldown was paid going in).
     if (Phaser.Input.Keyboard.JustDown(this.arena.fKey)) {
-      if (this.playerBatFormActive && !this.playerBatAttach && this.arena.hasUpgrade('f')) {
-        // Alpha Bat cancel — free, no cooldown spent
-        this.playerBatFormActive = false;
-        this.playerBatFormEndsAt = 0;
-        player.setScale(1.0);
-        player.clearTint();
-      } else if (!batBlocked && player.getCooldownRatio('echo-bat') >= 1) {
-        let ftx = mx, fty = my;
-        if (this.playerEyePowerUpArmed) { ftx = enemy.x; fty = enemy.y; this.playerEyePowerUpArmed = false; }
-        this.doBatForm(ftx, fty, 'player');
+      if (bat) {
+        this.foldWings('player');
+        this.arena.broadcastMasteryCast('echo-fold');
+      } else if (player.getCooldownRatio('echo-bat') >= 1) {
+        this.doBatForm(mx, my, 'player');
         player.startCooldown('echo-bat');
       }
     }
@@ -748,18 +925,15 @@ export class EchoKit {
     this.mirrorNpcCast();
     this.updateFog(time);
     this.updateEchoProjs(time, delta);
-    this.updateEchoSummons(time, delta, isPlayer);
-    this.updateSummonShots(time, delta);
-    this.updateEclipseLines(time, isPlayer);
+    this.doubles.update(time, delta);
+    this.updateEclipseLines(time);
+    this.updateMarks(time);
     this.updateGuessReveals(time);
     if (isPlayer) this.updateBatForm(time, 'player');
-    if (isNpc) this.updateBatForm(time, 'npc');
-    this.checkLanternShatter(time, isPlayer, isNpc);
-    if (isNpc) this.updateNpcEclipseRandom(time);
+    if (isNpc) { this.updateBatForm(time, 'npc'); this.updateNpcHunt(time); this.updateNpcSense(time); }
+    if (isPlayer) this.updateLantern(time, delta, 'player');
+    if (isNpc) this.updateLantern(time, delta, 'npc');
     if (isPlayer) {
-      this.updateEyes(time);
-      this.updateLightTrails(time);
-      this.updateLanternHeal(delta);
       this.updateBatTracker(time);
       this.updateBeaconBatteries(time);
     }
@@ -769,7 +943,7 @@ export class EchoKit {
       this.updateHeatTrail(time);
     }
     this.updateBloomSeeds(time, delta);
-    this.updateBlossoms(time);
+    this.updateBlossoms(time, delta);
     this.updateBloomBullets(time, delta);
     if (isPlayer && this.arena.masteryActive) this.updateViewing();
 
@@ -782,6 +956,11 @@ export class EchoKit {
   private mirrorNpcCast(): void {
     const id = this.arena.npcCastId;
     if (!id) return;
+    // The bot's held buttons and its F again, returned from its decision like casts.
+    const now = this.arena.scene.time.now;
+    if (id === 'echo-whip') { this.npcWhipUntil = now + 1700; this.npcWhipNextAt = now + 4200; }
+    else if (id === 'echo-claws') this.npcClawUntil = now + 700;
+    else if (id === 'echo-fold') this.foldWings('npc');
     const gesture = CAST_GESTURES[id];
     if (!gesture) return;
     const { npc, player } = this.arena;
@@ -796,18 +975,13 @@ export class EchoKit {
   private paintWorld(time: number, isPlayer: boolean): void {
     const t = this.vizT;
 
-    // ── Under the fog: light the summons cast, and blooms rooted in a body ──
-    const litSummons = this.echoSummons.filter((s) => s.lit);
+    // ── Under the fog: spilt lantern light, and blooms rooted in a body ──
     const rooted = [...this.playerBlossoms, ...this.npcBlossoms].filter((b) => b.onHost);
-    if (litSummons.length > 0 || rooted.length > 0 || this.groundGfx) {
+    if (this.spills.length > 0 || rooted.length > 0 || this.groundGfx) {
       const g = this.ground();
       g.clear();
-      for (const s of litSummons) {
-        const col = this.col(s.owner);
-        g.fillStyle(col(ECHO.lampCore), 0.16);
-        g.fillCircle(s.x, s.y, 30 + Math.sin(t * 3) * 2);
-        g.fillStyle(col(ECHO.lamp), 0.3);
-        g.fillCircle(s.x, s.y, 15);
+      for (const s of this.spills) {
+        EchoFx.drawSpill(g, this.col(s.owner), s.x, s.y, Phaser.Math.Clamp(1 - (time - s.bornAt) / SPILL_MS, 0, 1), s.seed, t);
       }
       for (const b of rooted) this.drawBlossom(g, b, time, this.isViewedBlossom(b));
     }
@@ -816,9 +990,9 @@ export class EchoKit {
     // The torch is the one *held* thing on this layer — it has to sit above the fog it is
     // burning a hole in, so it cannot ride the rig's own (under-fog) layer.
     const torch = isPlayer && this.arena.hasPerk('player', 'torch') && this.arena.player.active;
-    const hasAir = torch || this.echoProjs.length > 0 || this.echoSummons.length > 0
-      || this.summonShots.length > 0 || this.eclipseLines.length > 0
-      || this.playerEyes.length > 0 || this.playerLightTrails.length > 0
+    const viewed = this.viewing ? this.activeBlossom() : null;
+    const hasAir = torch || this.echoProjs.length > 0 || this.doubles.busy
+      || this.eclipseLines.length > 0 || this.exposed.size > 0 || this.lashed.length > 0 || this.flashed.size > 0
       || this.bloomSeeds.length > 0 || this.bloomBullets.length > 0
       || this.playerBlossoms.some((b) => !b.onHost) || this.npcBlossoms.some((b) => !b.onHost);
     if (hasAir || this.airGfx) {
@@ -839,30 +1013,26 @@ export class EchoKit {
           drawSonicBoom(g, p.x, p.y, Math.atan2(p.vy, p.vx), p.bounceCount, t);
           continue;
         }
-        EchoFx.drawBolt(g, this.col(p.owner), p.x, p.y, Math.atan2(p.vy, p.vx), p.bounceCount, t);
+        EchoFx.drawBolt(g, this.col(p.owner), p.x, p.y, Math.atan2(p.vy, p.vx), p.bounceCount, t, p.scale);
       }
-      for (const s of this.echoSummons) {
-        const target = s.owner === 'player' ? this.arena.npc : this.arena.player;
-        EchoFx.drawSummon(g, this.col(s.owner), s.x, s.y,
-          Math.atan2(target.y - s.y, target.x - s.x), s.hp / s.maxHp, t);
-      }
-      for (const shot of this.summonShots) {
-        const a = Math.atan2(shot.vy, shot.vx);
-        echoChirpLayered(g, this.col(shot.owner), shot.x, shot.y, a, 8, 0.8, 9,
-          ECHO.slate, 0.9, 3, 0, false);
-      }
+      this.doubles.paint(g, t);
       for (const l of this.eclipseLines) {
         const left = l.detonateAt - time;
         EchoFx.drawEclipseLine(g, this.col(l.owner), l.cx, l.cy, l.angle, l.len,
           Phaser.Math.Clamp(1 - left / 3000, 0, 1), t);
       }
-      for (const eye of this.playerEyes) {
-        const look = Math.atan2(this.arena.npc.y - eye.y, this.arena.npc.x - eye.x);
-        EchoFx.drawPsychicEye(g, this.pcol, eye.x, eye.y, look, this.playerEyePowerUpArmed, eye.angleOffset, t);
+      for (const l of this.lashed) {
+        for (const m of l.marks) {
+          const age = time - m.bornAt;
+          EchoFx.drawLashMark(g, this.col(l.owner), l.f.x + m.ox, l.f.y + m.oy, m.a, m.len * Math.min(1, age / 90),
+            Phaser.Math.Clamp((LASH_MS - age) / 1200, 0, 1));
+        }
       }
-      for (const trail of this.playerLightTrails) {
-        const alpha = Math.max(0, 0.9 * ((trail.expiresAt - time) / 3000));
-        EchoFx.drawLightTrail(g, this.pcol, trail.pts, alpha, t);
+      for (const [f, e] of this.exposed) {
+        EchoFx.drawSquiggle(g, this.col(e.owner), f.x, f.y, 21 * Math.max(0.6, f.sizeMult), Phaser.Math.Clamp((e.until - time) / 350, 0, 1), t);
+      }
+      for (const [f, e] of this.flashed) {
+        EchoFx.drawEyeFlash(g, this.col(e.owner), f.x, f.y - 3, Phaser.Math.Clamp((e.until - time) / 700, 0, 1), t, Math.max(0.7, f.sizeMult));
       }
       for (const s of this.bloomSeeds) this.drawBloomSeed(g, s, t);
       for (const b of this.bloomBullets) this.drawBloomBullet(g, b, t);
@@ -870,6 +1040,7 @@ export class EchoKit {
         if (b.onHost) continue;
         this.drawBlossom(g, b, time, this.isViewedBlossom(b));
       }
+      if (viewed) EchoFx.drawBattery(g, this.pcol, viewed.x, viewed.y + (viewed.y > this.arena.getSceneHeight() - 80 ? -38 : 36), viewed.charge, t);
     }
   }
 
@@ -887,7 +1058,7 @@ export class EchoKit {
     this.syncAura('player', 'bat', isPlayer && this.playerBatFormActive && !this.playerBatAttach,
       delta, 1, pAim, 26);
     this.syncAura('player', 'drain', isPlayer && !!this.playerBatAttach, delta, 1, pAim, 30);
-    this.syncAura('player', 'lantern', isPlayer && this.playerLanternActive, delta, 1, pAim, 34);
+    this.syncAura('player', 'lantern', isPlayer && this.sides.player.lantern.on, delta, 1 - this.sides.player.lantern.hits / LANTERN_HITS, pAim, 34);
     this.syncAura('player', 'biolum', isPlayer && time < this.playerBiolumUntil,
       delta, Phaser.Math.Clamp((this.playerBiolumUntil - time) / 1200, 0, 1), pAim, 30);
     this.syncAura('player', 'view', isPlayer && this.viewing,
@@ -895,7 +1066,7 @@ export class EchoKit {
 
     this.syncAura('npc', 'bat', isNpc && this.npcBatFormActive && !this.npcBatAttach, delta, 1, nAim, 26);
     this.syncAura('npc', 'drain', isNpc && !!this.npcBatAttach, delta, 1, nAim, 30);
-    this.syncAura('npc', 'lantern', isNpc && this.npcLanternActive, delta, 1, nAim, 34);
+    this.syncAura('npc', 'lantern', isNpc && this.sides.npc.lantern.on, delta, 1 - this.sides.npc.lantern.hits / LANTERN_HITS, nAim, 34);
   }
 
   /** Drive the rig for whichever sides are playing Echo. Built lazily; torn down when they aren't. */
@@ -908,7 +1079,7 @@ export class EchoKit {
       this.playerAvatar.setFacing(aim);
       // Bat form and a live lantern both visibly swell the rig, so the buff reads off the
       // character alone without hunting for the aura underneath it.
-      this.playerAvatar.setIntensity(this.playerBatFormActive ? 1.5 : this.playerLanternActive ? 1.25 : 1);
+      this.playerAvatar.setIntensity(this.playerBatFormActive ? 1.5 : this.sides.player.lantern.on ? 1.25 : 1);
       this.playerAvatar.setMastered(this.arena.masteryActive);
       // Hold priority: listening through a bloom beats everything else this rig can be doing.
       this.playerAvatar.setHold(this.viewing ? 'brace' : this.playerBatAttach ? 'draw' : null, aim);
@@ -924,7 +1095,7 @@ export class EchoKit {
       if (!this.npcAvatar) this.npcAvatar = this.makeAvatar('npc');
       const aim = Math.atan2(player.y - npc.y, player.x - npc.x);
       this.npcAvatar.setFacing(aim);
-      this.npcAvatar.setIntensity(this.npcBatFormActive ? 1.5 : this.npcLanternActive ? 1.25 : 1);
+      this.npcAvatar.setIntensity(this.npcBatFormActive ? 1.5 : this.sides.npc.lantern.on ? 1.25 : 1);
       this.npcAvatar.setHold(this.npcBatAttach ? 'draw' : null, aim);
       const nBat = this.isWarden('npc') && (this.npcBatFormActive || !!this.npcBatAttach);
       this.npcAvatar.update(delta, npc.x, npc.y, npc.forceInvisible || nBat ? 0 : npc.alpha);
@@ -1031,6 +1202,10 @@ export class EchoKit {
   // ── Fog of War ────────────────────────────────────────────────────────────
 
   private updateFog(time: number): void {
+    // Their Q+ hands the player an Echo's eyes for as long as it lasts.
+    const handed = !this.playerIsEcho && time < this.sides.player.darkUntil;
+    if (handed) this.ensureFog();
+    else if (!this.playerIsEcho && this.fogOverlayRT) this.dropFog();
     const rt = this.fogOverlayRT;
     if (!rt || !rt.active || !this.fogEraser) return;
 
@@ -1045,7 +1220,9 @@ export class EchoKit {
     this.fogEraser.clear();
     this.fogEraser.fillStyle(0xffffff, 1);
 
-    if (this._eclipseRevealActive && time < this.eclipseRevealUntil) {
+    if (handed) {
+      this.fogEraser.fillCircle(player.x, player.y, SIGHT_R);
+    } else if (this._eclipseRevealActive && time < this.eclipseRevealUntil) {
       // Full reveal
       this.fogEraser.fillRect(0, 0, W, H);
     } else {
@@ -1056,8 +1233,20 @@ export class EchoKit {
       // Mastery — while an eye is open you see out of the bloom, not out of yourself.
       const viewed = this.viewing ? this.activeBlossom() : null;
       if (viewed) {
-        this.fogEraser.fillCircle(viewed.x, viewed.y,
-          viewed.kind === 'terror' ? TERROR_VIEW_RADIUS : BLOOM_VIEW_RADIUS);
+        this.fogEraser.fillCircle(viewed.x, viewed.y, BLOOM_GLIMMER * this.bloomSize(viewed, time));
+        // A failing cell stutters before it goes.
+        const stutter = viewed.charge < 0.2 && Math.sin(time / 31) * Math.sin(time / 83) > 0.25;
+        if (!viewed.flat && !stutter) {
+          const ptr = this.arena.pointer;
+          const a = Math.atan2(ptr.worldY - viewed.y, ptr.worldX - viewed.x);
+          const reach = viewed.kind === 'terror' ? TERROR_BEAM : BLOOM_BEAM;
+          const pts: Phaser.Types.Math.Vector2Like[] = [{ x: viewed.x, y: viewed.y }];
+          for (let i = 0; i <= 10; i++) {
+            const b = a - BLOOM_BEAM_HALF + (2 * BLOOM_BEAM_HALF * i) / 10;
+            pts.push({ x: viewed.x + Math.cos(b) * reach, y: viewed.y + Math.sin(b) * reach });
+          }
+          this.fogEraser.fillPoints(pts, true);
+        }
       } else if (this.arena.hasPerk('player', 'beacon')) {
         const ptr = this.arena.pointer;
         const aimAngle = Math.atan2(ptr.worldY - player.y, ptr.worldX - player.x);
@@ -1076,7 +1265,7 @@ export class EchoKit {
         // A small halo at the feet so the cone visibly starts from the bearer.
         this.fogEraser.fillCircle(player.x, player.y, 24);
       } else {
-        let playerRadius = this.playerBatFormActive ? 45 : this.playerLanternActive ? 128 : 90;
+        let playerRadius = this.playerBatFormActive ? 45 : this.sides.player.lantern.on ? 128 : SIGHT_R;
         if (time < this.playerBiolumUntil) playerRadius *= BIOLUM_RADIUS_MULT;
         // Torch: no longer a steady lamp but a flame, half again as wide to start with and
         // guttering the whole way down as its bearer is worn out.
@@ -1089,9 +1278,12 @@ export class EchoKit {
         if (time < r.expiresAt) this.fogEraser.fillCircle(r.x, r.y, 80);
       }
 
-      // Echo summon reveals — only the sprite itself, no surrounding area
-      for (const s of this.echoSummons) {
-        if (s.owner === 'player') this.fogEraser.fillCircle(s.x, s.y, 14);
+      // A double shows itself, and with R+ the ground round it.
+      for (const d of this.doubles.list) {
+        if (d.owner === 'player') this.fogEraser.fillCircle(d.x, d.y, d.lit ? 62 : 30);
+      }
+      for (const s of this.spills) {
+        if (s.owner === 'player') this.fogEraser.fillCircle(s.x, s.y, SPILL_R * Phaser.Math.Clamp((SPILL_MS - (time - s.bornAt)) / 900, 0, 1));
       }
     }
 
@@ -1116,8 +1308,9 @@ export class EchoKit {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const angle = Math.atan2(ty - caster.y, tx - caster.x);
     const speed = 440 * (this.focus(owner, 'resonance') ? RESONANCE_SPEED : 1);
+    const small = this.isBat(owner);
     // The shout leaving the mouth, and the arm that threw it.
-    this.fx(owner).chirp(caster.x, caster.y, angle, { reach: 44, color: ECHO.lilac });
+    this.fx(owner).chirp(caster.x, caster.y, angle, { reach: small ? 28 : 44, color: ECHO.lilac });
     this.avatarFor(owner)?.play('punch', angle);
     this.echoProjs.push({
       x: caster.x,
@@ -1128,6 +1321,7 @@ export class EchoKit {
       lastBounceAt: 0,
       owner,
       active: true,
+      scale: small ? ALPHA_SHOUT_SCALE : 1,
     });
   }
 
@@ -1161,7 +1355,7 @@ export class EchoKit {
           this.fx(p.owner).motes(p.x, p.y, 3, { speed: 70, angle: off, spread: 1.1, size: 1.8, life: 420 });
           if (p.bounceCount > 5) { p.active = false; continue; }
           // Click+ Re-location: bend toward cursor (player) or player position (NPC)
-          if (this.arena.hasUpgrade('click')) {
+          if (this.upgrade(p.owner, 'click')) {
             const homeX = p.owner === 'player' ? this.arena.pointer.worldX : this.arena.player.x;
             const homeY = p.owner === 'player' ? this.arena.pointer.worldY : this.arena.player.y;
             const desiredAngle = Math.atan2(homeY - p.y, homeX - p.x);
@@ -1178,13 +1372,15 @@ export class EchoKit {
       p.y = Phaser.Math.Clamp(p.y, MARGIN, H - MARGIN);
 
       // Damage check — the whole crescent connects, not just its crest.
-      const enemy = p.owner === 'player' ? this.arena.npc : this.arena.player;
-      if (enemy.hp > 0 && shockwaveHits(p.x, p.y, Math.atan2(p.vy, p.vx), enemy.x, enemy.y)) {
-        enemy.takeDamage(this.shoutDamage(p.owner, p.bounceCount));
+      const enemy = this.foes(p.owner).find((f) => shockwaveHits(p.x, p.y, Math.atan2(p.vy, p.vx), f.x, f.y, 14 * Math.max(1, f.sizeMult), p.scale));
+      if (enemy) {
+        enemy.takeDamage(Math.round(this.shoutDamage(p.owner, p.bounceCount) * (p.scale < 1 ? ALPHA_SHOUT_DAMAGE : 1)));
+        // Found: the sound clings to their outline.
+        this.exposed.set(enemy, { owner: p.owner, until: time + EXPOSE_MS });
         this.arena.spawnHitFlash(enemy.x, enemy.y, ECHO.lilac);
         // The wavefront collapses on them, harder the further it had travelled to get there.
         const angle = Math.atan2(p.vy, p.vx);
-        this.fx(p.owner).boom(p.x, p.y, 46 + p.bounceCount * 6, {
+        this.fx(p.owner).boom(p.x, p.y, (46 + p.bounceCount * 6) * p.scale, {
           color: ECHO.lilac,
           arcs: 5 + p.bounceCount * 2,
           motes: 8 + p.bounceCount * 3,
@@ -1204,39 +1400,35 @@ export class EchoKit {
   /** Returns true if the guess correctly landed on the enemy (direct or AoE hit). */
   doGuess(tx: number, ty: number, owner: 'player' | 'npc'): boolean {
     const time = this.arena.scene.time.now;
-    const enemy = owner === 'player' ? this.arena.npc : this.arena.player;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-
-    const directDist = Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y);
-    const directHit = directDist <= (this.focus(owner, 'oracle') ? ORACLE_REACH : 35);
+    const caster = this.fighter(owner);
+    const enemy = nearest(this.foes(owner), tx, ty);
+    const dist = enemy ? Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y) : Infinity;
+    const directHit = dist <= (this.focus(owner, 'oracle') ? ORACLE_REACH : GUESS_DIRECT_R);
     const fx = this.fx(owner);
     const aim = Math.atan2(ty - caster.y, tx - caster.x);
     this.avatarFor(owner)?.play('sweep', aim);
 
     // The guess itself: a sonar wash thrown at a patch of dark, tight when it lands and loose
     // when it does not, so the shape alone tells you whether you were right.
-    const aoeR = directHit ? 44 : splashOf(caster, 72);
+    const aoeR = directHit ? 55 : splashOf(caster, GUESS_AOE_R);
     fx.sonar(tx, ty, aoeR, { pulses: directHit ? 4 : 2, color: directHit ? ECHO.ghost : ECHO.slate, duration: 640 });
+    this.arena.notifyAoe(owner, tx, ty, aoeR, this.guessDamage(owner, false));
 
-    if (directHit) {
-      // Direct hit — the dark peels back off them and an eye opens on the spot.
+    if (enemy && directHit) {
+      // Direct hit — the dark peels back off them.
       enemy.takeDamage(this.guessDamage(owner, true));
       this.arena.spawnHitFlash(enemy.x, enemy.y, ECHO.pale);
       fx.boom(enemy.x, enemy.y, 62, { color: ECHO.pale, arcs: 9, motes: 16 });
-      fx.eyeOpen(enemy.x, enemy.y - 34, 14, { color: ECHO.gold, duration: 780 });
-      this.arena.showFloatingText(caster.x, caster.y - 40, 'Vision', '#ffdd44');
       this.guessReveals.push({ x: enemy.x, y: enemy.y, expiresAt: time + 500 });
       if (owner === 'player') this.arena.recordMasteryStat('correctGuesses', 1);
       return true;
     }
 
     // AoE check
-    const aoeDist = Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y);
-    if (aoeDist <= aoeR && enemy.hp > 0) {
+    if (enemy && dist <= aoeR) {
       enemy.takeDamage(this.guessDamage(owner, false));
       this.arena.spawnHitFlash(enemy.x, enemy.y, ECHO.pale);
       fx.ring(enemy.x, enemy.y, 8, 44, ECHO.pale, 340, 18, 7);
-      fx.eyeOpen(enemy.x, enemy.y - 30, 10, { color: ECHO.pale, duration: 560 });
       this.guessReveals.push({ x: enemy.x, y: enemy.y, expiresAt: time + 500 });
       if (owner === 'player') this.arena.recordMasteryStat('correctGuesses', 1);
       return true;
@@ -1252,7 +1444,6 @@ export class EchoKit {
     }
     if (owner === 'player') {
       this.playerGuessSlowUntil = time + 3000;
-      this.arena.showFloatingText(caster.x, caster.y - 36, 'Disoriented!', '#ff8888');
     } else {
       this.npcGuessSlowUntil = time + 3000;
     }
@@ -1267,174 +1458,157 @@ export class EchoKit {
 
   // ── Lantern (R) ───────────────────────────────────────────────────────────
 
-  doLantern(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    const enemy = owner === 'player' ? this.arena.npc : this.arena.player;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const directDist = Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y);
-
+  doLantern(tx: number, ty: number, owner: Owner): void {
+    const caster = this.fighter(owner);
+    const enemy = this.foeAt(owner, tx, ty, 35);
     const fx = this.fx(owner);
-    if (directDist <= 35 && enemy.hp > 0) {
+    if (enemy) {
       // Summon an Echo of the enemy — sound torn off a body and left standing next to it.
       this.avatarFor(owner)?.play('punch', Math.atan2(ty - caster.y, tx - caster.x));
+      const side = enemy.x > this.arena.getSceneWidth() / 2 ? -46 : 46;
       fx.sonar(enemy.x, enemy.y, 70, { pulses: 3, color: ECHO.ghost, duration: 700 });
-      fx.tether(enemy.x, enemy.y, enemy.x + 40, enemy.y, ECHO.pale, 18);
-      this.spawnEchoSummon(enemy.x + 40, enemy.y, owner);
-      this.arena.showFloatingText(caster.x, caster.y - 40, 'Vision', '#ffdd44');
-    } else if (owner === 'player') {
-      // Toggle lantern
-      this.avatarFor(owner)?.play('flex');
-      if (this.playerLanternActive) {
-        this.playerLanternActive = false;
-        this.playerLanternHealAccum = 0;
-        this.playerLanternHealTextAccum = 0;
-        fx.motes(caster.x, caster.y, 8, { speed: 60, size: 2, life: 700, color: ECHO.gold });
-        this.arena.showFloatingText(caster.x, caster.y - 36, 'Lantern Off', '#aaaaff');
-      } else {
-        this.playerLanternActive = true;
-        this.playerLanternHp = caster.hp;
-        // Ignition burst: the wick catching, and the dark shoved back off it.
-        fx.flash(caster.x, caster.y - 30, 22, 19, ECHO.lamp);
-        fx.ring(caster.x, caster.y, 14, 120, ECHO.lamp, 520, 15, 8);
-        fx.motes(caster.x, caster.y - 26, 12, { speed: 80, size: 2.2, life: 900, color: ECHO.gold, drift: -30 });
-        this.arena.showFloatingText(caster.x, caster.y - 36, 'Lantern', '#ffffaa');
+      fx.tether(enemy.x, enemy.y, enemy.x + side, enemy.y, ECHO.pale, 18);
+      this.doubles.spawn(owner, this.arena.elementOf(enemy), enemy.x + side, enemy.y, this.upgrade(owner, 'r'), enemy.texture?.key);
+      return;
+    }
+    const l = this.sides[owner].lantern;
+    this.avatarFor(owner)?.play('flex');
+    if (l.on) {
+      l.on = false;
+      fx.motes(caster.x, caster.y, 8, { speed: 60, size: 2, life: 700, color: ECHO.gold });
+      return;
+    }
+    Object.assign(l, { on: true, hp: caster.hp, hits: 0, hitAt: 0, lastX: -999, lastY: -999 });
+    // Ignition burst: the wick catching, and the dark shoved back off it.
+    fx.flash(caster.x, caster.y - 30, 22, 19, ECHO.lamp);
+    fx.ring(caster.x, caster.y, 14, 120, ECHO.lamp, 520, 15, 8);
+    fx.motes(caster.x, caster.y - 26, 12, { speed: 80, size: 2.2, life: 900, color: ECHO.gold, drift: -30 });
+  }
+
+  /** The glass takes three shots, however hard they were. With R+ the light spills out behind it as it goes. */
+  private updateLantern(time: number, delta: number, owner: Owner): void {
+    for (let i = this.spills.length - 1; i >= 0; i--) if (time - this.spills[i].bornAt > SPILL_MS) this.spills.splice(i, 1);
+    const l = this.sides[owner].lantern;
+    if (!l.on) return;
+    const f = this.fighter(owner);
+    const fx = this.fx(owner);
+    if (f.hp < l.hp && time - l.hitAt >= LANTERN_HIT_GAP_MS) {
+      l.hits++;
+      l.hitAt = time;
+      this.arena.spawnHitFlash(f.x, f.y - 30, ECHO.lamp);
+      if (l.hits >= LANTERN_HITS || f.hp <= 0) {
+        l.on = false;
+        // The glass goes: one hard flash, then the light rushes away and the dark closes in.
+        fx.flash(f.x, f.y - 26, 26, 19, ECHO.lampCore);
+        fx.motes(f.x, f.y - 26, 16, { speed: 210, size: 2.4, life: 780, color: ECHO.gold, drift: 40 });
+        fx.ring(f.x, f.y, 90, 8, ECHO.umbra, 420, 15, 10);
+        return;
       }
-    } else {
-      this.npcLanternActive = !this.npcLanternActive;
-      fx.ring(caster.x, caster.y, 14, 100, ECHO.lamp, 460, 15, 7);
+      fx.motes(f.x, f.y - 28, 6, { speed: 130, size: 2, life: 480, color: ECHO.gold, drift: 40 });
+    }
+    l.hp = f.hp;
+    l.litMs += delta;
+    if (l.litMs >= 1000) {
+      l.litMs -= 1000;
+      if (owner === 'player') this.arena.recordMasteryStat('lanternHealed', 1);
+    }
+    if (this.upgrade(owner, 'r') && Math.hypot(f.x - l.lastX, f.y - l.lastY) >= SPILL_STEP) {
+      l.lastX = f.x;
+      l.lastY = f.y;
+      this.spills.push({ x: f.x, y: f.y, owner, bornAt: time, seed: Math.random() * 6 });
     }
   }
 
-  private spawnEchoSummon(x: number, y: number, owner: 'player' | 'npc'): void {
+  // ── Sonic whips and claws (right click) ──────────────────────────────────
+
+  private isLashed(owner: Owner, f: Fighter): boolean { return this.lashed.some((l) => l.f === f && l.owner === owner); }
+
+  /** Another set of welts round `f`, and five more seconds of them. */
+  private lash(owner: Owner, f: Fighter, n: number): void {
     const time = this.arena.scene.time.now;
-    const hpBar = new HealthBar(this.arena.scene, 25);
-    hpBar['graphics'].setDepth(17); // bump above fog
-    this.echoSummons.push({
-      hpBar, hp: 25, maxHp: 25, x, y, owner,
-      expiresAt: time + 10000, shootAccum: 0, lit: this.arena.hasUpgrade('r'),
-    });
+    let l = this.lashed.find((o) => o.f === f && o.owner === owner);
+    if (!l) this.lashed.push(l = { f, owner, until: 0, marks: [] });
+    l.until = time + LASH_MS;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = LASH_AREA * Math.sqrt(Math.random());
+      l.marks.push({ ox: Math.cos(a) * d, oy: Math.sin(a) * d, a: Math.random() * Math.PI, len: Phaser.Math.Between(26, 48), bornAt: time });
+    }
+    while (l.marks.length > 16) l.marks.shift();
   }
 
-  private updateEchoSummons(time: number, delta: number, isPlayer: boolean): void {
-    const player = this.arena.player;
-    const npc = this.arena.npc;
-    const W = this.arena.getSceneWidth();
-    const H = this.arena.getSceneHeight();
+  /** One lash, if the whip is ready and they are in reach. */
+  private whip(owner: Owner, f: Fighter, time: number): boolean {
+    const s = this.sides[owner];
+    const me = this.fighter(owner);
+    if (time < s.whipAt || Phaser.Math.Distance.Between(me.x, me.y, f.x, f.y) > WHIP_RANGE) return false;
+    s.whipAt = time + WHIP_MS;
+    s.swing = -s.swing;
+    this.fx(owner).whip(me.x, me.y, f.x, f.y, s.swing);
+    this.avatarFor(owner)?.play('sweep', Math.atan2(f.y - me.y, f.x - me.x), 220);
+    Sfx.playAt('whip', me.x, { volume: 0.4, rate: 1.25 });
+    f.takeDamage(WHIP_DAMAGE, { source: me, sourceX: me.x, sourceY: me.y });
+    this.arena.spawnHitFlash(f.x, f.y, ECHO.terrorHi);
+    this.lash(owner, f, 3);
+    if (owner === 'player') this.arena.broadcastMasteryCast('echo-whip');
+    return true;
+  }
 
-    for (let i = this.echoSummons.length - 1; i >= 0; i--) {
-      const s = this.echoSummons[i];
+  private clawReach(owner: Owner): number { return this.upgrade(owner, 'f') ? ALPHA_CLAW_REACH : CLAW_REACH; }
 
-      if (s.hp <= 0 || time > s.expiresAt) {
-        s.hpBar.destroy();
-        // It comes apart the way it was made: one last pulse and a scatter of motes.
-        this.fx(s.owner).ring(s.x, s.y, 6, 40, ECHO.slate, 380, 18, 6);
-        this.fx(s.owner).motes(s.x, s.y, 9, { speed: 90, size: 2, life: 620, color: ECHO.pale });
-        this.echoSummons.splice(i, 1);
-        continue;
-      }
-
-      // Summon chases the enemy of its owner
-      const target = s.owner === 'player' ? npc : player;
-      const dist = Phaser.Math.Distance.Between(s.x, s.y, target.x, target.y);
-      if (dist > 40) {
-        const speed = 80 * (delta / 1000);
-        const angle = Math.atan2(target.y - s.y, target.x - s.x);
-        s.x += Math.cos(angle) * speed;
-        s.y += Math.sin(angle) * speed;
-        s.x = Phaser.Math.Clamp(s.x, 36, W - 36);
-        s.y = Phaser.Math.Clamp(s.y, 36, H - 36);
-      }
-
-      s.hpBar.update(s.x, s.y, s.hp);
-
-      // Take incoming hits (simple proximity damage check from projectiles)
-      // Note: ArenaScene projectiles are Phaser physics objects; we check overlap manually
-      const projGroup = this.arena.projectiles;
-      for (const go of projGroup.getChildren()) {
-        const proj = go as Phaser.Physics.Arcade.Sprite & { isFromPlayer?: boolean };
-        if (!proj.active) continue;
-        // Summoned by player → vulnerable to NPC projectiles
-        const fromEnemy = s.owner === 'player' ? !proj.isFromPlayer : proj.isFromPlayer;
-        if (!fromEnemy) continue;
-        if (Phaser.Math.Distance.Between(proj.x, proj.y, s.x, s.y) <= 20) {
-          s.hp -= 8;
-          this.arena.spawnHitFlash(s.x, s.y, ECHO.lilac);
-          this.fx(s.owner).motes(s.x, s.y, 5, {
-            speed: 110, angle: Math.atan2(s.y - proj.y, s.x - proj.x), spread: 1, size: 2, life: 420,
-          });
-          proj.setActive(false).setVisible(false);
-        }
-      }
-
-      // Shoot toward enemy every 2s (slower than base)
-      if (isPlayer || s.owner === 'player') {
-        s.shootAccum += delta;
-        if (s.shootAccum >= 2000) {
-          s.shootAccum = 0;
-          this.fireSummonShot(s, target);
-        }
-      }
+  /** One swipe of the barrage. Whoever is lashed is torn open worse. */
+  private claw(owner: Owner, angle: number, time: number): void {
+    const s = this.sides[owner];
+    if (time < s.clawAt) return;
+    s.clawAt = time + CLAW_MS;
+    s.swing = -s.swing;
+    const me = this.fighter(owner);
+    const reach = this.clawReach(owner), alpha = this.upgrade(owner, 'f');
+    this.fx(owner).claws(me.x, me.y, angle, reach, s.swing, alpha);
+    this.avatarFor(owner)?.play('punch', angle, 140);
+    if (s.swing > 0) Sfx.playAt('slash', me.x, { volume: 0.3, rate: 1.6 });
+    this.arena.notifyAoe(owner, me.x + Math.cos(angle) * reach * 0.6, me.y + Math.sin(angle) * reach * 0.6, reach * 0.4, CLAW_DAMAGE);
+    for (const f of this.foes(owner)) {
+      const d = Phaser.Math.Distance.Between(me.x, me.y, f.x, f.y);
+      if (d > reach + 14 * Math.max(1, f.sizeMult)) continue;
+      const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(f.y - me.y, f.x - me.x) - angle));
+      if (d > 26 && off > CLAW_HALF) continue;
+      f.takeDamage(Math.round(CLAW_DAMAGE * (this.isLashed(owner, f) ? LASH_CLAW_MULT : 1)), { source: me, sourceX: me.x, sourceY: me.y });
+      this.arena.spawnHitFlash(f.x, f.y, ECHO.lilac);
+      if (alpha) this.lash(owner, f, 1);
+    }
+    if (owner === 'player' && time >= s.relayAt) {
+      s.relayAt = time + 320;
+      this.arena.broadcastMasteryCast('echo-claws');
     }
   }
 
-  private fireSummonShot(s: EchoSummon, target: Fighter): void {
-    if (target.hp <= 0) return;
-    const angle = Math.atan2(target.y - s.y, target.x - s.x);
-    const speed = 160; // 40% of typical ~400 speed
-    this.fx(s.owner).chirp(s.x, s.y, angle, { reach: 26, color: ECHO.slate, waves: 2, duration: 260 });
-    this.summonShots.push({
-      x: s.x, y: s.y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      owner: s.owner,
-      bornAt: this.arena.scene.time.now,
-    });
-  }
-
-  /** Summon shots are a plain sim so they can be painted with the rest of the air layer. */
-  private updateSummonShots(time: number, delta: number): void {
-    const dt = delta / 1000;
-    for (let i = this.summonShots.length - 1; i >= 0; i--) {
-      const p = this.summonShots[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      const target = p.owner === 'player' ? this.arena.npc : this.arena.player;
-      if (target.hp > 0 && Phaser.Math.Distance.Between(p.x, p.y, target.x, target.y) <= 24) {
-        target.takeDamage(5);
-        this.arena.spawnHitFlash(target.x, target.y, ECHO.slate);
-        this.fx(p.owner).ring(p.x, p.y, 4, 30, ECHO.slate, 300, 18, 5);
-        this.summonShots.splice(i, 1);
-        continue;
-      }
-      if (time - p.bornAt > 1300) this.summonShots.splice(i, 1);
+  /** The bot's held right button. */
+  private updateNpcHunt(time: number): void {
+    const { player, npc } = this.arena;
+    if (npc.netGhost || npc.hp <= 0 || player.hp <= 0 || npc.frozenUntil > time || npc.earthStunnedUntil > time) return;
+    if (this.npcBatFormActive && !this.npcBatAttach && time < this.npcClawUntil) this.claw('npc', Math.atan2(player.y - npc.y, player.x - npc.x), time);
+    else if (!this.npcBatFormActive && time < this.npcWhipUntil && time >= this.sides.npc.whipAt) {
+      // It has to keep the cursor on them as you do, and slips off now and then.
+      if (Math.random() < 0.25) this.sides.npc.whipAt = time + WHIP_MS;
+      else this.whip('npc', player, time);
     }
   }
 
-  private checkLanternShatter(time: number, isPlayer: boolean, _isNpc: boolean): void {
-    void time;
-    if (!isPlayer || !this.playerLanternActive) return;
-    const player = this.arena.player;
-    if (player.hp < this.playerLanternHp) {
-      // Took damage — shatter
-      this.playerLanternActive = false;
-      this.playerLanternHealAccum = 0;
-      this.playerLanternHealTextAccum = 0;
-      this.arena.showFloatingText(player.x, player.y - 40, 'Lantern Shattered!', '#ff8844');
-      this.arena.spawnHitFlash(player.x, player.y, ECHO.lamp);
-      // The glass goes: one hard flash, then the light rushes away and the dark closes in.
-      this.pfx.flash(player.x, player.y - 26, 26, 19, ECHO.lampCore);
-      this.pfx.motes(player.x, player.y - 26, 16, { speed: 210, size: 2.4, life: 780, color: ECHO.gold, drift: 40 });
-      this.pfx.ring(player.x, player.y, 90, 8, ECHO.umbra, 420, 15, 10);
+  /** Outlines, welts and dazzled eyes that have run out, or whose body has. */
+  private updateMarks(time: number): void {
+    for (const m of [this.exposed, this.flashed]) {
+      for (const [f, e] of m) if (time > e.until || !f.active || f.hp <= 0) m.delete(f);
     }
-    this.playerLanternHp = player.hp;
+    this.lashed = this.lashed.filter((l) => time < l.until && l.f.active && l.f.hp > 0);
+    for (const l of this.lashed) l.marks = l.marks.filter((m) => time - m.bornAt < LASH_MS);
   }
 
   // ── Bat Form (F) ──────────────────────────────────────────────────────────
 
   doBatForm(tx: number, ty: number, owner: 'player' | 'npc'): void {
     const time = this.arena.scene.time.now;
-    const enemy = owner === 'player' ? this.arena.npc : this.arena.player;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const directDist = Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y);
+    const caster = this.fighter(owner);
+    const enemy = this.foeAt(owner, tx, ty, 35);
     const fx = this.fx(owner);
     const aim = Math.atan2(ty - caster.y, tx - caster.x);
     this.avatarFor(owner)?.play('dash', aim);
@@ -1442,13 +1616,12 @@ export class EchoKit {
     fx.bats(caster.x, caster.y, 7, { speed: 230, angle: aim, spread: 1.5, size: 10, life: 620 });
     fx.ring(caster.x, caster.y, 10, 54, ECHO.umbra, 380, 15, 9);
 
-    if (directDist <= 35 && enemy.hp > 0) {
+    if (enemy) {
       // Attach mode — dash to enemy
       fx.dashTrail(caster.x, caster.y, enemy.x, enemy.y, { color: ECHO.mist });
       fx.tether(caster.x, caster.y, enemy.x, enemy.y, ECHO.terror, 17);
-      this.arena.showFloatingText(caster.x, caster.y - 40, 'Vision', '#ffdd44');
       if (owner === 'player') {
-        this.playerBatAttach = { targetRef: enemy, drainAccum: 0, endsAt: time + this.latchMs('player'), owner: 'player' };
+        this.playerBatAttach = { targetRef: enemy, nextBiteAt: time + BITE_MS, endsAt: time + this.latchMs('player'), owner: 'player' };
         caster.isInvincible = true;
         // Bug 1 fix: also show bat form visually during attach
         this.playerBatFormActive = true;
@@ -1459,7 +1632,7 @@ export class EchoKit {
           this.playerBatTracker = { targetRef: enemy, expiresAt: time + 8000, lastPingAt: time };
         }
       } else {
-        this.npcBatAttach = { targetRef: enemy, drainAccum: 0, endsAt: time + this.latchMs('npc'), owner: 'npc' };
+        this.npcBatAttach = { targetRef: enemy, nextBiteAt: time + BITE_MS, endsAt: time + this.latchMs('npc'), owner: 'npc' };
         caster.isInvincible = true;
         // Bug 1 fix (NPC mirror)
         this.npcBatFormActive = true;
@@ -1472,7 +1645,6 @@ export class EchoKit {
         this.playerBatFormActive = true;
         this.playerBatFormEndsAt = time + this.flightMs('player');
         caster.setScale(0.5);
-        this.arena.showFloatingText(caster.x, caster.y - 40, 'Bat Form!', '#ccccff');
         if (this.arena.hasUpgrade('f')) caster.setTint(0x888888);
       } else {
         this.npcBatFormActive = true;
@@ -1484,15 +1656,28 @@ export class EchoKit {
 
   private updateBatForm(time: number, owner: 'player' | 'npc'): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const enemy = owner === 'player' ? this.arena.npc : this.arena.player;
-    const attach = owner === 'player' ? this.playerBatAttach : this.npcBatAttach;
+    const attach = this.attachOf(owner);
+    const s = this.sides[owner];
 
     // Handle attach
     if (attach) {
       const target = attach.targetRef;
-      if (target.hp <= 0 || time > attach.endsAt) {
-        // Detach
-        caster.isInvincible = false;
+      // Every half second a mouthful of them becomes a mouthful of you.
+      if (target.hp > 0 && time >= attach.nextBiteAt) {
+        attach.nextBiteAt += BITE_MS;
+        const bite = this.focus(owner, 'vampire') ? VAMPIRE_DRAIN : BITE;
+        target.takeDamage(bite, { source: caster, sourceX: caster.x, sourceY: caster.y, dot: true });
+        this.arena.healCaster(owner, bite);
+        this.arena.spawnHitFlash(target.x, target.y, ECHO.terror);
+        // Each pull drags a thread of them back toward the thing on their shoulder.
+        this.fx(owner).motes(target.x, target.y, 4, {
+          speed: 70, angle: Math.atan2(caster.y - target.y, caster.x - target.x),
+          spread: 0.7, size: 2, life: 380, color: ECHO.terrorHi, drift: 0,
+        });
+      }
+      if (target.hp <= 0 || !target.active || time > attach.endsAt) {
+        // Detach, still untouchable for a moment.
+        s.safeUntil = time + LATCH_SAFE_MS;
         if (owner === 'player') {
           this.playerBatAttach = null;
           this.playerBatFormActive = false; // Bug 1 fix
@@ -1505,6 +1690,7 @@ export class EchoKit {
         return;
       }
 
+      caster.isInvincible = true;
       // Move toward target
       const dist = Phaser.Math.Distance.Between(caster.x, caster.y, target.x, target.y);
       if (dist > 8) {
@@ -1516,111 +1702,116 @@ export class EchoKit {
         body.setVelocity(0, 0);
       }
 
-      // Drain HP every 0.5s
-      attach.drainAccum += 16; // approximate delta; update() calls every frame ~16ms
-      if (attach.drainAccum >= 500) {
-        attach.drainAccum -= 500;
-        if (target.hp > 0) {
-          const vampire = this.focus(owner, 'vampire');
-          target.takeDamage(vampire ? VAMPIRE_DRAIN : 3);
-          if (vampire) this.arena.healCaster(owner, VAMPIRE_DRAIN);
-          this.arena.spawnHitFlash(target.x, target.y, ECHO.terror);
-          // Each pull drags a thread of them back toward the thing on their shoulder.
-          this.fx(owner).motes(target.x, target.y, 4, {
-            speed: 70, angle: Math.atan2(caster.y - target.y, caster.x - target.x),
-            spread: 0.7, size: 2, life: 380, color: ECHO.terrorHi, drift: 0,
-          });
-        }
-      }
       return;
+    }
+
+    if (s.safeUntil > 0) {
+      const on = time < s.safeUntil;
+      if (on || !(owner === 'npc' && this.npcDash)) caster.isInvincible = on;
+      if (!on) s.safeUntil = 0;
     }
 
     // Handle bat form timeout
     const batActive = owner === 'player' ? this.playerBatFormActive : this.npcBatFormActive;
     if (batActive && time > (owner === 'player' ? this.playerBatFormEndsAt : this.npcBatFormEndsAt)) {
-      caster.setScale(1.0);
-      caster.clearTint();
-      // The flock lands and puts itself back together.
-      this.fx(owner).bats(caster.x, caster.y, 6, { speed: 130, size: 9, life: 480 });
-      this.fx(owner).ring(caster.x, caster.y, 46, 8, ECHO.mist, 340, 15, 8);
-      if (owner === 'player') {
-        this.playerBatFormActive = false;
-        this.arena.showFloatingText(caster.x, caster.y - 36, 'Returned', '#aaaaff');
-      } else {
-        this.npcBatFormActive = false;
-      }
+      this.foldWings(owner);
     }
 
     // Speed boost is applied via getPlayerSpeedMult(), read by ArenaScene; invincibility during
     // the attach is on the Fighter. The stance tells themselves are EchoAura 'bat' / 'drain'.
   }
 
+  /** Out of bat form: time up, or F again. */
+  private foldWings(owner: Owner): void {
+    if (!this.isBat(owner) || this.attachOf(owner)) return;
+    const f = this.fighter(owner);
+    f.setScale(1.0);
+    f.clearTint();
+    // The flock lands and puts itself back together.
+    this.fx(owner).bats(f.x, f.y, 6, { speed: 130, size: 9, life: 480 });
+    this.fx(owner).ring(f.x, f.y, 46, 8, ECHO.mist, 340, 15, 8);
+    if (owner === 'player') { this.playerBatFormActive = false; this.playerBatFormEndsAt = 0; }
+    else { this.npcBatFormActive = false; this.npcBatFormEndsAt = 0; }
+  }
+
   // ── Eclipse (Q) ───────────────────────────────────────────────────────────
 
-  doEclipse(tx: number, ty: number, owner: 'player' | 'npc'): void {
+  doEclipse(tx: number, ty: number, owner: Owner): void {
     const time = this.arena.scene.time.now;
-    const enemy = owner === 'player' ? this.arena.npc : this.arena.player;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const directDist = Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y);
+    const caster = this.fighter(owner);
+    const enemy = this.foeAt(owner, tx, ty, 35);
     const W = this.arena.getSceneWidth();
     const H = this.arena.getSceneHeight();
+    const plus = this.upgrade(owner, 'q');
 
     const fx = this.fx(owner);
     this.avatarFor(owner)?.play('raise', Math.atan2(ty - caster.y, tx - caster.x), 1100);
 
-    if (directDist <= 35 && enemy.hp > 0) {
+    // Either way the blooms drink it: bigger, and out for themselves.
+    for (const b of owner === 'player' ? this.playerBlossoms : this.npcBlossoms) {
+      b.flourishUntil = time + FLOURISH_MS;
+      b.charge = 1;
+      b.flat = false;
+      fx.sonar(b.x, b.y, 60, { pulses: 2, color: ECHO.lamp, duration: 700 });
+    }
+
+    if (enemy) {
       // Line bombs — eight standing waves strung across the arena, each announcing itself.
-      this.arena.showFloatingText(caster.x, caster.y - 40, 'Vision', '#ffdd44');
+      // With Q+ most of them cross where you pointed instead of anywhere at all.
       fx.channelCharge(caster.x, caster.y, 60, 600, { color: ECHO.ghost, depth: 18 });
-      for (let i = 0; i < 8; i++) {
-        const cx = Phaser.Math.Between(80, W - 80);
-        const cy = Phaser.Math.Between(80, H - 80);
+      const len = Math.sqrt(W * W + H * H);
+      for (let i = 0; i < LINES; i++) {
         const angle = Math.random() * Math.PI * 2;
-        const len = Math.sqrt(W * W + H * H);
+        let cx = Phaser.Math.Between(80, W - 80), cy = Phaser.Math.Between(80, H - 80);
+        if (plus && i < LINES_AT_CURSOR) {
+          // Two run straight through it; the rest close in either side.
+          const off = (i % 2 ? 1 : -1) * (i < 2 ? Phaser.Math.Between(0, 20) : Phaser.Math.Between(40, 130));
+          cx = tx - Math.sin(angle) * off;
+          cy = ty + Math.cos(angle) * off;
+        }
         this.arena.scene.time.delayedCall(i * 60, () =>
           fx.chirp(cx, cy, angle, { reach: 60, spread: 1.1, color: ECHO.ghost, duration: 400 }));
-        this.eclipseLines.push({ cx, cy, angle, len, detonateAt: time + 3000, owner });
+        // Long enough to cross the arena from wherever its middle landed.
+        this.eclipseLines.push({ cx, cy, angle, len: len * 2, detonateAt: time + 3000, owner });
       }
-    } else {
-      // Reveal mode — the dark is torn off the whole room at once.
-      this._eclipseRevealActive = true;
-      this.eclipseRevealUntil = time + 4000;
-      this.eclipseRevealNpcChangeDirAt = 0; // force immediate direction change
-      fx.sonar(caster.x, caster.y, Math.hypot(W, H) * 0.6, { pulses: 4, color: ECHO.lamp, duration: 1400 });
-      fx.flash(caster.x, caster.y, 60, 19, ECHO.white);
-      fx.bats(caster.x, caster.y, 12, { speed: 340, size: 11, life: 900 });
-      fx.eyeOpen(enemy.x, enemy.y - 36, 16, { color: ECHO.terror, duration: 900 });
-      this.arena.scene.cameras.main.shake(160, 0.004);
-      this.arena.showFloatingText(caster.x, caster.y - 36, 'Total Eclipse!', '#ffffaa');
-      // Bug 2 fix: actually scramble enemy aim via the standard offset channel
-      enemy.aimOffsetBonusDeg = 90;
-      enemy.aimOffsetBonusUntil = time + 4000;
-      // Q+ Hypersense: for the 4s reveal you auto-dodge incoming attacks (see ArenaScene).
-      if (owner === 'player' && this.arena.hasUpgrade('q')) {
-        this.playerHypersenseUntil = time + 4000;
-        this.arena.showFloatingText(caster.x, caster.y - 54, '👁 Hypersense!', '#aaddff');
-      }
+      return;
     }
+
+    // Reveal mode — the dark is torn off the whole room at once, and into their eyes.
+    if (owner === 'player' || !plus) {
+      this._eclipseRevealActive = true;
+      this.eclipseRevealUntil = time + FLASH_MS;
+    }
+    fx.sonar(caster.x, caster.y, Math.hypot(W, H) * 0.6, { pulses: 4, color: ECHO.lamp, duration: 1400 });
+    fx.flash(caster.x, caster.y, 60, 19, ECHO.white);
+    fx.bats(caster.x, caster.y, 12, { speed: 340, size: 11, life: 900 });
+    this.arena.scene.cameras.main.shake(160, 0.004);
+    // An ally's eclipse, replayed in an Invasion, is not aimed at you.
+    if (owner === 'npc' && this.arena.isInvasion) return;
+    for (const f of this.foes(owner)) {
+      this.flashed.set(f, { owner, until: time + FLASH_MS });
+      f.aimOffsetBonusDeg = 90;
+      f.aimOffsetBonusUntil = time + FLASH_MS;
+    }
+    // Q+: and when the glare fades, all they have is your little circle.
+    if (plus) this.sides[owner === 'player' ? 'npc' : 'player'].darkUntil = time + FLASH_MS;
   }
 
-  private updateEclipseLines(time: number, isPlayer: boolean): void {
-    const player = this.arena.player;
-    const npc = this.arena.npc;
+  private updateEclipseLines(time: number): void {
 
     for (let i = this.eclipseLines.length - 1; i >= 0; i--) {
       const l = this.eclipseLines[i];
       if (time >= l.detonateAt) {
         // Detonate — point-to-line-segment distance check
-        const enemy = l.owner === 'player' ? npc : player;
         const ax = l.cx - Math.cos(l.angle) * l.len / 2;
         const ay = l.cy - Math.sin(l.angle) * l.len / 2;
         const bx = l.cx + Math.cos(l.angle) * l.len / 2;
         const by = l.cy + Math.sin(l.angle) * l.len / 2;
         const ddx = bx - ax, ddy = by - ay;
         const lenSq = ddx * ddx + ddy * ddy;
-        const tt = lenSq > 0 ? Math.max(0, Math.min(1, ((enemy.x - ax) * ddx + (enemy.y - ay) * ddy) / lenSq)) : 0;
-        const closestDist = Phaser.Math.Distance.Between(enemy.x, enemy.y, ax + tt * ddx, ay + tt * ddy);
-        if (enemy.hp > 0 && closestDist <= 35) {
+        for (const enemy of this.foes(l.owner)) {
+          const tt = Phaser.Math.Clamp(((enemy.x - ax) * ddx + (enemy.y - ay) * ddy) / lenSq, 0, 1);
+          if (Phaser.Math.Distance.Between(enemy.x, enemy.y, ax + tt * ddx, ay + tt * ddy) > 35) continue;
           enemy.takeDamage(60);
           this.arena.spawnHitFlash(enemy.x, enemy.y, ECHO.white);
         }
@@ -1628,8 +1819,8 @@ export class EchoKit {
         // Detonation: the standing wave lets go all along its length. Q+ lines hold their
         // afterimage a full two seconds longer, so the upgrade is visibly a bigger event.
         const fx = this.fx(l.owner);
-        const lingering = this.arena.hasUpgrade('q') && l.owner === 'player';
-        const blasts = lingering ? 9 : 6;
+        const lingering = this.upgrade(l.owner, 'q');
+        const blasts = lingering ? 18 : 12;
         for (let k = 0; k < blasts; k++) {
           const u = (k + 0.5) / blasts;
           const px = ax + ddx * u, py = ay + ddy * u;
@@ -1644,120 +1835,6 @@ export class EchoKit {
         this.arena.scene.cameras.main.shake(lingering ? 200 : 120, lingering ? 0.006 : 0.003);
         this.eclipseLines.splice(i, 1);
         continue;
-      }
-    }
-    void isPlayer; // suppress unused warning
-  }
-
-  private updateNpcEclipseRandom(time: number): void {
-    if (!this._eclipseRevealActive || time >= this.eclipseRevealUntil) return;
-    if (time >= this.eclipseRevealNpcChangeDirAt) {
-      this.eclipseRevealNpcRandomDir = Math.random() * Math.PI * 2;
-      this.eclipseRevealNpcChangeDirAt = time + Phaser.Math.Between(400, 800);
-    }
-  }
-
-  /** Returns random aim direction during eclipse reveal, or null otherwise. */
-  getEclipseNpcAimDir(): { x: number; y: number } | null {
-    if (!this._eclipseRevealActive) return null;
-    const time = this.arena.scene.time.now;
-    if (time >= this.eclipseRevealUntil) return null;
-    const npc = this.arena.npc;
-    const dist = 300;
-    return {
-      x: npc.x + Math.cos(this.eclipseRevealNpcRandomDir) * dist,
-      y: npc.y + Math.sin(this.eclipseRevealNpcRandomDir) * dist,
-    };
-  }
-
-  // ── Psychic Eyes (E+/Q+) ─────────────────────────────────────────────────
-
-  private spawnPsychicEye(): void {
-    if (this.playerEyes.length >= 5) {
-      this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 36, '(max)', '#888888');
-      return;
-    }
-    const player = this.arena.player;
-    this.pfx.eyeOpen(player.x, player.y - 24, 11, { color: ECHO.pale, duration: 520 });
-    this.playerEyes.push({
-      angleOffset: Math.random() * Math.PI * 2,
-      x: player.x, y: player.y - 24,
-    });
-  }
-
-  private updateEyes(time: number): void {
-    if (this.playerEyes.length === 0) return;
-    const player = this.arena.player;
-    for (const eye of this.playerEyes) {
-      eye.x = player.x + Math.cos(time / 600 + eye.angleOffset) * 26;
-      eye.y = player.y + Math.sin(time / 600 + eye.angleOffset) * 26;
-    }
-  }
-
-  // Public: called from ArenaScene dodge handler
-  tryConsumeEyeForDodge(x: number, y: number, dx: number, dy: number): void {
-    if (this.playerEyes.length === 0) return;
-    if (!this.arena.hasUpgrade('e') && !this.arena.hasUpgrade('q')) return;
-    const eye = this.playerEyes.shift()!;
-    this.pfx.flash(eye.x, eye.y, 12, 19, ECHO.lamp);
-    const time = this.arena.scene.time.now;
-    const totalDist = 520 * 0.28;
-    const pts: { x: number; y: number }[] = [];
-    for (let i = 0; i <= 6; i++) {
-      pts.push({ x: x + dx * totalDist * (i / 6), y: y + dy * totalDist * (i / 6) });
-    }
-    this.pfx.dashTrail(x, y, pts[6].x, pts[6].y, { color: ECHO.lamp, width: 12 });
-    this.playerLightTrails.push({ pts, expiresAt: time + 3000, lastTickAt: 0 });
-  }
-
-  private updateLightTrails(time: number): void {
-    const npc = this.arena.npc;
-    for (let i = this.playerLightTrails.length - 1; i >= 0; i--) {
-      const trail = this.playerLightTrails[i];
-      if (time > trail.expiresAt) {
-        this.playerLightTrails.splice(i, 1);
-        continue;
-      }
-
-      // Damage tick every 800 ms
-      if (time - trail.lastTickAt >= 800) {
-        trail.lastTickAt = time;
-        if (npc.hp > 0) {
-          let hit = false;
-          for (let j = 0; j < trail.pts.length - 1 && !hit; j++) {
-            const ax = trail.pts[j].x, ay = trail.pts[j].y;
-            const bx = trail.pts[j + 1].x, by = trail.pts[j + 1].y;
-            const ddx = bx - ax, ddy = by - ay;
-            const lenSq = ddx * ddx + ddy * ddy;
-            const t = lenSq > 0 ? Math.max(0, Math.min(1, ((npc.x - ax) * ddx + (npc.y - ay) * ddy) / lenSq)) : 0;
-            const closestDist = Phaser.Math.Distance.Between(npc.x, npc.y, ax + t * ddx, ay + t * ddy);
-            if (closestDist <= 14) {
-              npc.takeDamage(8, { source: trail, sourceX: ax + t * ddx, sourceY: ay + t * ddy, dot: true });
-              this.arena.spawnHitFlash(npc.x, npc.y, ECHO.lamp);
-              this.pfx.ring(npc.x, npc.y, 6, 34, ECHO.lamp, 320, 18, 6);
-              this.arena.showFloatingText(npc.x, npc.y - 24, 'Light', '#ffffaa');
-              hit = true;
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // ── Lantern Heal (R+) ────────────────────────────────────────────────────
-
-  private updateLanternHeal(delta: number): void {
-    if (!this.playerLanternActive || !this.arena.hasUpgrade('r')) return;
-    this.playerLanternHealAccum += delta;
-    if (this.playerLanternHealAccum >= 200) {
-      this.playerLanternHealAccum -= 200;
-      this.arena.healCaster('player', 1);
-      this.arena.recordMasteryStat('lanternHealed', 1);
-      this.playerLanternHealTextAccum += 200;
-      if (this.playerLanternHealTextAccum >= 1000) {
-        this.playerLanternHealTextAccum -= 1000;
-        const player = this.arena.player;
-        this.arena.showFloatingText(player.x, player.y - 42, '+1 ❤', '#88ff88');
       }
     }
   }
@@ -1775,8 +1852,6 @@ export class EchoKit {
       t.lastPingAt = time;
       // A tagged target answers the sound whether they like it or not.
       this.pfx.sonar(t.targetRef.x, t.targetRef.y, 42, { pulses: 2, color: ECHO.biolum, duration: 620 });
-      this.pfx.eyeOpen(t.targetRef.x, t.targetRef.y - 30, 8, { color: ECHO.biolum, duration: 520 });
-      this.arena.showFloatingText(t.targetRef.x, t.targetRef.y - 28, 'ping', '#44ff66');
     }
   }
 
@@ -1801,22 +1876,24 @@ export class EchoKit {
     }
 
     // A cast is a much louder disturbance than a footstep — it always registers.
-    if (this.arena.npcCastId && enemy.hp > 0) {
+    if (this.arena.npcCastId && enemy.active && enemy.hp > 0) {
       this.vibeArcs.push({ quadrant: this.quadrantOf(enemy.x, enemy.y), bornAt: time, strong: true });
     }
 
     if (time >= this.vibeNextSampleAt) {
       this.vibeNextSampleAt = time + 90;
-      const moved = Phaser.Math.Distance.Between(this.vibeLastEnemyX, this.vibeLastEnemyY, enemy.x, enemy.y);
-      // First sample of the match just seeds the baseline — a spawn is not a footstep.
-      if (this.vibeLastEnemyX !== 0 || this.vibeLastEnemyY !== 0) {
-        if (moved > 6 && enemy.hp > 0 && time >= this.vibeNextMoveArcAt) {
-          this.vibeNextMoveArcAt = time + 220;
-          this.vibeArcs.push({ quadrant: this.quadrantOf(enemy.x, enemy.y), bornAt: time, strong: false });
-        }
+      const foes = this.foes('player');
+      for (const f of foes) {
+        const last = this.vibeLast.get(f);
+        // The first sample of a body just seeds the baseline — a spawn is not a footstep.
+        this.vibeLast.set(f, { x: f.x, y: f.y });
+        if (!last || Phaser.Math.Distance.Between(last.x, last.y, f.x, f.y) <= 6) continue;
+        const q = this.quadrantOf(f.x, f.y);
+        if (time < this.vibeNextMoveArcAt[q]) continue;
+        this.vibeNextMoveArcAt[q] = time + 220;
+        this.vibeArcs.push({ quadrant: q, bornAt: time, strong: false });
       }
-      this.vibeLastEnemyX = enemy.x;
-      this.vibeLastEnemyY = enemy.y;
+      for (const f of this.vibeLast.keys()) if (!foes.includes(f)) this.vibeLast.delete(f);
     }
 
     const player = this.arena.player;
@@ -1824,14 +1901,10 @@ export class EchoKit {
     g.clear();
     for (let i = this.vibeArcs.length - 1; i >= 0; i--) {
       const arc = this.vibeArcs[i];
-      const life = arc.strong ? 700 : 420;
-      const t = (time - arc.bornAt) / life;
+      const t = (time - arc.bornAt) / (arc.strong ? VIBE_CAST_MS : VIBE_STEP_MS);
       if (t >= 1) { this.vibeArcs.splice(i, 1); continue; }
-      const fade = 1 - t;
-      const mid = arc.quadrant * (Math.PI / 2);
-      const half = Phaser.Math.DegToRad(arc.strong ? 42 : 32);
-      const radius = (arc.strong ? 40 : 34) + t * (arc.strong ? 9 : 5);
-      EchoFx.drawVibeArc(g, this.pcol, player.x, player.y, mid, half, radius, arc.strong, fade);
+      EchoFx.drawVibeArc(g, this.pcol, player.x, player.y, arc.quadrant * (Math.PI / 2),
+        Phaser.Math.DegToRad(arc.strong ? 42 : 32), (arc.strong ? 40 : 34) + t * (arc.strong ? 9 : 5), arc.strong, 1 - t);
     }
   }
 
@@ -1913,7 +1986,7 @@ export class EchoKit {
     if (!this.viewing) return;
 
     // Click — spit a bullet from the bloom toward the cursor.
-    if (pointer.isDown && !this._prevPointerDown) this.fireBloomBullet(time, mx, my, 'player');
+    if (pointer.leftButtonDown() && !this._prevPointerDown) this.fireBloomBullet(time, mx, my, 'player');
 
     // Right-click — hop to the next bloom.
     const rightDown = pointer.rightButtonDown();
@@ -1934,16 +2007,13 @@ export class EchoKit {
   /** Aimed straight at an enemy: a terror bloom erupts out of them. Otherwise: launch a seed. */
   private castBloom(tx: number, ty: number, owner: 'player' | 'npc'): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const enemy = owner === 'player' ? this.arena.npc : this.arena.player;
+    const enemy = this.foeAt(owner, tx, ty, 35);
 
-    if (enemy.hp > 0 && Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y) <= 35) {
+    if (enemy) {
       this.avatarFor(owner)?.play('slam', Math.atan2(ty - caster.y, tx - caster.x));
       // Something erupts out of them: a hard flash, thorn-red petals thrown clear, and a mark.
       this.fx(owner).boom(enemy.x, enemy.y, 58, { color: ECHO.terror, arcs: 8, motes: 14 });
-      this.fx(owner).eyeOpen(enemy.x, enemy.y, 15, { color: ECHO.terror, duration: 760 });
       this.plantBlossom('terror', enemy.x, enemy.y, owner, enemy);
-      this.arena.showFloatingText(caster.x, caster.y - 40, 'Vision', '#ffdd44');
-      this.arena.showFloatingText(enemy.x, enemy.y - 34, '🌺 TERROR BLOOM', '#ff5566');
       return;
     }
 
@@ -1985,6 +2055,10 @@ export class EchoKit {
       owner,
       weakenApplied: false,
       swaySeed: Math.random() * Math.PI * 2,
+      charge: 1,
+      flat: false,
+      flourishUntil: 0,
+      nextShotAt: 0,
     };
     if (kind === 'terror' && host) {
       host.outgoingDamageMult *= TERROR_WEAKEN_MULT;
@@ -2096,6 +2170,12 @@ export class EchoKit {
     if (!b) return;
     if (owner === 'player') this.lastBloomShotAt = time;
 
+    this.spit(b, tx, ty, time);
+    if (owner === 'player') this.arena.broadcastMasteryCast('echo-bloom-shot');
+  }
+
+  private spit(b: Blossom, tx: number, ty: number, time: number): void {
+    const owner = b.owner;
     const angle = Math.atan2(ty - b.y, tx - b.x);
     this.fx(owner).chirp(b.x, b.y, angle, {
       reach: 22, color: b.kind === 'terror' ? ECHO.terror : ECHO.pale, waves: 2, duration: 240,
@@ -2109,7 +2189,13 @@ export class EchoKit {
       owner,
       bornAt: time,
     });
-    if (owner === 'player') this.arena.broadcastMasteryCast('echo-bloom-shot');
+  }
+
+  /** 1, or up to `FLOURISH_SIZE` while it flourishes, swelling and settling at the ends. */
+  private bloomSize(b: Blossom, time: number): number {
+    const left = b.flourishUntil - time;
+    if (left <= 0) return 1;
+    return 1 + (FLOURISH_SIZE - 1) * Phaser.Math.Clamp(Math.min((FLOURISH_MS - left) / 400, left / 600), 0, 1);
   }
 
   private updateBloomSeeds(time: number, delta: number): void {
@@ -2125,8 +2211,8 @@ export class EchoKit {
       s.trail.push({ x: s.x, y: s.y });
       if (s.trail.length > 8) s.trail.shift();
 
-      const enemy = s.owner === 'player' ? this.arena.npc : this.arena.player;
-      if (enemy.hp > 0 && Phaser.Math.Distance.Between(s.x, s.y, enemy.x, enemy.y) <= 26) {
+      const enemy = this.foeAt(s.owner, s.x, s.y, 26);
+      if (enemy) {
         this.fx(s.owner).ring(enemy.x, enemy.y, 6, 40, ECHO.pale, 360, 18, 6);
         this.plantBlossom('echo', enemy.x, enemy.y, s.owner, enemy);
         this.bloomSeeds.splice(i, 1);
@@ -2163,7 +2249,7 @@ export class EchoKit {
     g.fillCircle(s.x, s.y, 2.6);
   }
 
-  private updateBlossoms(time: number): void {
+  private updateBlossoms(time: number, delta: number): void {
     for (const owner of ['player', 'npc'] as const) {
       const list = owner === 'player' ? this.playerBlossoms : this.npcBlossoms;
       for (let i = list.length - 1; i >= 0; i--) {
@@ -2185,6 +2271,21 @@ export class EchoKit {
             b.y = b.host.y + b.offY;
           }
         }
+        // The cell runs down while you look through it and fills while you do not.
+        if (this.isViewedBlossom(b)) {
+          b.charge = Math.max(0, b.charge - delta / BLOOM_CELL_MS);
+          if (b.charge === 0) b.flat = true;
+        } else {
+          b.charge = Math.min(1, b.charge + delta / BLOOM_REFILL_MS);
+          if (b.charge >= BLOOM_RELIGHT) b.flat = false;
+        }
+        if (time < b.flourishUntil && time >= b.nextShotAt) {
+          const f = nearest(this.foes(owner), b.x, b.y);
+          if (f && Phaser.Math.Distance.Between(b.x, b.y, f.x, f.y) <= FLOURISH_RANGE) {
+            b.nextShotAt = time + FLOURISH_SHOT_MS;
+            this.spit(b, f.x, f.y, time);
+          }
+        }
       }
     }
   }
@@ -2201,7 +2302,8 @@ export class EchoKit {
     const petals = terror ? 7 : 6;
     const age = time - b.bornAt;
     const grow = Phaser.Math.Clamp(age / 420, 0, 1);
-    const scale = (0.35 + 0.65 * grow) * (active ? 1.18 : 1);
+    const size = this.bloomSize(b, time);
+    const scale = (0.35 + 0.65 * grow) * (active ? 1.18 : 1) * size;
     const life = b.expiresAt === Infinity ? 1 : Phaser.Math.Clamp((b.expiresAt - time) / 1500, 0, 1);
     const alpha = 0.35 + 0.65 * life;
 
@@ -2215,6 +2317,15 @@ export class EchoKit {
         g.strokeCircle(b.x, b.y, 24 * scale);
       }
       return;
+    }
+
+    if (size > 1) {
+      // In flourish: a crown of longer, paler petals stands up behind the usual ones.
+      const k = (size - 1) / (FLOURISH_SIZE - 1);
+      for (let i = 0; i < petals; i++) {
+        echoChirpLayered(g, tint, b.x, b.y, ((i + 0.5) / petals) * Math.PI * 2 + time / 2400, 25 * scale, 0.32, 13 * scale,
+          terror ? ECHO.terrorHi : ECHO.lamp, 0.55 * k * alpha, 3, i, false);
+      }
     }
 
     g.fillStyle(tint(ECHO.voidBlack), 0.4 * alpha);
@@ -2308,12 +2419,12 @@ export class EchoKit {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
-      const caster = p.owner === 'player' ? this.arena.player : this.arena.npc;
-      const enemy = p.owner === 'player' ? this.arena.npc : this.arena.player;
+      const caster = this.fighter(p.owner);
+      const enemy = this.foeAt(p.owner, p.x, p.y, 24);
       let done = false;
 
       const color = p.kind === 'terror' ? TERROR_BLOOM_COLOR : ECHO_BLOOM_COLOR;
-      if (enemy.hp > 0 && Phaser.Math.Distance.Between(p.x, p.y, enemy.x, enemy.y) <= 24) {
+      if (enemy) {
         enemy.takeDamage(p.damage);
         this.arena.spawnHitFlash(enemy.x, enemy.y, color);
         this.fx(p.owner).ring(p.x, p.y, 4, 30, color, 300, 18, 6);
@@ -2368,6 +2479,14 @@ export class EchoKit {
   }
 
   // ── NPC dispatchers ───────────────────────────────────────────────────────
+
+  /** Online: one of the remote player's lashes or swipes, or their F again. */
+  replayHunt(id: string, tx: number, ty: number): void {
+    const npc = this.arena.npc, time = this.arena.scene.time.now;
+    if (id === 'echo-fold') this.foldWings('npc');
+    else if (id === 'echo-claws') { this.sides.npc.clawAt = 0; this.claw('npc', Math.atan2(ty - npc.y, tx - npc.x), time); }
+    else if (id === 'echo-whip') { this.sides.npc.whipAt = 0; this.whip('npc', this.arena.player, time); }
+  }
 
   /** Online: the remote echo player planted a bloom (seed or terror). */
   doNpcEchoBloom(tx: number, ty: number): void {

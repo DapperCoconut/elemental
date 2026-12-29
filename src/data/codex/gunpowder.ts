@@ -44,6 +44,13 @@ const gunpowder: ElementCodex = {
         { tag: 'damage', label: 'Bayonet', detail: '12 damage within 64px in front of you, once every 0.45s, only while reloading.' },
         { tag: 'cost', label: 'Fumbling', detail: 'Each bayonet thrust sets the reload back 0.7s.' },
       ],
+      upgrade: {
+        basics: 'You carry a pistol too. When the musket is empty, the click fires the pistol, and only when both are empty is it the bayonet.',
+        effects: [
+          { tag: 'damage', label: 'Pistol', detail: '12 damage, piercing, at 960 px/s.' },
+          { tag: 'utility', label: 'Its own reload', detail: '2 seconds. Bayonet thrusts do not set it back, and it reloads alongside the musket.' },
+        ],
+      },
       notes: ['Landing musket balls is the mastery\'s Dead Eye requirement — 50 hits.'],
     },
 
@@ -62,6 +69,14 @@ const gunpowder: ElementCodex = {
         { tag: 'movement', label: 'Wall blast', detail: 'Hit the wall: 14 damage in 90px around the impact and you are launched backwards at 760 px/s for 0.3s.' },
         { tag: 'utility', label: 'Availability', detail: '8s cooldown.' },
       ],
+      upgrade: {
+        basics: 'Powder burns before it is gone. The first damage a powdered enemy takes lights it, and every hit while it burns explodes.',
+        effects: [
+          { tag: 'debuff', label: 'Lit', detail: 'Any damage lights it, a burn included. No explosion yet.' },
+          { tag: 'damage', label: 'Burning', detail: '3 seconds. Each hit of 3 or more damage sets off an 18-damage explosion in 140px, at most once every 0.5s.' },
+          { tag: 'cost', label: 'Burnt off', detail: 'When the 3 seconds are up there is no powder left.' },
+        ],
+      },
       notes: ['Setting off powdered enemies is the mastery\'s Powder Keg requirement — 40 explosions.'],
     },
 
@@ -79,22 +94,37 @@ const gunpowder: ElementCodex = {
         { tag: 'utility', label: 'Timing', detail: 'First shot 0.9s after placing; each shell is in the air for 1.1s with its landing spot marked.' },
         { tag: 'utility', label: 'Re-aim', detail: 'Hold R (0.32s) to move every mortar\'s aim to the cursor. Costs a 16s R cooldown.' },
       ],
+      upgrade: {
+        basics: 'The battery corrects itself. A shell that hits somebody sends every mortar to around that spot.',
+        effects: [
+          { tag: 'utility', label: 'Flare', detail: 'Each mortar picks its own spot within 60px of the enemy, so together they cover more ground.' },
+          { tag: 'buff', label: 'Hurry', detail: 'Holding R to re-aim makes every mortar fire 2.5 times as fast for 6 seconds.' },
+        ],
+      },
       notes: ['Shell hits are the mastery\'s Grand Battery requirement — 60 hits.'],
     },
 
     'gunpowder-cannon-barrage': {
       basics:
         'Rolls out a field cannon in front of you that turns to follow your cursor (4.2 rad/s). '
-        + 'Press F again to fire a roundshot: 34 damage, a knockback, and infinite pierce, in a '
+        + 'Click to fire a roundshot: 34 damage, a knockback, and infinite pierce, in a '
         + 'straight line across the arena at 820 px/s. The cannon vanishes 3 seconds after it fires '
         + '(and fires by itself if left for 10s). 11s cooldown.',
-      cast: 'F to roll it out, F again to fire.',
+      cast: 'F to roll it out, Click to fire.',
       effects: [
         { tag: 'summon', label: 'Cannon', detail: 'Turns toward the cursor at 4.2 rad/s; fires by itself after 10s.' },
         { tag: 'damage', label: 'Roundshot', detail: '34 damage to everything in its line — infinite pierce, 820 px/s.' },
         { tag: 'control', label: 'Knockback', detail: 'Everyone it hits is thrown along its line at 520 px/s for 0.22s.' },
         { tag: 'utility', label: 'Availability', detail: '11s cooldown. The cannon is gone 3s after firing.' },
       ],
+      upgrade: {
+        basics: 'Press F while the cannon is out to change what is in it: round shot, canister, hot shot.',
+        effects: [
+          { tag: 'damage', label: 'Canister Shot', detail: '14 balls of 5 damage in a cone, out to about 460px. Each stops in the first body it hits.' },
+          { tag: 'damage', label: 'Hot Shot', detail: '24 damage, piercing, no knockback.' },
+          { tag: 'dot', label: 'Fire', detail: 'Whoever it hits burns for 4s, and it leaves fire on the floor along its path for 4.5s: 2 damage every 0.5s.' },
+        ],
+      },
     },
 
     'gunpowder-fire-at-will': {
@@ -110,6 +140,13 @@ const gunpowder: ElementCodex = {
         { tag: 'damage', label: 'Powder men', detail: '3s after the volley each soldier explodes: 16 damage in 70px.' },
         { tag: 'summon', label: 'Gun crew', detail: 'With a cannon on the field, one soldier reloads and fires it with the volley.' },
       ],
+      upgrade: {
+        basics: 'They no longer wait to go off. A second after the volley the line charges the enemy in a wedge.',
+        effects: [
+          { tag: 'summon', label: 'Charge', detail: '270 px/s, turning to follow, for up to 2.6 seconds. When one reaches an enemy they all explode.' },
+          { tag: 'utility', label: 'Sabre', detail: 'Press Q again to send them early. If they have not fired yet, they fire first.' },
+        ],
+      },
     },
   },
 
@@ -130,6 +167,18 @@ const gunpowder: ElementCodex = {
       notes: [
         'This is the passive half of Gunpowder Mastery — it needs no bind and no key.',
         'Because the burst spares the fighter it hit, a firework that connects is worth 10 and one that misses is worth 10 in an area — the ability is oddly indifferent to aim.',
+      ],
+    },
+    'blast-infuse': {
+      basics:
+        'Dash forward with glowing hands. The first object you touch becomes a bomb: it glows orange, turns red and explodes. '
+        + 'If you touch nothing, the floor in front of you does.',
+      cast: 'SHIFT, aimed at the cursor. 11s cooldown.',
+      effects: [
+        { tag: 'movement', label: 'Dash', detail: 'About 240px, stopping at the first object.' },
+        { tag: 'damage', label: 'Blast', detail: '42 damage to every enemy within 150px, 2.2 seconds later.' },
+        { tag: 'utility', label: 'What it works on', detail: 'Summons, buildings, traps, shots, orbiting things, puddles and clouds, yours or theirs, and the shield an enemy is holding. Not the enemy.' },
+        { tag: 'utility', label: 'The object', detail: 'It keeps moving with the charge in it, and is destroyed by the blast. If it is destroyed first, it goes off there and then.' },
       ],
     },
   },

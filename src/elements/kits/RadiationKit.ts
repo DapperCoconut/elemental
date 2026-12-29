@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
@@ -2298,6 +2299,12 @@ export class RadiationKit {
     const f = this.fighter(victim);
     if (!this.alive(f) || Phaser.Math.Distance.Between(cx, cy, f.x, f.y) <= radius) return;
     f.takeDamage(damage);
+  }
+
+  /** Extermination's flares sit on the click, which fires them. */
+  getCharges(abilityId: string): AbilityCharges | null {
+    const fl = this.sides.player.flares;
+    return abilityId === 'radiation-railgun' && fl && fl.ammo > 0 ? { have: fl.ammo, max: FLARE_AMMO } : null;
   }
 
   /** The mastery card. */

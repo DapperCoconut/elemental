@@ -55,6 +55,8 @@ const IF_NEAR = 150;
 const E_CD = 4000;
 const IF_HEAL = 8;
 const IF_SHIELD = 20;
+/** If[] shields top you up to this and no further, however many statements fire. */
+const IF_SHIELD_CAP = 60;
 const IF_HASTE = 1.3;
 const IF_HASTE_MS = 2000;
 const IF_SLOW = 0.7;
@@ -767,7 +769,7 @@ export class CodeKit implements KitModule {
         if (this.owns(f)) f.heal(IF_HEAL * this.sustain(owner));
         break;
       case 'shield':
-        if (this.owns(f)) f.shieldHp += IF_SHIELD * this.sustain(owner);
+        if (this.owns(f)) f.shieldHp += Phaser.Math.Clamp(IF_SHIELD_CAP - f.shieldHp, 0, IF_SHIELD * this.sustain(owner));
         break;
       case 'haste':
         s.hasteUntil = this.now + IF_HASTE_MS;
@@ -1955,7 +1957,6 @@ export class CodeKit implements KitModule {
       const a = Math.atan2(b.self.y - tgt.y, b.self.x - tgt.x);
       b.moveToward(b.self.x + Math.cos(a) * 120, b.self.y + Math.sin(a) * 120, 10);
     } else if (b.dist > 360) b.moveToward(tgt.x, tgt.y, 300);
-    else b.stop();
 
     const range = s.mod === MOD.splice ? SPLICE_RANGE : s.mod === MOD.bad ? 900 : 560;
     if (this.clickReady('npc') && b.dist < range) return cast(CODE_ID.click, b.aimX, b.aimY);

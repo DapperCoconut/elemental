@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
 import { splashOf } from '../../entities/Fighter';
@@ -903,6 +904,14 @@ export class AlcoholKit implements KitModule {
 
   getNpcSpeedMult(): number {
     return this.isAlcohol('npc') && this.sides.npc.raging ? RAGE_SPEED : 1;
+  }
+
+  getCharges(abilityId: string): AbilityCharges | null {
+    if (abilityId !== ALCOHOL_ID.molotov) return null;
+    const s = this.sides.player;
+    const max = this.maxCharges('player');
+    const have = s.charges < 0 ? max : s.charges;
+    return { have, max, next: have < max ? 1 - Math.max(0, s.rechargeAt - this.now) / MOLOTOV_RECHARGE_MS : 0 };
   }
 
   getBarRatio(abilityId: string): number | null {

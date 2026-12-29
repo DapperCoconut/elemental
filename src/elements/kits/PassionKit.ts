@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, GAZE_AVERT_CONE, splashOf } from '../../entities/Fighter';
 import { blockOutOfCircles } from './CircleBlock';
@@ -2409,6 +2410,15 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     // During the wind-up, stay on the line so the chariot picks the bot up.
     if (s.chariotAt > 0 && !s.chariotDone) out.holdLineY = s.lineY;
     return out;
+  }
+
+  getCharges(abilityId: string, time: number): AbilityCharges | null {
+    if (abilityId !== 'passion-holy-water') return null;
+    const s = this.sides.player;
+    const max = this.waterMax('player');
+    if (!s.waterReady) return { have: max, max };
+    const next = s.waterCharges < max ? 1 - Phaser.Math.Clamp(((s.waterRefills[0] ?? time) - time) / this.waterRefillMs('player'), 0, 1) : 0;
+    return { have: s.waterCharges, max, next };
   }
 
   /** HUD cards. */

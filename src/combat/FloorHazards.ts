@@ -53,7 +53,6 @@ export const HAZARD_ROWS: Row[] = [
   { kit: 'soulKit', field: 'decayClouds', r: 'radius', dmg: 6, every: 1000 },
   { kit: 'soulKit', field: 'soulFires', r: 'radius', dmg: (o) => Number(o.damage) || 3, every: 500 },
   { kit: 'slimeKit', field: 'footprints', r: 'radius', dmg: (o) => Number(o.damage) || 2, every: 500 },
-  { kit: 'plasmaKit', field: 'solarPuddles', r: 30, dmg: 3, every: 300 },
   { kit: 'huntKit', field: 'sears', r: 26, dmg: 4, every: 500 },
   { kit: 'paperKit', field: 'trails', r: 28, dmg: 4, every: 500 },
   { kit: 'magnetKit', field: 'spikes', r: 40, dmg: 8, every: 900, when: (o) => o.state === 'planted' },
@@ -71,6 +70,7 @@ export const HAZARD_ROWS: Row[] = [
   { kit: 'adrenaline', field: 'fires', r: 15, dmg: 3, every: 400 },
   { kit: 'authority', field: 'gases', r: 'r', dmg: 2, every: 500, when: (o, now) => now >= Number(o.landAt) },
   { kit: 'laser', field: 'fields', r: 'r', dmg: 2, every: 500 },
+  { kit: 'gunpowder', field: 'fires', r: 'r', dmg: 2, every: 500 },
   { kit: 'creation', field: 'fields', r: 'r', dmg: (o) => Number(o.dmg) || 3, every: 400 },
 ];
 

@@ -17,6 +17,7 @@ const entry = join(dir, 'entry.ts');
 const from = (p) => JSON.stringify(join(process.cwd(), p));
 writeFileSync(entry, `
 export { getArea } from ${from('src/isles/IslesRegistry.ts')};
+export { loadIsles } from ${from('src/isles/IslesLoad.ts')};
 export { JourneyNav, PLAY } from ${from('src/invasion/journey/JourneyNav.ts')};
 export { screenSolids } from ${from('src/invasion/journey/JourneyGround.ts')};
 export { JOURNEYS, JOURNEY_CHART } from ${from('src/invasion/journey/content/index.ts')};
@@ -30,7 +31,8 @@ await build({
   entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
   plugins: [{ name: 'stub-phaser', setup(b) { b.onResolve({ filter: /^phaser$/ }, () => ({ path: stub })); } }],
 });
-const { getArea, JourneyNav, PLAY, screenSolids, JOURNEYS, JOURNEY_CHART, HUSK_VARIANTS, SOUNDS } = await import(pathToFileURL(out).href);
+const { loadIsles, getArea, JourneyNav, PLAY, screenSolids, JOURNEYS, JOURNEY_CHART, HUSK_VARIANTS, SOUNDS } = await import(pathToFileURL(out).href);
+await loadIsles();
 rmSync(dir, { recursive: true, force: true });
 
 let errors = 0, screens = 0;

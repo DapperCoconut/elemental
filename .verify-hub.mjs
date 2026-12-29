@@ -1,6 +1,6 @@
 // Headless check of the Hub in the real game. Parts are independent: run them as separate processes.
 // Restart the dev server after editing src/hub: a hot-reloaded module is a second copy, and this script would hold the wrong one.
-//   URL=http://localhost:5173 CHROME=... LD_LIBRARY_PATH=... node .verify-hub.mjs <title|look|panels|market|sell|trade|goods|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|watch|online|bids|exits|pause> [screenshot-dir] [element,element,… | 0/6 for a sixth of the roster]
+//   URL=http://localhost:5173 CHROME=... LD_LIBRARY_PATH=... node .verify-hub.mjs <title|look|panels|market|sell|trade|goods|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|online|bids|exits|pause> [screenshot-dir] [element,element,… | 0/6 for a sixth of the roster]
 import puppeteer from './node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js';
 const [PART = 'look', SHOTS = null, ELS = 'fire'] = process.argv.slice(2);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'], defaultViewport: { width: 1200, height: 800 } });
@@ -41,7 +41,7 @@ async function client(name, el = 'fire', shards = 50000, charms = {}) {
 if (PART === 'title') { const c = await client('Tester'); await c.go('TitleScene', {}); await c.settle(14); await c.shot('title'); check('title', true); }
 if (PART === 'look') {
   const c = await client('Tester'); await c.hub();
-  const only = process.env.ONLY?.split(','); const spots = { market: [1050, 770], stalls: [700, 520], cave: [1050, 1225], shrine: [262, 474], gate: [1720, 650], ring: [2080, 700], exit: [330, 660], pond: [500, 1130], auction: [1490, 1252] };
+  const only = process.env.ONLY?.split(','); const spots = { market: [1050, 770], stalls: [700, 520], cave: [1050, 1225], shrine: [262, 474], gate: [1720, 650], pitch: [2170, 740], exit: [330, 660], pond: [500, 1130], auction: [1490, 1252] };
   for (const [n, [x, y]] of Object.entries(spots)) { if (only && !only.includes(n)) continue; where = n; await c.at(x, y); console.log(n, await c.ev(() => [H.me.x, H.me.y, Math.round(H.cameras.main.scrollX), Math.round(H.cameras.main.scrollY), H.going, H.sys.isActive()])); await c.shot(`look-${n}`); }
   check('look', true, await c.ev(() => ({ status: Hub.status, actors: [...H.actors.keys()], stalls: [...H.stalls.keys()] })));
 }
@@ -54,7 +54,7 @@ if (PART === 'panels') {
   if (!k) { const b = await c.ev(async () => (await import('/src/hub/HubBots.ts')).BOTS.map((x) => [x.id, x.job])); console.log(b); await c.ev((id) => U.openStall(id), b[0][0]); }
   await c.settle(3); await c.shot('panel-stall');
   const bots = await c.ev(async () => (await import('/src/hub/HubBots.ts')).BOTS.map((x) => [x.id, x.job]));
-  await c.ev((id) => U.openProfile(id), bots.find((b) => b[1] === 'fighter')[0]); await c.settle(3); await c.shot('panel-profile');
+  await c.ev((id) => U.openProfile(id), bots.find((b) => b[1] === 'player')[0]); await c.settle(3); await c.shot('panel-profile');
   await c.ev(() => U.openProfile(Hub.uid)); await c.settle(3); await c.shot('panel-me');
   await c.ev(() => U.openName(true)); await c.settle(3); await c.shot('panel-name');
   await c.ev(() => { U.keep = false; U.closePanel(); U.openLeave(); }); await c.settle(3); await c.shot('panel-leave');
@@ -71,8 +71,8 @@ if (PART === 'market') {
   await c.at(1050, 770, 10); await c.page.keyboard.down('d'); await c.step(30); await c.page.keyboard.up('d'); check('walks', (await c.ev(() => H.me.x)) > 1130);
   const plot = await c.ev(() => MAP.PLOT_AT.findIndex((_, i) => !MAP.isBotPlot(i))); await c.ev((i) => { H.me.x = MAP.PLOT_AT[i].x; H.me.y = MAP.PLOT_AT[i].y + 26; }, plot); await c.step(3);
   check('plot prompt', true, await c.ev(() => H.use?.label)); await c.page.keyboard.down('e'); await c.step(3); await c.page.keyboard.up('e'); check('stall set up', (await c.ev(() => HM.myPlot())) === plot && await c.ev(() => U.isOpen));
-  const map = await c.ev(() => { const q = [[MAP.SPAWN.x, MAP.SPAWN.y]], S = 12, seen = new Set(), k = (x, y) => `${x},${y}`; const all = new Set(MAP.PLOT_AT.keys()); while (q.length) { const [x, y] = q.pop(); if (seen.has(k(x, y))) continue; seen.add(k(x, y)); for (const [a, b] of [[S, 0], [-S, 0], [0, S], [0, -S]]) if (!seen.has(k(x + a, y + b)) && MAP.walkable(x + a, y + b, all)) q.push([x + a, y + b]); } const near = (p, r) => [...seen].some((s) => { const [x, y] = s.split(',').map(Number); return Math.hypot(x - p.x, y - p.y) < r; }); return { n: seen.size, cave: near(MAP.CAVE, 14), exit: near(MAP.EXIT, 40), shrine: near({ x: MAP.SHRINE.x, y: MAP.SHRINE.y + 30 }, 20), ring: near(MAP.RING, 14), plots: MAP.PLOT_AT.map((p) => near({ x: p.x, y: p.y + 26 }, 24)) }; });
-  check('everywhere is reachable with every stall up', map.cave && map.shrine && map.exit && map.ring && map.plots.every(Boolean), map);
+  const map = await c.ev(() => { const q = [[MAP.SPAWN.x, MAP.SPAWN.y]], S = 12, seen = new Set(), k = (x, y) => `${x},${y}`; const all = new Set(MAP.PLOT_AT.keys()); while (q.length) { const [x, y] = q.pop(); if (seen.has(k(x, y))) continue; seen.add(k(x, y)); for (const [a, b] of [[S, 0], [-S, 0], [0, S], [0, -S]]) if (!seen.has(k(x + a, y + b)) && MAP.walkable(x + a, y + b, all)) q.push([x + a, y + b]); } const near = (p, r) => [...seen].some((s) => { const [x, y] = s.split(',').map(Number); return Math.hypot(x - p.x, y - p.y) < r; }); return { n: seen.size, cave: near(MAP.CAVE, 14), exit: near(MAP.EXIT, 40), shrine: near({ x: MAP.SHRINE.x, y: MAP.SHRINE.y + 30 }, 20), pitch: near(MAP.FIELD, 14), plots: MAP.PLOT_AT.map((p) => near({ x: p.x, y: p.y + 26 }, 24)) }; });
+  check('everywhere is reachable with every stall up', map.cave && map.shrine && map.exit && map.pitch && map.plots.every(Boolean), map);
 }
 if (PART === 'sell') {
   const c = await client('Tester', 'fire', 1000); await c.hub();
@@ -251,7 +251,7 @@ if (PART === 'calls') {
   await press('e'); check('E with nothing near opens the callouts', await c.ev(() => U.isOpen && !!U.digits), await c.ev(() => H.use?.label)); await c.settle(2); await c.shot('calls-menu'); await c.ev(() => U.closePanel()); await c.step(3);
   // Hub time is the wall clock and the walking is the frame's, so hold the clock still while they come.
   const come = async (id) => { await c.ev((id) => { CA.Calls.visits = []; CA.Calls.party = []; CA.Calls.again = 0; H.callOut(id); }, id); const want = await c.ev(() => CA.Calls.visits.length); for (let i = 0; i < 25 && !(await c.ev(() => CA.Calls.visits.length && CA.Calls.visits.every((v) => v.state === 'here'))); i++) await c.step(40); return [want, await c.ev(() => CA.Calls.visits.map((v) => [v.bot.name, v.state, v.ask && [v.ask.kind, v.ask.it.id, v.ask.price, v.ask.last]]))]; };
-  for (const id of ['sell', 'buy', 'trade', 'fight', 'mine']) { const [n, v] = await come(id); check(`${id}: they come`, n >= 2 && v.length === n && v.every((x) => x[1] === 'here'), v); await c.step(4); await c.shot(`calls-${id}`);
+  for (const id of ['sell', 'buy', 'trade', 'fight', 'ball', 'mine']) { const [n, v] = await come(id); check(`${id}: they come`, n >= 2 && v.length === n && v.every((x) => x[1] === 'here'), v); await c.step(4); await c.shot(`calls-${id}`);
     if (id === 'sell') { await press('e'); await c.settle(2); await c.shot('calls-offer'); const r = await c.ev(() => { const v = CA.Calls.waiting(U.talking), a = v.ask, p0 = a.price; let k = 0; while (CA.Calls.haggle(v) === 'moved' && k++ < 9); const s = PD.getShards(); if (!CA.Calls.visits.includes(v)) return 'left'; const n = CS.ownsCharm(a.it.id); CA.Calls.take(v); return { p0, p1: a.price, last: a.last, paid: PD.getShards() - s, gone: a.it.id.includes(':') || (n && !CS.ownsCharm(a.it.id)) }; }); check('haggling, then selling', r.paid === r.p1 && r.p1 === r.last && r.p1 >= r.p0 && r.gone, r); }
     if (id === 'buy') { const r = await c.ev(() => { const v = CA.Calls.visits[0], a = v.ask, s = PD.getShards(); if (CA.Calls.dealBlocker(a)) return CA.Calls.dealBlocker(a); U.openVisit(v.bot.id); CA.Calls.take(v); U.closePanel(); return { ok: s - PD.getShards() === a.price && (a.it.id.includes(':') || CS.ownsCharm(a.it.id)) }; }); check('buying', r.ok, r); }
     if (id === 'trade') { await press('e'); await c.settle(2); await c.shot('calls-swap'); check('their thing is on the table', await c.ev(() => Barter.deal?.theirs.goods.length === 1)); }
@@ -299,7 +299,8 @@ if (PART === 'garden') {
   const pick = async (i) => { await c.ev((i) => { const p = MAP.BED_AT[i]; H.me.x = p.x; H.me.y = p.y + 30; }, i); await c.step(3); return c.ev((i) => { const u = H.useBed(i), was = Math.random; Math.random = () => 0.1; u.run?.(); Math.random = was; return u.label; }, i); };
   const g0 = await c.ev(() => GD.seedCount('golden')); await pick(0); await c.step(20); await c.shot('garden-pick'); await c.step(150); await c.shot('garden-pick-2'); check('the golden seed is back, and wax came with it', await c.ev((g0) => GD.seedCount('golden') === g0 + 1 && PD.getElementShards('wax') === 1, g0));
   await pick(1); await pick(2); await c.step(20); await c.shot('garden-pick-events'); check('Harvest and Joviality', await c.ev(() => PD.isElementUnlocked('harvest') && PD.isElementUnlocked('joviality')));
-  await c.step(500); await c.ev(() => { PD.addElementShard('wax'); window.__wax = PD.getElementShards('wax'); U.openShrine(); }); await c.settle(2); await c.shot('garden-shrine'); await c.ev(() => U.closePanel()); await c.at(262, 474, 40); await c.ev(() => H.ritual('wax')); await c.step(150); await c.shot('garden-wax-ritual'); await c.step(120); check('the shrine takes Wax', await c.ev(() => PD.isElementUnlocked('wax') && PD.getElementShards('wax') === __wax - 1 && !H.rite));
+  // The picked crates open themselves over everything and hold the Hub still until they are put away.
+  for (let i = 0; i < 6; i++) { await c.step(90); await c.settle(1); await c.ev(() => { const C = window.game.scene.getScene('CrateScene'); if (!C?.sys.isActive()) return; if (!C.finished) C.skip(); C.left ? C.start(true) : C.finished && C.close(); }); } await c.ev(() => { PD.addElementShard('wax'); window.__wax = PD.getElementShards('wax'); U.openShrine(); }); await c.settle(2); await c.shot('garden-shrine'); await c.ev(() => U.closePanel()); await c.at(262, 474, 40); await c.ev(() => H.ritual('wax')); await c.step(150); await c.shot('garden-wax-ritual'); await c.step(120); check('the shrine takes Wax', await c.ev(() => PD.isElementUnlocked('wax') && PD.getElementShards('wax') === __wax - 1 && !H.rite));
   await c.ev(() => { HS.listCharm('seed:golden', 1500); HS.listCharm('seed:jolly', 600); H.setUp(3); U.sel = 'seed:golden'; U.redo(); }); await c.settle(2); await c.shot('garden-stall'); check('seeds on the stall', await c.ev(() => HS.myListings().map((l) => `${l.kind} ${l.id}`).join() === 'seed seed:golden,seed seed:jolly'));
   const s = await c.ev(() => { const sent = [], was = Hub.sendTo.bind(Hub); Hub.sendTo = (u, m) => sent.push(m.k); Hub.others.set('zz', { uid: 'zz', card: Hub.cardOf(Hub.uid), pos: { z: 'hub', x: 1, y: 1, f: 0, m: false }, at: Date.now() + 1e7 }); HM.setMyPlot(3); H.pushCard(); const b = PD.getShards(), n = GD.seedCount('jolly'); Trade.hear('zz', { k: 'buy', tx: 't', id: 'seed:jolly', price: 600 }); Trade.hear('zz', { k: 'paid', tx: 't', id: 'seed:jolly' }); Hub.sendTo = was; return { sent: sent.join(), paid: PD.getShards() - b, gone: n - GD.seedCount('jolly') }; }); check('one is bought by a player', s.sent === 'deal,done' && s.paid === 600 && s.gone === 1, s);
   check('a trader takes one in trade', await c.ev(async () => { U.closePanel(); const { Barter } = await import('/src/hub/HubBarter.ts'); Barter.start('bot-marlo'); const n = GD.seedCount('dark'); Barter.toggleMine('seed:dark'); const why = Barter.blocker(); if (why) return false; Barter.accept(); return n - GD.seedCount('dark') === 1; })); await c.settle(2); await c.shot('garden-trade');
@@ -324,28 +325,21 @@ if (PART === 'sweep') {
   console.log(`  ${n} elements; no damage seen from: ${none.join(', ') || 'none'}`);
 }
 if (PART === 'duel') {
-  const c = await client('Tester', 'fire'); await c.hub(); await c.at(2050, 700);
-  const id = await c.ev(async () => (await import('/src/hub/HubBots.ts')).BOTS.find((x) => x.job === 'fighter').id);
+  const c = await client('Tester', 'fire'); await c.hub(); await c.at(1050, 770);
+  const id = await c.ev(async () => (await import('/src/hub/HubBots.ts')).BOTS.find((x) => x.job === 'player').id);
   await c.ev((id) => U.openProfile(id), id); await c.settle(3); await c.shot('duel-ask');
   for (const won of [true, false]) {
     const s0 = await c.ev(() => PD.getShards()); await c.ev((id) => H.ui.host.fightBot(id), id); await c.settle(4); await c.ev(() => { window.A = window.game.scene.getScene('ArenaScene'); }); await c.step(240); await c.shot(`duel-${won}`);
     check('fight on', await c.ev(() => !A.gameEnded && A.hub.mode === 'duel'), await c.ev(() => ({ hp: [A.player.hp, A.npc.hp], pos: Hub.others.size })));
     await c.ev((won) => { const f = won ? A.npc : A.player; for (let i = 0; i < 60 && !A.gameEnded; i++) f.takeDamage(500); }, won); for (let i = 0; i < 10; i++) { await sleep(120); await c.step(10); }
-    check(`${won ? 'won' : 'lost'} and back`, (await c.scenes()).includes('HubScene'), { s: await c.scenes(), got: (await c.ev(() => PD.getShards())) - s0 }); await c.ev(() => { window.H = window.game.scene.getScene('HubScene'); window.U = window.game.scene.getScene('HubUiScene'); }); await c.settle(2); await c.shot(`duel-back-${won}`);
+    check(`${won ? 'won' : 'lost'} and back`, await c.ev(() => { const h = window.game.scene.getScene('HubScene').sys; return h.isActive() || h.isPaused(); }), { s: await c.scenes(), got: (await c.ev(() => PD.getShards())) - s0 }); await c.ev(() => { window.H = window.game.scene.getScene('HubScene'); window.U = window.game.scene.getScene('HubUiScene'); }); await c.settle(2); await c.shot(`duel-back-${won}`);
   }
-}
-if (PART === 'watch') {
-  // A duel between two other people, as the crowd sees it.
-  const c = await client('Tester'); await c.hub(); await c.at(2170, 760);
-  await c.ev(() => { const card = Hub.cardOf(Hub.uid); window.__w = 0; const put = (uid, name, element, s, x) => Hub.others.set(uid, { uid, at: Date.now() + 9e7, card: { ...card, name, element }, pos: { z: 'ring', x, y: 320, f: 0, m: true, d: { id: 'w', s, hp: s ? 0.4 : 0.8, c: ++window.__w } } }); window.__put = () => { put('aa', 'Ada', 'water', 0, 200); put('bb', 'Ben', 'life', 1, 260); }; __put(); });
-  await c.step(60); await c.ev(() => __put()); await c.step(9); await c.shot('watch');
-  const at = await c.ev(() => ['aa', 'bb'].map((u) => [Math.round(H.actors.get(u).x), Math.round(H.actors.get(u).y)])); check('they face each other on the sand', at[0][0] < at[1][0] && at[0][1] === at[1][1], at); check('and are not challengeable', !(await c.ev(() => H.onSand('aa'))));
 }
 if (PART === 'pause') {
   const c = await client('Tester'); await c.hub(); await c.ev(() => H.ui.host.mine()); await c.settle(4); await c.step(40);
   const click = async (x, y) => { await c.step(3, true); await c.page.mouse.move(x, y); await c.step(3, true); await c.page.mouse.down(); await c.step(3, true); await c.page.mouse.up(); await c.step(3, true); await c.settle(5); };
-  await c.page.keyboard.press('Escape'); await c.settle(5); await click(260, 270); check('RESUME', !(await c.scenes()).includes('PauseMenuScene'), await c.scenes());
-  await c.page.keyboard.press('Escape'); await c.settle(5); await click(600, 485); check('BACK TO THE HUB', (await c.scenes()).includes('HubScene') && !(await c.scenes()).includes('ArenaScene'), await c.scenes());
+  await c.page.keyboard.press('Escape'); await c.settle(5); await click(320, 338); check('RESUME', !(await c.scenes()).includes('PauseMenuScene'), await c.scenes());
+  await c.page.keyboard.press('Escape'); await c.settle(5); await click(310, 572); check('BACK TO THE HUB', (await c.scenes()).includes('HubScene') && !(await c.scenes()).includes('ArenaScene'), await c.scenes());
   await c.ev(() => { window.H = window.game.scene.getScene('HubScene'); }); await c.at(1050, 1225); await c.shot('exit-cave');
 }
 if (PART === 'exits') {
@@ -384,7 +378,7 @@ if (PART === 'online') {
     for (const c of [a, b]) await c.ev(async () => { window.Barter = (await import('/src/hub/HubBarter.ts')).Barter; }); await b.ev((u) => U.askTrade(u), uid); await both(900); await a.ev(() => Barter.answer(Barter.incoming[0], true)); await both(900); await b.ev((i) => { Barter.toggleMine(i); }, id); await a.ev(() => Barter.setMyShards(120)); await both(2200); await a.ev(() => Barter.accept()); await b.ev(() => Barter.accept()); await both(2500);
     check('a trade', (await a.ev((i) => CS.ownsCharm(i), id)) && !(await b.ev((i) => CS.ownsCharm(i), id)) && (await a.ev(() => PD.getShards())) === m1[0] - 120, [await a.ev(() => PD.getShards()), m1]);
     await b.ev(() => { U.closePanel(); }); await a.page.keyboard.press('Enter'); await a.step(2); await a.page.keyboard.type('hi Ben'); await a.step(1); await a.page.keyboard.press('Enter'); await both(700); await b.ev(() => { H.me.x = 1000; }); await a.ev(() => { H.me.x = 1080; H.me.y = 780; }); await both(700); await b.shot('online-chat'); check('chat arrives', (await b.ev(() => U.log.map((l) => l.t.text))).some((t) => t.includes('hi Ben')));
-    await a.ev(() => { H.me.x = 2070; H.me.y = 690; }); await b.ev(() => { H.me.x = 2230; H.me.y = 690; }); await both(1200); check('both on the sand', await b.ev((u) => H.onSand(u), uid)); await b.ev((u) => Duels.challenge(u), uid); await both(800); await a.shot('online-challenged');
+    await a.ev(() => { H.me.x = 1000; H.me.y = 800; }); await b.ev(() => { H.me.x = 1300; H.me.y = 700; }); await both(1200); await b.ev((u) => Duels.challenge(u), uid); await both(800); await a.shot('online-challenged');
     await a.ev(() => Duels.answer(Duels.incoming[0], true)); let on = false; for (let i = 0; i < 12 && !on; i++) { await both(1000); on = (await a.scenes()).includes('ArenaScene') && (await b.scenes()).includes('ArenaScene'); } check('duel starts on both', on, [await a.scenes(), await b.scenes()]);
     if (on) {
       for (const c of [a, b]) await c.ev(() => { window.A = window.game.scene.getScene('ArenaScene'); }); await both(2500); await a.shot('online-duel-a'); await b.shot('online-duel-b');

@@ -15,7 +15,7 @@ async function client(name, el) {
   page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load|WebSocket|ERR_/.test(m.text())) err(`${name}: ${m.text()}`); });
   await page.evaluateOnNewDocument(() => { const f = window.fetch.bind(window); window.fetch = (u, ...a) => (String(u?.url ?? u).includes('peerjs.com') ? Promise.reject(new Error('offline')) : f(u, ...a)); });
   await page.goto(process.env.URL ?? 'http://localhost:5173', { waitUntil: 'load', timeout: 90000 });
-  await page.waitForFunction(() => window.game && window.game.loop.frame > 5, { timeout: 90000 });
+  await page.waitForFunction(() => window.game && window.game.loop.frame > 5 && window.game.scene.keys.ArenaScene, { timeout: 90000 });
   const ev = (f, ...a) => page.evaluate(f, ...a);
   await ev(async (n, el) => {
     const im = (p) => import(/* @vite-ignore */ p);
@@ -28,19 +28,21 @@ async function client(name, el) {
   c.step = (n, draw = false, ms = 16) => ev((n, draw, ms) => { const g = window.game; g.loop.callback = (draw ? g.step : g.headlessStep).bind(g); for (let i = 0; i < n; i++) { window.__t += ms; g.loop.step(window.__t); } }, n, draw, ms);
   c.shot = async (n) => { if (SHOTS) { await c.step(2, true); await page.screenshot({ path: `${SHOTS}/${n}.png` }); } };
   c.stop = () => ev(() => { for (const s of window.game.scene.getScenes(true)) window.game.scene.stop(s.sys.settings.key); });
+  /** The Hub's fights wait for the isles' download (LateScenes) before the arena starts. */
+  c.arrive = async () => { for (let i = 0; i < 100; i++) { await c.step(5); if (await ev(() => !!window.game.scene.getScene('ArenaScene').hubKit?.boss)) return; await new Promise((r) => setTimeout(r, 300)); } };
   /** Straight into the fight: `slots` says who is a bot. */
   c.fight = async (slots, id) => {
     await c.stop(); await c.step(2);
     await ev((el) => HS.setHubElement(el), el); // The Hub puts back an element this bare save has not earned.
     await ev((slots, id) => { const A = window.game.scene.getScene('TitleScene'); const s = slots ?? ['subterfuge', 'gluttony', 'earth', 'electricity'].map((el) => ({ el, who: el === window.HS.hubElement() ? Hub.uid : `bot-${el}`, bot: el !== window.HS.hubElement(), name: el === window.HS.hubElement() ? 'You' : el.slice(0, 6), skin: null, mastered: false })); LOBBY.startVoid(A, id ?? `${Hub.uid}-x`, s); }, slots, id);
-    await c.step(5);
+    await c.arrive();
     await ev(() => { window.A = window.game.scene.getScene('ArenaScene'); window.V = A.hubKit.boss; });
   };
   /** Bots in all four seats. */
   c.watch = async () => {
     await c.stop(); await c.step(2);
     await ev(() => { const slots = ['subterfuge', 'gluttony', 'earth', 'electricity'].map((el) => ({ el, who: `bot-${el}`, bot: true, name: el.slice(0, 6), skin: null, mastered: false })); window.game.scene.start('ArenaScene', { elementId: 'fire', enemyElementId: 'fire', difficulty: 1, playerFocus: null, hub: { mode: 'void', id: `${Hub.uid}-x`, slots } }); });
-    await c.step(5);
+    await c.arrive();
     await ev(() => { window.A = window.game.scene.getScene('ArenaScene'); window.V = A.hubKit.boss; A.player.body.reset(-300, -300); });
   };
   c.phase = (n) => ev((n) => { const s = V.sim, w = V.w; s.clear(); w.phase = n - 1; if (n > 1) s.nextPhase(); else { w.phase = 1; w.stage = 'fight'; } }, n);
@@ -113,7 +115,7 @@ if (PART === 'kits') {
   if (ARG === 'subterfuge') {
     const had = await c.ev(() => A.subterfugeKit.shards); await c.ev(() => A.player.body.reset(1066, 380)); await c.step(200); check('the rune takes shards', await c.ev(() => V.w.rune > 0 || V.w.paid > 0), await c.ev(() => [V.w.rune, V.w.paid, A.subterfugeKit.shards])); await c.shot('kit-rune');
     await c.step(400); const m = await c.ev(() => A.subterfugeKit.shards); check('they come back slowly', m <= had, [had, m]);
-    await c.phase(4); await c.step(60); await c.ev(() => { V.w.foes = []; V.sim.waveIn = 1e9; A.player.ultCharge = 999; A.player.isInvincible = true; A.player.body.reset(600, 420); }); await c.aim(600, 200); await c.tap(81); await c.step(170); check('Treachery is void energy', await c.ev(() => V.empoweredFor > 0), await c.ev(() => V.empoweredFor));
+    await c.phase(4); await c.step(60); await c.ev(() => { V.w.foes = []; V.sim.waveIn = 1e9; A.player.ultCharge = 999; A.player.isInvincible = true; A.player.body.reset(600, 420); }); await c.aim(600, 200); await c.tap(81); await c.step(170); check('Void Pact is void energy', await c.ev(() => V.empoweredFor > 0), await c.ev(() => V.empoweredFor));
     await c.ev(() => { A.subterfugeKit.money = 3; }); await c.step(4); await c.ev(() => A.subterfugeKit._tryHire('player', 'thug', 600, 400)); const hp = await c.ev(() => V.w.hp); await c.step(120); await c.shot('kit-horde'); await c.step(60); check('the horde goes for him', await c.ev(() => V.w.hp) < hp && await c.ev(() => A.subterfugeKit._crewOf('player').length) === 0, [hp, await c.ev(() => V.w.hp)]);
   }
   if (ARG === 'gluttony') {

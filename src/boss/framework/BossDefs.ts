@@ -5,9 +5,8 @@ import type { BossGesture, BossHold, BossLook } from './BossRig';
 /**
  * World-boss definitions.
  *
- * Every campaign world ends on a Sovereign — a choreographed boss in the
- * Disgraced King's mould. The King himself is ~4000 bespoke lines; forty-five
- * of him is not a plan. Instead the machinery he proved out (telegraphed move
+ * Every campaign world ends on a Sovereign — a choreographed boss. The
+ * shared machinery (telegraphed move
  * cycle, independent harass track, phase machine, npc-slot body) lives once in
  * `WorldBossKit`, and each boss is a `WorldBossDef`: numbers, lines, a palette,
  * a `BossLook` the shared rig wears, and two or three fully bespoke *signature*
@@ -285,7 +284,7 @@ export interface WorldBossHard {
   restMult?: number;
   /** Default true — the interlude heal orbs are simply not offered. */
   noHeals?: boolean;
-  /** A phase behind the last one, hard mode only — the Devourer pattern. */
+  /** A phase behind the last one, hard mode only. */
   extraPhase?: WorldBossPhase;
   /** Second banner line under the name on a hard-mode intro. */
   introLine?: string;

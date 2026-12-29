@@ -28,6 +28,8 @@ so the click is refused and nothing is used up) and `land`. Never in a fight: a 
 - **Splash Weakening** (`weaken:b`): `IsleWorldScene`. Foes hit wait in the slot's `weak` list; `launchFight` spends it into `payload.weak`, and `IslesFightKit`
   turns that into 20% less taken by the player. In a party it covers everyone if whoever calls the fight threw it, else only the thrower. Hunt and Silence quests,
   Rare and better Item Crates, one campaign win in twelve. No angler makes it.
+- **Splash Growth** (`grow:b`, `grow:x`) and **Splash Pollination** (`pollen:b`): `HubScene.gardenHand`, `hasten` / `pollinate` in `HubGarden`. Growth moves every
+  plant in reach on 3 h (X: 12 h); on a cheat save, the same share of a plant. Pollination takes the nearest growing plant. Only Life's quests pay them; no crate drops one.
 
 ## Rules worth knowing
 

@@ -825,33 +825,33 @@ export const FOCUSES: FocusDef[] = [
   // ── Plasma ────────────────────────────────────────────────────────
   {
     id: 'plasma-livewire', elementId: 'plasma', name: 'Livewire', emoji: '⚡', tint: 0xf0c828,
-    description: 'Never miss. Or miss, and never mind.',
-    showcase: 'plasma-burst',
+    description: 'Keep it fed and it does the rest.',
+    showcase: 'plasma-phaser',
     gains: [
-      'Plasma Burst strikes five times instead of three',
-      'Each strike is 30% wider',
-      'A miss no longer snaps back at you',
+      'Your pulses pull phasers 35% harder',
+      'A phaser stays fed by a Plasma Current twice as long',
+      'Its lightning deals 50% more',
     ],
     costs: [
-      'Unstable Arena deals 48 instead of 80',
+      'The Unstable Charge dash deals 30% less',
       'Pure CHAOS! costs 40% more to charge',
     ],
     stats: { cooldowns: { 'plasma-pure-chaos': 1.4 } },
   },
   {
     id: 'plasma-faultline', elementId: 'plasma', name: 'Faultline', emoji: '🌋', tint: 0x38c878,
-    description: 'The floor is not on their side.',
-    showcase: 'plasma-arena',
+    description: 'A wall only one of you can walk through.',
+    showcase: 'plasma-current',
     gains: [
-      'Unstable Arena goes off after 2 seconds instead of 3',
-      'Your own arena hurts you for 30 instead of 80',
-      'Unstable Arena comes back 35% sooner',
+      'The lightning of your own Plasma Current never burns you',
+      'Plasma Current lasts 50% longer',
+      'Plasma Current comes back 35% sooner',
     ],
     costs: [
-      'Plasma Burst deals 2 a strike instead of 4',
+      'Touching a phaser hurts 30% less',
       'Chaos Blades take 30% longer to come back',
     ],
-    stats: { cooldowns: { 'plasma-arena': 0.65, 'plasma-chaos-blades': 1.3 } },
+    stats: { cooldowns: { 'plasma-current': 0.65, 'plasma-chaos-blades': 1.3 } },
   },
   {
     id: 'plasma-entropy', elementId: 'plasma', name: 'Entropy', emoji: '🎲', tint: 0x3c90f8,
@@ -859,14 +859,14 @@ export const FOCUSES: FocusDef[] = [
     showcase: 'plasma-chaos-blades',
     gains: [
       'Chaos Blades throws two more blades',
-      'Blades bounce for 11 seconds instead of 8',
-      'Pure CHAOS! spits a volley every 3.5 seconds instead of 5',
+      'Blades turn at the wall in about half the time',
+      'Chaos Blades come back 20% sooner',
     ],
     costs: [
-      'A missed Plasma Burst strike hurts you for 4 instead of 2',
+      'Your own plasma hurts you in full instead of 60%',
       'Plasma Current takes 50% longer to come back',
     ],
-    stats: { cooldowns: { 'plasma-current': 1.5 } },
+    stats: { cooldowns: { 'plasma-current': 1.5, 'plasma-chaos-blades': 0.8 } },
   },
 
   // ── Gunpowder ────────────────────────────────────────────────────────
@@ -936,7 +936,7 @@ export const FOCUSES: FocusDef[] = [
     showcase: 'echo-guess',
     gains: [
       'A Guess right on them deals 38 instead of 30',
-      'It counts as right on them from 50 away instead of 35',
+      'It counts as right on them from 62 away instead of 44',
       'Guess comes back 30% sooner',
     ],
     costs: [
@@ -950,7 +950,7 @@ export const FOCUSES: FocusDef[] = [
     description: 'It is dark, you are hungry, and they are right there.',
     showcase: 'echo-bat',
     gains: [
-      'Latched on, you drain 5 a bite instead of 3 and heal as much',
+      'Latched on, you drain and heal 8 a bite instead of 5',
       'You stay latched for 4 seconds instead of 3, and fly for 8 instead of 5',
       'Bat Form comes back 20% sooner',
     ],
@@ -1110,6 +1110,7 @@ export const FOCUSES: FocusDef[] = [
       'Creep hides you for 5 seconds instead of 3',
       'Uncloaking frightens them up to 45% more',
       'Creep comes back 30% sooner',
+      'A scream trap (F+) leaves 60 fear instead of 45',
     ],
     costs: [
       'A Jumpscare cast in the open takes 0.9 seconds to fire instead of 0.6',
@@ -1124,6 +1125,8 @@ export const FOCUSES: FocusDef[] = [
     gains: [
       'Claustrophobia holds for 7 seconds instead of 5, and drops 23% wider',
       'Fear builds inside it more than twice as fast',
+      'You drag it 48% faster (R+)',
+      'Banshee Wail charges in 2 seconds instead of 3 while it holds somebody',
     ],
     costs: [
       'Jumpscare deals 17 instead of 24',
@@ -1136,8 +1139,9 @@ export const FOCUSES: FocusDef[] = [
     description: 'Six hours until morning. It will feel longer.',
     showcase: 'fear-haunt',
     gains: [
-      'Haunt lasts 22 seconds instead of 16',
+      'Haunt lasts 22 seconds instead of 16, and the night in the office (Q+) 52 instead of 40',
       'What gets in hurts them 40% more',
+      'In the office, each monster rests 25% less before it can go out again',
       'It costs 25% less to charge',
     ],
     costs: [
@@ -1189,9 +1193,9 @@ export const FOCUSES: FocusDef[] = [
     ],
     costs: [
       'A dagger hits for 5 thrown and 12 recalled, instead of 8 and 18',
-      'Dark Treachery costs 30% more to charge',
+      'Heist costs 30% more to charge',
     ],
-    stats: { cooldowns: { 'sub-treachery': 1.3 } },
+    stats: { cooldowns: { 'sub-heist': 1.3 } },
   },
 ];
 

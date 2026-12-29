@@ -5,9 +5,9 @@ import { PRICE } from './prices';
 /**
  * Dirty Money — Subterfuge's gene tree.
  *
- * Subterfuge is a crook with a purse: Molecular Cutter daggers that plant and recall, a held
- * Spray of hitscan bullets, Recruit and Bribe (one money each), and Dark Treachery, which steals
- * the foe's own ultimate. Three lines: **Trigger** (the daggers and the spray — the wet work),
+ * Subterfuge is a crook with a purse: Molecular Cutter daggers that fly to the wall and recall, a held
+ * Spray of Tommy gun bullets, Recruit and Bribe (one money each), and Heist, a safe to break open
+ * for loose cash. Three lines: **Trigger** (the daggers and the spray — the wet work),
  * **Payroll** (hiring and bribing — the money moving) and **Alibi** (never being where the blame
  * lands, and the double-cross at the end).
  *
@@ -136,15 +136,15 @@ export const SUBTERFUGE_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 3 ────────────────────────────────────────────────────────
-    /** Inside Job: the treachery was planned months ago. */
+    /** Inside Job: the job was planned months ago. */
     gene({
       id: 'gene-sub-inside-job', name: 'Inside Job', tier: 3, col: 0, needs: ['gene-sub-dumdum-rounds'],
-      text: '−5% Dark Treachery (ultimate) cost',
+      text: '−5% Heist (ultimate) cost',
       maxLevel: 3, cost: PRICE.t3,
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Double Cross', cost: PRICE.t3Mastery,
-        text: 'Dark Treachery casts make the foe take +10% damage for 4s — the fog, then their own ultimate',
+        text: 'Heist casts make the foe take +10% damage for 4s',
         grant: onCast('q', { damageMult: 1.1, ms: 4000 }),
       },
     }),
@@ -161,10 +161,10 @@ export const SUBTERFUGE_GENE_TREE: GeneTree = {
         grant: effect({ reviveHpFrac: 0.25 }),
       },
     }),
-    /** Golden Parachute: whoever's ultimate it was, you land soft. */
+    /** Golden Parachute: however the job goes, you land soft. */
     gene({
       id: 'gene-sub-golden-parachute', name: 'Golden Parachute', tier: 3, col: 2, needs: ['gene-sub-fall-guy'],
-      text: 'Dark Treachery casts give you 8 shield HP',
+      text: 'Heist casts give you 8 shield HP',
       maxLevel: 3, cost: PRICE.t3,
       grant: cast('q', (lv) => ({ shield: flat(8)(lv) })),
       mastery: {

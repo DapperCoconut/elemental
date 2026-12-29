@@ -1,3 +1,4 @@
+import type { SecretRun } from '../boss/secret/SecretBoss';
 import Phaser from 'phaser';
 import { DEPTH, addPosterButton, addScrim, leanPoints, posterText } from '../ui';
 import type { IslesFightPayload } from '../isles/IslesTypes';
@@ -35,15 +36,17 @@ export class PauseMenuScene extends Phaser.Scene {
       if (this.parentSceneKey === 'ArenaScene') spendPotionRound(this.scene.get('ArenaScene') as unknown as { potionRound: boolean });
       // A Ten Isles fight retreats to where you stood in the world rather than the duel menu.
       const isles = (this.scene.get(this.parentSceneKey) as unknown as { isles?: IslesFightPayload | null }).isles;
+      const secret = (this.scene.get(this.parentSceneKey) as unknown as { secretRun?: SecretRun | null }).secretRun;
       this.scene.stop(this.parentSceneKey);
       this.scene.stop();
+      if (secret) { this.scene.start('IsleWorldScene', { area: secret.area, pos: secret.pos }); return; }
       if (legends) {
         this.scene.start('LegendsMapScene', { slot: legends.slot, result: settleFight(legends, false) });
         return;
       }
       const hub = (this.scene.get(this.parentSceneKey) as unknown as { hub?: HubArena | null }).hub;
       if (hub) {
-        this.scene.start('HubScene', { from: hub.mode === 'mine' ? 'mine' : hub.mode === 'void' ? 'void' : 'ring' });
+        this.scene.start('HubScene', { from: hub.mode === 'mine' ? 'mine' : hub.mode === 'void' || hub.mode === 'ball' ? hub.mode : 'duel' });
         return;
       }
       if (isles) {

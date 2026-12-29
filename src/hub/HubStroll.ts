@@ -1,7 +1,7 @@
 import { BOTS, HubBot, strollTo } from './HubBots';
 import { Calls } from './HubCalls';
 import { crowdOf } from './HubLots';
-import { BLOCK, CROWD_AT, nearestWalkable, Pt, route, SELLER_AT, SHRINE, VOID_PADS, walkable } from './HubMap';
+import { BLOCK, CROWD_AT, FIELD, nearestWalkable, Pt, route, SELLER_AT, SHRINE, VOID_PADS, walkable } from './HubMap';
 import { VOID_ELS } from '../voidboss/VoidTypes';
 import type { Lot } from './HubTypes';
 
@@ -12,6 +12,8 @@ import type { Lot } from './HubTypes';
 
 export interface Walk { bot: HubBot; x: number; y: number; f: number; m: boolean; path: Pt[]; to: Pt | null; wait: number }
 
+/** Where those who come for a match wait, along the near touchline. */
+const FIELD_AT: readonly Pt[] = [-220, -110, 0, 110, 220].map((dx) => ({ x: FIELD.x + dx, y: FIELD.y + FIELD.h / 2 - 26 }));
 const STROLL = 105, HURRY = 205;
 
 /** Where somebody who was called stands: about you, never on you. */
@@ -40,7 +42,7 @@ export class Strollers {
     const dt = Math.min(delta, 60);
     for (const w of this.all) {
       const v = Calls.visitOf(w.bot.id), who = v && find(v.who), post = who ? null : this.post(w.bot, lot);
-      const pad = who && v!.el ? VOID_PADS[VOID_ELS.indexOf(v!.el)] : null, goal = pad ?? (who ? beside(who, v!.spot, built) : post?.at ?? strollTo(w.bot, now)), slack = who && !pad ? 34 : 12;
+      const spot = who && v!.call === 'ball' ? FIELD_AT[v!.spot % FIELD_AT.length] : null, pad = who && v!.el ? VOID_PADS[VOID_ELS.indexOf(v!.el)] : spot, goal = pad ?? (who ? beside(who, v!.spot, built) : post?.at ?? strollTo(w.bot, now)), slack = who && !pad ? 34 : 12;
       w.wait -= dt;
       // Set off again only when where they are going has really moved.
       if (w.wait <= 0 && (!w.to || Math.hypot(goal.x - w.to.x, goal.y - w.to.y) > slack)) {
@@ -56,7 +58,7 @@ export class Strollers {
         if (d <= left) { w.x = p.x; w.y = p.y; w.path.shift(); left -= d; } else { w.x += ((p.x - w.x) / d) * left; w.y += ((p.y - w.y) / d) * left; left = 0; }
       }
       if (w.m) continue;
-      if (pad) { w.f = Math.atan2(SHRINE.y - w.y, SHRINE.x - w.x); if (Math.hypot(pad.x - w.x, pad.y - w.y) < 20) Calls.arrived(v!); } else if (who) { w.f = Math.atan2(who.y - w.y, who.x - w.x); if (Math.hypot(who.x - w.x, who.y - w.y) < 130) Calls.arrived(v!); } else w.f = post?.f ?? Math.PI / 2;
+      if (pad) { const look = spot ? FIELD : SHRINE; w.f = Math.atan2(look.y - w.y, look.x - w.x); if (Math.hypot(pad.x - w.x, pad.y - w.y) < 20) Calls.arrived(v!); } else if (who) { w.f = Math.atan2(who.y - w.y, who.x - w.x); if (Math.hypot(who.x - w.x, who.y - w.y) < 130) Calls.arrived(v!); } else w.f = post?.f ?? Math.PI / 2;
     }
   }
 }

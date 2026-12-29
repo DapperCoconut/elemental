@@ -24,8 +24,10 @@ import { drawRune } from '../ui/charms/RuneArt';
 
 /** What a dungeon's chest can hold, each worth its element at the shrine. */
 export const MINE_SHARDS: readonly string[] = ['lead', 'copper', 'steel', 'mercury', 'stone'];
-/** Every shard there is: the mine's five, in the order of the shrine's stones, then Wax from pollinated plants. */
-export const SHARD_ELEMENTS: readonly string[] = [...MINE_SHARDS, 'wax'];
+/** Won rather than found: football's best player, and the campaign's two secret bosses. */
+export const TROPHY_SHARDS: readonly string[] = ['adrenaline', 'glass', 'code'];
+/** Every shard there is: the mine's five, in the order of the shrine's stones, then Wax from pollinated plants, then the trophies. */
+export const SHARD_ELEMENTS: readonly string[] = [...MINE_SHARDS, 'wax', ...TROPHY_SHARDS];
 
 export const shardId = (element: string): string => `shard:${element}`;
 /** The element a shard holds, or null if this is not a shard. */

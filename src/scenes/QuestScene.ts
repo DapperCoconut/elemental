@@ -1,16 +1,19 @@
 import Phaser from 'phaser';
 import { findElementDef } from '../data/ElementRoster';
 import * as PlayerData from '../data/PlayerData';
-import { GIVERS, getGiver } from '../quests/QuestData';
+import { GIVERS, getGiver, linesOf } from '../quests/QuestData';
 import { showJournalGift } from '../journal/JournalGift';
 import { openQuestLog } from '../quests/QuestHotkey';
-import { acceptQuest, giverPhase, hasJournal, refreshGivers, takeHunterJournal, turnIn, type GiverPhase } from '../quests/Quests';
+import { acceptQuest, busyWith, counterPhase, giverPhase, hasForbiddenKey, hasJournal, hasTrapdoorKey, mainLine, refreshGivers, takeHunterJournal, turnIn, type GiverPhase } from '../quests/Quests';
 import { rewardChips } from '../quests/QuestText';
-import type { GiverId, Quest } from '../quests/QuestTypes';
+import type { GiverId, LineId, Quest } from '../quests/QuestTypes';
 import {
   addBackButton, addButton, addCurrencyMenu, addIconButton, addModal, addPanel,
   C, DEPTH, drawIcon, ElementPortrait, FONT_DISPLAY, FONT_UI, hex, mix, T,
 } from '../ui';
+import { elementsUsed, VENOM_PAY } from '../boss/venom/VenomSave';
+import { CRATES } from '../potions/Crates';
+import { drawTrapdoor, TRAPDOOR } from '../ui/quests/Trapdoor';
 import { drawQuestSheet } from '../ui/quests/QuestSheet';
 import { LAST_W, STALL_W, STALLS } from '../ui/quests/StallArt';
 import { Music, Sfx } from '../audio';
@@ -25,6 +28,8 @@ interface Booth {
   keeper: ElementPortrait;
   mark: Phaser.GameObjects.Graphics;
   phase: GiverPhase;
+  /** Venom's: the way down, on the floor before the counter. */
+  hatch?: Phaser.GameObjects.Graphics;
 }
 
 const MID = STALL_W / 2, KEEPER_Y = 306;
@@ -37,6 +42,9 @@ export class QuestScene extends Phaser.Scene {
   private slide = 0;
   private slideTo = 0;
   private talking: GiverId | null = null;
+  /** Which of the counter's lines is on the panel. */
+  private line: LineId = 'hunt';
+  private hatchHot = false;
   /** The hunter is still holding the player's journal. */
   private calling = false;
   private sheet: Phaser.GameObjects.GameObject[] = [];
@@ -84,7 +92,7 @@ export class QuestScene extends Phaser.Scene {
     this.input.on('pointerup', () => { from = null; });
 
     // Open on the hunter until the journal is handed over, then on whoever has something to pay out, or was asked for.
-    const ready = this.calling ? 0 : GIVERS.findIndex((g) => giverPhase(g.id) === 'ready');
+    const ready = this.calling ? 0 : GIVERS.findIndex((g) => counterPhase(g.id) === 'ready');
     this.slide = this.slideTo = this.clampPan((ready > 0 ? ready : 0) * STALL_W + MID - width / 2);
     if (data.giver) { this.talk(data.giver); this.slide = this.slideTo; }
     this.place(0);
@@ -94,7 +102,7 @@ export class QuestScene extends Phaser.Scene {
   // ── The board ──────────────────────────────────────────────────────
 
   private buildBooth(id: GiverId): Booth {
-    const giver = getGiver(id), phase = giverPhase(id), locked = phase === 'locked', art = STALLS[id];
+    const giver = getGiver(id), phase = counterPhase(id), locked = phase === 'locked', art = STALLS[id];
     const w = id === 'myth' ? LAST_W : STALL_W;
     const back = this.add.container(0, 0).setDepth(1), front = this.add.container(0, 0).setDepth(6);
     const wall = this.add.graphics(), live = this.add.graphics(), counter = this.add.graphics();
@@ -103,7 +111,7 @@ export class QuestScene extends Phaser.Scene {
     counter.fillStyle(0x000000, 0.55); counter.fillRect(0, 0, 3, 640);
     back.add([wall, live]); front.add(counter);
 
-    const keeper = new ElementPortrait(this, { x: MID, y: KEEPER_Y, w: 330, h: 330, elementId: giver.element, mastered: false, depth: 4, scale: 2.35, skinId: null });
+    const keeper = new ElementPortrait(this, { x: MID, y: KEEPER_Y, w: 330, h: 330, elementId: giver.element, mastered: false, depth: 4, scale: 2.35, skinId: giver.skinId ?? null });
 
     if (locked) {
       const dark = this.add.graphics();
@@ -130,7 +138,14 @@ export class QuestScene extends Phaser.Scene {
       if (this.talking !== id) this.talk(id);
     });
     front.add(hit);
-    return { id, back, front, live, keeper, mark, phase };
+    if (id !== 'venom' || locked) return { id, back, front, live, keeper, mark, phase };
+
+    const hatch = this.add.graphics(), way = this.add.rectangle(TRAPDOOR.x, TRAPDOOR.y, TRAPDOOR.w, TRAPDOOR.h, 0xffffff, 0).setInteractive({ useHandCursor: true });
+    way.on('pointerover', () => { this.hatchHot = true; });
+    way.on('pointerout', () => { this.hatchHot = false; });
+    way.on('pointerup', (p: Phaser.Input.Pointer) => { if (!this.paid && p.getDistance() <= 10 * (this.cameras.main.zoom || 1)) this.openHatch(); });
+    front.addAt(hatch, 1); front.add(way);
+    return { id, back, front, live, keeper, mark, phase, hatch };
   }
 
   private clampPan(x: number): number { return Phaser.Math.Clamp(x, 0, GIVERS.length * STALL_W - this.scale.width); }
@@ -142,7 +157,7 @@ export class QuestScene extends Phaser.Scene {
     const next = Phaser.Math.Clamp(at + d, 0, GIVERS.length - 1);
     if (this.talking) {
       // Along to the next one who is talking; nobody there means stay put.
-      for (let i = at + d; i >= 0 && i < GIVERS.length; i += d) if (giverPhase(GIVERS[i].id) !== 'locked') { this.talk(GIVERS[i].id); return; }
+      for (let i = at + d; i >= 0 && i < GIVERS.length; i += d) if (counterPhase(GIVERS[i].id) !== 'locked') { this.talk(GIVERS[i].id); return; }
       return;
     }
     this.slideTo = this.clampPan(next * STALL_W + MID - this.scale.width / 2);
@@ -157,6 +172,7 @@ export class QuestScene extends Phaser.Scene {
       if (!seen || b.phase === 'locked') return;
       b.live.clear();
       STALLS[b.id].live(b.live, t);
+      if (b.hatch) { b.hatch.clear(); drawTrapdoor(b.hatch, t, hasTrapdoorKey() ? (hasForbiddenKey() ? 'forbidden' : 'open') : 'locked', this.hatchHot); }
       b.mark.clear();
       this.paintMark(b, t);
     });
@@ -197,8 +213,9 @@ export class QuestScene extends Phaser.Scene {
 
   private talk(id: GiverId): void {
     const i = GIVERS.findIndex((g) => g.id === id);
-    if (giverPhase(id) === 'locked') return;
+    if (counterPhase(id) === 'locked') return;
     this.talking = id;
+    this.line = mainLine(id);
     this.slideTo = i * STALL_W + MID - TALK_X;
     this.booths[i].keeper.poke('raise');
     Sfx.play('ui-open');
@@ -228,38 +245,84 @@ export class QuestScene extends Phaser.Scene {
 
   private drawSheet(): void {
     this.clearSheet();
-    const id = this.talking!, giver = getGiver(id), phase = giverPhase(id);
-    const booth = this.booths.find((b) => b.id === id)!;
-    booth.phase = phase;
+    const counter = this.talking!, id = this.line, giver = getGiver(id), phase = giverPhase(id);
+    this.booths.find((b) => b.id === counter)!.phase = counterPhase(counter);
     const depth = DEPTH.overlay - 10, left = PANEL.x - PANEL.w / 2 + 22;
     this.nextArrow.setX(PANEL.x - PANEL.w / 2 - 26);
     const block = this.add.rectangle(PANEL.x, PANEL.y, PANEL.w, PANEL.h, 0x000000, 0).setDepth(depth - 1).setInteractive();
     const panel = addPanel(this, { ...PANEL, accent: giver.accent, glow: 0.35, title: giver.name.toUpperCase(), depth });
     const close = addIconButton(this, { x: PANEL.x + PANEL.w / 2 - 20, y: PANEL.y - PANEL.h / 2 + 20, r: 13, iconArt: 'cross', accent: giver.accent, depth: depth + 3, onClick: () => this.leave() });
-    const sheet = drawQuestSheet(this, id, { x: left, y: panel.contentTop + 12, w: PANEL.w - 44 }, depth + 1);
-    this.sheet = [block, panel.g, ...panel.objects, close, ...sheet.objects];
+    const lines = linesOf(counter), tabs = lines.length > 1 ? this.lineTabs(lines, panel.contentTop + 18, depth + 3) : [];
+    const sheet = drawQuestSheet(this, id, { x: left, y: panel.contentTop + (tabs.length ? 44 : 12), w: PANEL.w - 44 }, depth + 1);
+    this.sheet = [block, panel.g, ...panel.objects, close, ...tabs, ...sheet.objects];
     if (phase !== 'offer' && phase !== 'ready' && phase !== 'active') return;
+    const wait = phase === 'offer' && !!busyWith(id);
     const btn = addButton(this, {
       x: PANEL.x, y: PANEL.y + PANEL.h / 2 - 34, w: PANEL.w - 60, h: 46, fontSize: 18, depth: depth + 3, accent: giver.accent,
-      label: phase === 'offer' ? 'ACCEPT' : phase === 'ready' ? 'COLLECT PAY' : 'IN PROGRESS', variant: phase === 'active' ? 'quiet' : 'solid', disabled: phase === 'active',
+      label: wait ? 'ONE AT A TIME' : phase === 'offer' ? 'ACCEPT' : phase === 'ready' ? 'COLLECT PAY' : 'IN PROGRESS', variant: phase === 'active' || wait ? 'quiet' : 'solid', disabled: phase === 'active' || wait,
       onClick: () => (phase === 'offer' ? this.accept(id) : this.collect(id)),
     });
     if (phase === 'ready') btn.pulse();
     this.sheet.push(btn.container);
   }
 
-  private accept(id: GiverId): void {
+  /** The counter's lines, side by side. A badge says which has a quest running or done. */
+  private lineTabs(lines: LineId[], y: number, depth: number): Phaser.GameObjects.GameObject[] {
+    const w = (PANEL.w - 44 - 6 * (lines.length - 1)) / lines.length, out: Phaser.GameObjects.GameObject[] = [];
+    lines.forEach((l, i) => {
+      const g = getGiver(l), phase = giverPhase(l), on = l === this.line, x = PANEL.x - PANEL.w / 2 + 22 + i * (w + 6), c = phase === 'locked' ? 0x5a5a6a : g.accent;
+      const art = this.add.graphics().setDepth(depth);
+      art.fillStyle(mix(C.plate, c, on ? 0.45 : 0.12), 1); art.fillRoundedRect(x, y - 13, w, 26, 6); art.lineStyle(on ? 2 : 1, c, on ? 1 : 0.5); art.strokeRoundedRect(x, y - 13, w, 26, 6);
+      if (phase === 'locked') drawIcon(art, 'lock', x + w - 13, y, 7, 0x8a8a9a);
+      if (phase === 'ready' || phase === 'active') { art.fillStyle(phase === 'ready' ? 0xffd24a : 0x9a9aaa, 1); art.fillCircle(x + w - 11, y, 4); }
+      const label = this.add.text(x + 10, y, g.tab ?? '', { fontSize: '12px', fontFamily: FONT_DISPLAY, color: on ? T.bright : phase === 'locked' ? T.dim : T.normal, letterSpacing: 1 }).setOrigin(0, 0.5).setDepth(depth + 1);
+      const hit = this.add.rectangle(x + w / 2, y, w, 26, 0xffffff, 0).setDepth(depth + 2).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', () => { if (l === this.line) return; this.line = l; Sfx.play('ui-click'); this.drawSheet(); });
+      out.push(art, label, hit);
+    });
+    return out;
+  }
+
+  // ── The way down ─────────────────────────────────────────────────────
+
+  /** The trapdoor: locked until Venom has paid the key for it, then a choice of the two fights under it. */
+  private openHatch(): void {
+    const open = hasTrapdoorKey(), forbidden = hasForbiddenKey();
+    if (!open) { Sfx.play('ui-denied'); this.talk('venom'); return; }
+    Sfx.play('ui-open');
+    this.leaveQuietly();
+    const cx = this.scale.width / 2, D = DEPTH.modalContent;
+    const modal = addModal(this, { w: 600, h: 392, accent: 0x66cc44, title: 'UNDER THE BENCH', glow: 0.6, onScrimClick: () => this.closePaid() });
+    const out: Phaser.GameObjects.GameObject[] = [modal.scrim, modal.g, ...modal.objects];
+    ([false, true] as const).forEach((hard, i) => {
+      const y = modal.contentTop + 54 + i * 150, on = !hard || forbidden, pay = VENOM_PAY[hard ? 'hard' : 'normal'], n = elementsUsed(hard).length, c = hard ? 0xe0405a : 0x66cc44;
+      const b = addButton(this, {
+        x: cx, y, w: 480, h: 62, label: hard ? (on ? 'USE THE FORBIDDEN KEY' : 'LOCKED FURTHER DOWN') : 'GO DOWN', accent: c, variant: on ? 'solid' : 'quiet', fontSize: 21, depth: D, disabled: !on,
+        onClick: () => { this.cameras.main.fade(280, 0, 0, 0); this.time.delayedCall(300, () => this.scene.start('MenuScene', { mode: 'boss', hard })); },
+      });
+      const note = on
+        ? `Win with a new element: ${pay.divine} Divine Nucle${pay.divine === 1 ? 'us' : 'i'}. With one already used: ${/^[AEIOU]/.test(CRATES[pay.crate].name) ? 'an' : 'a'} ${CRATES[pay.crate].name}.\n${n ? `Elements used so far: ${n}` : 'Not beaten yet.'}`
+        : 'Hard mode. The key is the pay for quest 5 on the BELOW tab.';
+      out.push(b.container, this.add.text(cx, y + 40, note, { fontSize: '14px', fontFamily: FONT_UI, color: T.normal, align: 'center', lineSpacing: 4, wordWrap: { width: 560 } }).setOrigin(0.5, 0).setDepth(D));
+    });
+    this.paid = out;
+  }
+
+  /** Put the panel away without the noise of saying goodbye. */
+  private leaveQuietly(): void { if (this.talking) { this.clearSheet(); this.nextArrow.setX(this.scale.width - 26); this.talking = null; this.slideTo = this.clampPan(this.slideTo); } }
+
+  private accept(id: LineId): void {
     acceptQuest(id);
     Sfx.play('ui-equip');
-    this.booths.find((b) => b.id === id)!.keeper.poke('clap');
+    this.booths.find((b) => b.id === this.talking)!.keeper.poke('clap');
     this.drawSheet();
   }
 
-  private collect(id: GiverId): void {
+  private collect(id: LineId): void {
     const quest = turnIn(id);
     if (!quest) return;
     Sfx.play(quest.reward.element ? 'unlock' : 'reward-big');
-    this.booths.find((b) => b.id === id)!.keeper.poke('flex');
+    this.booths.find((b) => b.id === this.talking)!.keeper.poke('flex');
     this.purse.refresh();
     this.drawSheet();
     this.showPaid(quest, getGiver(id).accent);

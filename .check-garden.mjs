@@ -74,6 +74,12 @@ clock = at(2026, 10, 20); G.buySeed('dark'); const d0 = total(P.bag()), c0 = P.c
 { const r = seeded(21), n = 40000, seen = { golden: 0, bees: 0, wax: 0, gbees: 0 }; for (let i = 0; i < n; i++) { if (i % 2000 === 0) for (const k of ['shard', 'golden']) while (G.seedCount(k) < (k === 'shard' ? 2000 : 1)) G.giveSeed(k); G.plant(0, 'shard', r); clock += 7200e3; const x = G.bedAt(0).bees, y = G.harvest(0, r); seen.bees += x; seen.golden += y.golden; seen.wax += y.wax; if (i % 8 === 0) { G.plant(1, 'golden', r); seen.gbees += G.bedAt(1).bees; clock += 7 * 86400e3; G.harvest(1, r); } }
   const f = { golden: seen.golden / n, bees: seen.bees / n, wax: seen.wax / seen.bees, gbees: seen.gbees / (n / 8) }; console.log('  odds', JSON.stringify(f));
   ok('odds', Math.abs(f.golden - 0.01) < 0.003 && Math.abs(f.bees - 0.04) < 0.006 && Math.abs(f.wax - 0.25) < 0.04 && Math.abs(f.gbees - 0.2) < 0.03, f); }
+// Splash potions: three hours at once, bees on call, and nothing for a ripe or empty bed.
+clock = at(2027, 5, 1); while (G.bedAt(0)) { clock += 8 * 86400e3; G.harvest(0, no); } while (G.bedAt(1)) { clock += 8 * 86400e3; G.harvest(1, no); }
+for (const k of ['crate', 'nucleus']) { while (G.seedCount(k) < 2) G.giveSeed(k); }
+G.plant(0, 'crate', no); G.plant(1, 'nucleus', no); { const l0 = G.bedAt(0).left, l1 = G.bedAt(1).left; ok('two splashed, an empty bed is not', G.hasten([0, 1, 2]) === 2 && l0 - G.bedAt(0).left === 3 * 3600e3 && l1 - G.bedAt(1).left === Math.min(l1, 3 * 3600e3), [l0, G.bedAt(0).left]); }
+ok('bees once', G.pollinate(0, no) && G.bedAt(0).bees && !G.pollinate(0, no) && !G.pollinate(2, no)); ok('the X ripens both', G.hasten([0, 1], true) === 2 && G.bedAt(1).left === 0 && G.bedAt(0).left === 0, G.bedAt(0).left); ok('ripe needs nothing', G.hasten([0, 1]) === 0 && !G.pollinate(1, no));
+{ const cr = total(P.crates()); const h = G.harvest(0, no); ok('and the pollinated one bears two', total(P.crates()) - cr === 2, h); G.harvest(1, no); }
 // On a stall and across the table.
 for (const sd of G.SEEDS) { const id = Goods.seedId(sd.id); while (G.takeSeed(sd.id)); ok(`${id}: none to sell`, !Goods.ownsGoods(id) && !Goods.takeGoods(id)); Goods.receiveGoods(id, { xp: 0, asc: 0 }); Goods.receiveGoods(id, { xp: 0, asc: 0 }); ok(`${id}: sells one of two`, Goods.takeGoods(id) && G.seedCount(sd.id) === 1 && !Goods.hasOnlyOne(id)); const l = Types.cleanListings([{ id, price: 50, xp: 7, asc: 2 }]); ok(`${id}: crosses the wire`, l.length === 1 && l[0].kind === 'seed' && l[0].xp === 0 && l[0].asc === 0, l); const v = Worth.worthOf(id, { xp: 0, asc: 0 }); ok(`${id}: worth less than the gardener asks`, v > 0 && (sd.id === 'golden' ? v === 1500 : !G.onSale(sd) || v < sd.price), v); }
 ok('nonsense is not a seed', !Goods.isGoods('seed:nope') && !Goods.isGoods('seed:') && Types.cleanListings([{ id: 'seed:nope', price: 5 }]).length === 0);
@@ -87,7 +93,7 @@ while (q.length) {
   const [x, y] = q.pop(), k = `${x},${y}`;
   if (seen.has(k) || !M.walkable(x, y, all)) continue;
   seen.add(k); const b = M.bedNear(x, y); if (Math.hypot(x - M.GARDENER.x, (y - M.GARDENER.y) * 1.4) < 60) gardener = true; else if (b >= 0) beds.add(b);
-  if (M.inRing(x, y)) ring = true; if (Math.abs(x - M.CAVE.x) < 34 && y > 1300) mine = true; if (Math.hypot(x - M.SHRINE.x, y - M.SHRINE.y) < 60) shrine = true;
+  if (M.onField(x, y)) ring = true; if (Math.abs(x - M.CAVE.x) < 34 && y > 1300) mine = true; if (Math.hypot(x - M.SHRINE.x, y - M.SHRINE.y) < 60) shrine = true;
   q.push([x + S, y], [x - S, y], [x, y + S], [x, y - S]);
 }
 ok('every bed can be reached', beds.size === 12, [...beds]); ok('and the gardener, and everything else', gardener && ring && mine && shrine, { gardener, ring, mine, shrine });

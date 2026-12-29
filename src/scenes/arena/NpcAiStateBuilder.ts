@@ -6,7 +6,7 @@ import type { ArenaScene } from '../ArenaScene';
 
 export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
   return {
-    isLocked: arena.npcNukeChanneling || arena.npc.frozenUntil > time || (arena.npc.magicChainBound && time < arena.npc.magicChainBoundEnd) || arena.kits.locksNpc(time) || time < arena.emotionKit.getNpcYankUntil() || arena.airKit.locksNpc() || (arena.npcElement.id === 'rubber' && arena.rubberKit.isBounceFormActive('npc')) || arena.npc.chickenUntil > Date.now() || arena.techKit.isNpcDragged() || arena.crystalKit.isCarried(arena.npc) || arena.justiceKit.isLocked('npc') || arena.justiceKit.isOnTrial(arena.npc) || arena.justiceKit.isBeingKicked(arena.npc) || arena.dreamKit.locksNpcAi() || arena.sandKit.locksNpcAbilities() || arena.fireKit.isSupernovaActive('npc') || arena.marrowKit.locksNpc() || arena.mythKit.isTrapped(arena.npc),
+    isLocked: !!arena.guideKit?.holdsNpc || arena.npcNukeChanneling || arena.npc.frozenUntil > time || (arena.npc.magicChainBound && time < arena.npc.magicChainBoundEnd) || arena.kits.locksNpc(time) || time < arena.emotionKit.getNpcYankUntil() || arena.airKit.locksNpc() || (arena.npcElement.id === 'rubber' && arena.rubberKit.isBounceFormActive('npc')) || arena.npc.chickenUntil > Date.now() || arena.techKit.isNpcDragged() || arena.crystalKit.isCarried(arena.npc) || arena.justiceKit.isLocked('npc') || arena.justiceKit.isOnTrial(arena.npc) || arena.justiceKit.isBeingKicked(arena.npc) || arena.dreamKit.locksNpcAi() || arena.sandKit.locksNpcAbilities() || arena.fireKit.isSupernovaActive('npc') || arena.marrowKit.locksNpc() || arena.mythKit.isTrapped(arena.npc),
     hasActiveGeyser: arena.geysers.some((g) => g.owner === 'npc'),
     flameBodyActive: arena.fireKit.isNpcFlameBodyActive(),
     // Fire: a charge that would light the bot's own booze around its target (Alcohol → R),
@@ -70,11 +70,13 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     // Fate
     fateNpcHandTypes: arena.npcElement.id === 'fate' ? arena.fateKit.getNpcHandTypes() : undefined,
     fateNpcHints: arena.npcElement.id === 'fate' ? arena.fateKit.getNpcAiHints() : undefined,
-    npcPlasmaBurstRange: arena.plasmaKit.npcBurstRange(),
     npcEchoBankAim: arena.npcElement.id === 'echo' ? arena.echoKit.npcBankAim() : null,
+    npcEchoHunt: arena.npcElement.id === 'echo' ? arena.echoKit.npcHunt() : undefined,
     // Radiation Mastery — X-Ray Vision: a radiologist bot sees an outline whether or not there is a body.
     targetInvisible: !arena.radiationKit.seesInvisible('npc') && (
       arena.kits.npcBlinded()
+      // Echo's Q+: past its own small circle the bot is as blind as an Echo.
+      || arena.echoKit.npcInDark()
       || (arena.playerIs('technology') && (arena.techKit.isPlayerSheltered() || arena.techKit.isPlayerAdminInvisible()))
       // Air — Cloud Cover: wrapped in rain, there is nothing to see.
       || arena.airKit.isCloaked('player')
@@ -89,6 +91,9 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     subBullets: arena.npcElement.id === 'subterfuge' ? arena.subterfugeKit.getNpcBullets() : 0,
     subLackeys: arena.npcElement.id === 'subterfuge' ? arena.subterfugeKit.getNpcLackeyCount() : 0,
     subCanRecruit: arena.npcElement.id === 'subterfuge' && arena.subterfugeKit.getNpcCanRecruit(),
+    subCanHeist: arena.npcElement.id === 'subterfuge' && arena.subterfugeKit.getNpcCanHeist(),
+    subHeistAim: arena.npcElement.id === 'subterfuge' ? arena.subterfugeKit.getNpcHeistAim() : null,
+    subLootAt: arena.npcElement.id === 'subterfuge' ? arena.subterfugeKit.getNpcLootAt() : null,
     subBribeAim: arena.npcElement.id === 'subterfuge' ? arena.subterfugeKit.getNpcBribeAim() : null,
     npcJusticeWill: arena.justiceKit.getWill('npc'),
     npcJusticeFlying: arena.justiceKit.getForm('npc') === 'flight',
@@ -133,6 +138,8 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcMathIntegrateCovers: arena.mathKit.npcMathIntegrateCovers(),
     npcMathDeriveHits: arena.mathKit.npcMathDeriveHits(),
     npcMathDeriveCovers: arena.mathKit.npcMathDeriveCovers(),
+    npcMathHoldVolley: arena.mathKit.npcMathHoldVolley(),
+    npcMathTangentHits: arena.mathKit.npcMathTangentHits(),
     npcMathExamRunning: arena.mathKit.npcMathExamRunning(),
     npcLightTrickReady: arena.npcElement.id === 'light' && arena.lightKit.npcTrickReady(),
     npcLightBlastReady: arena.npcElement.id === 'light' && arena.lightKit.npcBlastReady(),

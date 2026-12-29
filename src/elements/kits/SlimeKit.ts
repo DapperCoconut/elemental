@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
@@ -1276,6 +1277,21 @@ export class SlimeKit {
   private shedCharges(owner: Owner): number {
     const s = this.side(owner);
     return s.shedReached - s.shedUsed;
+  }
+
+  /** Inject's barrel, and the Test Subjects still to be had this match. */
+  getCharges(abilityId: string, time: number): AbilityCharges | null {
+    const s = this.side('player');
+    if (abilityId === 'venom-inject') {
+      const max = this.magSize('player');
+      return { have: Math.min(s.ammo, max), max, reload: time < s.reloadUntil ? 1 - (s.reloadUntil - time) / RELOAD_MS : undefined };
+    }
+    if (abilityId === 'shed-skin') {
+      const have = this.shedCharges('player');
+      const max = SHED_MILESTONES.length - s.shedUsed;
+      return max > 0 ? { have, max, next: have > 0 ? 0 : this.getShedRatio() } : null;
+    }
+    return null;
   }
 
   /** The bound slot's HUD bar: full while a Test Subject is banked, otherwise progress to the next milestone. */

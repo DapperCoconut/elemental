@@ -4,27 +4,27 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
 /**
  * Arcblood — Plasma's gene tree.
  *
- * Plasma's kit bites its own caster (missed Plasma Bursts snap back, Chaos Blades and Unstable
- * Arena hit you too, Pure CHAOS! orbs turn on you), so its tree is about *riding* the chaos:
- * **Arc** (precision with Plasma Burst and Plasma Current, ending in a harder Pure CHAOS!),
+ * Plasma's kit bites its own caster (the phaser burns whoever it touches, Unstable
+ * Charge is aimed at you, Pure CHAOS! orbs turn on you), so its tree is about *riding* the chaos:
+ * **Arc** (steering the phaser and Plasma Current, ending in a harder Pure CHAOS!),
  * **Entropy** (Chaos Blades as a dance you shield through) and **Ground** (insulation — taking
- * your own lightning without flinching, and getting out of your own Unstable Arena).
+ * your own lightning without flinching, and getting out of the way of your own Unstable Charge).
  */
 export const PLASMA_GENE_TREE: GeneTree = {
   element: 'plasma',
   name: 'Arcblood',
   nodes: [
     // ── Tier 0 ────────────────────────────────────────────────────────
-    /** Steady Arc: good aim is rewarded twice. */
+    /** Steady Arc: a steady pull is rewarded twice. */
     gene({
       id: 'gene-plasma-steady-arc', name: 'Steady Arc', tier: 0, col: 0,
-      text: 'Plasma Burst casts make the foe take +3% damage for 1.5s',
+      text: 'Phaser pulses make the foe take +3% damage for 1.5s',
       maxLevel: 4, cost: linear(4, 2),
       grant: cast('click', (lv) => ({ damageMult: gain(0.03)(lv), ms: 1500 })),
       mastery: {
         name: 'Earthing Strap', cost: 10,
-        text: 'Plasma Burst casts heal 1 — enough to pay for a snap-back',
-        grant: onCast('click', { heal: 1 }),
+        text: 'Plasma Current casts heal 6',
+        grant: onCast('e', { heal: 6 }),
       },
     }),
     /** Grounded: your own lightning finds the floor before it finds you. */
@@ -39,16 +39,16 @@ export const PLASMA_GENE_TREE: GeneTree = {
         grant: effect({ reflectFraction: 0.06 }),
       },
     }),
-    /** Ion Wake: summon the Unstable Arena and be out of it before the count of three. */
+    /** Ion Wake: start the charge and be gone before it lands. */
     gene({
       id: 'gene-plasma-ion-wake', name: 'Ion Wake', tier: 0, col: 2,
-      text: 'Unstable Arena casts give +6% move speed for 2s',
+      text: 'Unstable Charge casts give +6% move speed for 2s',
       maxLevel: 4, cost: linear(4, 2),
-      grant: cast('e', (lv) => ({ speedMult: gain(0.06)(lv), ms: 2000 })),
+      grant: cast('r', (lv) => ({ speedMult: gain(0.06)(lv), ms: 2000 })),
       mastery: {
         name: 'Clean Exit', cost: 10,
-        text: 'Unstable Arena casts also wrap you in 15 shield',
-        grant: onCast('e', { shield: 15 }),
+        text: 'Unstable Charge casts also wrap you in 15 shield',
+        grant: onCast('r', { shield: 15 }),
       },
     }),
 
@@ -58,11 +58,11 @@ export const PLASMA_GENE_TREE: GeneTree = {
       id: 'gene-plasma-current-gain', name: 'Current Gain', tier: 1, col: 0, needs: ['gene-plasma-steady-arc'],
       text: 'Plasma Current casts shave 200ms off every other cooldown',
       maxLevel: 4, cost: linear(5, 3),
-      grant: cast('r', (lv) => ({ refundOthers: flat(200)(lv) })),
+      grant: cast('e', (lv) => ({ refundOthers: flat(200)(lv) })),
       mastery: {
         name: 'Live Wire', cost: 14,
         text: 'Plasma Current casts make the foe take +10% damage for 3s',
-        grant: onCast('r', { damageMult: 1.1, ms: 3000 }),
+        grant: onCast('e', { damageMult: 1.1, ms: 3000 }),
       },
     }),
     /** Chaos Theory: crosses Arc and Ground — you brace for your own blades. */
@@ -78,16 +78,16 @@ export const PLASMA_GENE_TREE: GeneTree = {
         grant: onCast('f', { speedMult: 1.2, ms: 3000 }),
       },
     }),
-    /** Pressure Cell: the arena's first pulse crackles off you too. */
+    /** Pressure Cell: the charge crackles off you too. */
     gene({
       id: 'gene-plasma-pressure-cell', name: 'Pressure Cell', tier: 1, col: 2, needs: ['gene-plasma-ion-wake'],
-      text: 'Unstable Arena casts arc 6 damage into everything within 120px of you',
+      text: 'Unstable Charge casts arc 6 damage into everything within 120px of you',
       maxLevel: 4, cost: linear(5, 3),
-      grant: cast('e', (lv) => ({ burst: { damage: flat(6)(lv), radius: 120 } })),
+      grant: cast('r', (lv) => ({ burst: { damage: flat(6)(lv), radius: 120 } })),
       mastery: {
         name: 'Critical Zone', cost: 14,
-        text: 'Unstable Arena casts have a 15% chance to come straight back off cooldown',
-        grant: onCast('e', { refundSelfChance: 0.15 }),
+        text: 'Unstable Charge casts have a 15% chance to come straight back off cooldown',
+        grant: onCast('r', { refundSelfChance: 0.15 }),
       },
     }),
 

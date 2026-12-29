@@ -8,16 +8,10 @@ import {
 } from '../data/UnstableRecipes';
 import { findElementDef } from '../data/ElementRoster';
 import {
-  Bounty, getBounties, msUntilBountyRefresh, formatCountdown,
-  difficultyLabel, BOUNTY_REFRESH_COST_NUCLEI,
-} from '../data/Bounties';
-import { mutationLabel, sortedBuild } from '../data/MutationTree';
-import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackButton, addButton, addCurrencyMenu, addHeaderBar, addTabs, addCardPlate, addPanel, addWell,
-  ALL_CORNERS, fillDiamond,
+  addBackButton, addButton, addCurrencyMenu, addHeaderBar, addPanel, addWell,
+  ALL_CORNERS,
   fillNotchedGradient, strokeNotched, drawGlow, drawOrnateRule,
-  addElementCrest,
 } from '../ui';
 import { LabBench } from '../ui/LabBench';
 import { labMadeVials, VialShelf } from '../ui/VialShelf';
@@ -38,10 +32,6 @@ const FLASK_X = 480;
 const FLASK_Y = 338;
 const BENCH_Y = 446;
 const VIAL_H = 58;
-
-/** Tabs, by name rather than index — the order on screen has changed once already. */
-export type DisgracedTab = 'synthesis' | 'bounties';
-const TABS: DisgracedTab[] = ['synthesis', 'bounties'];
 
 interface ElementDef { id: string; name: string; emoji: string; color: number }
 
@@ -70,14 +60,11 @@ const ABSTRACT_ELEMENTS: ElementDef[] = [
 /**
  * The Disgraced Laboratory.
  *
- * The King's own workshop, found behind the normal Lab once he is dead: the
- * same bones as upstairs, left to rot. Two things happen here — unstable
- * elements are synthesised with divine nuclei, and bounty contracts are taken
- * to pay for them.
+ * The old workshop behind the normal Lab, found once the thing under Venom's bench is beaten: the
+ * same bones as upstairs, left to rot. Unstable elements and focuses are made here out of divine
+ * nuclei, which Venom's quests pay.
  */
 export class DisgracedLabScene extends Phaser.Scene {
-  private tab: DisgracedTab = 'synthesis';
-
   /** The cracked flask and the vials, on whichever forge tab is open. */
   private bench: LabBench | null = null;
   /** The ghost of the King's chemist (a spectral Venom), still at his bench. */
@@ -88,19 +75,16 @@ export class DisgracedLabScene extends Phaser.Scene {
 
   private messageText!: Phaser.GameObjects.Text;
   private purse!: { refresh: () => void };
-  private countdownText: Phaser.GameObjects.Text | null = null;
 
   constructor() {
     super({ key: 'DisgracedLabScene' });
   }
 
-  init(data: { tab?: DisgracedTab }): void {
-    this.tab = data?.tab ?? 'synthesis';
+  init(): void {
     this.bench = null;
     this.ghost = null;
     this.bubble = null;
     this.verdictText = null;
-    this.countdownText = null;
   }
 
   create(): void {
@@ -112,8 +96,7 @@ export class DisgracedLabScene extends Phaser.Scene {
 
     addHeaderBar(this, {
       title: '⚰  DISGRACED LAB',
-      subtitle: this.tab === 'synthesis' ? 'TIER TWO  ·  WHAT HE COULD NOT MAKE HOLD'
-        : 'CONTRACTS  ·  PAID IN DIVINE NUCLEI',
+      subtitle: 'TIER TWO  ·  WHAT WOULD NOT HOLD',
       accent: DECAY,
       height: 66,
     });
@@ -124,23 +107,12 @@ export class DisgracedLabScene extends Phaser.Scene {
 
     this.purse = addCurrencyMenu(this, { lead: 'divine' });
 
-    addTabs(this, {
-      x: cx, y: 92, tabW: 122, tabH: 30,
-      active: TABS.indexOf(this.tab),
-      tabs: [
-        { label: 'SYNTHESIS', accent: UNSTABLE },
-        { label: 'BOUNTIES', accent: C.gold },
-      ],
-      onSelect: (idx) => { if (TABS[idx] !== this.tab) this.scene.restart({ tab: TABS[idx] }); },
-    });
-
     this.messageText = this.add.text(cx, height - 34, '', {
       fontSize: '13px', fontFamily: FONT_DISPLAY, color: T.gold,
       align: 'center', letterSpacing: 0.5, lineSpacing: 4,
     }).setOrigin(0.5).setDepth(DEPTH.content + 5);
 
-    if (this.tab === 'synthesis') this.buildSynthesisTab(width, height, cx);
-    else this.buildBountiesTab(width, height, cx);
+    this.buildSynthesisTab(width, height, cx);
   }
 
   update(_time: number, delta: number): void {
@@ -191,7 +163,7 @@ export class DisgracedLabScene extends Phaser.Scene {
     // save has reached stand out — the rest were never here.
     const rackLeft = 590;
     const rackW = width - rackLeft - 40;
-    const bases = this.tab === 'synthesis' ? NORMAL_ELEMENTS.filter((e) => UNSTABLE_BASE_IDS.includes(e.id)) : NORMAL_ELEMENTS;
+    const bases = NORMAL_ELEMENTS.filter((e) => UNSTABLE_BASE_IDS.includes(e.id));
     const step = rackW / Math.max(bases.length, 1);
     const rack = this.add.graphics().setDepth(DEPTH.panel + 4);
     drawPlank(rack, rackLeft, BENCH_Y - 22, rackW, 10, { seed: 63, lit: -0.25 });
@@ -545,7 +517,7 @@ export class DisgracedLabScene extends Phaser.Scene {
     const deny = (line: string): void => { Sfx.play('ui-denied'); this.ghost?.setMood('thinking'); this.bubble?.say([line]); };
     const owner = findElementDef(focus.elementId)?.name ?? focus.elementId;
     if (PlayerData.isFocusUnlocked(focus.id)) { deny(`${focus.name}, a ${owner} focus. Already made. Nothing spent.`); return; }
-    if (!PlayerData.spendDivineNuclei(1)) { deny(`That takes a Divine Nucleus. You have ${PlayerData.getDivineNuclei()}. Complete a bounty.`); return; }
+    if (!PlayerData.spendDivineNuclei(1)) { deny(`That takes a Divine Nucleus. You have ${PlayerData.getDivineNuclei()}. The Brewing Bench's quests pay in them.`); return; }
     PlayerData.unlockFocus(focus.id);
     this.purse.refresh();
     this.bubble?.hide();
@@ -626,7 +598,7 @@ export class DisgracedLabScene extends Phaser.Scene {
     const recipe = attempt.recipe;
     if (PlayerData.isElementUnlocked(recipe.result)) { say(`${recipe.resultName} is already stabilised. Nothing spent.`, 'thinking'); return; }
     if (PlayerData.getPendingUnstable()) { say('A forge is already waiting on you. Settle that one first.', 'thinking'); return; }
-    if (!PlayerData.spendDivineNuclei(1)) { say(`That takes a Divine Nucleus. You have ${PlayerData.getDivineNuclei()}. Complete a bounty.`); return; }
+    if (!PlayerData.spendDivineNuclei(1)) { say(`That takes a Divine Nucleus. You have ${PlayerData.getDivineNuclei()}. The Brewing Bench's quests pay in them.`); return; }
 
     // Order matters: the two bases first, the binder last, because that is the order the
     // three of them will walk onto the floor.
@@ -760,118 +732,6 @@ export class DisgracedLabScene extends Phaser.Scene {
     Sfx.play('ui-equip');
     this.cameras.main.fade(240, 0, 0, 0);
     this.time.delayedCall(260, () => this.scene.start('MenuScene', { mode: 'stabilize' }));
-  }
-
-  // ── Bounties tab ─────────────────────────────────────────────────
-
-  private buildBountiesTab(width: number, height: number, cx: number): void {
-    void width;
-    const bounties = getBounties();
-
-    this.countdownText = this.add.text(cx, 130, '', {
-      fontSize: '11px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    const tick = () => this.countdownText?.setText(`NEW CONTRACTS IN  ${formatCountdown(msUntilBountyRefresh())}`);
-    tick();
-    this.time.addEvent({ delay: 1000, loop: true, callback: tick });
-
-    const cardW = 168;
-    const cardH = 268;
-    const gap = 12;
-    const startX = cx - (bounties.length * cardW + (bounties.length - 1) * gap) / 2;
-    const cardY = 300;
-
-    bounties.forEach((b, i) => {
-      this.buildBountyCard(b, startX + i * (cardW + gap) + cardW / 2, cardY, cardW, cardH);
-    });
-
-    // Reroll — pays in ordinary nuclei, which is what makes it a real choice.
-    const nuclei = PlayerData.getNuclei();
-    const canReroll = nuclei >= BOUNTY_REFRESH_COST_NUCLEI;
-    addButton(this, {
-      x: cx, y: height - 76, w: 340, h: 46,
-      label: 'REFRESH CONTRACTS', icon: '🔄',
-      trailing: `⚛️ ${BOUNTY_REFRESH_COST_NUCLEI}`,
-      sublabel: canReroll ? undefined : `You have ${nuclei}`,
-      accent: canReroll ? C.arcane : C.steel,
-      variant: canReroll ? 'ghost' : 'quiet',
-      fontSize: 15, align: 'left',
-      disabled: !canReroll,
-      onClick: () => {
-        if (!PlayerData.spendNuclei(BOUNTY_REFRESH_COST_NUCLEI)) return;
-        PlayerData.bumpBountyRerollOffset();
-        this.scene.restart({ tab: 'bounties' });
-      },
-    });
-  }
-
-  private buildBountyCard(b: Bounty, x: number, y: number, w: number, h: number): void {
-    const done = PlayerData.isBountyCompleted(b.key);
-    const accent = done ? C.steel : b.color;
-
-    const plate = addCardPlate(this, { x, y, w, h, accent, cut: 14, muted: done });
-    const top = y - h / 2;
-
-    // Crest — the target itself, standing in the frame. A contract that names a fighter
-    // should show the fighter, the same way the roster cards do.
-    addElementCrest(this, {
-      x, y: top + 58, w: w - 16, h: 96,
-      elementId: b.elementId, name: `${b.emoji}  ${b.name}`, accent: b.color,
-      muted: done, depth: DEPTH.panel + 1, portraitScale: 0.54,
-    });
-
-    // Difficulty pip row — five diamonds, lit up to the contract's level.
-    const pips = this.add.graphics().setDepth(DEPTH.content);
-    for (let i = 0; i < 5; i++) {
-      const px = x - 4 * 9 + i * 18;
-      const lit = i < b.difficulty;
-      fillDiamond(pips, px, top + 104, lit ? 4.5 : 2.5,
-        done ? C.line : lit ? mix(C.gold, 0xffffff, 0.3) : C.line, lit ? 1 : 0.6);
-    }
-    this.add.text(x, top + 122, difficultyLabel(b.difficulty), {
-      fontSize: '10px', fontFamily: FONT_DISPLAY,
-      color: done ? T.ghost : T.gold, letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    // Modifier list.
-    const modTop = top + 146;
-    addWell(this, x, modTop + 30, w - 20, 66, C.arcane, DEPTH.content);
-    if (b.mutationIds.length === 0) {
-      this.add.text(x, modTop + 30, '— no modifiers —', {
-        fontSize: '10px', fontFamily: FONT_UI, color: T.ghost,
-      }).setOrigin(0.5).setDepth(DEPTH.content + 1);
-    } else {
-      [mutationLabel(b.mutationIds, 0), ...sortedBuild(b.mutationIds).slice(0, 2).map((n) => `${n.emoji} ${n.name.toUpperCase()}`)].forEach((line, i) => {
-        this.add.text(x, modTop + 10 + i * 19, line, {
-          fontSize: '10px', fontFamily: FONT_DISPLAY,
-          color: done ? T.ghost : i === 0 ? T.gold : T.normal, letterSpacing: 0.5,
-        }).setOrigin(0.5).setDepth(DEPTH.content + 1);
-      });
-    }
-
-    // Payout.
-    this.add.text(x, top + h - 46, done ? '✔  CLAIMED' : `💠  ×${b.reward}`, {
-      fontSize: done ? '13px' : '19px', fontFamily: FONT_DISPLAY,
-      color: done ? T.good : hex(mix(C.corrupt, 0xffffff, 0.55)), letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    if (done) {
-      this.add.text(x, top + h - 22, 'Wait for new contracts', {
-        fontSize: '9px', fontFamily: FONT_UI, color: T.ghost,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      return;
-    }
-
-    this.add.text(x, top + h - 22, '▶  ACCEPT', {
-      fontSize: '11px', fontFamily: FONT_DISPLAY,
-      color: hex(mix(b.color, 0xffffff, 0.55)), letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    const hit = this.add.rectangle(x, y, w, h, 0xffffff, 0)
-      .setDepth(DEPTH.content + 2).setInteractive({ useHandCursor: true });
-    hit.on('pointerover', () => plate.paint('hover'));
-    hit.on('pointerout', () => plate.paint('idle'));
-    hit.on('pointerdown', () => this.scene.start('MenuScene', { mode: 'bounty', bounty: b }));
   }
 
   // ── Shared ───────────────────────────────────────────────────────

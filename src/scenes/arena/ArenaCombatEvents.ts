@@ -20,7 +20,7 @@ import { offerRespite } from './ArenaPotions';
 import type { ArenaScene } from '../ArenaScene';
 
 /** Where a shot came from, for anything that cares which side a hit landed on (Earth's plates). */
-function shotSource(proj: Projectile): { sourceX: number; sourceY: number } {
+export function shotSource(proj: Projectile): { sourceX: number; sourceY: number } {
   const v = (proj.body as Phaser.Physics.Arcade.Body | null)?.velocity;
   return { sourceX: proj.x - (v?.x ?? 0) * 0.1, sourceY: proj.y - (v?.y ?? 0) * 0.1 };
 }
@@ -84,7 +84,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
         // Reality's split phase). Without this the fall-through below would
         // send the shot into the boss instead.
         arena.applyProjectileToEnemy(proj, target);
-      } else if (arena.duoKit.owns(target) || arena.hubKit.owns(target) || arena.secretMapKit.ownsBody(target) || arena.emotionKit.ownsBody(target)) {
+      } else if (arena.duoKit.owns(target) || arena.pairKit.owns(target) || arena.hubKit.owns(target) || arena.secretBoss?.owns(target) || arena.secretMapKit.ownsBody(target) || arena.emotionKit.ownsBody(target)) {
         // Duo's second opponent and the Graveyard's risen have bodies of their
         // own. Without this they would fall through to the `this.npc` route
         // below and quietly damage the front bot instead of themselves.
@@ -193,10 +193,12 @@ export function wireCombatEvents(arena: ArenaScene): void {
 
   // ── Defeat + damage events ────────────────────────────────────
   const fallen = (): void => {
+    // 2V2: down, not out, while the ally can still pick you up.
+    if (arena.pairKit.holdsDeath()) { arena.player.once('defeated', fallen); return; }
     // Reality's mirror: every real loss is filed under the element that dealt
     // it. Only roster elements count — husk waves, kings and dungeon hazards
     // have no one element to blame (`findElementDef` is the roster test).
-    if (!arena.isInvasion && !arena.isBossFight && !arena.reality
+    if (!arena.isInvasion && !arena.isBossFight && !arena.secretRun && !arena.reality
         && findElementDef(arena.npcSelectedElementId)) {
       PlayerData.recordDeathToElement(arena.npcSelectedElementId);
     }
@@ -228,7 +230,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
       arena.secretTagSwapIn();
       return;
     }
-    if (offerRespite(arena, () => arena.endGame(false), () => arena.player.once('defeated', fallen))) return;
+    if (offerRespite(arena, () => arena.endGame(false), () => { arena.pairKit.stoodUp(); arena.player.once('defeated', fallen); })) return;
     arena.endGame(false);
   };
   arena.player.once('defeated', fallen);
@@ -263,17 +265,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
     arena.subterfugeKit.onDamageReceived('npc', amount);
   });
 
-  // Plasma Mastery — Unstable Orbital: damage dealt shoves the caster's orbital back out.
-  // A hit landing on the NPC is damage the player dealt, and vice versa.
-  arena.npc.on('damaged', (amount: number) => {
-    if (arena.npc.damageWasSelfInflicted) return;
-    arena.plasmaKit.onDamageDealt('player', amount);
-  });
-  arena.player.on('damaged', (amount: number) => {
-    if (arena.player.damageWasSelfInflicted) return;
-    arena.plasmaKit.onDamageDealt('npc', amount);
-  });
-
   // Reality decides for itself what an npc death means: the trials' fifth
   // room opens its door, and a chapel body down is a phase, not the fight.
   // `.on`, not `.once` — `defeated` fires on every hit at 0 HP and the boss
@@ -288,13 +279,15 @@ export function wireCombatEvents(arena: ArenaScene): void {
   // Invasion husks manage their own defeat handlers in the InvasionKit; skip here.
   // Bosses also skip it — their first "death" is only the end of a phase, so
   // the boss kit decides when the fight is actually over (bossVictory()).
-  if (!arena.isInvasion && !arena.isBossFight && !arena.worldBossId && !arena.reality) {
+  if (!arena.isInvasion && !arena.isBossFight && !arena.secretRun && !arena.worldBossId && !arena.reality) {
     arena.npc.once('defeated', () => {
       // Secret Tag Team: same idea, its own chain — see `secretTagNextEnemy`.
       if (arena.secretTag && arena.secretTag.enemyIndex + 1 < arena.secretTag.enemies.length) {
         arena.secretTagNextEnemy();
         return;
       }
+      // 2V2: both of them have to go down.
+      if (arena.pairKit.leadFell()) return;
       // Duo: the other one is still standing, so this is not the bout either.
       if (arena.duoKit.isActive) {
         arena.showFloatingText(arena.npc.x, arena.npc.y - 50, '☠ ONE DOWN', '#ffd27a');

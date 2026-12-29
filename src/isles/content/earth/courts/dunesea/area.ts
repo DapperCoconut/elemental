@@ -2,7 +2,7 @@ import type { AreaDef, AreaPainter, Pt, Rect, Solid } from '../../../../IslesTyp
 import { blob, dim, glow, groundFill, lit, motes, shadow, type G } from '../../../../art/IsleArt';
 import {
   arcadeTops, brokenColumn, buriedDome, buriedTower, camel, caravanRoad, caravanserai, cliffFace, digPit, drift,
-  duneRidge, jar, mosaicPatch, oasisPool, palace, palm, ripples, sandPile, sandShip, sandfall, shaduf, tent, watchTower,
+  duneRidge, fulgurite, glassTower, jar, mosaicPatch, oasisPool, palace, palm, ripples, sandPile, sandShip, sandfall, shaduf, tent, watchTower,
   windSigil,
 } from './art';
 import {
@@ -55,6 +55,8 @@ export const PIT_OPEN: Rect = { x: 740, y: 640, w: 120, h: 84 };
 export const MOORING_POST: Pt = { x: 790, y: 900 };
 /** The kite dune: where a boy once flew a kite the Regent buried. */
 export const KITE_DUNE: Pt = { x: 1560, y: 1480 };
+/** The broken door of the tower of glass, half in the dune by the south edge. */
+export const GLASS_TOWER: Pt = { x: 1880, y: 1510 };
 /** Qadira's wind-watch tower. */
 export const WATCH_TOWER: Pt = { x: 2200, y: 1400 };
 
@@ -177,6 +179,13 @@ addPiece(KITE_DUNE.x, KITE_DUNE.y - 30, 90, 80, (g, rng) => {
   g.fillStyle(STRIPE_RED, 0.75); g.fillTriangle(x + 10, y - 40, x + 18, y - 14, x - 2, y - 6);
   windSigil(g, x + 3, y - 22, 5, STRIPE_INDIGO, 0.8);
 }, { kind: 'circle', x: KITE_DUNE.x, y: KITE_DUNE.y - 32, r: 10 });
+
+// Where the lightning always strikes: a field of glass roots, and what is left of a tower of the same stuff.
+addPiece(GLASS_TOWER.x + 30, GLASS_TOWER.y + 24, 300, 240, (g, rng) => glassTower(g, GLASS_TOWER.x, GLASS_TOWER.y, rng), { kind: 'rect', x: GLASS_TOWER.x - 34, y: GLASS_TOWER.y - 34, w: 120, h: 28 });
+for (const [dx, dy, s] of [[-150, 6, 1.1], [-96, -46, 0.8], [-118, 40, 0.7], [150, 30, 0.9], [178, -40, 1.2], [-196, -34, 0.65], [96, 46, 0.6]] as [number, number, number][]) {
+  const x = GLASS_TOWER.x + dx, y = GLASS_TOWER.y + dy;
+  addPiece(x, y + 8, 60, 70, (g) => fulgurite(g, x, y, s, 0, Math.abs(dx)), { kind: 'circle', x, y: y - 2, r: 7 });
+}
 
 // Waystone dressing: a cairn of the old city's stones, one carved, at the Quarrymouth road.
 addPiece(2290, 905, 40, 40, (g) => {
@@ -381,6 +390,7 @@ export const DUNESEA_AREA: AreaDef = {
       kind: 'sign', at: { x: 1160, y: 180 },
       text: 'THE POTTER\'S STAIR. Mind the falls. What comes down the cliff does not stop for you.',
     },
+    { kind: 'secret', id: 'glass-climb', at: { x: GLASS_TOWER.x, y: GLASS_TOWER.y + 14 } },
     { kind: 'chest', id: 'dunesea-chest-wreck', at: { x: 2330, y: 1540 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'dunesea-chest-library', at: { x: 120, y: 470 }, crate: 'treasure-common', orbs: 2, open: { prince: 'sirocco' } },
   ],

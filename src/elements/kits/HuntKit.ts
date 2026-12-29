@@ -1,7 +1,9 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
-import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
+import { Sfx } from '../../audio';
+import { HuntPack } from './HuntBeastling';
 import type { CustomStatus } from './StatusHudKit';
 import {
   BEAST_TONES, HELL_TONES, HUNT, HUNTER_TONES, HuntAura, HuntAvatar, HuntColorFn, HuntForm,
@@ -176,24 +178,13 @@ const ALPHA_CD_MULT = 0.8;
 const WEAK_SPIN_RAD_PER_SEC = 0.9;
 const WEAK_DMG_MULT = 2;
 
-// ── Mastery: Beastling (bindable) ────────────────────────────────────────────
+// ── Mastery: Beastling ───────────────────────────────────────────────────────
 
-const BEASTLING_DURATION_MS = 15000;
-const BEASTLING_COOLDOWN_MS = 30000;
-const BITE_INTERVAL_MS = 2000;
-const BITE_DMG = 5;
-const BITE_BOLT_MULT = 2;
-const BITE_RANGE = 34;
-const PUP_SPEED = 210;
-const PUP_TRAIL_SPEED_MULT = 1.5;
-const PUP_FOLLOW_DIST = 46;
-const PUP_AGGRO_RANGE = 420;
-const MOON_SPEED_MULT = 1.35;
-const MOON_DMG_MULT = 1.6;
-const PUP_ROAR_SLOW_MULT = 0.8;
-const PUP_ROAR_SLOW_MS = 5000;
-const FETCH_PICKUP_R = 22;
-const FETCH_DELIVER_R = 44;
+/** The pup itself is `HuntBeastling.ts`. What it brings back is a red grenade: this much more of one. */
+const RED_DMG_MULT = 2;
+const RED_RADIUS_MULT = 1.5;
+/** Beast form while the pup is out and SHIFT is held: the hunter waits, crouched. */
+const PUP_HOLD_SPEED = 0.45;
 
 /** Alpha's coat: the beast that came out on purpose is ash-grey, not blood-red. */
 const ALPHA_TONES: HuntTones = {
@@ -210,6 +201,8 @@ interface Bolt {
   vx: number; vy: number;
   /** R+ Grenade Combo: this bolt swallowed a grenade and detonates where it lands. */
   bomb: boolean;
+  /** The grenade it swallowed was a red one. */
+  red: boolean;
   bornAt: number;
 }
 
@@ -233,6 +226,8 @@ interface Grenade {
   spin: number;
   /** A pup has this in its jaws: hidden, fuse frozen. */
   carried: boolean;
+  /** The beastling brought it back once: twice the damage over a wider blast. */
+  red: boolean;
 }
 
 interface TrailMark {
@@ -274,23 +269,6 @@ interface Fling {
   slammed: boolean;
 }
 
-interface Beastling {
-  owner: Owner;
-  gfx: Phaser.GameObjects.Graphics;
-  x: number; y: number;
-  endsAt: number;
-  nextBiteAt: number;
-  heading: number;
-  gait: number;
-  tailPhase: number;
-  earLag: number;
-  blinkUntil: number;
-  nextBlinkAt: number;
-  lungeUntil: number;
-  carrying: Grenade | null;
-  carryFuseLeftMs: number;
-}
-
 /** Everything one hunter is currently doing. Both sides carry the whole record. */
 interface Side {
   owner: Owner;
@@ -303,6 +281,8 @@ interface Side {
   /** Pin pulled, grenade still in hand: the fuse has been burning since `cookStartedAt`. */
   cooking: boolean;
   cookStartedAt: number;
+  /** Fetched by the beastling and back in hand, fuse out, waiting for R. */
+  redGrenades: number;
   trailUntil: number;
   trailAccum: number;
   // The beast clock
@@ -351,6 +331,7 @@ function makeSide(owner: Owner): Side {
     chargeStartedAt: 0,
     cooking: false,
     cookStartedAt: 0,
+    redGrenades: 0,
     trailUntil: 0,
     trailAccum: 0,
     nextBeastAt: 0,
@@ -423,6 +404,8 @@ export interface HuntArenaApi {
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
   masteryBindFor(slot: string): string | null;
+  /** The npc slot is a co-op ally's replica: its pup goes for our enemies, and only for show. */
+  get npcIsAlly(): boolean;
   broadcastMasteryCast(enhId: string): void;
   recordMasteryStat(key: string, amount: number): void;
   setStatusIndicator(id: string, status: CustomStatus | null): void;
@@ -481,15 +464,7 @@ export class HuntKit {
   private lastWeakLabelAt = -1000;
 
   // ── Mastery: Beastling ──
-  private beastlings: Beastling[] = [];
-  /**
-   * Absolute timestamp of the last summon. Seeded a full cooldown in the past because the
-   * kit's first match runs the constructor and NOT reset(), and readiness is measured against
-   * `scene.time.now` — leaving this at 0 would lock the ability for 30s.
-   */
-  private pupLastCastAt = -BEASTLING_COOLDOWN_MS;
-  private npcRoarSlowUntil = 0;
-  private playerRoarSlowUntil = 0;
+  private pack: HuntPack;
 
   private trackedEnemies = new WeakSet<Fighter>();
 
@@ -500,6 +475,31 @@ export class HuntKit {
     this.pfx = new HuntFx(api.scene, this.pcol);
     this.nfx = new HuntFx(api.scene, this.ncol);
     this.vfx = new VampireFx(api.scene);
+    const kit = this;
+    this.pack = new HuntPack({
+      get scene() { return api.scene; },
+      get now() { return kit.now; },
+      hasPup: (o) => kit.isHunt(o) && (o === 'player' ? kit.hasPupAbility() : api.npcMasteryActive),
+      isBeast: (o) => kit.side(o).form === 'beast',
+      fighter: (o) => kit.fighter(o),
+      facing: (o) => kit.leanOf(o),
+      prey: (o) => (o === 'npc' && api.npcIsAlly ? kit.targetsOf('player') : kit.targetsOf(o)),
+      isImpaled: (f) => kit.stuckCount(f) > 0,
+      scratch: (t, dmg, o, blooded) => {
+        const color = blooded ? 0xff2222 : 0xd9a066;
+        if (o === 'npc' && api.npcIsAlly) { api.spawnHitFlash(t.x, t.y, color); return; }
+        kit.hit(t, dmg, o, color);
+        kit.onDamageDealt(o, t);
+      },
+      grenades: () => kit.grenades,
+      takeGrenade: (g, o) => {
+        kit.grenades = kit.grenades.filter((q) => q !== g);
+        kit.side(o).redGrenades++;
+      },
+      leap: (o, x, y, ms) => kit.leapTo(o, x, y, ms),
+      fx: (o) => kit.fx(o),
+      tones: (o) => kit.tones(o),
+    });
   }
 
   /** Vampire skin: stakes, garlic and bats in place of bolts, frags and the wolf. Visual only. */
@@ -689,13 +689,8 @@ export class HuntKit {
     this.weakAngle = 0;
     this.lastWeakLabelAt = -1000;
 
-    for (const b of this.beastlings) { b.carrying = null; b.gfx.destroy(); }
-    this.beastlings = [];
-    this.pupLastCastAt = -BEASTLING_COOLDOWN_MS;
-    this.npcRoarSlowUntil = 0;
-    this.playerRoarSlowUntil = 0;
+    this.pack.reset();
     this.trackedEnemies = new WeakSet<Fighter>();
-    this.api.setStatusIndicator('beastling-roar', null);
     this.api.setStatusIndicator('hunt-adrenaline', null);
     this.api.setStatusIndicator('hunt-crash', null);
     this.api.setStatusIndicator('hunt-fear', null);
@@ -721,6 +716,7 @@ export class HuntKit {
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       bomb: false,
+      red: false,
       bornAt: this.now,
     });
     const av = this.avatar(owner);
@@ -811,14 +807,14 @@ export class HuntKit {
   }
 
   /** Grenade. Flies a fixed distance, then sits and ticks. */
-  doGrenade(tx: number, ty: number, owner: Owner): void {
+  doGrenade(tx: number, ty: number, owner: Owner, red = false): void {
     const f = this.fighter(owner);
     const angle = Math.atan2(ty - f.y, tx - f.x);
     // A cooked grenade carries only what is left of its fuse; set by the hold-R release.
     const fuse = this.nextFuseMs ?? this.grenadeFuse(owner);
     this.nextFuseMs = null;
     if (fuse <= 0) {
-      this.explodeInHand(owner);
+      this.explodeInHand(owner, red);
       return;
     }
     this.grenades.push({
@@ -830,9 +826,21 @@ export class HuntKit {
       stopped: false,
       spin: angle,
       carried: false,
+      red,
     });
     this.avatar(owner)?.play('slam', angle);
     this.fx(owner).smoke(f.x + Math.cos(angle) * 16, f.y + Math.sin(angle) * 16, 2, 10, 5);
+  }
+
+  /** Throw the grenade the beastling brought back. Free: Grenade's own cooldown is not touched. */
+  private throwRed(tx: number, ty: number, owner: Owner): void {
+    const s = this.side(owner);
+    s.redGrenades = Math.max(0, s.redGrenades - 1);
+    this.doGrenade(tx, ty, owner, true);
+    this.reloadCrossbow(owner);
+    const f = this.fighter(owner);
+    Sfx.ability('hunt-grenade', 'hunt', 'R', { isPlayer: owner === 'player', x: f.x });
+    if (owner === 'player') this.api.broadcastMasteryCast('beastling-grenade');
   }
 
   /** Hunter's Trail — the quarry starts leaving prints, and they are yours to run on. */
@@ -868,6 +876,8 @@ export class HuntKit {
     const hx = f.x + Math.cos(angle) * 44;
     const hy = f.y + Math.sin(angle) * 44;
     this.fx(owner).rake(hx, hy, angle, 62, 3, 8, tones);
+    // Mastery: whatever is riding on you swings as well.
+    const rider = this.pack.slash(owner, angle);
 
     for (const t of this.targetsOf(owner)) {
       if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > SLASH_RANGE) continue;
@@ -879,6 +889,7 @@ export class HuntKit {
       const pulled = this.pullOneBolt(t);
       let dmg = pulled ? (this.focus(owner, 'deadeye') ? DEADEYE_RIP_DMG : SLASH_BOLT_DMG) : SLASH_DMG;
       if (this.up(owner, 'click') && this.isStunned(t)) dmg += SLASH_STUNNED_BONUS;
+      dmg += rider;
       const weak = this.weakPointMult(t, f.x, f.y, owner);
       if (weak > 1) { dmg = Math.round(dmg * weak); this.showWeakPointHit(t.x, t.y); }
       this.hit(t, dmg, owner, pulled ? 0xff2200 : 0xcc4422);
@@ -967,7 +978,6 @@ export class HuntKit {
       s.roarDrUntil = this.now + ROAR_DR_MS;
       this.api.showFloatingText(f.x, f.y - 40, '🛡️ −33% damage taken', '#ffcc88');
     }
-    this.onBeastlingRoar(owner);
   }
 
   doGrapple(tx: number, ty: number, owner: Owner): void {
@@ -996,6 +1006,7 @@ export class HuntKit {
       s.beastUntil = s.permanentBeast ? s.beastUntil : s.beastUntil + MOON_BEAST_BONUS_MS;
       this.api.scene.cameras.main.shake(420, 0.005);
       this.fx(owner).transformBeast(f.x, f.y, 78, MOON_TONES, this.leanOf(owner), 8);
+      this.bloodPup(owner);
       this.api.showFloatingText(f.x, f.y - 46, '🌕 BLOOD MOON', '#ff4444');
     }
     const ratio = this.moonUp(owner) ? BLOOD_SCENT_HP_RATIO_MOON : BLOOD_SCENT_HP_RATIO;
@@ -1005,6 +1016,7 @@ export class HuntKit {
       return;
     }
     s.scentUntil = this.now + BLOOD_SCENT_MS;
+    this.bloodPup(owner);
     this.avatar(owner)?.play('flex');
     this.fx(owner).bloom(f.x, f.y, 40, 10, 6, MOON_TONES);
     this.api.showFloatingText(f.x, f.y - 32, '🩸 BLOOD SCENT', '#ff2244');
@@ -1183,6 +1195,7 @@ export class HuntKit {
         : s.alpha ? '🐺 ALPHA' : permanent ? '🐺 GIVE IN' : '🐺 RELEASE THE BEAST',
       hell ? '#ff6600' : s.alpha ? '#ccd4dd' : '#ff3322');
     if (owner === 'player') this.api.setHudForm('beast');
+    this.pack.enterBeast(owner);
   }
 
   private leaveBeast(owner: Owner): void {
@@ -1203,6 +1216,7 @@ export class HuntKit {
     else this.fx(owner).transformRevert(f.x, f.y, 44, this.tones(owner), 8);
     this.api.showFloatingText(f.x, f.y - 40, this.isVamp(owner) ? 'The thirst fades…' : 'The beast lets go…', '#cc9977');
     if (owner === 'player') this.api.setHudForm('human');
+    this.pack.leaveBeast(owner);
   }
 
   private enterHybrid(owner: Owner): void {
@@ -1283,6 +1297,7 @@ export class HuntKit {
           if (Phaser.Math.Distance.Between(b.x, b.y, g.x, g.y) > 22) continue;
           this.grenades.splice(gi, 1);
           b.bomb = true;
+          b.red = g.red;
           this.fx(b.owner).flash(g.x, g.y, 16, 9, this.tones(b.owner));
           this.fx(b.owner).smoke(g.x, g.y, 2, 14, 6);
           this.api.showFloatingText(g.x, g.y - 24, '💣 BOMB BOLT', '#ffaa33');
@@ -1290,11 +1305,13 @@ export class HuntKit {
         }
       }
 
+      const bombDmg = BOMB_BOLT_DMG * (b.red ? RED_DMG_MULT : 1);
+      const bombR = splashOf(this.fighter(b.owner), BOMB_BOLT_RADIUS * (b.red ? RED_RADIUS_MULT : 1));
       let consumed = false;
       for (const t of this.targetsOf(b.owner)) {
         if (Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) > 24) continue;
         const angle = Math.atan2(b.vy, b.vx);
-        let dmg = Math.round((b.bomb ? BOMB_BOLT_DMG : CROSSBOW_DMG) * this.boltMult(b.owner));
+        let dmg = Math.round((b.bomb ? bombDmg : CROSSBOW_DMG) * this.boltMult(b.owner));
         const weak = this.weakPointMult(t, px, py, b.owner);
         if (weak > 1) { dmg = Math.round(dmg * weak); this.showWeakPointHit(t.x, t.y); }
         this.hit(t, dmg, b.owner, b.bomb ? 0xff7722 : 0xcc4400);
@@ -1302,8 +1319,8 @@ export class HuntKit {
         this.fx(b.owner).boltBite(b.x, b.y, angle, 9, this.tones(b.owner));
 
         if (b.bomb) {
-          this.fx(b.owner).frag(b.x, b.y, splashOf(this.fighter(b.owner), BOMB_BOLT_RADIUS), { tones: this.tones(b.owner), shards: 16, smoke: 4 });
-          this.api.dealAoeDamageFromOwner(b.x, b.y, splashOf(this.fighter(b.owner), BOMB_BOLT_RADIUS), BOMB_BOLT_DMG, b.owner, t);
+          this.fx(b.owner).frag(b.x, b.y, bombR, { tones: this.tones(b.owner), shards: 16, smoke: 4 });
+          this.api.dealAoeDamageFromOwner(b.x, b.y, bombR, bombDmg, b.owner, t);
           this.api.scene.cameras.main.shake(200, 0.006);
           this.noteGrenadeHits(b.owner, 1);
         } else if (this.stuckCount(t) < (this.focus(b.owner, 'deadeye') ? DEADEYE_STUCK : MAX_STUCK)) {
@@ -1321,7 +1338,7 @@ export class HuntKit {
 
       if (consumed || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20 || time - b.bornAt > 3000) {
         if (!consumed && b.bomb) {
-          this.fx(b.owner).frag(b.x, b.y, splashOf(this.fighter(b.owner), BOMB_BOLT_RADIUS) * 0.7, { tones: this.tones(b.owner), shards: 10, smoke: 3 });
+          this.fx(b.owner).frag(b.x, b.y, bombR * 0.7, { tones: this.tones(b.owner), shards: 10, smoke: 3 });
         }
         this.bolts.splice(i, 1);
       }
@@ -1370,19 +1387,22 @@ export class HuntKit {
   // ═══════════════════════════════════════════════════════════════════════════
 
   private explodeGrenade(g: Grenade): void {
-    const heavy = this.moonUp(g.owner);
-    this.fx(g.owner).frag(g.x, g.y, this.grenadeRadius(g.owner) * 0.72, {
-      tones: this.tones(g.owner),
+    const heavy = g.red || this.moonUp(g.owner);
+    const radius = this.grenadeRadius(g.owner) * (g.red ? RED_RADIUS_MULT : 1);
+    const dmg = Math.round(GRENADE_DMG * this.grenadeMult(g.owner) * (g.red ? RED_DMG_MULT : 1));
+    this.fx(g.owner).frag(g.x, g.y, radius * 0.72, {
+      tones: g.red ? MOON_TONES : this.tones(g.owner),
       shards: heavy ? 20 : 12,
       smoke: heavy ? 5 : 3,
       duration: heavy ? 620 : 460,
     });
-    if (this.isVamp(g.owner)) this.vfx.garlicPuff(g.x, g.y, this.grenadeRadius(g.owner) * 0.6, 9);
+    if (this.isVamp(g.owner)) this.vfx.garlicPuff(g.x, g.y, radius * 0.6, 9);
+    if (g.red) this.fx(g.owner).ring(g.x, g.y, 30, radius, 0xff3322, 420, 5, 8);
     this.api.scene.cameras.main.shake(heavy ? 220 : 140, heavy ? 0.007 : 0.004);
     let hits = 0;
     for (const t of this.targetsOf(g.owner)) {
-      if (Phaser.Math.Distance.Between(g.x, g.y, t.x, t.y) > this.grenadeRadius(g.owner)) continue;
-      this.hit(t, Math.round(GRENADE_DMG * this.grenadeMult(g.owner)), g.owner, 0xff6600);
+      if (Phaser.Math.Distance.Between(g.x, g.y, t.x, t.y) > radius) continue;
+      this.hit(t, dmg, g.owner, g.red ? 0xff2211 : 0xff6600);
       this.onDamageDealt(g.owner, t);
       hits++;
     }
@@ -1390,13 +1410,13 @@ export class HuntKit {
   }
 
   /** Cooked too long: it goes off where you stand, and you are inside the blast. */
-  private explodeInHand(owner: Owner): void {
+  private explodeInHand(owner: Owner, red: boolean): void {
     const f = this.fighter(owner);
     this.explodeGrenade({
       owner, x: f.x, y: f.y, startX: f.x, startY: f.y, vx: 0, vy: 0,
-      explodeAt: this.now, stopped: true, spin: 0, carried: false,
+      explodeAt: this.now, stopped: true, spin: 0, carried: false, red,
     });
-    this.hit(f, GRENADE_DMG, owner, 0xff6600);
+    this.hit(f, GRENADE_DMG * (red ? RED_DMG_MULT : 1), owner, 0xff6600);
   }
 
   /** Player cooking: R held past the whole fuse blows up in hand, input or no input. */
@@ -1419,8 +1439,11 @@ export class HuntKit {
     const held = time - s.cookStartedAt;
     const fuse = this.grenadeFuse('player');
     this.nextFuseMs = held < GRENADE_COOK_TAP_MS ? fuse : fuse - held;
-    const ctx = this.api.buildPlayerContext(this.api.aimX, this.api.aimY);
-    if (this.api.player.castAbility('hunt-grenade', ctx)) this.reloadCrossbow('player');
+    if (s.redGrenades > 0) this.throwRed(this.api.aimX, this.api.aimY, 'player');
+    else {
+      const ctx = this.api.buildPlayerContext(this.api.aimX, this.api.aimY);
+      if (this.api.player.castAbility('hunt-grenade', ctx)) this.reloadCrossbow('player');
+    }
     this.nextFuseMs = null;
   }
 
@@ -1652,11 +1675,23 @@ export class HuntKit {
     const s = this.sides.player;
     const p = this.api.player;
 
-    // Mastery: Beastling, in human form only.
-    if (this.hasPupAbility() && s.form === 'human' && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.trySummonPup(time);
-
     // The spirit has the wheel. Nothing you press matters for three seconds.
     if (s.spiritUntil > time) return;
+
+    // Mastery: send the beastling. In beast form SHIFT is held, and nothing else is cast until the reunion.
+    if (this.hasPupAbility() && Phaser.Input.Keyboard.JustDown(this.api.shiftKey) && this.pack.send('player', mouseX, mouseY)) {
+      Sfx.ability('beastling', 'hunt', 'SHIFT', { isPlayer: true, x: p.x });
+      // The kit's own timer, so it never goes through onCastStamp: broadcast it by hand.
+      this.api.broadcastMasteryCast('beastling');
+      this.avatar('player')?.play('sweep', Math.atan2(mouseY - p.y, mouseX - p.x));
+    }
+    if (this.pack.isChanneling('player')) {
+      if (!this.api.shiftKey.isDown && !this.pack.isReleased('player')) {
+        this.pack.release('player');
+        this.api.broadcastMasteryCast('beastling-leap');
+      }
+      return;
+    }
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     const clicked = pointer.isDown && !this.api.pointerWasDown;
@@ -1687,7 +1722,7 @@ export class HuntKit {
 
       // R: pull the pin on press, throw on release. Holding cooks the fuse down.
       if (Phaser.Input.Keyboard.JustDown(this.api.rKey)
-        && p.getCooldownRatio('hunt-grenade') >= 1) {
+        && (s.redGrenades > 0 || p.getCooldownRatio('hunt-grenade') >= 1)) {
         s.cooking = true;
         s.cookStartedAt = time;
       }
@@ -1735,8 +1770,10 @@ export class HuntKit {
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('hunt-roll', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
+      // A red grenade in hand goes first: hybrid has no other key for it.
+      if (s.redGrenades > 0) this.throwRed(mouseX, mouseY, 'player');
       // A hook in the air recasts to reel; only a fresh throw pays the cooldown.
-      if (this.hooks.some((h) => h.owner === 'player')) this.doHook(mouseX, mouseY, 'player');
+      else if (this.hooks.some((h) => h.owner === 'player')) this.doHook(mouseX, mouseY, 'player');
       else p.castAbility('hunt-hook', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('hunt-adrenaline', ctx);
@@ -1907,11 +1944,11 @@ export class HuntKit {
       if (s.adrenalineUntil > time) m *= ADRENALINE_BOOST;
       if (s.crashUntil > time) m *= CRASH_MULT;
       if (s.spiritUntil > time) m = 0;   // the spirit drives the body itself
+      if (this.pack.isChanneling('player')) m *= PUP_HOLD_SPEED;
     }
     // Debuffs the opposing hunter has put on us.
     const foe = this.sides.npc;
     if (this.api.npcElementId === 'hunt' && foe.slowUntil > time) m *= foe.slowMult;
-    if (time < this.playerRoarSlowUntil) m *= PUP_ROAR_SLOW_MULT;
     return m;
   }
 
@@ -1923,16 +1960,23 @@ export class HuntKit {
       if (s.form === 'beast') m *= this.isHellhound('npc') ? 1.5 * HELL_SPEED_MULT : 1.5;
       if (this.onOwnTrail('npc')) m *= TRAIL_SPEED_MULT;
       if (s.scentUntil > time) m *= BLOOD_SCENT_SPEED;
+      if (this.pack.isChanneling('npc')) m *= PUP_HOLD_SPEED;
     }
     const mine = this.sides.player;
     if (this.api.elementId === 'hunt' && mine.slowUntil > time) m *= mine.slowMult;
-    if (time < this.npcRoarSlowUntil) m *= PUP_ROAR_SLOW_MULT;
     return m;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // HUD
   // ═══════════════════════════════════════════════════════════════════════════
+
+  getCharges(abilityId: string, time: number): AbilityCharges | null {
+    if (abilityId !== 'hunt-blast') return null;
+    const s = this.sides.player;
+    const max = this.blastMax('player');
+    return { have: s.blastCharges, max, next: s.blastCharges < max ? Phaser.Math.Clamp(1 - (s.blastRechargeAt - time) / BLAST_RECHARGE_MS, 0, 1) : 0 };
+  }
 
   /**
    * Cooldown-bar fill for any hunt slot. Most are plain ability cooldowns; Blast shows its
@@ -1948,6 +1992,7 @@ export class HuntKit {
         : 0;
       return Phaser.Math.Clamp((s.blastCharges + partial) / max, 0, 1);
     }
+    if (abilityId === 'hunt-grenade' && s.redGrenades > 0) return 1;
     if (abilityId === 'hunt-release-beast') {
       const clock = this.beastClock('player');
       if (s.form === 'beast' && !s.permanentBeast) {
@@ -1994,15 +2039,6 @@ export class HuntKit {
     } else {
       this.api.setStatusIndicator('hunt-fear', null);
     }
-    if (this.playerRoarSlowUntil > time) {
-      this.api.setStatusIndicator('beastling-roar', {
-        name: 'Beastling Roar', emoji: '🐕', color: 0xd9a066,
-        description: '20% slower — a beastling roared at you.',
-        until: this.playerRoarSlowUntil, count: 20, suffix: '%',
-      });
-    } else {
-      this.api.setStatusIndicator('beastling-roar', null);
-    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -2046,12 +2082,13 @@ export class HuntKit {
     }
     for (const gr of this.grenades) {
       if (gr.carried) continue;
+      if (gr.red) this.paintRedGlow(a, gr.x, gr.y, t, gr.stopped ? this.grenadeRadius(gr.owner) * RED_RADIUS_MULT : 0);
       if (this.isVamp(gr.owner)) {
         VampireFx.drawGarlicBomb(a, gr.x, gr.y, t, gr.explodeAt - time, gr.spin, gr.stopped);
         continue;
       }
       HuntFx.drawGrenade(a, this.col(gr.owner), this.tones(gr.owner), gr.x, gr.y, t,
-        gr.explodeAt - time, false, gr.spin, gr.stopped);
+        gr.explodeAt - time, false, gr.spin, gr.stopped, gr.red);
     }
     for (const b of this.bolts) {
       if (this.isVamp(b.owner)) {
@@ -2083,8 +2120,19 @@ export class HuntKit {
       const hx = p.x + Math.cos(ang) * 20;
       const hy = p.y + Math.sin(ang) * 20;
       const left = this.grenadeFuse('player') - (time - ps.cookStartedAt);
+      const red = ps.redGrenades > 0;
+      if (red) this.paintRedGlow(a, hx, hy, t, 0);
       if (this.isVamp('player')) VampireFx.drawGarlicBomb(a, hx, hy, t, left, ang, true);
-      else HuntFx.drawGrenade(a, this.pcol, this.tones('player'), hx, hy, t, left, false, ang, true);
+      else HuntFx.drawGrenade(a, this.pcol, this.tones('player'), hx, hy, t, left, false, ang, true, red);
+    }
+    // A red one waiting for R rides on the belt.
+    for (const o of ['player', 'npc'] as const) {
+      const f = this.fighter(o);
+      if (this.side(o).redGrenades <= 0 || (o === 'player' && ps.cooking) || !f.active || f.forceInvisible) continue;
+      const bx = f.x + 19 * f.scaleX, by = f.y + 15 * f.scaleY;
+      this.paintRedGlow(a, bx, by, t, 0);
+      if (this.isVamp(o)) VampireFx.drawGarlicBomb(a, bx, by, t, 3000, 0, true);
+      else HuntFx.drawGrenade(a, this.col(o), this.tones(o), bx, by, t, 3000, false, 0, true, true);
     }
     // Mine Blast winding up: a ring closing on the barrel that snaps white at full charge.
     if (ps.charging) {
@@ -2122,6 +2170,18 @@ export class HuntKit {
     if (moon > 0) {
       HuntFx.drawBloodMoonSky(sky, this.pcol, this.arenaW(), this.arenaH(), t, moon);
     }
+  }
+
+  /** The heat round a red grenade and, once it has landed, the edge of what it will take. */
+  private paintRedGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, t: number, radius: number): void {
+    const beat = 0.5 + 0.5 * Math.sin(t * 9);
+    g.fillStyle(0xff2a1a, 0.2 + beat * 0.14);
+    g.fillCircle(x, y, 17 + beat * 3);
+    if (radius <= 0) return;
+    g.fillStyle(0xff2a1a, 0.05 + beat * 0.03);
+    g.fillCircle(x, y, radius);
+    g.lineStyle(2, 0xff5544, 0.35 + beat * 0.3);
+    g.strokeCircle(x, y, radius);
   }
 
   // ── Character rig ──────────────────────────────────────────────────────────
@@ -2277,244 +2337,69 @@ export class HuntKit {
   // Mastery — Beastling
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /** 0 = just summoned, 1 = ready. While a pup is out the bar counts down its 15s instead. */
-  getBeastlingCooldownRatio(time: number): number {
-    const mine = this.beastlings.find((b) => b.owner === 'player');
-    if (mine) return Phaser.Math.Clamp((mine.endsAt - time) / BEASTLING_DURATION_MS, 0, 1);
-    return Math.min(1, (time - this.pupLastCastAt) / BEASTLING_COOLDOWN_MS);
+  /** 0 = just sent, 1 = ready to go again. */
+  getBeastlingCooldownRatio(time: number): number { return this.pack.cooldownRatio(time); }
+
+  /** Blood Scent caught, or the Blood Moon up: the pup is changed for the rest of the match. */
+  private bloodPup(owner: Owner): void {
+    this.pack.bloodUp(owner);
+    if (owner === 'player' && this.hasPupAbility()) this.api.broadcastMasteryCast('beastling-blood');
   }
 
-  private trySummonPup(time: number): void {
-    if (this.beastlings.some((b) => b.owner === 'player')) return;
-    if (time - this.pupLastCastAt < BEASTLING_COOLDOWN_MS) return;
-    this.pupLastCastAt = time;
-    this.spawnPup('player', time);
-    // Private timer, so this never flows through onCastStamp — broadcast it by hand.
-    this.api.broadcastMasteryCast('beastling');
-    const { player } = this.api;
-    this.api.showFloatingText(player.x, player.y - 44, '🐕 Beastling!', '#d9a066');
-  }
-
-  /** Online replay: the remote Hunt player whistled up their own pup. */
-  doNpcBeastling(): void {
-    if (this.beastlings.some((b) => b.owner === 'npc')) return;
-    this.spawnPup('npc', this.now);
-  }
-
-  private spawnPup(owner: Owner, time: number): void {
-    const { scene } = this.api;
+  /** The jump back to the pup. */
+  private leapTo(owner: Owner, x: number, y: number, ms: number): void {
     const f = this.fighter(owner);
-    const gfx = scene.add.graphics().setDepth(6);
-    this.beastlings.push({
-      owner, gfx,
-      x: f.x - 28, y: f.y + 14,
-      endsAt: time + BEASTLING_DURATION_MS,
-      nextBiteAt: time + BITE_INTERVAL_MS,
-      heading: 0, gait: 0, tailPhase: 0, earLag: 0,
-      blinkUntil: 0, nextBlinkAt: time + 1800,
-      lungeUntil: 0, carrying: null, carryFuseLeftMs: 0,
-    });
-    const fx = this.fx(owner);
-    fx.bloom(f.x - 28, f.y + 14, 22, 7, 5, this.tones(owner));
-    fx.smoke(f.x - 28, f.y + 14, 3, 16, 4);
-    this.avatar(owner)?.play('sweep');
+    const angle = Math.atan2(y - f.y, x - f.x);
+    const speed = Phaser.Math.Distance.Between(f.x, f.y, x, y) / (ms / 1000);
+    this.side(owner).dashUntil = this.now + ms;
+    if (owner === 'player') this.api.isDodging = true;
+    this.body(f).setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+    this.avatar(owner)?.play('dash', angle);
+    this.avatar(owner)?.snap(1);
+    this.fx(owner).pounce(f.x, f.y, x, y, 5, this.tones(owner));
   }
 
-  /** A roar makes the caster's pup throw its head back and join in. */
-  private onBeastlingRoar(owner: Owner): void {
-    const pup = this.beastlings.find((b) => b.owner === owner);
-    if (!pup) return;
-    const time = this.now;
-    pup.lungeUntil = time + 260;
-    if (owner === 'player') {
-      this.npcRoarSlowUntil = Math.max(this.npcRoarSlowUntil, time + PUP_ROAR_SLOW_MS);
-      this.api.showFloatingText(pup.x, pup.y - 26, '🐕 ROAR! −20%', '#ffaa66');
-    } else {
-      this.playerRoarSlowUntil = Math.max(this.playerRoarSlowUntil, time + PUP_ROAR_SLOW_MS);
-      this.api.showFloatingText(this.api.player.x, this.api.player.y - 46, '🐕 Roared! −20%', '#ffaa66');
+  /** Online and co-op: what the other hunter did with theirs. */
+  replayNet(id: string, tx: number, ty: number): void {
+    if (id === 'beastling') {
+      if (!this.pack.send('npc', tx, ty, true)) return;
+      Sfx.ability('beastling', 'hunt', 'SHIFT', { isPlayer: false, x: this.api.npc.x });
+    } else if (id === 'beastling-leap') this.pack.release('npc');
+    else if (id === 'beastling-blood') this.pack.bloodUp('npc');
+    else if (id === 'beastling-grenade') this.throwRed(tx, ty, 'npc');
+  }
+
+  /**
+   * The bot's SHIFT. What it is for, in order: throw back the red grenade it was brought; fetch a frag
+   * that is about to go off on nobody; maul a body with bolts in it; and, as the beast, close a gap.
+   */
+  private updateNpcPup(time: number, dt: number): void {
+    const { npc, player } = this.api;
+    if (!this.api.npcMasteryActive || this.api.npcIsAlly || npc.netGhost || !npc.active || !player.active) return;
+    if (npc.hp <= 0 || player.hp <= 0 || npc.frozenUntil > time || npc.earthStunnedUntil > time || npc.stunnedUntil > Date.now()) return;
+    const s = this.sides.npc;
+    const d = Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y);
+    if (s.redGrenades > 0 && s.form === 'human' && d < GRENADE_THROW_RANGE + this.grenadeRadius('npc')) {
+      this.throwRed(player.x, player.y, 'npc');
+      return;
     }
-    this.fx(pup.owner).howl(pup.x, pup.y, 62, 620, 7, this.moonUp(pup.owner) ? MOON_TONES : this.tones(pup.owner));
+    if (!this.pack.canSend('npc')) return;
+    let aim: { x: number; y: number } | null = null;
+    if (s.form === 'beast') {
+      if (d > 110 && d < 400 && Math.random() < dt * 2) aim = player;
+    } else {
+      const wasted = this.grenades.find((g) => g.owner === 'npc' && g.stopped && !g.carried && g.explodeAt - time > 600
+        && Phaser.Math.Distance.Between(g.x, g.y, player.x, player.y) > this.grenadeRadius('npc') * (g.red ? RED_RADIUS_MULT : 1));
+      if (wasted && Phaser.Math.Distance.Between(npc.x, npc.y, wasted.x, wasted.y) < 380) aim = wasted;
+      else if (d < 380 && Math.random() < dt * (this.stuckCount(player) > 0 ? 3 : 0.3)) aim = player;
+    }
+    if (aim && this.pack.send('npc', aim.x, aim.y)) Sfx.ability('beastling', 'hunt', 'SHIFT', { isPlayer: false, x: npc.x });
   }
 
   /** Grenade explosions that caught somebody — feeds the "Frag Out" requirement. */
   noteGrenadeHits(owner: Owner, hits: number): void {
     if (owner !== 'player' || hits <= 0) return;
     this.api.recordMasteryStat('grenadeHits', hits);
-  }
-
-  private targetOfPup(pup: Beastling): Fighter | null {
-    const list = this.targetsOf(pup.owner);
-    let best: Fighter | null = null;
-    let bestD = Infinity;
-    for (const t of list) {
-      const d = Phaser.Math.Distance.Between(pup.x, pup.y, t.x, t.y);
-      if (d < bestD) { bestD = d; best = t; }
-    }
-    return best;
-  }
-
-  private pupOnTrail(pup: Beastling, time: number): boolean {
-    for (const c of this.trails) {
-      if (c.owner !== pup.owner || time > c.expiresAt) continue;
-      if (Phaser.Math.Distance.Between(pup.x, pup.y, c.x, c.y) <= TRAIL_RADIUS) return true;
-    }
-    return false;
-  }
-
-  private fetchableGrenade(pup: Beastling): Grenade | null {
-    for (const g of this.grenades) {
-      if (g.owner !== pup.owner || g.carried) continue;
-      return g;
-    }
-    return null;
-  }
-
-  private releaseCarried(pup: Beastling, time: number): void {
-    const g = pup.carrying;
-    if (!g) return;
-    g.x = pup.x; g.y = pup.y;
-    g.carried = false;
-    g.explodeAt = time + pup.carryFuseLeftMs;
-    pup.carrying = null;
-    pup.carryFuseLeftMs = 0;
-  }
-
-  private detonateCarried(pup: Beastling): void {
-    const g = pup.carrying;
-    if (!g) return;
-    g.x = pup.x; g.y = pup.y;
-    g.carried = false;
-    const idx = this.grenades.indexOf(g);
-    if (idx >= 0) this.grenades.splice(idx, 1);
-    this.explodeGrenade(g);
-    pup.carrying = null;
-    pup.carryFuseLeftMs = 0;
-    this.api.showFloatingText(pup.x, pup.y - 24, '🐕 Fetch!', '#ffaa44');
-  }
-
-  private bite(pup: Beastling, target: Fighter, time: number): void {
-    const moon = this.moonUp(pup.owner);
-    let dmg = BITE_DMG;
-    // A pup goes for the bolt already sticking out of them.
-    if (this.stuckCount(target) > 0) dmg *= BITE_BOLT_MULT;
-    if (moon) dmg *= MOON_DMG_MULT;
-    dmg = Math.round(dmg * graftDamageMult(pup));
-
-    this.hit(target, dmg, pup.owner, moon ? 0xcc2222 : 0xd9a066);
-    pup.lungeUntil = time + 200;
-    pup.nextBiteAt = time + BITE_INTERVAL_MS;
-
-    const ang = Math.atan2(target.y - pup.y, target.x - pup.x);
-    const bx = pup.x + Math.cos(ang) * 16, by = pup.y + Math.sin(ang) * 16;
-    const fx = this.fx(pup.owner);
-    fx.rake(bx, by, ang, 26, 2, 8, moon ? MOON_TONES : this.tones(pup.owner), 9);
-    fx.splatter(bx, by, moon ? 6 : 3, {
-      speed: 110, angle: ang, spread: 1.2, size: 2.2, life: 400, depth: 8, tones: BEAST_TONES,
-    });
-  }
-
-  private updateBeastlings(time: number, dt: number): void {
-    for (let i = this.beastlings.length - 1; i >= 0; i--) {
-      const pup = this.beastlings[i];
-      const owner = this.fighter(pup.owner);
-      const moon = this.moonUp(pup.owner);
-
-      if (time >= pup.endsAt || !owner.active) {
-        this.releaseCarried(pup, time);
-        this.fx(pup.owner).smoke(pup.x, pup.y, 3, 18, 5);
-        this.fx(pup.owner).splatter(pup.x, pup.y, 4, {
-          speed: 60, size: 2.2, life: 480, depth: 5, tones: this.tones(pup.owner),
-        });
-        pup.gfx.destroy();
-        this.beastlings.splice(i, 1);
-        continue;
-      }
-
-      // ── Fetching ────────────────────────────────────────────────────
-      if (pup.carrying) {
-        // Frozen fuse: it cannot come due while it is in the pup's mouth.
-        pup.carrying.x = pup.x;
-        pup.carrying.y = pup.y - 6;
-        pup.carrying.explodeAt = Infinity;
-      } else {
-        const loose = this.fetchableGrenade(pup);
-        if (loose && Phaser.Math.Distance.Between(pup.x, pup.y, loose.x, loose.y) <= FETCH_PICKUP_R) {
-          pup.carryFuseLeftMs = Math.max(200, loose.explodeAt - time);
-          pup.carrying = loose;
-          loose.stopped = true;
-          loose.carried = true;
-          this.api.showFloatingText(pup.x, pup.y - 24, '🐕 Got it!', '#ffcc66');
-        }
-      }
-
-      // ── Where to run ────────────────────────────────────────────────
-      const quarry = this.targetOfPup(pup);
-      const loose = pup.carrying ? null : this.fetchableGrenade(pup);
-      let destX: number, destY: number;
-      let arriveR = 6;
-
-      if (pup.carrying && quarry) {
-        destX = quarry.x; destY = quarry.y;
-        arriveR = FETCH_DELIVER_R;
-        if (Phaser.Math.Distance.Between(pup.x, pup.y, quarry.x, quarry.y) <= FETCH_DELIVER_R) {
-          this.detonateCarried(pup);
-        }
-      } else if (loose) {
-        destX = loose.x; destY = loose.y;
-        arriveR = FETCH_PICKUP_R * 0.5;
-      } else if (quarry && Phaser.Math.Distance.Between(pup.x, pup.y, quarry.x, quarry.y) <= PUP_AGGRO_RANGE) {
-        destX = quarry.x; destY = quarry.y;
-        arriveR = BITE_RANGE - 8;
-      } else {
-        const back = Math.atan2(pup.y - owner.y, pup.x - owner.x);
-        destX = owner.x + Math.cos(back) * PUP_FOLLOW_DIST;
-        destY = owner.y + Math.sin(back) * PUP_FOLLOW_DIST;
-        arriveR = 12;
-      }
-
-      let speed = PUP_SPEED;
-      if (this.pupOnTrail(pup, time)) speed *= PUP_TRAIL_SPEED_MULT;
-      if (moon) speed *= MOON_SPEED_MULT;
-
-      const dx = destX - pup.x;
-      const dy = destY - pup.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist > arriveR) {
-        const step = Math.min(speed * dt, dist - arriveR);
-        pup.x += (dx / dist) * step;
-        pup.y += (dy / dist) * step;
-        pup.heading = Math.atan2(dy, dx);
-        pup.gait += step / 7;
-      } else {
-        pup.gait += dt * 1.6;
-      }
-
-      if (!pup.carrying && quarry && time >= pup.nextBiteAt) {
-        if (Phaser.Math.Distance.Between(pup.x, pup.y, quarry.x, quarry.y) <= BITE_RANGE) {
-          this.bite(pup, quarry, time);
-        }
-      }
-
-      const nearOwner = Phaser.Math.Distance.Between(pup.x, pup.y, owner.x, owner.y) < 90;
-      const wagRate = pup.carrying ? 15 : nearOwner ? 11 : 6;
-      pup.tailPhase += dt * wagRate;
-      const wantLag = Math.sin(pup.gait * 0.5) * 0.25;
-      pup.earLag += (wantLag - pup.earLag) * Math.min(1, dt * 6);
-      if (time >= pup.nextBlinkAt) {
-        pup.blinkUntil = time + 110;
-        pup.nextBlinkAt = time + 1600 + Math.random() * 2200;
-      }
-
-      this.drawPup(pup, time, moon);
-    }
-  }
-
-  /** The pup. The art lives in HuntVisuals so the info screen can stage the same animal. */
-  private drawPup(pup: Beastling, time: number, moon: boolean): void {
-    HuntFx.drawBeastling(pup.gfx, pup.x, pup.y, time, moon, {
-      heading: pup.heading, gait: pup.gait, tailPhase: pup.tailPhase, earLag: pup.earLag,
-      blinkUntil: pup.blinkUntil, lungeUntil: pup.lungeUntil, carrying: !!pup.carrying,
-    });
   }
 
   // ── Requirement tracking ───────────────────────────────────────────────────
@@ -2566,62 +2451,25 @@ export class HuntKit {
     this.updateFlings();
     this.updateControl(time);
 
-    if (this.beastlings.length) this.updateBeastlings(time, dt);
+    this.updateNpcPup(time, dt);
+    this.pack.update(time, dt);
     this.updateIndicators(time);
     this.paintWorld();
   }
 
-  /**
-   * Ruin's Spikes of Ruin (see `combat/SummonPurge.ts`).
-   * The beastling pup. Anything it happens to be carrying goes with it, the same as when
-   * its own timer runs out.
-   */
+  /** Ruin's Spikes of Ruin (see `combat/SummonPurge.ts`). */
   purgeSummons(
     x: number, y: number, radius: number, exceptOwner: 'player' | 'npc',
     report?: (px: number, py: number) => void,
   ): number {
-    const near = (px: number, py: number): boolean => {
-      if (Phaser.Math.Distance.Between(x, y, px, py) > radius) return false;
-      report?.(px, py);
-      return true;
-    };
-    let razed = 0;
-    for (let i = this.beastlings.length - 1; i >= 0; i--) {
-      const b = this.beastlings[i];
-      if (b.owner === exceptOwner || !near(b.x, b.y)) continue;
-      b.gfx.destroy();
-      this.beastlings.splice(i, 1);
-      razed++;
-    }
-    return razed;
+    return this.pack.purge(x, y, radius, exceptOwner, report);
   }
 
-  /**
-   * Splice's Graft (see `combat/SummonGraft.ts`): the beastling pup goes to heel for the caster
-   * (dropping anything it was fetching for its old master); the caster's own bites harder. It
-   * has no health to boost.
-   */
+  /** Splice's Graft (see `combat/SummonGraft.ts`). */
   graftSummons(
     x: number, y: number, radius: number, caster: 'player' | 'npc',
     report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
   ): number {
-    let n = 0;
-    for (const b of this.beastlings) {
-      if (Phaser.Math.Distance.Between(x, y, b.x, b.y) > radius) continue;
-      if (b.owner !== caster) {
-        report?.(b.x, b.y, true);
-        n++;
-        if (dryRun) continue;
-        this.releaseCarried(b, this.now);
-        b.owner = caster;
-        this.fx(caster).bloom(b.x, b.y, 22, 7, 5, this.tones(caster));
-      } else if (dryRun) {
-        if (graftStacks(b) < GRAFT_MAX_STACKS) { report?.(b.x, b.y, false); n++; }
-      } else if (graftBoost(b)) {
-        report?.(b.x, b.y, false);
-        n++;
-      }
-    }
-    return n;
+    return this.pack.graft(x, y, radius, caster, report, dryRun);
   }
 }

@@ -50,7 +50,7 @@ const code: ElementCodex = {
       cast: 'E opens and closes the app. 4s cooldown after a save.',
       effects: [
         { tag: 'utility', label: 'Triggers', detail: 'I get hurt · my blast hits · enemy casts · enemy within 150px · I\'m below 50% · every 4s · I\'m under my terminal · enemy under my terminal.' },
-        { tag: 'utility', label: 'Effects', detail: 'Code Blast at the enemy · heal 8 · 20 shield · +30% speed 2s · slow enemy 30% 2s · terminal pulse 20 · terminal jumps 80px at the enemy · knock back 120px · cooldowns −1s · next modifier.' },
+        { tag: 'utility', label: 'Effects', detail: 'Code Blast at the enemy · heal 8 · 20 shield (up to 60) · +30% speed 2s · slow enemy 30% 2s · terminal pulse 20 · terminal jumps 80px at the enemy · knock back 120px · cooldowns −1s · next modifier.' },
         { tag: 'utility', label: 'Rate', detail: 'Each statement fires at most once every 2s.' },
       ],
     },

@@ -794,6 +794,9 @@ Magic was replaced by Math (`MathKit`). `doMagicAbilities` reads only the kit's 
 - `npcMathDeriveHits` — target stands on the graph: Derivitize's bombs land on them.
 - `npcMathRateCovers` / `npcMathRateActive` — target is under the graph: Rate of Pain.
 - `npcMathIntegrateCovers` / `npcMathDeriveCovers` — a rewrite would put the graph over a target that is not under it (set-up before Rate of Pain, rescue during it).
+- `npcMathHoldVolley` — a volley now would shove the target out of burning ground: wait for the clump to come round (also gates `npcMathVolleyAim`).
+- `npcMathTangentHits` (E+) — the next curve passes close enough for its tangent to reach them. `npcMathDeriveHits` allows for critical points (F+).
+- Integration by parts (mastery) and the Extra Credit race (Q+) are pressed by the kit itself: `updateBot` / `npcPartsSpot`, and `raceAt` in `updateExam`.
 - `npcMathPillars`, `npcMathExamRunning`, `npcMathBusy` (42's cutscene).
 
 The kit, not the AI, does the bot's sums (`BOT_SOLVE_MS` + slack from `castSkipChance`) and creeps its "cursor" after the target.
@@ -851,6 +854,10 @@ Synergies, all published or driven kit-side in `SubterfugeKit`:
   `doNpcCutter` refuses to recall while a strike is inbound), Thug reload with > 2s of reload left, Savior
   under 35% HP, the helicopter to drop an out-of-range Enforcer beside the player, Laundering only at
   range, Luxury Rounds when nearly dry, Full Set with blades already out.
+- **Heist** (Q, 2026-12-29) — `subCanHeist` (`getNpcCanHeist`): charged, and no safe of its own standing. While one stands,
+  `subHeistAim` is where to shoot it and Spray goes there about half the time (the crew does it unasked). `subLootAt` is the
+  nearest bundle there is room for: `kitSteer` walks it over. With Q+, `_tickNpcBrain` pays into the pool while the ultimate charges.
+- **Bullets travel** since 2026-12-29: Spray and Thugs fire rounds at 1500 px/s (`SubterfugeGuns.ts`) that stop at the first body.
 - **Not played:** Hijack. Bots do not cast mastery abilities and cannot drive; `NpcLoadout` has no
   Subterfuge row. Online replicas replay rides through `replayNet` (`subx-ride*`).
 
@@ -1314,7 +1321,6 @@ Replaces `doElectricityAbilities` (deleted). The battery is the bot's real coold
 ## Focuses that change bot play: Metal, Plasma, Echo (2026-12-23)
 
 - **Echo, Resonance**: `EchoKit.npcBankAim()` aims the shout at the target mirrored in the nearest useful wall, so it lands after a bounce.
-- **Plasma, Livewire**: `npcBurstRange()` lets it throw Plasma Burst from 420px (normally 130), since a miss costs nothing.
 - **Metal, Ironblood**: puts Bloodsteel on once 16 blood is on the floor, instead of 40.
 
 ## Focuses that change bot play: Rubber to Subterfuge (2026-12-23)
@@ -1346,3 +1352,30 @@ Registered kit, bot in `MetalKit.bot()`; every read below is kit-side.
 - **Puddles → Bloodsteel**: waits for 40 blood on the floor, or 40% health.
 - **Scrap Shield**: goes up against a shot that will land, or when cornered below half health; with Blood Clot it always drinks while it is up.
 - **Flail** (mastery): swings when the head is in front of the blade, even with the enemy out of sword reach. **Blood Letter** follows the target while it is in.
+
+## Plasma (rework, 2026-12-29)
+
+`PlasmaKit.bot()`. It says where to pull (`side.pull`) and `npcPlan` sends the pulses, since a phaser needs six a second.
+Current → pull the phaser through it (`npcPullAim`); the current is stopped once it lies across the target; Unstable Charge only when the
+target is on the dash's line (`npcLined`), then it sidesteps (`npcSidestep`); Pure CHAOS! only with a phaser near the target; Plasmorb prefers a fed phaser.
+
+## Echo's right button and its double (2026-12-29)
+
+- Kit reads: `EchoKit.npcHunt()` → `NpcAiState.npcEchoHunt` (bat, alpha, in claw reach, whip in reach and ready, target lashed) and `npcInDark()` → `targetInvisible`.
+- Held buttons are cast ids nobody registers: `echo-whip`, `echo-claws`, `echo-fold`, returned from `doEchoAbilities` and acted on in the kit off `npcCastId`.
+- Synergies: lashed → bat form aimed off the target, then claws (+50%); alpha shouts on the way in; whips first because they lash. Hypersense runs after the AI in `updateNpcSense`.
+
+## Fear upgrades and mastery (2026-12-29)
+
+- **Creep → Stalk:** within 150px of somebody not stalked for 5s it takes the free fright first (`npcStalkReady`), then fires the primed beam.
+- **Creep → Flicker:** at 95px to 80% of the trap's reach (`npcFlickerReady`). It then circles away for the 2s. With F+ owned it stops throwing canisters once Creep is nearly back.
+- **Cage → Chain Drag:** pulls a caged target under its own live canister, or else out in front of itself (`npcChainGoal`).
+- **Cage or panic → Wail:** 3s of standing still is only spent on somebody shut in or silenced (`npcWailReady`).
+- **Soul → Jumpscare:** fires when one line runs through body and soul (`npcSoulLine`).
+- **Haunt, Q+:** both seats have a bot in `src/night/duel/HauntBots.ts`, by level.
+
+## Hunt's beastling (2026-12-29)
+
+`HuntKit.updateNpcPup` plays SHIFT, in order: throw back the red grenade it was brought; fetch a landed frag that would hit nobody; maul a body
+with bolts in it (often) or without (seldom); as the beast, latch across a 110–400px gap and leap after it. Blood Scent is now only cast on a
+target under 30% health, since it does nothing otherwise and is what bloods the pup for good. Run `.verify-hunt.mjs bot`.

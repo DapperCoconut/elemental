@@ -27,6 +27,11 @@ export const MATHC = {
   gold: 0xffd866,
   goldDeep: 0xb8862b,
   ink: 0x07110d,
+  fire: 0xff8a2a,
+  fireHot: 0xffe08a,
+  fireDeep: 0xc23a12,
+  robe: 0x2a1f5c,
+  robeLit: 0x5a48b0,
 } as const;
 
 /** Segments lit for each digit: top, upper-left, upper-right, middle, lower-left, lower-right, bottom. */
@@ -74,43 +79,138 @@ export function chalkPath(g: G, pts: { x: number; y: number }[], color: number, 
   }
 }
 
-/**
- * A pillar of math: a slate column with a lit face, three digits chalked down it and a ring of
- * light at its foot. `ang` leans it along its flight once it is launched; `charge` 0..1 heats it.
- */
-export function drawPillar(g: G, tint: MathColorFn, x: number, y: number, seed: number, t: number, alpha: number, charge = 0, ang = -Math.PI / 2): void {
-  const up = { x: Math.cos(ang), y: Math.sin(ang) };
-  const side = { x: -up.y, y: up.x };
-  const H = 46;
-  const W = 24;
-  const P = (f: number, s: number): Phaser.Math.Vector2 =>
-    new Phaser.Math.Vector2(x + up.x * f + side.x * s, y + up.y * f + side.y * s);
-  // The ring it stands on.
-  g.fillStyle(tint(MATHC.graph), alpha * (0.14 + 0.2 * charge));
-  g.fillEllipse(x, y + 2, W * 2.6, W * 0.95);
-  g.lineStyle(1.4, tint(charge > 0.5 ? MATHC.graphHot : MATHC.graph), alpha * (0.5 + 0.4 * charge));
-  g.strokeEllipse(x, y + 2, W * 2.2 + Math.sin(t * 5 + seed) * 2, W * 0.75);
-  // Shadow shell, slate body, lit face.
-  g.fillStyle(tint(MATHC.ink), alpha * 0.85);
-  g.fillPoints([P(-2, -W / 2 - 1.5), P(H + 3, -W / 2 - 1.5), P(H + 3, W / 2 + 1.5), P(-2, W / 2 + 1.5)], true);
-  g.fillStyle(tint(MATHC.slate), alpha);
-  g.fillPoints([P(0, -W / 2), P(H, -W / 2), P(H, W / 2), P(0, W / 2)], true);
-  g.fillStyle(tint(MATHC.slateLit), alpha * 0.8);
-  g.fillPoints([P(0, -W / 2), P(H, -W / 2), P(H, -W / 2 + 3.5), P(0, -W / 2 + 3.5)], true);
-  // Capital and base.
-  g.fillStyle(tint(MATHC.chalkDim), alpha);
-  g.fillPoints([P(H, -W / 2 - 2.5), P(H + 4, -W / 2 - 2.5), P(H + 4, W / 2 + 2.5), P(H, W / 2 + 2.5)], true);
-  g.fillPoints([P(-3, -W / 2 - 2.5), P(1, -W / 2 - 2.5), P(1, W / 2 + 2.5), P(-3, W / 2 + 2.5)], true);
-  // Three digits down the face, one of them flickering to the next number.
-  const hot = tint(charge > 0.5 ? MATHC.graphHot : MATHC.chalk);
-  for (let i = 0; i < 3; i++) {
-    const c = P(H - 9 - i * 13, 0.5);
-    const d = (seed * 7 + i * 3 + (i === 1 ? Math.floor(t * 3 + seed) : 0)) % 10;
-    chalkDigit(g, d, c.x, c.y, 11.5, hot, alpha * (0.85 + 0.15 * Math.sin(t * 6 + i + seed)));
+/** Where pillar `i` of a clump sits, in pixels ahead of and beside the clump's middle. Tight, so one volley pushes one way. */
+const CLUMP: readonly (readonly [number, number])[] = [[6, 0], [-2, 12], [-2, -12], [-16, 6], [-16, -6], [-20, 19], [-20, -19]];
+export function clumpSlot(i: number, ang: number): { x: number; y: number } {
+  const [f, l] = CLUMP[i % CLUMP.length];
+  return { x: Math.cos(ang) * f - Math.sin(ang) * l, y: Math.sin(ang) * f + Math.cos(ang) * l };
+}
+
+/** Licks of flame streaming off `(x, y)` away from `ang`. */
+export function drawFlames(g: G, tint: MathColorFn, x: number, y: number, ang: number, size: number, t: number, seed: number, alpha: number): void {
+  const layers: [number, number, number][] = [[MATHC.fireDeep, 1.25, 0.5], [MATHC.fire, 1, 0.75], [MATHC.fireHot, 0.55, 0.9]];
+  for (const [color, k, a] of layers) {
+    g.fillStyle(tint(color), alpha * a);
+    for (let i = -1; i <= 1; i++) {
+      const len = size * k * (i === 0 ? 1.7 : 1.15) * (0.8 + 0.2 * Math.sin(t * 19 + seed * 2.3 + i * 1.9));
+      const back = ang + Math.PI + i * 0.34 + Math.sin(t * 13 + seed + i) * 0.13;
+      const wx = -Math.sin(ang) * size * 0.42 * k;
+      const wy = Math.cos(ang) * size * 0.42 * k;
+      g.fillTriangle(x + wx, y + wy, x - wx, y - wy, x + Math.cos(back) * len, y + Math.sin(back) * len);
+    }
   }
-  if (charge > 0.02) {
-    g.fillStyle(tint(MATHC.graphHot), alpha * 0.3 * charge);
-    g.fillPoints([P(-2, -W / 2 - 3), P(H + 4, -W / 2 - 3), P(H + 4, W / 2 + 3), P(-2, W / 2 + 3)], true);
+}
+
+/** Half the length of a pillar, tip not counted. */
+const PILLAR_HALF = 13;
+
+/**
+ * One pillar of math, centred on `(x, y)` and pointing along `ang`: a small slate column with a chalk
+ * point, two digits on its face. `charge` 0..1 heats it for the launch; `ablaze` sets it on fire.
+ */
+export function drawPillar(g: G, tint: MathColorFn, x: number, y: number, seed: number, t: number, alpha: number, charge: number, ang: number, ablaze = false): void {
+  const up = { x: Math.cos(ang), y: Math.sin(ang) };
+  const H = PILLAR_HALF;
+  const W = 5.5;
+  const P = (f: number, s: number): Phaser.Math.Vector2 =>
+    new Phaser.Math.Vector2(x + up.x * f - up.y * s, y + up.y * f + up.x * s);
+  if (ablaze) drawFlames(g, tint, x - up.x * 2, y - up.y * 2, ang, 15, t, seed, alpha);
+  g.fillStyle(tint(ablaze ? MATHC.fire : MATHC.graph), alpha * (0.12 + 0.16 * charge));
+  g.fillCircle(x, y, 15);
+  g.fillStyle(tint(MATHC.ink), alpha * 0.9);
+  g.fillPoints([P(-H - 2, -W - 1.5), P(H, -W - 1.5), P(H + 9.5, 0), P(H, W + 1.5), P(-H - 2, W + 1.5)], true);
+  g.fillStyle(tint(ablaze ? MATHC.fireDeep : MATHC.slate), alpha);
+  g.fillPoints([P(-H, -W), P(H - 1, -W), P(H - 1, W), P(-H, W)], true);
+  g.fillStyle(tint(ablaze ? MATHC.fire : MATHC.slateLit), alpha * 0.85);
+  g.fillPoints([P(-H, -W), P(H - 1, -W), P(H - 1, -W + 2.4), P(-H, -W + 2.4)], true);
+  // The chalk point, the collar under it and the foot.
+  const hot = tint(ablaze ? MATHC.fireHot : charge > 0.5 ? MATHC.graphHot : MATHC.chalk);
+  g.fillStyle(hot, alpha);
+  g.fillPoints([P(H - 1, -W), P(H + 8, 0), P(H - 1, W)], true);
+  g.fillStyle(tint(MATHC.chalkDim), alpha);
+  g.fillPoints([P(H - 3, -W - 1), P(H - 1, -W - 1), P(H - 1, W + 1), P(H - 3, W + 1)], true);
+  g.fillPoints([P(-H - 1, -W - 1), P(-H + 1.5, -W - 1), P(-H + 1.5, W + 1), P(-H - 1, W + 1)], true);
+  for (let i = 0; i < 2; i++) {
+    const c = P(4 - i * 9, 0.6);
+    const d = (seed * 7 + i * 3 + (i ? Math.floor(t * 3 + seed) : 0)) % 10;
+    chalkDigit(g, d, c.x, c.y, 7, hot, alpha * (0.85 + 0.15 * Math.sin(t * 6 + i + seed)));
+  }
+}
+
+/** The burning cursor of a fast scholar: a ring of licks climbing off it. */
+export function drawCursorFire(g: G, tint: MathColorFn, x: number, y: number, r: number, t: number, alpha: number): void {
+  g.fillStyle(tint(MATHC.fire), alpha * 0.14);
+  g.fillCircle(x, y, r * (1 + 0.06 * Math.sin(t * 11)));
+  g.lineStyle(2, tint(MATHC.fire), alpha * 0.55);
+  g.strokeCircle(x, y, r * 0.62);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + t * 1.3;
+    drawFlames(g, tint, x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, Math.PI / 2, 7 + 2 * Math.sin(t * 9 + i * 2), t, i, alpha * 0.8);
+  }
+}
+
+/** Somebody with a headache: cracked rings and stray digits circling their head. */
+export function drawHeadache(g: G, tint: MathColorFn, x: number, y: number, t: number, alpha: number): void {
+  const throb = 0.5 + 0.5 * Math.sin(t * 10);
+  for (let i = 0; i < 3; i++) {
+    const a = t * 2.4 + (i / 3) * TAU;
+    chalkDigit(g, (i * 4 + Math.floor(t * 2)) % 10, x + Math.cos(a) * 21, y - 25 + Math.sin(a) * 6, 8, tint(MATHC.painHot), alpha * 0.9);
+  }
+  for (const s of [-1, 1]) {
+    chalkPath(g, [{ x: x + s * 13, y: y - 21 }, { x: x + s * 18, y: y - 25 }, { x: x + s * 17, y: y - 29 }, { x: x + s * (23 + 3 * throb), y: y - 33 - 3 * throb }],
+      tint(MATHC.pain), alpha * (0.5 + 0.5 * throb), 2);
+  }
+}
+
+/** Integration by parts: the two bounds cutting a slab out of the graph, with their brackets. */
+export function drawSection(g: G, tint: MathColorFn, x0: number, x1: number, top: number, bottom: number, t: number, alpha: number): void {
+  g.fillStyle(tint(MATHC.gold), alpha * 0.06);
+  g.fillRect(x0, top, x1 - x0, bottom - top);
+  for (const [x, s] of [[x0, 1], [x1, -1]] as const) {
+    g.fillStyle(tint(MATHC.gold), alpha * (0.12 + 0.05 * Math.sin(t * 5)));
+    g.fillRect(x - 11, top, 22, bottom - top);
+    chalkLine(g, x, top, x, bottom, tint(MATHC.gold), alpha * 0.95, 3);
+    // Bracket feet, and rungs sliding along the bound: this is what drags at whoever crosses.
+    chalkLine(g, x, top + 5, x + s * 14, top + 5, tint(MATHC.gold), alpha, 3);
+    chalkLine(g, x, bottom - 5, x + s * 14, bottom - 5, tint(MATHC.gold), alpha, 3);
+    g.lineStyle(1.5, tint(MATHC.chalk), alpha * 0.5);
+    for (let y = top + ((t * 34) % 26); y < bottom; y += 26) g.lineBetween(x - 6, y + 4, x + 6, y - 4);
+  }
+}
+
+/** Tangent: a straight chalk line torn off the curve, flying side-on with its own afterimages. */
+export function drawTangent(g: G, tint: MathColorFn, x: number, y: number, slope: number, half: number, dir: number, t: number, alpha: number): void {
+  const ex = Math.cos(slope) * half;
+  const ey = Math.sin(slope) * half;
+  for (let i = 3; i >= 1; i--) {
+    const bx = x - Math.cos(dir) * i * 11;
+    const by = y - Math.sin(dir) * i * 11;
+    g.lineStyle(3, tint(MATHC.graph), alpha * 0.32 / i);
+    g.lineBetween(bx - ex, by - ey, bx + ex, by + ey);
+  }
+  chalkLine(g, x - ex, y - ey, x + ex, y + ey, tint(MATHC.graphHot), alpha, 4);
+  g.fillStyle(tint(MATHC.graphHot), alpha);
+  for (const s of [-1, 1]) {
+    const tx = x + ex * s;
+    const ty = y + ey * s;
+    const a = slope + (s < 0 ? Math.PI : 0);
+    g.fillTriangle(tx + Math.cos(a) * 11, ty + Math.sin(a) * 11, tx - Math.sin(a) * 6, ty + Math.cos(a) * 6, tx + Math.sin(a) * 6, ty - Math.cos(a) * 6);
+  }
+  g.fillStyle(tint(MATHC.chalk), alpha * (0.7 + 0.3 * Math.sin(t * 20)));
+  g.fillCircle(x, y, 4);
+}
+
+/** A critical point about to go: gold rings and a level mark over the ordinary fuse. */
+export function drawCriticalMark(g: G, tint: MathColorFn, x: number, y: number, r: number, k: number, t: number): void {
+  g.lineStyle(3, tint(MATHC.gold), 0.6 + 0.4 * k);
+  g.strokeCircle(x, y, r * (1 + 0.03 * Math.sin(t * 16)));
+  g.lineStyle(1.5, tint(MATHC.gold), 0.6);
+  g.strokeCircle(x, y, r * 0.72);
+  chalkLine(g, x - r * 0.72, y, x + r * 0.72, y, tint(MATHC.gold), 0.9, 3);
+  for (let i = 0; i < 4; i++) {
+    const a = t * 1.4 + (i / 4) * TAU;
+    g.fillStyle(tint(MATHC.gold), 0.9);
+    g.fillTriangle(x + Math.cos(a) * (r - 12), y + Math.sin(a) * (r - 12), x + Math.cos(a + 0.09) * (r + 6), y + Math.sin(a + 0.09) * (r + 6), x + Math.cos(a - 0.09) * (r + 6), y + Math.sin(a - 0.09) * (r + 6));
   }
 }
 
@@ -210,7 +310,7 @@ export class MathFx extends FxBase {
           x + Math.cos(a) * (16 + e * 30), y + Math.sin(a) * (16 + e * 30), this.tint(MATHC.chalk), 1 - t, 1.5);
       }
       g.fillStyle(this.tint(MATHC.graphHot), (1 - t) * 0.5);
-      g.fillEllipse(x, y + 4, 40 * (1 - e * 0.4), 12);
+      g.fillEllipse(x, y + 4, 24 * (1 - e * 0.4), 8);
     });
   }
 
@@ -228,14 +328,14 @@ export class MathFx extends FxBase {
     this.anim(4, 300, (g, t) => {
       const e = easeOut(t);
       g.lineStyle(2 * (1 - t), this.tint(MATHC.chalkDim), 0.8 * (1 - t));
-      g.strokeEllipse(x, y + 2, 26 + e * 34, 9 + e * 10);
+      g.strokeEllipse(x, y, 14 + e * 18, 6 + e * 8);
       chalkLine(g, x, y, x + Math.cos(ang) * 70 * e, y + Math.sin(ang) * 70 * e, this.tint(MATHC.graphHot), (1 - t) * 0.8, 3);
     });
   }
 
   /** A pillar lands on someone: slabs of slate, loose digits, a hard white crack. */
-  pillarHit(x: number, y: number, ang: number): void {
-    this.flashIn(x, y, 16, MATHC.chalk, MATHC.graph, 9);
+  pillarHit(x: number, y: number, ang: number, ablaze = false): void {
+    this.flashIn(x, y, ablaze ? 22 : 13, ablaze ? MATHC.fireHot : MATHC.chalk, ablaze ? MATHC.fire : MATHC.graph, 9);
     const bits = Array.from({ length: 9 }, (_, i) => ({
       a: ang + (Math.random() - 0.5) * 2.2, v: 50 + Math.random() * 90, d: (i * 3 + 1) % 10, s: 5 + Math.random() * 4,
     }));
@@ -251,6 +351,32 @@ export class MathFx extends FxBase {
           g.fillStyle(this.tint(MATHC.slateLit), 1 - t);
           g.fillRect(px - b.s / 2, py - b.s / 2, b.s, b.s * 0.7);
         }
+      }
+    });
+  }
+
+  /** A tangent slamming into someone: a chalk line snapping across them, splinters along its path. */
+  tangentHit(x: number, y: number, slope: number, dir: number): void {
+    this.flashIn(x, y, 18, MATHC.chalk, MATHC.graph, 9);
+    this.anim(9, 380, (g, t) => {
+      const e = easeOut(t);
+      const l = 34 + 40 * e;
+      chalkLine(g, x - Math.cos(slope) * l, y - Math.sin(slope) * l, x + Math.cos(slope) * l, y + Math.sin(slope) * l, this.tint(MATHC.graphHot), 1 - t, 4 * (1 - t) + 1);
+      for (let i = -2; i <= 2; i++) {
+        const a = dir + i * 0.3;
+        chalkLine(g, x + Math.cos(a) * 20 * e, y + Math.sin(a) * 20 * e, x + Math.cos(a) * (26 + 44 * e), y + Math.sin(a) * (26 + 44 * e), this.tint(MATHC.chalk), 1 - t, 2);
+      }
+    });
+  }
+
+  /** The bounds of Integration by parts slamming down. */
+  bounds(x0: number, x1: number, b: Phaser.Geom.Rectangle): void {
+    this.anim(8.9, 420, (g, t) => {
+      const e = easeOut(Math.min(1, t * 2));
+      for (const x of [x0, x1]) {
+        chalkLine(g, x, b.top, x, b.top + b.height * e, this.tint(MATHC.chalk), 1 - t, 6 * (1 - t) + 1);
+        g.fillStyle(this.tint(MATHC.gold), 0.5 * (1 - t));
+        g.fillEllipse(x, b.top + b.height * e, 60 * e, 16);
       }
     });
   }
@@ -414,6 +540,21 @@ export class MathAvatar extends BaseAvatar {
     if (this.mastered) {
       g.lineStyle(1.5, this.tint(MATHC.gold), a * 0.6);
       g.strokeEllipse(x, y + 18, 58 + Math.sin(this.t * 2) * 3, 17);
+      // The professor's gown: a wide, starry, gold-hemmed sweep behind the body.
+      const sway = Math.sin(this.t * 2.6) * 3;
+      const hem = [-31, -16, 0, 16, 31].map((dx, i) => new Phaser.Math.Vector2(x + dx + sway, y + 27 + (i % 2 ? 5 : 0)));
+      g.fillStyle(this.tint(MATHC.robe), a);
+      g.fillPoints([new Phaser.Math.Vector2(x - 17, y - 13), new Phaser.Math.Vector2(x + 17, y - 13), ...hem.slice().reverse()], true);
+      chalkPath(g, hem, this.tint(MATHC.gold), a, 2);
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle(this.tint(i % 2 ? MATHC.gold : MATHC.robeLit), a * (0.55 + 0.45 * Math.sin(this.t * 3 + i * 1.7)));
+        g.fillCircle(x + (i % 2 ? 1 : -1) * (21 + (i % 3) * 3) + sway * 0.7, y + 4 + i * 3.4, 1.5);
+      }
+      // Loose sums in orbit.
+      for (let i = 0; i < 6; i++) {
+        const o = this.t * 0.9 + (i / 6) * TAU;
+        chalkDigit(g, (i * 3 + 1) % 10, x + Math.cos(o) * 39, y + Math.sin(o) * 16 + 2, 9, this.tint(i % 2 ? MATHC.gold : MATHC.graphHot), a * (0.5 + 0.3 * Math.sin(o)));
+      }
     }
   }
 

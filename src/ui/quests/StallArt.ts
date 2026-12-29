@@ -6,7 +6,7 @@ import { fillStar } from '../Shapes';
 import { mix } from '../Theme';
 
 /**
- * The seven places on the Quest Board, painted. Each has what stands behind its keeper (`back`), the counter in front of
+ * The eight places on the Quest Board, painted. Each has what stands behind its keeper (`back`), the counter in front of
  * them (`front`) and whatever moves (`live`, redrawn every frame it is in view). Local coordinates: a stall is `STALL_W`
  * wide with its keeper at the middle, the counter's top at `COUNTER_Y`; the last one is painted `LAST_W` wide so the
  * board can slide past its end.
@@ -437,6 +437,90 @@ const STONE: Stall = {
   },
 };
 
+// ── Life: a greenhouse, everything in it growing ─────────────────────────
+
+const PANE = 0xa8e4d8, IRON = 0x24483c;
+/** A big jungle leaf: stalk at (x, y), pointing along `a`. */
+const frond = (g: G, x: number, y: number, l: number, a: number, c: number, fat = 0.3): void => {
+  const p = (d: number, s: number): [number, number] => [x + Math.cos(a) * d * l - Math.sin(a) * s * l, y + Math.sin(a) * d * l + Math.cos(a) * s * l];
+  poly(g, [p(0, 0), p(0.22, fat * 0.72), p(0.5, fat), p(0.78, fat * 0.62), p(1, 0)], mix(c, 0x000000, 0.22));
+  poly(g, [p(0, 0), p(0.22, -fat * 0.72), p(0.5, -fat), p(0.78, -fat * 0.62), p(1, 0)], c);
+  line(g, [p(0, 0), p(1, 0)], Math.max(1.2, l * 0.03), mix(c, 0xffffff, 0.35), 0.8);
+  for (const d of [0.25, 0.45, 0.65]) for (const s of [-1, 1]) line(g, [p(d, 0), p(d + 0.14, s * fat * 0.6)], 1, mix(c, 0xffffff, 0.3), 0.45);
+};
+const pot = (g: G, x: number, y: number, w: number, h: number, c = 0xb8623a): void => {
+  g.fillStyle(0x000000, 0.3); g.fillEllipse(x, y + 2, w * 1.1, 10);
+  poly(g, [[x - w * 0.42, y - h], [x + w * 0.42, y - h], [x + w * 0.32, y], [x - w * 0.32, y]], c); poly(g, [[x - w * 0.42, y - h], [x - w * 0.16, y - h], [x - w * 0.14, y], [x - w * 0.32, y]], mix(c, 0xffffff, 0.22));
+  g.fillStyle(mix(c, 0x000000, 0.15), 1); g.fillRoundedRect(x - w / 2, y - h - 7, w, 11, 3); g.fillStyle(mix(c, 0xffffff, 0.3), 1); g.fillRect(x - w / 2 + 3, y - h - 6, w - 6, 2.5);
+  g.fillStyle(0x3a2416, 1); g.fillEllipse(x, y - h - 6, w * 0.82, 6);
+};
+const bloom = (g: G, x: number, y: number, r: number, c: number, spin = 0): void => {
+  for (let i = 0; i < 6; i++) { const a = spin + i * 1.047; g.fillStyle(i % 2 ? c : mix(c, 0xffffff, 0.2), 1); g.fillCircle(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.46); }
+  g.fillStyle(0xffe07a, 1); g.fillCircle(x, y, r * 0.38); g.fillStyle(0xb87a1a, 0.7); g.fillCircle(x + r * 0.08, y + r * 0.1, r * 0.16);
+};
+/** Pots hung from the ribs: x, how low, and the flower's colour. */
+const HUNG: [number, number, number][] = [[92, 196, 0xff8ab0], [212, 158, 0xffd25a], [412, 162, 0xb79cff], [530, 200, 0xff9a5a]];
+
+const LIFE: Stall = {
+  back(g) {
+    // Morning outside: sky, hills and a line of trees, seen through the panes.
+    wash(g, 0, 0, STALL_W, 300, 0x5ab4d8, 0xe4f6d0, 26);
+    glow(g, 470, 120, 120, 0xfff4c0, 0.5); g.fillStyle(0xfffbe0, 1); g.fillCircle(470, 120, 20);
+    const r = dice(77);
+    poly(g, [[0, 262], [90, 226], [200, 252], [330, 214], [450, 250], [560, 224], [STALL_W, 244], [STALL_W, 330], [0, 330]], 0x8cc890); poly(g, [[0, 292], [140, 270], [300, 290], [470, 266], [STALL_W, 288], [STALL_W, 400], [0, 400]], 0x5aa868); wash(g, 0, 318, STALL_W, 82, 0x5aa868, 0x3a7a4c, 8);
+    for (let i = 0; i < 26; i++) { const x = 22 + r() * (STALL_W - 44), y = 292 + r() * 22; g.fillStyle(mix(0x3a8a50, 0x6ab868, r()), 1); g.fillCircle(x, y, 9 + r() * 12); }
+    // Ribs of an arched glass roof, and the wall panes under it.
+    for (let k = 0; k <= 6; k++) { const a = Math.PI + (k / 6) * Math.PI; line(g, [[MID, 236], [MID + Math.cos(a) * 300, 236 + Math.sin(a) * 214]], 4, IRON, 0.85); }
+    for (const q of [1, 0.66, 0.34]) { const pts: [number, number][] = []; for (let k = 0; k <= 24; k++) { const a = Math.PI + (k / 24) * Math.PI; pts.push([MID + Math.cos(a) * 304 * q, 236 + Math.sin(a) * 216 * q]); } line(g, pts, q === 1 ? 10 : 4, IRON); if (q === 1) line(g, pts.map(([x, y]): [number, number] => [x, y - 3]), 2, 0x6aa890, 0.8); }
+    poly(g, [[0, 0], [STALL_W, 0], [STALL_W, 236], [614, 236], [598, 160], [548, 92], [470, 42], [390, 22], [310, 18], [230, 22], [150, 42], [72, 92], [22, 160], [6, 236], [0, 236]], 0x12281f);
+    for (let k = 0; k <= 8; k++) { const x = 4 + k * 76.5; g.fillStyle(IRON, 1); g.fillRect(x - 3, 236, 6, 176); g.fillStyle(0x6aa890, 0.7); g.fillRect(x - 3, 236, 1.6, 176); }
+    for (const y of [236, 320]) { g.fillStyle(IRON, 1); g.fillRect(0, y - 4, STALL_W, 8); g.fillStyle(0x6aa890, 0.7); g.fillRect(0, y - 4, STALL_W, 2); }
+    for (let k = 0; k < 8; k++) for (const y of [244, 328]) { const x = 10 + k * 76.5; poly(g, [[x + 6, y + 60], [x + 34, y], [x + 46, y], [x + 18, y + 60]], 0xffffff, 0.16); if (r() > 0.5) { g.fillStyle(PANE, 0.18); g.fillRect(x, y, 66, 72); } }
+    // Low brick wall, tiled floor, and moss where the two meet.
+    wash(g, 0, 398, STALL_W, FLOOR - 398, 0x9a5a40, 0x5a2e22, 6); for (let row = 0; row < 5; row++) for (let i = 0; i < 14; i++) { const x = inX(i * 48 - (row % 2) * 24), e = inX(i * 48 - (row % 2) * 24 + 46); if (e - x > 4) { g.fillStyle(mix(0xb06a4a, 0x7a4030, r()), 1); g.fillRect(x, 400 + row * 14, e - x, 12); } }
+    wash(g, 0, FLOOR, STALL_W, H - FLOOR, 0xb8b49a, 0x5a6450, 12);
+    for (let i = 0; i < 9; i++) seam(g, MID + (i - 4) * 74, FLOOR, MID + (i - 4) * 130, H, 2, 0x4a5444, 0.7); for (const y of [490, 518, 556, 604]) line(g, [[0, y], [STALL_W, y]], 2, 0x4a5444, 0.6);
+    for (let i = 0; i < 40; i++) { g.fillStyle(mix(0x3a7a44, 0x7ac060, r()), 0.85); g.fillEllipse(14 + r() * (STALL_W - 28), FLOOR + 2 + r() * 5, 14 + r() * 16, 5 + r() * 5); }
+    // Banks of leaves either side, darkest at the back.
+    for (const s of [-1, 1]) for (const [d, y, l, a, c] of [[248, 470, 150, 1.35, 0x1f6a3c], [276, 462, 180, 1.62, 0x27794a], [206, 474, 118, 1.15, 0x2c8a4c], [286, 474, 128, 1.2, 0x3aa05a], [238, 476, 108, 1.75, 0x48b464], [178, 478, 78, 1.3, 0x5ac46a]] as const) frond(g, MID + s * d, y, l, -Math.PI / 2 + s * (1.57 - a) * 0.9, c, 0.27);
+    for (const [x, y, q, c] of [[52, 372, 17, 0xff6a8a], [116, 412, 13, 0xffffff], [566, 380, 18, 0xffb03a], [496, 416, 13, 0xff8ad8], [34, 430, 11, 0xffd25a], [588, 432, 12, 0xffffff]]) bloom(g, x, y, q, c, x);
+    // Vines round the arch.
+    for (const s of [-1, 1]) { const pts: [number, number][] = []; for (let k = 0; k <= 18; k++) { const a = -Math.PI / 2 + s * (0.25 + (k / 18) * 1.3), w = Math.sin(k * 1.9) * 7; pts.push([MID + Math.cos(a) * (296 + w), 236 + Math.sin(a) * (208 + w)]); } line(g, pts, 5, 0x2a6a3a); pts.forEach(([x, y], k) => { frond(g, x, y, 24 + (k % 3) * 5, k * 2.3, k % 2 ? 0x4ab05a : 0x7acc62, 0.34); if (k % 5 === 2) bloom(g, x, y + 5, 8, 0xffffff, k); }); }
+  },
+  front(g) {
+    shadowUnder(g, MID, 540, 570);
+    // A potting bench: planks on crates, seedlings pushing through the slats.
+    for (const x of [92, 528]) { wash(g, x - 56, 440, 112, 98, 0xa87a4a, 0x5a3a20, 6); for (let k = 0; k < 4; k++) { g.fillStyle(0x3a2412, 0.85); g.fillRect(x - 56, 462 + k * 22, 112, 3); } for (const d of [-50, 42]) { g.fillStyle(0xc89a62, 1); g.fillRect(x + d, 440, 9, 98); } }
+    for (let i = 0; i < 6; i++) { frond(g, 60 + i * 14, 476, 26 + (i % 3) * 8, -2.2 + i * 0.26, i % 2 ? 0x5ac46a : 0x3aa05a, 0.32); frond(g, 492 + i * 14, 476, 26 + ((i + 1) % 3) * 8, -2.2 + i * 0.26, i % 2 ? 0x3aa05a : 0x7acc62, 0.32); }
+    drawPlank(g, 28, COUNTER_Y, 564, 18, { seed: 21 }); wash(g, 34, COUNTER_Y + 18, 552, 30, 0x8a5e34, 0x4a2e18, 6);
+    // Moss and small flowers over the edge.
+    const r = dice(9);
+    for (let i = 0; i < 46; i++) { const x = 40 + r() * 540, l = 5 + r() * 18; g.fillStyle(mix(0x3a8a44, 0x8ad462, r()), 1); g.fillEllipse(x, COUNTER_Y + 17 + l * 0.35, 12 + r() * 14, l); } for (let i = 0; i < 13; i++) bloom(g, 56 + i * 42 + r() * 12, COUNTER_Y + 22 + r() * 9, 4.5, [0xffffff, 0xff9ac0, 0xffe07a][i % 3], i);
+    // A row of pots, a tray of seeds, shears and a watering can.
+    pot(g, 84, COUNTER_Y + 4, 46, 34); frond(g, 84, COUNTER_Y - 34, 46, -1.57, 0x4ab05a); frond(g, 84, COUNTER_Y - 32, 36, -2.4, 0x7acc62); frond(g, 84, COUNTER_Y - 32, 36, -0.75, 0x3aa05a); bloom(g, 84, COUNTER_Y - 78, 13, 0xff6a8a);
+    pot(g, 140, COUNTER_Y + 4, 36, 26, 0x5a8ab0); frond(g, 140, COUNTER_Y - 26, 30, -2.1, 0x7acc62); frond(g, 140, COUNTER_Y - 26, 30, -1.05, 0x5ac46a);
+    g.fillStyle(0x5a3a20, 1); g.fillRoundedRect(180, COUNTER_Y - 10, 82, 14, 3); for (const [k, c] of [0xff8a5a, 0x7ad46a, 0x5a9aff, 0xffd25a].entries()) { g.fillStyle(0x2e1c0e, 1); g.fillRect(184 + k * 19, COUNTER_Y - 9, 17, 8); for (let j = 0; j < 4; j++) { g.fillStyle(c, 1); g.fillEllipse(188 + k * 19 + j * 3.2, COUNTER_Y - 9 - (j % 2) * 2.5, 4.4, 5.4); } }
+    line(g, [[404, COUNTER_Y + 4], [440, COUNTER_Y - 9]], 5, 0xc8d6de); line(g, [[404, COUNTER_Y - 8], [440, COUNTER_Y + 3]], 5, 0x94a8b4); g.lineStyle(4, 0xd84a3a, 1); g.strokeEllipse(396, COUNTER_Y - 10, 16, 11); g.strokeEllipse(396, COUNTER_Y + 4, 16, 9); g.fillStyle(0x4a5a64, 1); g.fillCircle(422, COUNTER_Y - 2, 3);
+    wash(g, 490, COUNTER_Y - 44, 56, 48, 0x5ad0b0, 0x23806a, 8); g.fillStyle(0xa8f4e0, 1); g.fillEllipse(518, COUNTER_Y - 44, 56, 12); g.fillStyle(0x14483c, 1); g.fillEllipse(518, COUNTER_Y - 43, 44, 8); line(g, [[492, COUNTER_Y - 12], [462, COUNTER_Y - 36], [454, COUNTER_Y - 48]], 8, 0x2f9a80); poly(g, [[444, COUNTER_Y - 46], [462, COUNTER_Y - 58], [464, COUNTER_Y - 46], [450, COUNTER_Y - 38]], 0x5ad0b0); g.lineStyle(6, 0x2f9a80, 1); g.beginPath(); g.arc(546, COUNTER_Y - 22, 17, -1.4, 1.4); g.strokePath();
+  },
+  live(g, t) {
+    // Baskets on chains, swinging a little.
+    for (const [i, [x, y, c]] of HUNG.entries()) {
+      const s = Math.sin(t * 0.8 + i * 1.7) * 5, bx = x + s;
+      for (const d of [-16, 0, 16]) line(g, [[x, y - 74], [bx + d, y - 8]], 1.4, 0x1c3a30);
+      for (const [a, l] of [[2.6, 34], [2.1, 40], [1.57, 32], [1.05, 40], [0.5, 34]]) frond(g, bx, y, l + Math.sin(t * 1.3 + a * 3 + i) * 2, a, a > 1.6 ? 0x5ac46a : 0x3aa05a, 0.26);
+      g.fillStyle(0x7a4a2a, 1); g.fillEllipse(bx, y, 42, 22); g.fillStyle(0xa86a3c, 1); g.fillEllipse(bx - 4, y - 3, 30, 10);
+      for (const [dx, dy] of [[-15, -9], [0, -14], [15, -8]]) bloom(g, bx + dx, y + dy, 8.5, c, t * 0.1 + dx);
+    }
+    // Sun through the panes, seeds adrift in it.
+    for (let i = 0; i < 4; i++) { const x = 330 + i * 62; poly(g, [[x, 60], [x + 34, 66], [x - 150, 460], [x - 210, 460]].map(([a, b]): [number, number] => [inX(a), b]), 0xfff6c0, 0.05 + 0.018 * Math.sin(t * 0.7 + i * 1.6)); }
+    for (let i = 0; i < 16; i++) { const k = (t * 0.035 + i / 16) % 1, x = 50 + ((i * 113) % 520) + Math.sin(t * 0.7 + i * 2) * 20, y = 120 + k * 280, a = 0.9 * Math.sin(k * Math.PI); line(g, [[x, y], [x + 1, y + 6]], 1, 0xffffff, a); for (let j = 0; j < 5; j++) line(g, [[x, y], [x - 5 + j * 2.5, y - 5 + Math.abs(j - 2)]], 0.9, 0xffffff, a); }
+    // Two bees about their rounds, and one butterfly.
+    for (const i of [0, 1]) { const a = t * (0.7 + i * 0.22) + i * 3, x = MID + Math.cos(a) * (190 + i * 40), y = 300 + Math.sin(a * 2.1) * 60, f = Math.sin(t * 50 + i) * 4; g.fillStyle(0xffffff, 0.7); g.fillEllipse(x - 3, y - 6, 7, 7 + f); g.fillEllipse(x + 3, y - 6, 7, 7 - f); g.fillStyle(0xffc82a, 1); g.fillEllipse(x, y, 14, 10); g.fillStyle(0x2a1a08, 1); g.fillRect(x - 3, y - 4.6, 2.4, 9.2); g.fillRect(x + 2, y - 4, 2.2, 8); }
+    const bx = MID + Math.sin(t * 0.5) * 230, by = 210 + Math.sin(t * 1.3) * 36, w = Math.abs(Math.sin(t * 9)); for (const s of [-1, 1]) { g.fillStyle(0x7a9aff, 1); g.fillEllipse(bx + s * 7 * w, by - 3, 13 * w + 2, 13); g.fillStyle(0xffd2f0, 1); g.fillEllipse(bx + s * 6 * w, by + 6, 9 * w + 2, 9); } line(g, [[bx, by - 7], [bx, by + 9]], 2.4, 0x1c1a34);
+  },
+};
+
 // ── Myth: the roots of the tree stories come off ─────────────────────────
 
 const CONSTELLATIONS: [number, number][][] = [
@@ -499,4 +583,4 @@ const MYTH: Stall = {
   },
 };
 
-export const STALLS: Record<GiverId, Stall> = { hunt: HUNT, venom: VENOM, silence: SILENCE, harvest: HARVEST, depths: DEPTHS, stone: STONE, myth: MYTH };
+export const STALLS: Record<GiverId, Stall> = { hunt: HUNT, venom: VENOM, silence: SILENCE, harvest: HARVEST, depths: DEPTHS, stone: STONE, life: LIFE, myth: MYTH };

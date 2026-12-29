@@ -1,1782 +1,1310 @@
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
-import { CastContext } from '../Ability';
-import {
-  ArmGesture, PLASMA, PlasmaAura, PlasmaAuraStyle, PlasmaAvatar, PlasmaColorFn, PlasmaFx,
-  arcBolt, plasmaBead,
-} from './PlasmaVisuals';
+import { BodySection } from '../../entities/BodySection';
+import { Projectile } from '../../combat/Projectile';
+import { Sfx } from '../../audio';
+import type { CastContext } from '../Ability';
+import { BaseAvatar, TAU } from './ElementVisuals';
+import { makeSkinAvatar } from './skins/SkinAvatars';
+import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
+import { PLASMA, PlasmaAura, PlasmaAuraStyle, PlasmaAvatar, PlasmaColorFn, PlasmaFx, Pt, arcBolt, plasmaBead } from './PlasmaVisuals';
 
-// ── PlasmaArenaApi ────────────────────────────────────────────────────────
+const BOTH: Owner[] = ['player', 'npc'];
 
-export interface PlasmaArenaApi {
-  readonly player: Fighter;
-  readonly npc: Fighter;
-  readonly enemies: Fighter[];
-  readonly scene: Phaser.Scene;
-  readonly eKey: Phaser.Input.Keyboard.Key;
-  readonly rKey: Phaser.Input.Keyboard.Key;
-  readonly fKey: Phaser.Input.Keyboard.Key;
-  readonly qKey: Phaser.Input.Keyboard.Key;
-  /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
-  readonly nukeChanneling: boolean;
-  readonly pointerWasDown: boolean;
-  readonly width: number;
-  readonly height: number;
-  readonly elementId: string;
-  readonly npcElementId: string;
-  readonly npcCastId: string | null;
-  /** `(owner, base) => displayed` — the owner's skin, or the identity. */
-  plasmaColor(owner: 'player' | 'npc', base: number): number;
-  hasUpgrade(slot: string): boolean;
-  hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
-  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
-  spawnHitFlash(x: number, y: number, color: number): void;
-  spawnDamageNumber(x: number, y: number, amount: number): void;
-  showFloatingText(x: number, y: number, text: string, color: string): void;
-  buildPlayerContext(mx: number, my: number): CastContext;
-  dealAoeDamage(cx: number, cy: number, radius: number, damage: number, owner: 'player' | 'npc'): void;
-  /** True only when the player is plasma AND Plasma Mastery is switched on. */
-  get masteryActive(): boolean;
-  /** Online: true when the opponent is plasma and has their mastery switched on. */
-  get npcMasteryActive(): boolean;
-  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
-  masteryBindFor(slot: string): string | null;
-  /** Online: broadcast a bindable mastery cast so the peer's sim replays it. */
-  broadcastMasteryCast(enhId: string): void;
-  recordMasteryStat(key: string, amount: number): void;
-}
+export const PLASMA_ELEMENT_ID = 'plasma';
+export const PLASMA_ID = {
+  click: 'plasma-phaser',
+  e: 'plasma-current',
+  r: 'plasma-unstable-charge',
+  f: 'plasma-chaos-blades',
+  q: 'plasma-pure-chaos',
+};
+export const PLASMORB_ID = 'plasmorb';
 
-// ── Internal interfaces ───────────────────────────────────────────────────
-//
-// Every world object here is plain data painted into the kit's own Graphics layers — nothing
-// owns a sprite, so an orb can boil, a blade can spin and a zone can crackle.
+// ── Passive: Innate Instability ───────────────────────────────────────────────
+const UNSTABLE_MS = 2000;
+/** From the press. The old dodge was 0.28s of safety a second; 2s in 7 is the same share. */
+const UNSTABLE_CD = 7000;
+const SELF_BANK = 25;
+const RESIST_STEP = 0.03;
+const RESIST_MAX = 0.4;
+/** What its own plasma does to the Plasma player, against what it does to anyone else. */
+const SELF_SHARE = 0.6;
 
-interface PlasmaArenaZone {
-  x: number;
-  y: number;
-  radius: number;
-  owner: 'player' | 'npc';
-  playerInAccum: number;
-  npcInAccum: number;
-  expiresAt: number;
-}
+// ── Click: the phasers ────────────────────────────────────────────────────────
+const PULSE_MS = 160;
+const PULSE_PULL = 185;
+const TRI_R = 20;
+const TRI_VMAX = 640;
+const TRI_DRAG = 2.2;
+const TRI_BOUNCE = 0.72;
+const TRI_DMG_LO = 8;
+const TRI_DMG_HI = 18;
+const TRI_HIT_CD = 550;
+const TRI_RESPAWN = 3000;
+/** Click+: Finicky Phasers. */
+const FINICKY_RANGE = 270;
+const FINICKY_ACCEL = 270;
 
-/** R+ volt sockets live exactly this long. */
-const VOLT_POINT_MS = 12000;
-/** Minimum gap between two relays through the same pair of sockets. */
-const VOLT_RELAY_COOLDOWN_MS = 500;
+// ── E: Plasma Current ─────────────────────────────────────────────────────────
+const SPREAD_MIN = 95;
+const SPREAD_MAX = 230;
+const SPREAD_MS = 1000;
+const CURRENT_SPEED = 300;
+const CURRENT_MS = 12000;
+const CURRENT_TICK = 50;
+const CURRENT_DMG = 2;
+const CURRENT_OVER_DMG = 3;
+const CURRENT_HALF = 18;
+const CURRENT_GRACE = 700;
+const CURRENT_MAX = 2;
+const COLLAPSE_DMG = 10;
+const COLLAPSE_R = 70;
+const BOOST_MS = 7000;
+const BOOST_PULL = [1, 1.6, 2.1];
+const ZAP_GAP = [0, 900, 600];
+const ZAP_DMG = [0, 7, 11];
+const ZAP_RANGE = 200;
 
-interface PlasmaCurrentOrb {
-  ax: number; ay: number;
-  bx: number; by: number;
-  vax: number; vay: number;
-  vbx: number; vby: number;
-  owner: 'player' | 'npc';
-  tickAccum: number;
-  active: boolean;
-  expiresAt: number;
-  stopped: boolean;
-  /** Recast R: the current halts where it is and holds there until it expires. */
-  halted?: boolean;
-}
+// ── R: Unstable Charge ────────────────────────────────────────────────────────
+const CHARGE_MS = 2000;
+const DASH_SPEED = 1050;
+const DASH_PAST = 230;
+const DASH_DMG = 35;
 
-interface PlasmaBlade {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  owner: 'player' | 'npc';
-  expiresAt: number;
-  spawnedAt: number;
-  active: boolean;
-}
+// ── F: Chaos Blades ───────────────────────────────────────────────────────────
+const BLADE_N = 3;
+const BLADE_SPEED = 540;
+const BLADE_DMG = 9;
+const BLADE_PIVOTS = 3;
+const BLADE_PIVOT_MS = 2000;
+const BLADE_HIT_CD = 700;
+const BLADE_CAP = 14;
+const CHAOS_MS = 2000;
+/** F+: the saw. */
+const SAW_MS = 8000;
+const SAW_BIG_MS = 16000;
+const SAW_R = [0, 44, 70];
+const SAW_TICK = 200;
+const SAW_DMG = 4;
 
-interface PlasmaChaosEffect {
-  target: 'player' | 'npc';
-  expiresAt: number;
-  tickAccum: number;
-}
+// ── Q: Pure CHAOS! ────────────────────────────────────────────────────────────
+const STORM_MS = 20000;
+const VOLLEYS = 5;
+const VOLLEYS_UP = 8;
+/** From the phaser, not from you. It was 280. */
+const VOLLEY_RANGE = 160;
+const SEEK_DMG = 8;
+const SEEK_SELF = 5;
+const SEEK_STRONG = 1.6;
+const FINAL_CHARGE = 1200;
+const FINAL_SPEED = 780;
+const FINAL_DRAG = 0.45;
+const FINAL_HIT = 1.6;
 
-interface PlasmaChaosOrb {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  owner: 'player' | 'npc';
-  active: boolean;
-}
-
-interface PlasmaVoltPoint {
-  x: number;
-  y: number;
-  owner: 'player' | 'npc';
-  charges: number;
-  expiresAt: number;
-  paired?: { x: number; y: number };
-  pairedRef?: PlasmaVoltPoint;
-  /** Relays through this pair are refused until then. */
-  relayReadyAt?: number;
-}
-
-/** A pending Plasma Burst AoE that detonates at (x, y) once `fireAt` is reached. */
-interface PlasmaClickBlast {
-  x: number;
-  y: number;
-  owner: 'player' | 'npc';
-  fireAt: number;
-}
-
-/** An active Pure CHAOS! buff — one per side at most. */
-interface PlasmaPureChaosState {
-  owner: 'player' | 'npc';
-  endsAt: number;
-  /** Time until the next 5-orb volley. */
-  volleyAccum: number;
-}
-
-/** One of the 5 orbs a Pure CHAOS! volley spits out. Homes on whoever it was pointed at. */
-interface PlasmaSeekerOrb {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  owner: 'player' | 'npc';
-  target: Fighter;
-  /** True when the volley found no enemy and turned on its own caster. */
-  hostile: boolean;
-  damage: number;
-  expiresAt: number;
-  active: boolean;
-  /** Recent positions, newest last — drawn as a fading comet tail. */
-  trail: { x: number; y: number }[];
-}
-
-/** The slow, player-sized orb Permanent Chaos leaves behind when Pure CHAOS! ends. */
-interface PlasmaPermanentOrb {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  owner: 'player' | 'npc';
-  /**
-   * Inert until this timestamp. Without it the orb spawns on top of the caster who just
-   * finished channelling and detonates on them the same frame.
-   */
-  armedAt: number;
-  /** Per-fighter cooldown on the proximity strike, keyed by fighter. */
-  lastStrike: Map<Fighter, number>;
-  active: boolean;
-}
-
-// ── Focuses ───────────────────────────────────────────────────────────────
-
-/** Livewire: Plasma Burst strikes more often, wider, and never bites back. */
-const LIVEWIRE_STRIKES = 5;
-const LIVEWIRE_RADIUS = 1.3;
-const LIVEWIRE_ARENA_DAMAGE = 48;
-/** Faultline: the floor goes sooner and spares its owner most of it. */
-const FAULTLINE_FUSE_MS = 2000;
-const FAULTLINE_SELF_DAMAGE = 30;
-const FAULTLINE_BURST_DAMAGE = 2;
-/** Entropy: more blades for longer, and more volleys. */
-const ENTROPY_VOLLEY_MS = 3500;
-const ENTROPY_EXTRA_BLADES = 2;
-const ENTROPY_BLADE_MS = 11000;
-const ENTROPY_MISS_DAMAGE = 4;
-
-/** How far the Permanent Chaos orb reaches out to zap anyone who wanders close. */
-const PERMANENT_ORB_STRIKE_RADIUS = 110;
-
-// ── Mastery — Chaos Storm ─────────────────────────────────────────────────
-
+// ── Mastery ───────────────────────────────────────────────────────────────────
 /** How long the walls take to finish closing in. */
-const STORM_DURATION_MS = 120000;
-/** Matches the playfield inset every other kit bounces projectiles off. */
-const STORM_PAD = 32;
-/** Half-width of the little square left standing at the end. */
-const STORM_FINAL_HALF = 80;
-const STORM_STRIKE_DAMAGE = 5;
-const STORM_STRIKE_COOLDOWN_MS = 1000;
+const WALL_MS = 120000;
+const WALL_PAD = 32;
+const WALL_FINAL_HALF = 80;
+const WALL_DMG = 5;
+const WALL_CD = 1000;
 
-// ── Mastery — Unstable Orbital ────────────────────────────────────────────
+const ORB_CD = 14000;
+const ORB_SPEED = 430;
+const ORB_FLY = 1700;
+const ORB_MS = 8000;
+const ORB_R = 42;
+const ORB_TICK = 500;
+const ORB_FAST_TICK = 170;
+const ORB_FAST_MS = 3000;
+const ORB_DMG = 2;
+const ORB_BRUSH = 4;
+const ORB_MAX = 3;
 
-const ORBITAL_COOLDOWN_MS = 20000;
-/** The ring it launches on — also the furthest out damage can ever shove it back. */
-const ORBITAL_START_RADIUS = 190;
-/** Once it is this close to the caster it detonates on them. */
-const ORBITAL_COLLAPSE_RADIUS = 26;
-/** How fast it creeps inward, px/s. */
-const ORBITAL_CLOSE_RATE = 9;
-/** Push-back per point of damage the owner deals. */
-const ORBITAL_PUSH_PER_DAMAGE = 1.6;
-const ORBITAL_SELF_DAMAGE = 50;
-const ORBITAL_ENEMY_DAMAGE = 20;
-const ORBITAL_HIT_RADIUS = 24;
-const ORBITAL_ENEMY_COOLDOWN_MS = 1200;
-/** Orbit speed, rad/s. */
-const ORBITAL_ANGULAR_SPEED = 2.5;
-const ORBITAL_COLOR = PLASMA.hot;
+// ── Focuses ───────────────────────────────────────────────────────────────────
+/** Livewire: the lightning is the weapon. */
+const LIVE_PULL = 1.35;
+const LIVE_BOOST = 2;
+const LIVE_ZAP = 1.5;
+const LIVE_DASH = 0.7;
+/** Faultline: the current is home ground. */
+const FAULT_MS = 1.5;
+const FAULT_TRI = 0.7;
+/** Entropy: more blades that turn faster. Your own plasma hurts you in full. */
+const ENTROPY_BLADES = 2;
+const ENTROPY_PIVOT = 1100;
 
-/** Every ability drives an arm gesture, on the NPC rig as well as the player's. */
-const CAST_GESTURES: Record<string, ArmGesture> = {
-  'plasma-burst': 'punch',
-  'plasma-arena': 'slam',
-  'plasma-current': 'clap',
-  'plasma-chaos-blades': 'sweep',
-  'plasma-pure-chaos': 'raise',
+const SYNC_MS = 110;
+
+export interface PlasmaArenaApi extends KitArenaApi {
+  masteryOn(): boolean;
+  npcMasteryOn(): boolean;
+  npcMasteryBind(slot: string): string | null;
+  addMasteryStat(key: string, amount: number): void;
+}
+
+interface Charge { goAt: number; start: number; locked: boolean; ang: number; rebound: boolean }
+interface Tri {
+  id: number; owner: Owner; x: number; y: number; vx: number; vy: number; face: number;
+  boost: 0 | 1 | 2; boostUntil: number; nextZap: number;
+  /** Currents it is touching, so one crossing counts once. */
+  on: Set<number>;
+  saw: 0 | 1 | 2; sawUntil: number; nextSaw: number;
+  charge: Charge | null;
+  dash: { until: number; hit: Set<Fighter>; again: boolean } | null;
+  hits: Map<Fighter, number>;
+  openAt: number;
+}
+interface Current {
+  id: number; owner: Owner; ax: number; ay: number; bx: number; by: number; vx: number; vy: number;
+  born: number; until: number; tick: number; over: boolean;
+  /** Bot: whether it will manage to stop this one on the target. */
+  stops?: boolean;
+}
+interface Blade {
+  id: number; owner: Owner; x: number; y: number; ang: number; from: number;
+  pivotUntil: number; pivots: number; hits: Map<Fighter, number>;
+}
+interface Seeker { owner: Owner; x: number; y: number; vx: number; vy: number; target: Fighter | null; hostile: boolean; strong: boolean; until: number; trail: Pt[] }
+interface Shot { owner: Owner; x: number; y: number; vx: number; vy: number; until: number; safeUntil: number }
+interface Orb { owner: Owner; host: Fighter; x: number; y: number; ang: number; until: number; nextTick: number; fastUntil: number; brush: Map<Fighter, number> }
+interface Storm { from: number; until: number; next: number; gap: number; final: boolean }
+interface Side {
+  unstableUntil: number; unstableReady: number; seed: number;
+  bank: number; stacks: number;
+  storm: Storm | null; orbReady: number; triAt: number;
+  /** Bot: where it is pulling the phasers, until then. */
+  pull: { x: number; y: number; until: number } | null;
+}
+const makeSide = (): Side => ({ unstableUntil: 0, unstableReady: 0, seed: 1, bank: 0, stacks: 0, storm: null, orbReady: 0, triAt: 0, pull: null });
+
+const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number): number => {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+  const u = l ? Phaser.Math.Clamp(((px - ax) * dx + (py - ay) * dy) / l, 0, 1) : 0;
+  return Math.hypot(px - ax - dx * u, py - ay - dy * u);
+};
+const crosses = (a: Current, b: Current): boolean => {
+  const o = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): number => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  return o(a.ax, a.ay, a.bx, a.by, b.ax, b.ay) * o(a.ax, a.ay, a.bx, a.by, b.bx, b.by) < 0
+    && o(b.ax, b.ay, b.bx, b.by, a.ax, a.ay) * o(b.ax, b.ay, b.bx, b.by, a.bx, a.by) < 0;
 };
 
-/** The electron-style orbital summoned by Unstable Orbital. One per side at most. */
-interface PlasmaOrbital {
-  owner: 'player' | 'npc';
-  /** Where the electron sits on its ring. */
-  angle: number;
-  /** Distance from the caster — shrinks on its own, grows when the caster deals damage. */
-  radius: number;
-  /** Live world position, resolved each frame so hit checks and drawing agree. */
-  x: number;
-  y: number;
-  /** Per-victim cooldown on the 20-damage sweep. */
-  lastHit: Map<Fighter, number>;
-}
-
-// ── PlasmaKit ─────────────────────────────────────────────────────────────
-
-export class PlasmaKit {
-  // ── Visuals ────────────────────────────────────────────────────────────
-  /** Colour mappers + effect painters, one per owner so a skin recolours one side. */
-  private readonly pcol: PlasmaColorFn;
-  private readonly ncol: PlasmaColorFn;
-  private readonly pfx: PlasmaFx;
-  private readonly nfx: PlasmaFx;
-  /** The caged-lightning rig (containment hands, eyes, forked crown) for each plasma fighter. */
-  private playerAvatar: PlasmaAvatar | null = null;
-  private npcAvatar: PlasmaAvatar | null = null;
-  /** Stance tells, per side where both can run one. */
-  private auras: Partial<Record<`${'player' | 'npc'}:${PlasmaAuraStyle}`, PlasmaAura>> = {};
-  /**
-   * Two layers, because these objects are not all in the same place. Zones, scorches and the
-   * storm lie on the floor and pass *under* the fighters; orbs, blades, currents and seekers fly
-   * over them.
-   */
+/**
+ * Plasma — nothing it makes cares whose side it is on. Rebuilt 2026-12-29 from the user's list.
+ *
+ * The weapon is a **Plasma Phaser** (`Tri`), a triangle that is always on the field and is never aimed,
+ * only pulled: each pulse at the cursor drags it that way. Everything else changes the phaser.
+ *
+ * - **Innate Instability** (Space, or every 25 damage it does to itself): 2s untouchable, looking like no
+ *   element in particular. Set off by self damage it also leaves 3% resistance behind, up to 40%.
+ * - **Plasma Current** (E): two pylons and the lightning between them. A phaser that crosses it is
+ *   *boosted*: pulses pull it harder and it strikes whoever is near. E+: crossed currents are stronger.
+ * - **Unstable Charge** (R): 2s, then the phaser dashes at you. The line is locked just early enough for a
+ *   sidestep (`lockLead`). R+: and again 2s later.
+ * - **Chaos Blades** (F): fly to a wall, turn on the spot for 2s, fly again; they break on the wall after
+ *   the third turn. Whoever they cut is in Chaos: a new blade leaves the top of their head 2s later.
+ *   F+: a blade that meets a phaser gives it a saw, and a current makes that saw bigger.
+ * - **Pure CHAOS!** (Q): the phaser spits homing orbs: at an enemy near the phaser, or else at you.
+ *   Q+: white energy, eight volleys, and each one launches the phaser.
+ * - **Mastery**: the closing walls, and Plasmorb.
+ *
+ * Every hit goes through `hurt`, which sends the owner's own body to `selfHit`.
+ *
+ * Online, the owner's machine decides everything. It sends the whole field as one line (`plz-w:`, every
+ * 110ms) that the other side only draws, plus `plz-z` lightning, `plz-l` lasers and `plz-b` blasts.
+ */
+export class PlasmaKit implements KitModule {
+  readonly id = PLASMA_ELEMENT_ID;
+  private avatars: Record<Owner, BaseAvatar | null> = { player: null, npc: null };
+  private auras: Partial<Record<`${Owner}:${PlasmaAuraStyle}`, PlasmaAura>> = {};
+  private fxs: Partial<Record<Owner, PlasmaFx>> = {};
   private groundGfx: Phaser.GameObjects.Graphics | null = null;
   private airGfx: Phaser.GameObjects.Graphics | null = null;
-  /** Shared animation clock for every per-frame painter in this kit. */
-  private vizT = 0;
-  /** Last cursor position, cached in handleInput — `update` has no pointer. */
-  private lastAimX = 0;
-  private lastAimY = 0;
+  private wallGfx: Phaser.GameObjects.Graphics | null = null;
 
-  // ── Shared world objects ──────────────────────────────────────────
-  private plasmaArenas: PlasmaArenaZone[] = [];
-  private plasmaCurrentOrbs: PlasmaCurrentOrb[] = [];
-  private plasmaBlades: PlasmaBlade[] = [];
-  private plasmaChaosEffects: PlasmaChaosEffect[] = [];
-  private plasmaChaosOrbs: PlasmaChaosOrb[] = [];
-  private plasmaVoltPoints: PlasmaVoltPoint[] = [];
-  private plasmaClickBlasts: PlasmaClickBlast[] = [];
-  private plasmaPureChaos: PlasmaPureChaosState[] = [];
-  private plasmaSeekers: PlasmaSeekerOrb[] = [];
-  private plasmaPermanentOrbs: PlasmaPermanentOrb[] = [];
+  private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
+  private tris: Tri[] = [];
+  private currents: Current[] = [];
+  private blades: Blade[] = [];
+  private seekers: Seeker[] = [];
+  private shots: Shot[] = [];
+  private orbs: Orb[] = [];
+  /** Who is in Chaos, whose it is, and when their blade comes out. */
+  private chaos = new Map<Fighter, { by: Owner; at: number }>();
+  private marked = new Set<Fighter>();
+  /** The player's held E. */
+  private winding: { since: number } | null = null;
+  private wallStart = -1;
+  private wallHits = new Map<Fighter, number>();
+  private watched = new WeakSet<Fighter>();
+  private nextId = 1;
+  private sentAt = 0;
 
-  // ── Player R-hold state ───────────────────────────────────────────
-  private plasmaRHolding = false;
-  /** Set by a recast that halted a current; no new wind-up starts until R is let go. */
-  private plasmaRStopLatch = false;
-  private plasmaRHeldSince = 0;
-  /** Where the two orbs would launch from if R were released right now, or null. */
-  private plasmaRPreview: { ax: number; ay: number; bx: number; by: number; ratio: number } | null = null;
+  constructor(private api: PlasmaArenaApi) {}
 
-  // ── Solar perk state ──────────────────────────────────────────────
-  private solarPuddleAccum = 0;
-  private solarPuddles: { x: number; y: number; expiresAt: number; tickAccum: number; owner: 'player' | 'npc' }[] = [];
+  // ── Small helpers ──────────────────────────────────────────────────────────
 
-  // ── Mastery — Chaos Storm ─────────────────────────────────────────
-  /** Latched on the first frame the storm is live; the mastery flags aren't set yet at reset(). */
-  private stormStartedAt = -1;
-  private stormGfx: Phaser.GameObjects.Graphics | null = null;
-  private stormLastStrike = new Map<Fighter, number>();
+  private get now(): number { return this.api.scene.time.now; }
+  private side(owner: Owner): Side { return this.sides[owner]; }
+  private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
+  private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
+  private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+  private owns(f: Fighter): boolean { return !f.netGhost; }
+  private root(f: Fighter): Fighter { return f instanceof BodySection ? f.owner : f; }
+  private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+  private mx(x: number): number { return this.api.width - x; }
+  private send(id: string): void { if (this.online) this.api.broadcast(id); }
+  private col(owner: Owner): PlasmaColorFn { return (base) => this.api.color(owner, base); }
+  private fx(owner: Owner): PlasmaFx { return this.fxs[owner] ??= new PlasmaFx(this.api.scene, this.col(owner)); }
+  private up(owner: Owner, slot: string): boolean { return this.api.hasUpgrade(owner, slot); }
+  private focus(owner: Owner, name: 'livewire' | 'faultline' | 'entropy'): boolean { return this.api.hasFocus(owner, `plasma-${name}`); }
 
-  // ── Mastery — Unstable Orbital ────────────────────────────────────
-  private orbitals: PlasmaOrbital[] = [];
-  /** Absolute timestamp — see the -COOLDOWN init so the first match starts ready. */
-  private orbitalLastCastAt = -ORBITAL_COOLDOWN_MS;
-  /** Enemies already wired up for the "killed while Pure CHAOS! was up" requirement. */
-  private killWatched = new WeakSet<Fighter>();
-
-  constructor(private arena: PlasmaArenaApi) {
-    // Built here, not as field initialisers, so they see the injected arena.
-    this.pcol = (base) => arena.plasmaColor('player', base);
-    this.ncol = (base) => arena.plasmaColor('npc', base);
-    this.pfx = new PlasmaFx(arena.scene, this.pcol);
-    this.nfx = new PlasmaFx(arena.scene, this.ncol);
+  isPlasma(owner: Owner): boolean {
+    if (owner === 'npc' && this.api.isInvasion) return false;
+    return (owner === 'player' ? this.api.elementId : this.api.npcElementId) === PLASMA_ELEMENT_ID;
   }
-
-  // ── Visual helpers ─────────────────────────────────────────────────────
-
-  /** Effect painter for a side. */
-  private fx(owner: 'player' | 'npc'): PlasmaFx { return owner === 'player' ? this.pfx : this.nfx; }
-  /** Colour mapper for a side. */
-  private col(owner: 'player' | 'npc'): PlasmaColorFn { return owner === 'player' ? this.pcol : this.ncol; }
-  /** The rig for a side, if that side is playing Plasma. */
-  private avatar(owner: 'player' | 'npc'): PlasmaAvatar | null {
-    return owner === 'player' ? this.playerAvatar : this.npcAvatar;
+  private mastered(owner: Owner): boolean {
+    return this.isPlasma(owner) && (owner === 'player' ? this.api.masteryOn() : this.api.npcMasteryOn());
   }
-  private focus(owner: 'player' | 'npc', name: 'livewire' | 'faultline' | 'entropy'): boolean {
-    return this.arena.hasFocus(owner, `plasma-${name}`);
+  private hasOrb(owner: Owner): boolean {
+    return this.mastered(owner) && (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === PLASMORB_ID;
   }
-  /** How far off the bot bothers with Plasma Burst: Livewire's wide, free strikes are worth throwing from range. */
-  npcBurstRange(): number { return this.focus('npc', 'livewire') ? 420 : 130; }
-  /** How long anyone may stand in this side's Unstable Arena before it goes. */
-  private arenaFuse(owner: 'player' | 'npc'): number { return this.focus(owner, 'faultline') ? FAULTLINE_FUSE_MS : 3000; }
+  /** This sim decides `owner`'s hits: always our own; the npc's only when it is a local bot. */
+  private simulates(owner: Owner): boolean { return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion); }
+  private unstable(owner: Owner): boolean { return this.now < this.side(owner).unstableUntil; }
+  trisOf(owner: Owner): Tri[] { return this.tris.filter((t) => t.owner === owner); }
 
-  private fighter(owner: 'player' | 'npc'): Fighter {
-    return owner === 'player' ? this.arena.player : this.arena.npc;
+  private targetsOf(owner: Owner): Fighter[] {
+    if (owner === 'npc' && this.api.isInvasion) return [];
+    const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
+    return list.filter((f) => this.alive(f) && this.api.isTargetable(f));
   }
-
-  /** The floor layer, under the fighters. Rebuilt lazily after a reset. */
-  private ground(): Phaser.GameObjects.Graphics {
-    if (!this.groundGfx || !this.groundGfx.active) {
-      this.groundGfx = this.arena.scene.add.graphics().setDepth(3);
-    }
-    return this.groundGfx;
+  /** Everyone `owner`'s plasma can touch: the other side, and `owner`. */
+  private everyone(owner: Owner): Fighter[] {
+    const me = this.fighter(owner);
+    return this.alive(me) ? [...this.targetsOf(owner), me] : this.targetsOf(owner);
   }
-
-  /** The flying layer, over the fighters. Rebuilt lazily after a reset. */
-  private air(): Phaser.GameObjects.Graphics {
-    if (!this.airGfx || !this.airGfx.active) {
-      this.airGfx = this.arena.scene.add.graphics().setDepth(10);
-    }
-    return this.airGfx;
-  }
-
-  /** Build/tear down one stance aura from a single "is it up?" flag. */
-  private syncAura(
-    owner: 'player' | 'npc', style: PlasmaAuraStyle, on: boolean,
-    delta: number, intensity: number, angle: number, radius = 26,
-  ): void {
-    const key = `${owner}:${style}` as const;
-    let aura = this.auras[key];
-    const f = this.fighter(owner);
-    if (!on || !f.active) {
-      if (aura) { aura.destroy(); delete this.auras[key]; }
-      return;
-    }
-    if (!aura) {
-      aura = new PlasmaAura(this.arena.scene, this.col(owner), style, radius, style === 'pure' ? 9 : 4);
-      this.auras[key] = aura;
-    }
-    aura.setIntensity(intensity);
-    aura.setAngle(angle);
-    aura.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);
-  }
-
-  private destroyAuras(): void {
-    for (const a of Object.values(this.auras)) a?.destroy();
-    this.auras = {};
-  }
-
-  // ── reset ─────────────────────────────────────────────────────────
-
-  reset(): void {
-    // Visuals — every GameObject dies with the old scene run, so rebuild lazily in update().
-    if (this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
-    if (this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
-    this.destroyAuras();
-    if (this.groundGfx) { this.groundGfx.destroy(); this.groundGfx = null; }
-    if (this.airGfx) { this.airGfx.destroy(); this.airGfx = null; }
-    this.vizT = 0;
-
-    this.plasmaArenas = [];
-    this.plasmaCurrentOrbs = [];
-    this.plasmaBlades = [];
-    this.plasmaChaosEffects = [];
-    this.plasmaChaosOrbs = [];
-    this.plasmaVoltPoints = [];
-    this.plasmaClickBlasts = [];
-    this.plasmaPureChaos = [];
-    this.plasmaSeekers = [];
-    this.plasmaPermanentOrbs = [];
-
-    this.plasmaRHolding = false;
-    this.plasmaRStopLatch = false;
-    this.plasmaRHeldSince = 0;
-    this.plasmaRPreview = null;
-
-    this.solarPuddles = [];
-    this.solarPuddleAccum = 0;
-
-    this.stormStartedAt = -1;
-    if (this.stormGfx) { this.stormGfx.destroy(); this.stormGfx = null; }
-    this.stormLastStrike = new Map<Fighter, number>();
-
-    this.orbitals = [];
-    this.orbitalLastCastAt = -ORBITAL_COOLDOWN_MS;
-    this.killWatched = new WeakSet<Fighter>();
-
-    this.orderNoteAt = 0;
-  }
-
-  // ── Divine perk: Order ────────────────────────────────────────────
-
-  /** Throttle on the "⚖️ ORDER" pop-up — Chaos self-harm can tick many times a second. */
-  private orderNoteAt = 0;
-
-  /**
-   * Order rewrites the deal Plasma normally makes: it stops paying for its own chaos and
-   * starts paying on defence instead. Both halves live on generic Fighter fields, rewritten
-   * from scratch every frame so a side that isn't playing Plasma (or has swapped perks) is
-   * always left at the inert 1 / false.
-   */
-  private updateOrder(time: number): void {
-    for (const owner of ['player', 'npc'] as const) {
-      const f = owner === 'player' ? this.arena.player : this.arena.npc;
-      if (!f?.active) continue;
-      const elementId = owner === 'player' ? this.arena.elementId : this.arena.npcElementId;
-      const on = elementId === 'plasma' && this.arena.hasPerk(owner, 'order');
-      f.selfDamageImmune = on;
-      f.orderIncomingMult = on ? 1.25 : 1;
-      if (!on) {
-        if (f.onSelfDamageBlocked) f.onSelfDamageBlocked = null;
-        continue;
-      }
-      f.onSelfDamageBlocked = () => {
-        if (time - this.orderNoteAt < 700) return;
-        this.orderNoteAt = time;
-        this.arena.showFloatingText(f.x, f.y - 34, '⚖️ ORDER', '#ffffcc');
-      };
-    }
-  }
-
-  // ── handleInput ───────────────────────────────────────────────────
-
-  handleInput(
-    time: number,
-    _delta: number,
-    pointer: Phaser.Input.Pointer,
-    mouseX: number,
-    mouseY: number,
-  ): void {
-    const { player, nukeChanneling, pointerWasDown, rKey, eKey, fKey, qKey } = this.arena;
-
-    this.lastAimX = mouseX;
-    this.lastAimY = mouseY;
-    if (nukeChanneling) return;
-
-    const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
-
-    // Mastery — Unstable Orbital.
-    if (this.arena.masteryActive && this.hasOrbital() && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryCastOrbital(time);
-
-    // Click: Plasma Burst
-    if (pointer.isDown && !pointerWasDown) {
-      player.castAbility('plasma-burst', playerCtx);
-    }
-
-    // E: Unstable Arena at cursor
-    if (Phaser.Input.Keyboard.JustDown(eKey)) {
-      player.castAbility('plasma-arena', playerCtx);
-    }
-
-    // R: Plasma Current — hold to widen gap, release to fire.
-    // Recast R while a current is in flight: it stops moving forward and holds where it is
-    // (Solar perk: and later bursts at both ends). Relayed so the peer's sim halts it too.
-    if (Phaser.Input.Keyboard.JustDown(rKey) && !this.plasmaRHolding && this.haltCurrents('player')) {
-      this.plasmaRStopLatch = true;
-      this.arena.broadcastMasteryCast('plasma-current-halt');
-    }
-    if (!rKey.isDown) this.plasmaRStopLatch = false;
-    if (rKey.isDown && !this.plasmaRHolding && !this.plasmaRStopLatch) {
-      if (player.getCooldownRatio('plasma-current') >= 1) {
-        this.plasmaRHolding = true;
-        this.plasmaRHeldSince = time;
-      }
-    }
-    if (this.plasmaRHolding) {
-      const totalHeld = time - this.plasmaRHeldSince;
-      const heldMs = Math.min(totalHeld, 1500);
-      const voltMode = this.arena.hasUpgrade('r') && totalHeld >= 2500;
-      const spread = voltMode ? 96 : 40 + (heldMs / 1500) * 80;
-      const dx = mouseX - player.x;
-      const dy = mouseY - player.y;
-      const ang = Math.atan2(dy, dx);
-      const perpX = -Math.sin(ang);
-      const perpY = Math.cos(ang);
-      const ax = player.x + perpX * spread;
-      const ay = player.y + perpY * spread;
-      const bx = player.x - perpX * spread;
-      const by = player.y - perpY * spread;
-      // Painted in paintWorld: two beads of held charge with the current already arcing between
-      // them, so the wind-up shows exactly what is about to launch.
-      this.plasmaRPreview = { ax, ay, bx, by, ratio: voltMode ? 1 : Math.min(1, heldMs / 1500) };
-    }
-    if (!rKey.isDown && this.plasmaRHolding) {
-      this.plasmaRHolding = false;
-      this.plasmaRPreview = null;
-      const totalHeldMs = time - this.plasmaRHeldSince;
-      if (this.arena.hasUpgrade('r') && totalHeldMs >= 2500) {
-        this.doPlasmaSpawnVoltPoints(mouseX, mouseY, 'player');
-      } else {
-        const heldMs = Math.min(totalHeldMs, 1500);
-        const spread = 40 + (heldMs / 1500) * 80;
-        this.doPlasmaCurrentLaunchWithSpread(mouseX, mouseY, spread, 'player');
-      }
-      player.triggerCooldown('plasma-current');
-    }
-
-    // F: Chaos Blades
-    if (Phaser.Input.Keyboard.JustDown(fKey)) {
-      player.castAbility('plasma-chaos-blades', playerCtx);
-    }
-
-    // Q: Pure CHAOS!
-    if (Phaser.Input.Keyboard.JustDown(qKey)) {
-      player.castAbility('plasma-pure-chaos', playerCtx);
-    }
-  }
-
-  // ── update ────────────────────────────────────────────────────────
-
-  update(time: number, delta: number): void {
-    const { scene } = this.arena;
-    this.vizT += delta / 1000;
-    this.mirrorNpcCast();
-    this.updateOrder(time);
-    const W = this.arena.width;
-    const H = this.arena.height;
-    const pad = 32;
-    const leftBound = pad;
-    const rightBound = W - pad;
-    const topBound = pad;
-    const bottomBound = H - pad;
-
-    // ── Unstable Arenas ───────────────────────────────────────────
-    for (let i = this.plasmaArenas.length - 1; i >= 0; i--) {
-      const arena = this.plasmaArenas[i];
-      if (time > arena.expiresAt) {
-        this.plasmaArenas.splice(i, 1);
-        continue;
-      }
-
-      const player = this.arena.player;
-      const npc = this.arena.npc;
-      const playerIn = Phaser.Math.Distance.Between(arena.x, arena.y, player.x, player.y) <= arena.radius;
-      const npcIn = Phaser.Math.Distance.Between(arena.x, arena.y, npc.x, npc.y) <= arena.radius;
-
-      if (playerIn) {
-        arena.playerInAccum += delta;
-        if (arena.playerInAccum >= this.arenaFuse(arena.owner)) {
-          this.doPlasmaArenaExplode(arena);
-          this.plasmaArenas.splice(i, 1);
-          continue;
-        }
-      } else {
-        arena.playerInAccum = 0;
-      }
-
-      if (npcIn) {
-        arena.npcInAccum += delta;
-        if (arena.npcInAccum >= this.arenaFuse(arena.owner)) {
-          this.doPlasmaArenaExplode(arena);
-          this.plasmaArenas.splice(i, 1);
-          continue;
-        }
-      } else {
-        arena.npcInAccum = 0;
-      }
-    }
-
-    // ── Plasma Current Orbs ───────────────────────────────────────
-    for (let i = this.plasmaCurrentOrbs.length - 1; i >= 0; i--) {
-      const orb = this.plasmaCurrentOrbs[i];
-      if (!orb.active || time > orb.expiresAt) {
-        // Solar: stopped currents explode at their endpoints on expiry
-        if (orb.stopped && time > orb.expiresAt) {
-          this.doSolarEndpointExplosion(orb.ax, orb.ay, orb.owner);
-          this.doSolarEndpointExplosion(orb.bx, orb.by, orb.owner);
-        }
-        this.plasmaCurrentOrbs.splice(i, 1);
-        continue;
-      }
-
-      const dt = delta / 1000;
-      orb.ax += orb.vax * dt;
-      orb.ay += orb.vay * dt;
-      orb.bx += orb.vbx * dt;
-      orb.by += orb.vby * dt;
-
-      if (orb.ax < 0 || orb.ax > W || orb.ay < 0 || orb.ay > H ||
-          orb.bx < 0 || orb.bx > W || orb.by < 0 || orb.by > H) {
-        orb.active = false;
-        continue;
-      }
-
-      const chainTargets = orb.owner === 'player' ? this.arena.enemies : [this.arena.player];
-      let chainCollapsed = false;
-      for (const hitTarget of chainTargets) {
-        if (!hitTarget.active || hitTarget.hp <= 0) continue;
-        const dA = Phaser.Math.Distance.Between(orb.ax, orb.ay, hitTarget.x, hitTarget.y);
-        const dB = Phaser.Math.Distance.Between(orb.bx, orb.by, hitTarget.x, hitTarget.y);
-        if (dA <= 20 || dB <= 20) {
-          const hx = hitTarget.x, hy = hitTarget.y;
-          hitTarget.takeDamage(10);
-          this.arena.spawnHitFlash(hitTarget.x, hitTarget.y, this.col(orb.owner)(0xcc44ff));
-          this.fx(orb.owner).motes(hx, hy, 6, { speed: 220, size: 5, color: PLASMA.orchid, depth: 9 });
-          this.arena.showFloatingText(hitTarget.x, hitTarget.y - 36, '💥 Chain Collapse!', '#cc44ff');
-          this.doPlasmaCurrentExplode(orb);
-          chainCollapsed = true;
-          break;
-        }
-      }
-      if (chainCollapsed) continue;
-
-      orb.tickAccum += delta;
-      if (orb.tickAccum >= 100) {
-        orb.tickAccum -= 100;
-        for (const hitTarget of chainTargets) {
-          if (!hitTarget.active || hitTarget.hp <= 0) continue;
-          if (this.pointNearSegment(hitTarget.x, hitTarget.y, orb.ax, orb.ay, orb.bx, orb.by, 18)) {
-            hitTarget.takeDamage(2);
-          }
-        }
-      }
-    }
-
-    // ── Chaos Blades ──────────────────────────────────────────────
-    for (let i = this.plasmaBlades.length - 1; i >= 0; i--) {
-      const blade = this.plasmaBlades[i];
-      if (!blade.active || time > blade.expiresAt) {
-        // A blade burning out throws its last charge loose rather than blinking away.
-        if (time > blade.expiresAt) {
-          this.fx(blade.owner).motes(blade.x, blade.y, 4, { speed: 90, size: 4, color: PLASMA.pink, depth: 8 });
-        }
-        this.plasmaBlades.splice(i, 1);
-        continue;
-      }
-
-      const dt = delta / 1000;
-      blade.x += blade.vx * dt;
-      blade.y += blade.vy * dt;
-
-      // A wall bounce throws sparks, so a rebound reads as a hit on the arena itself.
-      let bounced = false;
-      if (blade.x < leftBound) { blade.x = leftBound; blade.vx = Math.abs(blade.vx); bounced = true; }
-      if (blade.x > rightBound) { blade.x = rightBound; blade.vx = -Math.abs(blade.vx); bounced = true; }
-      if (blade.y < topBound) { blade.y = topBound; blade.vy = Math.abs(blade.vy); bounced = true; }
-      if (blade.y > bottomBound) { blade.y = bottomBound; blade.vy = -Math.abs(blade.vy); bounced = true; }
-      if (bounced) {
-        this.fx(blade.owner).motes(blade.x, blade.y, 3, {
-          speed: 120, angle: Math.atan2(blade.vy, blade.vx), spread: 1, size: 3.4, color: PLASMA.pink, depth: 8,
-        });
-      }
-
-      const ownerGrace = time < blade.spawnedAt + 2000;
-      const fighterChecks: Array<{ f: Fighter; side: 'player' | 'npc' }> = [
-        { f: this.arena.player, side: 'player' },
-        { f: this.arena.npc,    side: 'npc' },
-      ];
-      for (const { f, side } of fighterChecks) {
-        if (ownerGrace && side === blade.owner) continue;
-        const d = Phaser.Math.Distance.Between(blade.x, blade.y, f.x, f.y);
-        if (d <= 20) {
-          const hx = f.x, hy = f.y;
-          f.takeDamage(8, side === blade.owner ? { selfInflicted: true } : undefined);
-          this.arena.spawnHitFlash(f.x, f.y, this.col(blade.owner)(0xff44ff));
-          // The blade biting: a fork through the victim and plasma spat out the far side.
-          const bfx = this.fx(blade.owner);
-          bfx.discharge(hx, hy, 34, 5, PLASMA.pink, 260, 9);
-          bfx.motes(hx, hy, 4, { speed: 200, size: 4, color: PLASMA.pink, depth: 9 });
-          // Mastery req: the blade itself has to land the killing blow.
-          if (blade.owner === 'player' && side !== 'player' && f.hp <= 0) {
-            this.arena.recordMasteryStat('chaosBladeKills', 1);
-          }
-          this.doPlasmaApplyChaos(side);
-          if (this.arena.hasUpgrade('r')) this.doPlasmaVoltRelay(blade.x, blade.y, blade.owner);
-          blade.vx += (Math.random() - 0.5) * 60;
-          blade.vy += (Math.random() - 0.5) * 60;
-        }
-      }
-    }
-
-    // ── Chaos Effects (orb spawning) ──────────────────────────────
-    for (let i = this.plasmaChaosEffects.length - 1; i >= 0; i--) {
-      const effect = this.plasmaChaosEffects[i];
-      if (time > effect.expiresAt) {
-        this.plasmaChaosEffects.splice(i, 1);
-        continue;
-      }
-      const fighter = effect.target === 'player' ? this.arena.player : this.arena.npc;
-
-      effect.tickAccum += delta;
-      if (effect.tickAccum >= 5000) {
-        effect.tickAccum -= 5000;
-        this.doPlasmaSpawnChaosOrbs(fighter.x, fighter.y, effect.target);
-      }
-    }
-
-    // ── Chaos Orbs ────────────────────────────────────────────────
-    for (let i = this.plasmaChaosOrbs.length - 1; i >= 0; i--) {
-      const orb = this.plasmaChaosOrbs[i];
-      if (!orb.active) {
-        this.plasmaChaosOrbs.splice(i, 1);
-        continue;
-      }
-
-      const dt = delta / 1000;
-      orb.x += orb.vx * dt;
-      orb.y += orb.vy * dt;
-      orb.vx *= 0.98;
-      orb.vy *= 0.98;
-      if (orb.x < leftBound || orb.x > rightBound) orb.vx *= -1;
-      if (orb.y < topBound || orb.y > bottomBound) orb.vy *= -1;
-
-      const opponents: Array<{ f: Fighter; side: 'player' | 'npc' }> = [
-        { f: this.arena.player, side: 'player' },
-        { f: this.arena.npc,    side: 'npc' },
-      ];
-      for (const { f, side } of opponents) {
-        if (Phaser.Math.Distance.Between(orb.x, orb.y, f.x, f.y) <= 20) {
-          const hx = orb.x, hy = orb.y;
-          f.takeDamage(10, side === orb.owner ? { selfInflicted: true } : undefined);
-          this.arena.spawnHitFlash(f.x, f.y, this.col(orb.owner)(0xffaaff));
-          // Popped: the containment lets go and the charge sprays out of it.
-          this.fx(orb.owner).discharge(hx, hy, 30, 6, PLASMA.blush, 250, 9);
-          this.arena.showFloatingText(f.x, f.y - 36, '🌀 Chaos Orb!', '#ffaaff');
-          orb.active = false;
-          break;
-        }
-      }
-    }
-
-    // ── Pure CHAOS! (both sides) ──────────────────────────────────
-    for (let i = this.plasmaPureChaos.length - 1; i >= 0; i--) {
-      const chaos = this.plasmaPureChaos[i];
-      const caster = chaos.owner === 'player' ? this.arena.player : this.arena.npc;
-
-      if (time >= chaos.endsAt) {
-        this.plasmaPureChaos.splice(i, 1);
-        // The cage failing: everything it was holding goes out at once.
-        this.fx(chaos.owner).discharge(caster.x, caster.y, 96, 10, PLASMA.magenta, 420, 9);
-        this.arena.showFloatingText(caster.x, caster.y - 40, '⚡ Chaos spent', '#cc44ff');
-        // Permanent Chaos: the storm doesn't really end, it just wanders off.
-        if (chaos.owner === 'player' && this.arena.hasUpgrade('q')) {
-          this.doPlasmaSpawnPermanentOrb(caster, chaos.owner, time);
-        }
-        continue;
-      }
-
-      chaos.volleyAccum += delta;
-      const volleyMs = this.focus(chaos.owner, 'entropy') ? ENTROPY_VOLLEY_MS : 5000;
-      if (chaos.volleyAccum >= volleyMs) {
-        chaos.volleyAccum -= volleyMs;
-        this.doPlasmaChaosVolley(chaos.owner);
-      }
-    }
-
-    // ── Pure CHAOS! seeker orbs ───────────────────────────────────
-    for (let i = this.plasmaSeekers.length - 1; i >= 0; i--) {
-      const seeker = this.plasmaSeekers[i];
-      const target = seeker.target;
-      if (!seeker.active || time > seeker.expiresAt || !target.active || target.hp <= 0) {
-        this.plasmaSeekers.splice(i, 1);
-        continue;
-      }
-
-      // Steer toward the target, capped so a running fighter can still shake one loose.
-      const dt = delta / 1000;
-      const ang = Math.atan2(target.y - seeker.y, target.x - seeker.x);
-      seeker.vx += Math.cos(ang) * 900 * dt;
-      seeker.vy += Math.sin(ang) * 900 * dt;
-      const speed = Math.hypot(seeker.vx, seeker.vy);
-      const maxSpeed = 300;
-      if (speed > maxSpeed) {
-        seeker.vx = (seeker.vx / speed) * maxSpeed;
-        seeker.vy = (seeker.vy / speed) * maxSpeed;
-      }
-      seeker.x += seeker.vx * dt;
-      seeker.y += seeker.vy * dt;
-
-      seeker.trail.push({ x: seeker.x, y: seeker.y });
-      if (seeker.trail.length > 7) seeker.trail.shift();
-
-      if (Phaser.Math.Distance.Between(seeker.x, seeker.y, target.x, target.y) <= 22) {
-        this.doPlasmaSeekerHit(seeker);
-        this.plasmaSeekers.splice(i, 1);
-        continue;
-      }
-    }
-
-    // ── Permanent Chaos orbs ──────────────────────────────────────
-    for (let i = this.plasmaPermanentOrbs.length - 1; i >= 0; i--) {
-      const orb = this.plasmaPermanentOrbs[i];
-      if (!orb.active) {
-        this.plasmaPermanentOrbs.splice(i, 1);
-        continue;
-      }
-
-      const dt = delta / 1000;
-      orb.x += orb.vx * dt;
-      orb.y += orb.vy * dt;
-      if (orb.x < leftBound + orb.radius)  { orb.x = leftBound + orb.radius;  orb.vx = Math.abs(orb.vx); }
-      if (orb.x > rightBound - orb.radius) { orb.x = rightBound - orb.radius; orb.vx = -Math.abs(orb.vx); }
-      if (orb.y < topBound + orb.radius)   { orb.y = topBound + orb.radius;   orb.vy = Math.abs(orb.vy); }
-      if (orb.y > bottomBound - orb.radius){ orb.y = bottomBound - orb.radius; orb.vy = -Math.abs(orb.vy); }
-
-      if (time < orb.armedAt) continue;
-
-      // It has no allegiance — everyone in reach gets zapped, everyone who touches it pops it.
-      const orbOwnerFighter = orb.owner === 'player' ? this.arena.player : this.arena.npc;
-      let popped = false;
-      for (const f of [this.arena.player, this.arena.npc]) {
-        if (!f.active || f.hp <= 0) continue;
-        const d = Phaser.Math.Distance.Between(orb.x, orb.y, f.x, f.y);
-        if (d <= orb.radius + 16) {
-          this.doPlasmaPermanentOrbPop(orb, f);
-          popped = true;
-          break;
-        }
-        if (d <= PERMANENT_ORB_STRIKE_RADIUS && time - (orb.lastStrike.get(f) ?? -99999) >= 1200) {
-          orb.lastStrike.set(f, time);
-          this.doPlasmaChainLightning(orb.x, orb.y, f.x, f.y);
-          if (f === orbOwnerFighter) f.applySelfDamage(5);
-          else f.takeDamage(5);
-          this.arena.spawnHitFlash(f.x, f.y, this.col(orb.owner)(0xdd66ff));
-          this.arena.showFloatingText(f.x, f.y - 36, '⚡ Chaos Strike', '#dd66ff');
-        }
-      }
-      if (popped) this.plasmaPermanentOrbs.splice(i, 1);
-    }
-
-    // ── Volt Points ───────────────────────────────────────────────
-    for (let i = this.plasmaVoltPoints.length - 1; i >= 0; i--) {
-      const vp = this.plasmaVoltPoints[i];
-      // Sockets last their full 12s — relays no longer wear them out early.
-      if (time > vp.expiresAt) this.plasmaVoltPoints.splice(i, 1);
-    }
-
-    // ── Plasma Burst click blasts (staggered 0.2s apart) ──────────
-    for (let i = this.plasmaClickBlasts.length - 1; i >= 0; i--) {
-      const blast = this.plasmaClickBlasts[i];
-      if (time >= blast.fireAt) {
-        this.plasmaClickBlasts.splice(i, 1);
-        this.doPlasmaClickBlast(blast.x, blast.y, blast.owner);
-      }
-    }
-
-    // ── Solar: beam intersection puddles ──────────────────────────
-    if (this.arena.hasPerk('player', 'solar') || this.arena.hasPerk('npc', 'solar')) {
-      this.solarPuddleAccum += delta;
-      if (this.solarPuddleAccum >= 500) {
-        this.solarPuddleAccum -= 500;
-        const activeOrbs = this.plasmaCurrentOrbs.filter(o => o.active);
-        for (let i = 0; i < activeOrbs.length; i++) {
-          for (let j = i + 1; j < activeOrbs.length; j++) {
-            const intersection = this.segmentIntersection(
-              activeOrbs[i].ax, activeOrbs[i].ay, activeOrbs[i].bx, activeOrbs[i].by,
-              activeOrbs[j].ax, activeOrbs[j].ay, activeOrbs[j].bx, activeOrbs[j].by,
-            );
-            if (intersection) {
-              const ix = intersection.x + (Math.random() - 0.5) * 20;
-              const iy = intersection.y + (Math.random() - 0.5) * 20;
-              this.spawnSolarPuddle(ix, iy, activeOrbs[i].owner);
-            }
-          }
-        }
-      }
-    }
-
-    // ── Mastery ───────────────────────────────────────────────────
-    this.watchChaosKills();
-    this.updateChaosStorm(time, delta);
-    this.updateOrbitals(time, delta);
-
-    // ── Solar puddles ─────────────────────────────────────────────
-    for (let i = this.solarPuddles.length - 1; i >= 0; i--) {
-      const p = this.solarPuddles[i];
-      p.tickAccum += delta;
-      if (time >= p.expiresAt) {
-        this.solarPuddles.splice(i, 1);
-        continue;
-      }
-      if (p.tickAccum >= 100) {
-        p.tickAccum -= 100;
-        const target = p.owner === 'player' ? this.arena.npc : this.arena.player;
-        if (target.active && Phaser.Math.Distance.Between(p.x, p.y, target.x, target.y) < splashOf(p.owner === 'player' ? this.arena.player : this.arena.npc, 14)) {
-          target.takeDamage(2, { sourceX: p.x, sourceY: p.y, dot: true });
-        }
-      }
-    }
-
-    this.paintWorld(time);
-    this.updateAvatars(time, delta);
-    void scene;
-  }
-
-  /** Mirror the player's gestures on the NPC rig, so a plasma opponent visibly casts. */
-  private mirrorNpcCast(): void {
-    const id = this.arena.npcCastId;
-    if (!id) return;
-    const gesture = CAST_GESTURES[id];
-    if (!gesture) return;
-    const { npc, player } = this.arena;
-    this.npcAvatar?.play(gesture, Math.atan2(player.y - npc.y, player.x - npc.x));
-  }
-
-  /**
-   * Every per-frame painter in one pass. The two layers are cleared and redrawn from live state,
-   * so a zone crackles, an orb boils and a current arcs rather than sitting there as a sprite.
-   */
-  private paintWorld(time: number): void {
-    const t = this.vizT;
-
-    // ── Floor ──
-    const hasGround = this.plasmaArenas.length > 0 || this.solarPuddles.length > 0;
-    if (hasGround || this.groundGfx) {
-      const g = this.ground();
-      g.clear();
-      for (const z of this.plasmaArenas) {
-        const urgency = Math.max(z.playerInAccum, z.npcInAccum) / this.arenaFuse(z.owner);
-        PlasmaFx.drawZone(g, this.col(z.owner), z.x, z.y, z.radius, Phaser.Math.Clamp(urgency, 0, 1), t);
-      }
-      for (const p of this.solarPuddles) {
-        plasmaBead(g, this.col(p.owner), p.x, p.y, splashOf(p.owner === 'player' ? this.arena.player : this.arena.npc, 9), t, PLASMA.purple, 0.8, 3);
-      }
-    }
-
-    // ── Air ──
-    const hasAir = this.plasmaCurrentOrbs.length > 0 || this.plasmaBlades.length > 0
-      || this.plasmaChaosOrbs.length > 0 || this.plasmaVoltPoints.length > 0
-      || this.plasmaSeekers.length > 0 || this.plasmaPermanentOrbs.length > 0
-      || this.orbitals.length > 0 || this.plasmaRPreview !== null;
-    if (hasAir || this.airGfx) {
-      const g = this.air();
-      g.clear();
-
-      // The R wind-up: the pair already live, with the current stretched between them.
-      const pv = this.plasmaRPreview;
-      if (pv) {
-        arcBolt(g, this.pcol, pv.ax, pv.ay, pv.bx, pv.by, 14, t * 60, 2.2 + pv.ratio * 1.6,
-          PLASMA.orchid, 0.4 + pv.ratio * 0.5, 9);
-        plasmaBead(g, this.pcol, pv.ax, pv.ay, 6 + pv.ratio * 4, t, PLASMA.orchid, 0.75, 3);
-        plasmaBead(g, this.pcol, pv.bx, pv.by, 6 + pv.ratio * 4, t + 0.3, PLASMA.orchid, 0.75, 3);
-      }
-
-      for (const o of this.plasmaCurrentOrbs) {
-        PlasmaFx.drawCurrent(g, this.col(o.owner), o.ax, o.ay, o.bx, o.by, o.stopped, t);
-      }
-      for (const vp of this.plasmaVoltPoints) {
-        PlasmaFx.drawVoltPoint(g, this.col(vp.owner), vp.x, vp.y,
-          Math.ceil(3 * (vp.expiresAt - this.arena.scene.time.now) / VOLT_POINT_MS), t);
-      }
-      for (const b of this.plasmaBlades) {
-        PlasmaFx.drawBlade(g, this.col(b.owner), b.x, b.y, Math.atan2(b.vy, b.vx) + t * 9, t);
-      }
-      for (const o of this.plasmaChaosOrbs) {
-        plasmaBead(g, this.col(o.owner), o.x, o.y, 6, t + o.x * 0.01, PLASMA.blush, 0.95, 3);
-      }
-      for (const s of this.plasmaSeekers) {
-        PlasmaFx.drawSeeker(g, this.col(s.owner), s.x, s.y, s.trail, s.hostile, t);
-      }
-      for (const o of this.plasmaPermanentOrbs) {
-        const arming = Phaser.Math.Clamp(1 - (o.armedAt - time) / 1500, 0, 1);
-        PlasmaFx.drawPermanentOrb(g, this.col(o.owner), o.x, o.y, o.radius, PERMANENT_ORB_STRIKE_RADIUS, arming, t);
-      }
-      for (const orb of this.orbitals) {
-        const caster = this.fighter(orb.owner);
-        const tilt = time * 0.0004 + (orb.owner === 'npc' ? Math.PI / 3 : 0);
-        const closeness = Phaser.Math.Clamp(
-          1 - (orb.radius - ORBITAL_COLLAPSE_RADIUS) / (ORBITAL_START_RADIUS - ORBITAL_COLLAPSE_RADIUS), 0, 1,
-        );
-        PlasmaFx.drawOrbital(g, this.col(orb.owner), caster.x, caster.y, orb.x, orb.y,
-          orb.radius, orb.angle, tilt, closeness, t);
-      }
-    }
-  }
-
-  /**
-   * The character rigs and every stance aura, for whichever sides are playing Plasma. Built
-   * lazily so a scene restart (which destroys them all) simply rebuilds on the next frame, and
-   * torn down the moment a side stops being Plasma.
-   */
-  private updateAvatars(time: number, delta: number): void {
-    const { scene, player, npc } = this.arena;
-    const isPlayerPlasma = this.arena.elementId === 'plasma';
-    const isNpcPlasma = this.arena.npcElementId === 'plasma';
-
-    for (const owner of ['player', 'npc'] as const) {
-      const isPlasma = owner === 'player' ? isPlayerPlasma : isNpcPlasma;
-      const f = owner === 'player' ? player : npc;
-      let av = this.avatar(owner);
-
-      if (!isPlasma || !f.active) {
-        if (av) {
-          av.destroy();
-          if (owner === 'player') this.playerAvatar = null; else this.npcAvatar = null;
-          for (const style of ['chaos', 'pure', 'wind'] as const) {
-            this.auras[`${owner}:${style}`]?.destroy();
-            delete this.auras[`${owner}:${style}`];
-          }
-        }
-        continue;
-      }
-
-      if (!av) {
-        av = new PlasmaAvatar(scene, this.col(owner), owner);
-        if (owner === 'player') this.playerAvatar = av; else this.npcAvatar = av;
-      }
-
-      const aim = owner === 'player'
-        ? Math.atan2(this.lastAimY - player.y, this.lastAimX - player.x)
-        : Math.atan2(player.y - npc.y, player.x - npc.x);
-      const pure = this.plasmaPureChaos.find((c) => c.owner === owner);
-      const winding = owner === 'player' && this.plasmaRHolding;
-      av.setFacing(aim);
-      av.setIntensity(pure ? 1.5 : 1);
-      av.setMastered(owner === 'player' ? this.arena.masteryActive : this.arena.npcMasteryActive);
-      // Single owner of setHold: the R wind-up cups a knot of lightning between the hands.
-      av.setHold(winding ? 'brace' : null, aim);
-      av.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);
-
-      this.syncAura(owner, 'chaos', this.plasmaChaosEffects.some((e) => e.target === owner), delta, 1, aim, 24);
-      this.syncAura(owner, 'pure', !!pure, delta, pure ? (pure.endsAt - time) / 1000 : 0, aim, 30);
-      this.syncAura(owner, 'wind', winding,
-        delta, Math.min(1, (time - this.plasmaRHeldSince) / 1500), aim, 24);
-    }
-  }
-
-  // ── Public do* methods (called from buildPlayerContext / buildNpcContext) ──
-
-  doPlasmaBurst(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const now = this.arena.scene.time ? this.arena.scene.time.now : 0;
-
-    // Arc a chain of lightning from the caster to the cursor to sell the attack.
-    this.doPlasmaChainLightning(caster.x, caster.y, tx, ty);
-    this.avatar(owner)?.play('punch', Math.atan2(ty - caster.y, tx - caster.x));
-
-    // Three small AoEs land at the cursor, 0.2s apart.
-    const strikes = this.focus(owner, 'livewire') ? LIVEWIRE_STRIKES : 3;
-    for (let i = 0; i < strikes; i++) {
-      this.plasmaClickBlasts.push({ x: tx, y: ty, owner, fireAt: now + i * 200 });
-    }
-    this.arena.showFloatingText(caster.x, caster.y - 36, '⚡ Plasma Burst', '#dd66ff');
-  }
-
-  /** One staggered Plasma Burst AoE: 4 dmg to enemies at the cursor, else a red bolt back. */
-  private doPlasmaClickBlast(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const targets = owner === 'player' ? this.arena.enemies : [this.arena.player];
-    const aoeRadius = splashOf(caster, 42 * (this.focus(owner, 'livewire') ? LIVEWIRE_RADIUS : 1));
-    const dmg = this.focus(owner, 'faultline') ? FAULTLINE_BURST_DAMAGE : 4;
-    const fx = this.fx(owner);
-
-    // The strike itself: a bolt down from the caster, a rosette of forks at the impact and a
-    // jagged ring pushed out across the floor.
-    fx.flash(tx, ty, aoeRadius * 0.45, 8, PLASMA.magenta);
-    fx.discharge(tx, ty, aoeRadius, 6, PLASMA.magenta, 260, 8);
-    fx.ring(tx, ty, aoeRadius * 0.3, aoeRadius, PLASMA.orchid, 280, 7, 3);
-    this.doPlasmaChainLightning(caster.x, caster.y, tx, ty);
-
-    // Direct hits: enemies standing inside the AoE.
-    const hitSet = new Set<Fighter>();
-    for (const target of targets) {
-      if (!target.active || target.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(tx, ty, target.x, target.y) <= aoeRadius) {
-        hitSet.add(target);
-      }
-    }
-    for (const target of hitSet) {
-      const hx = target.x, hy = target.y;
-      target.takeDamage(dmg);
-      this.arena.spawnHitFlash(target.x, target.y, this.col(owner)(0xdd66ff));
-      fx.motes(hx, hy, 3, { speed: 150, size: 3.6, color: PLASMA.blush, depth: 9 });
-    }
-
-    // Click+ Chain Lightning: bolts leap from hit enemies to other nearby ones.
-    if (hitSet.size > 0 && owner === 'player' && this.arena.hasUpgrade('click')) {
-      const chainRange = 160;
-      const queue: Fighter[] = [...hitSet];
-      while (queue.length > 0) {
-        const cur = queue.shift()!;
-        for (const target of targets) {
-          if (hitSet.has(target)) continue;
-          if (!target.active || target.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(cur.x, cur.y, target.x, target.y) <= chainRange) {
-            hitSet.add(target);
-            queue.push(target);
-            this.doPlasmaChainLightning(cur.x, cur.y, target.x, target.y);
-            target.takeDamage(dmg);
-            this.arena.spawnHitFlash(target.x, target.y, this.col(owner)(0xdd66ff));
-          }
-        }
-      }
-    }
-
-    // Volt Points: any blast landing near a volt relays electricity to its partner.
-    if (this.arena.hasUpgrade('r')) {
-      this.doPlasmaVoltRelay(tx, ty, owner);
-    }
-
-    // Missed: a red bolt snaps back to the caster, who takes 2 self-damage.
-    if (hitSet.size === 0 && !this.focus(owner, 'livewire')) {
-      this.doPlasmaChainLightning(tx, ty, caster.x, caster.y, PLASMA.red);
-      caster.takeDamage(this.focus(owner, 'entropy') ? ENTROPY_MISS_DAMAGE : 2, { selfInflicted: true });
-      this.arena.spawnHitFlash(caster.x, caster.y, this.col(owner)(0xff2244));
-      fx.discharge(caster.x, caster.y, 22, 4, PLASMA.red, 220, 9);
-      this.arena.showFloatingText(caster.x, caster.y - 30, '⚡ Missed!', '#ff4444');
-    }
-  }
-
-  doPlasmaUnstableArena(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    const { scene } = this.arena;
-    const baseRadius = 80;
-    const radius = splashOf(owner === 'player' ? this.arena.player : this.arena.npc, (owner === 'player' && this.arena.hasUpgrade('e')) ? Math.round(baseRadius * 1.2) : baseRadius);
-
-    if (owner === 'player' && this.arena.hasUpgrade('e')) {
-      const playerArenas = this.plasmaArenas.filter(a => a.owner === 'player');
-      if (playerArenas.length >= 2) {
-        const oldest = playerArenas[0];
-        this.plasmaArenas.splice(this.plasmaArenas.indexOf(oldest), 1);
-      }
-    }
-
-    const now = scene.time ? scene.time.now : 0;
-    const expiresAt = (owner === 'player' && this.arena.hasUpgrade('e')) ? Infinity : now + 30000;
-    this.plasmaArenas.push({
-      x: tx, y: ty, radius,
-      owner,
-      playerInAccum: 0,
-      npcInAccum: 0,
-      expiresAt,
-    });
-    // The floor being wired up: a ring stamped down and bolts earthing themselves round it.
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const fx = this.fx(owner);
-    this.avatar(owner)?.play('slam', Math.atan2(ty - caster.y, tx - caster.x));
-    this.doPlasmaChainLightning(caster.x, caster.y, tx, ty);
-    fx.ring(tx, ty, 10, radius, PLASMA.purple, 420, 7, 4);
-    fx.discharge(tx, ty, radius * 0.9, 8, PLASMA.orchid, 400, 7);
-    this.arena.showFloatingText(tx, ty - radius - 16, '⚠️ Unstable Arena!', '#aa22ff');
-  }
-
-  /**
-   * Halt every one of `owner`'s currents still travelling. Returns false when none were, so the
-   * press falls through to a normal cast. Solar keeps its old stop: 20s held, then both ends burst.
-   */
-  private haltCurrents(owner: 'player' | 'npc'): boolean {
-    const moving = this.plasmaCurrentOrbs.filter(o => o.owner === owner && o.active && !o.stopped && !o.halted);
-    if (moving.length === 0) return false;
-    const solar = this.arena.hasPerk(owner, 'solar');
-    const now = this.arena.scene.time.now;
-    for (const orb of moving) {
-      orb.vax = 0; orb.vay = 0;
-      orb.vbx = 0; orb.vby = 0;
-      if (solar) { orb.stopped = true; orb.expiresAt = now + 20000; } else orb.halted = true;
-    }
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    this.arena.showFloatingText(caster.x, caster.y - 40, '⏸ STOPPED', '#cc44ff');
-    return true;
-  }
-
-  /** Online replay: the remote plasma player recast R to halt their current. */
-  doNpcHaltCurrents(): void { this.haltCurrents('npc'); }
-
-  doPlasmaCurrentLaunch(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    this.doPlasmaCurrentLaunchWithSpread(tx, ty, 60, owner);
-  }
-
-  private doPlasmaCurrentLaunchWithSpread(tx: number, ty: number, spread: number, owner: 'player' | 'npc'): void {
-    const { scene } = this.arena;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const dx = tx - caster.x;
-    const dy = ty - caster.y;
-    const ang = Math.atan2(dy, dx);
-    const perpX = -Math.sin(ang);
-    const perpY = Math.cos(ang);
-    const speed = 320;
-
-    const ax = caster.x + perpX * spread;
-    const ay = caster.y + perpY * spread;
-    const bx = caster.x - perpX * spread;
-    const by = caster.y - perpY * spread;
-
-    // Launched: both ends flare and the current snaps taut between them.
-    const fx = this.fx(owner);
-    this.avatar(owner)?.play('clap', ang);
-    fx.flash(ax, ay, 16, 9, PLASMA.orchid);
-    fx.flash(bx, by, 16, 9, PLASMA.orchid);
-    fx.bolt(ax, ay, bx, by, PLASMA.white, 9, 260, 3);
-
-    const now = scene.time ? scene.time.now : 0;
-    this.plasmaCurrentOrbs.push({
-      ax, ay, bx, by,
-      vax: Math.cos(ang) * speed, vay: Math.sin(ang) * speed,
-      vbx: Math.cos(ang) * speed, vby: Math.sin(ang) * speed,
-      owner,
-      tickAccum: 0,
-      active: true,
-      expiresAt: now + 5000,
-      stopped: false,
-    });
-  }
-
-  doPlasmaChaosBlades(owner: 'player' | 'npc'): void {
-    const { scene } = this.arena;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const bladeStorm = owner === 'player' && this.arena.hasUpgrade('f');
-    const entropy = this.focus(owner, 'entropy');
-    const count = (bladeStorm ? 6 : 3) + (entropy ? ENTROPY_EXTRA_BLADES : 0);
-    const speed = bladeStorm ? 475 : 380;
-    const now = scene.time ? scene.time.now : 0;
-
-    for (let i = 0; i < count; i++) {
-      const ang = (i * 2 * Math.PI) / count;
-      this.plasmaBlades.push({
-        x: caster.x, y: caster.y,
-        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
-        owner,
-        expiresAt: now + (entropy ? ENTROPY_BLADE_MS : 8000),
-        spawnedAt: now,
-        active: true,
-      });
-    }
-    // Drawn out of the caster: a ring of bolts thrown as many ways as there are blades.
-    const fx = this.fx(owner);
-    this.avatar(owner)?.play('sweep');
-    fx.flash(caster.x, caster.y, 26, 9, PLASMA.pink);
-    fx.discharge(caster.x, caster.y, 70, count, PLASMA.pink, 360, 8);
-    fx.ring(caster.x, caster.y, 12, 60, PLASMA.blush, 340, 7, 3);
-    this.arena.showFloatingText(caster.x, caster.y - 36, '🔮 Chaos Blades!', '#ff44ff');
-  }
-
-  doPlasmaPureChaos(owner: 'player' | 'npc'): void {
-    const { scene } = this.arena;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const now = scene.time ? scene.time.now : 0;
-
-    // Recasting refreshes rather than stacking a second shell.
-    const existing = this.plasmaPureChaos.findIndex(c => c.owner === owner);
-    if (existing >= 0) this.plasmaPureChaos.splice(existing, 1);
-
-    this.plasmaPureChaos.push({ owner, endsAt: now + 20000, volleyAccum: 0 });
-
-    // The cage slamming shut: a white core, forks in every direction and two shockwaves.
-    const fx = this.fx(owner);
-    this.avatar(owner)?.play('raise', -Math.PI / 2, 900);
-    fx.flash(caster.x, caster.y, 44, 10, PLASMA.blush);
-    fx.discharge(caster.x, caster.y, 110, 12, PLASMA.magenta, 460, 9);
-    fx.ring(caster.x, caster.y, 18, 100, PLASMA.white, 450, 9, 4);
-    fx.scorch(caster.x, caster.y, 60, 3);
-    scene.cameras.main.shake(280, 0.006);
-
-    this.arena.showFloatingText(caster.x, caster.y - 44, '⚡ PURE CHAOS!', '#ff88ff');
-
-    // First volley lands immediately so the ult reads as a burst, not a 5s wind-up.
-    this.doPlasmaChaosVolley(owner);
-  }
-
-  // ── Pure CHAOS! helpers ───────────────────────────────────────────
-
-  /** Spit out 5 seekers. They hunt a nearby enemy for 8, or turn on the caster for 5. */
-  private doPlasmaChaosVolley(owner: 'player' | 'npc'): void {
-    const { scene } = this.arena;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    if (!caster.active || caster.hp <= 0) return;
-
-    const now = scene.time ? scene.time.now : 0;
-    const enemy = this.nearestEnemyWithin(owner, caster.x, caster.y, 280);
-    const target = enemy ?? caster;
-    const hostile = enemy === null;
-
-    for (let i = 0; i < 5; i++) {
-      const ang = (i / 5) * Math.PI * 2 + Math.random() * 0.4;
-      // Thrown outward first, so they arc back around instead of hugging the caster.
-      const launch = 210;
-      this.plasmaSeekers.push({
-        x: caster.x + Math.cos(ang) * 18,
-        y: caster.y + Math.sin(ang) * 18,
-        vx: Math.cos(ang) * launch,
-        vy: Math.sin(ang) * launch,
-        owner,
-        target,
-        hostile,
-        damage: hostile ? 5 : 8,
-        expiresAt: now + 6000,
-        active: true,
-        trail: [],
-      });
-    }
-
-    this.arena.showFloatingText(
-      caster.x, caster.y - 56,
-      hostile ? '🌀 No target — they want YOU!' : '🌀 Chaos Volley!',
-      hostile ? '#ff4466' : '#dd66ff',
-    );
-  }
-
-  private doPlasmaSeekerHit(seeker: PlasmaSeekerOrb): void {
-    const target = seeker.target;
-    const color = seeker.hostile ? PLASMA.blood : PLASMA.magenta;
-    const hx = target.x, hy = target.y;
-    if (seeker.hostile) target.applySelfDamage(seeker.damage);
-    else target.takeDamage(seeker.damage);
-    this.arena.spawnHitFlash(target.x, target.y, color);
-
-    // The bead letting go on contact — forks out of the wound, not a scaling disc.
-    const fx = this.fx(seeker.owner);
-    fx.flash(hx, hy, 16, 9, color);
-    fx.discharge(hx, hy, 32, 5, color, 240, 9);
-  }
-
-  private nearestEnemyWithin(owner: 'player' | 'npc', x: number, y: number, radius: number): Fighter | null {
-    const candidates = owner === 'player' ? this.arena.enemies : [this.arena.player];
+  private nearestOf(list: Fighter[], x: number, y: number, max: number): Fighter | null {
     let best: Fighter | null = null;
-    let bestDist = radius;
-    for (const f of candidates) {
-      if (!f.active || f.hp <= 0) continue;
-      const d = Phaser.Math.Distance.Between(x, y, f.x, f.y);
-      if (d <= bestDist) { bestDist = d; best = f; }
+    for (const f of list) {
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d < max) { max = d; best = f; }
     }
     return best;
   }
+  private clamp(x: number, y: number, pad: number): Pt {
+    const b = this.api.bounds;
+    return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
+  }
+  private sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.5): void {
+    Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
+  }
+  private shake(ms: number, k: number): void { this.api.scene.cameras.main.shake(ms, k); }
+  private record(owner: Owner, key: string): void { if (owner === 'player' && this.isPlasma('player')) this.api.addMasteryStat(key, 1); }
+  private play(owner: Owner, g: Parameters<BaseAvatar['play']>[0], ang?: number, ms?: number): void { this.avatars[owner]?.play(g, ang, ms); }
 
-  /** Q+ Permanent Chaos: a slow, player-sized orb drifts off in a random direction. */
-  private doPlasmaSpawnPermanentOrb(caster: Fighter, owner: 'player' | 'npc', time: number): void {
-    const { scene } = this.arena;
-    const ang = Math.random() * Math.PI * 2;
-    const speed = 55;
-    const radius = Math.max(16, Math.round(caster.displayWidth / 2));
+  // ── Damage ─────────────────────────────────────────────────────────────────
 
-    void scene;
-    this.plasmaPermanentOrbs.push({
-      // Pushed clear of the caster, then inert for a moment, so it doesn't pop on them.
-      x: caster.x + Math.cos(ang) * (radius + 40),
-      y: caster.y + Math.sin(ang) * (radius + 40),
-      vx: Math.cos(ang) * speed,
-      vy: Math.sin(ang) * speed,
-      radius,
-      owner,
-      armedAt: time + 1500,
-      lastStrike: new Map<Fighter, number>(),
-      active: true,
-    });
-
-    this.arena.showFloatingText(caster.x, caster.y - 44, '∞ PERMANENT CHAOS', '#ff88ff');
+  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, dot = false): void {
+    if (!this.simulates(owner) || !this.alive(t) || base <= 0) return;
+    if (this.root(t) === this.fighter(owner)) { this.selfHit(owner, base); return; }
+    t.lastDamageOwner = owner;
+    t.takeDamage(Math.max(1, Math.round(base)), { source: this.fighter(owner), sourceX: x, sourceY: y, dot });
   }
 
-  private doPlasmaPermanentOrbPop(orb: PlasmaPermanentOrb, victim: Fighter): void {
-    const orbOwnerFighter = orb.owner === 'player' ? this.arena.player : this.arena.npc;
-    if (victim === orbOwnerFighter) victim.applySelfDamage(25);
-    else victim.takeDamage(25);
-    this.arena.spawnHitFlash(victim.x, victim.y, this.col(orb.owner)(0xaa22ff));
-    this.arena.showFloatingText(victim.x, victim.y - 40, '💥 CHAOS BURST!', '#ff88ff');
-
-    // Player-sized orb, player-sized detonation.
-    this.fx(orb.owner).boom(orb.x, orb.y, orb.radius * 3.4, {
-      color: PLASMA.blush, bolts: 10, motes: 12,
-    });
-    this.arena.scene.cameras.main.shake(200, 0.005);
-    orb.active = false;
+  /** Its own plasma. `full`: the number is already what it should be. */
+  private selfHit(owner: Owner, base: number, full = false): void {
+    const f = this.fighter(owner);
+    if (!this.owns(f) || !this.alive(f) || this.unstable(owner)) return;
+    const n = Math.max(1, Math.round(base * (full || this.focus(owner, 'entropy') ? 1 : SELF_SHARE)));
+    const before = f.hp;
+    // Its own plasma burns it in co-op too, where an ally's would be refused.
+    Fighter.asNonAllyDamage(() => f.takeDamage(n, { selfInflicted: true }));
+    const s = this.side(owner);
+    s.bank += Math.max(0, before - f.hp);
+    if (s.bank < SELF_BANK || !this.alive(f)) return;
+    s.bank -= SELF_BANK;
+    s.stacks++;
+    this.goUnstable(owner);
   }
 
-  // ── Mastery — requirement tracking ────────────────────────────────
+  private resist(owner: Owner): number { return Math.min(RESIST_MAX, this.side(owner).stacks * RESIST_STEP); }
 
-  /**
-   * "Kill enemies while Pure CHAOS! is up" can't be read off any single hit — the
-   * killing blow may be a seeker, a stray blade or a chaos orb. So we hang a one-shot
-   * listener on every enemy the first time we see it and check the shell at death.
-   */
-  private watchChaosKills(): void {
-    const targets: Fighter[] = [this.arena.npc, ...this.arena.enemies];
-    for (const t of targets) {
-      if (!t || !t.active || this.killWatched.has(t)) continue;
-      this.killWatched.add(t);
-      t.once('defeated', () => {
-        if (this.plasmaPureChaos.some(c => c.owner === 'player')) {
-          this.arena.recordMasteryStat('pureChaosKills', 1);
-        }
+  // ── Passive ────────────────────────────────────────────────────────────────
+
+  private goUnstable(owner: Owner): void {
+    const s = this.side(owner), f = this.fighter(owner);
+    s.unstableUntil = this.now + UNSTABLE_MS;
+    s.seed = 1 + Math.random() * 98;
+    f.plasmaUnstable = true;
+    this.unstableFx(owner);
+    this.sentAt = 0;
+  }
+  private unstableFx(owner: Owner): void {
+    const f = this.fighter(owner), fx = this.fx(owner);
+    fx.flash(f.x, f.y, 34, 9, PLASMA.blush);
+    fx.discharge(f.x, f.y, 62, 9, PLASMA.pink, 320, 9);
+    this.sfx(owner, 'chaos', f.x, 1.5, 0.6);
+  }
+  /** Space. It does not move you. */
+  private pressSpace(owner: Owner): boolean {
+    const s = this.side(owner);
+    if (this.now < s.unstableReady || this.unstable(owner)) return false;
+    s.unstableReady = this.now + UNSTABLE_CD;
+    this.goUnstable(owner);
+    return true;
+  }
+  /** `Fighter` holds the two halves the rest of the game reads. */
+  private writeBody(): void {
+    for (const o of BOTH) {
+      const f = this.fighter(o);
+      if (!f) continue;
+      const on = this.isPlasma(o);
+      if (!on && !this.marked.has(f)) continue;
+      f.plasmaUnstable = on && this.unstable(o);
+      // The other player's resistance reaches us through their own `dm`.
+      f.plasmaIncomingMult = on && this.owns(f) ? 1 - this.resist(o) : 1;
+      if (on) this.marked.add(f); else this.marked.delete(f);
+    }
+  }
+
+  // ── Click: pulling the phasers ─────────────────────────────────────────────
+
+  /** One or two always on the field; one that was taken off it grows back. */
+  private keepTris(owner: Owner): void {
+    const want = this.up(owner, 'click') ? 2 : 1;
+    const mine = this.trisOf(owner);
+    const s = this.side(owner);
+    if (mine.length >= want) { s.triAt = this.now + TRI_RESPAWN; return; }
+    if (this.now < s.triAt) return;
+    const f = this.fighter(owner);
+    for (let i = mine.length; i < want; i++) {
+      const p = this.clamp(f.x + (i ? 70 : -70) * (owner === 'player' ? 1 : -1), f.y - 54, TRI_R);
+      this.tris.push({
+        id: this.nextId++, owner, x: p.x, y: p.y, vx: 0, vy: 0, face: -Math.PI / 2, boost: 0, boostUntil: 0, nextZap: 0, on: new Set(),
+        saw: 0, sawUntil: 0, nextSaw: 0, charge: null, dash: null, hits: new Map([[f, this.now + 900]]), openAt: -9999,
       });
+      this.fx(owner).ring(p.x, p.y, 6, 40, PLASMA.magenta, 340, 8, 3);
     }
   }
 
-  // ── Mastery — Chaos Storm ─────────────────────────────────────────
-
-  /** The safe rectangle at time `t`, or null when the storm isn't running. */
-  private stormBounds(time: number): { left: number; right: number; top: number; bottom: number; ratio: number } | null {
-    if (this.stormStartedAt < 0) return null;
-    const W = this.arena.width;
-    const H = this.arena.height;
-    const ratio = Phaser.Math.Clamp((time - this.stormStartedAt) / STORM_DURATION_MS, 0, 1);
-    const halfW = Phaser.Math.Linear(W / 2 - STORM_PAD, STORM_FINAL_HALF, ratio);
-    const halfH = Phaser.Math.Linear(H / 2 - STORM_PAD, STORM_FINAL_HALF, ratio);
-    return {
-      left: W / 2 - halfW,
-      right: W / 2 + halfW,
-      top: H / 2 - halfH,
-      bottom: H / 2 + halfH,
-      ratio,
-    };
-  }
-
-  private updateChaosStorm(time: number, _delta: number): void {
-    const live = this.arena.masteryActive || this.arena.npcMasteryActive;
-    if (!live) {
-      if (this.stormGfx) { this.stormGfx.destroy(); this.stormGfx = null; }
-      return;
-    }
-    // Latched here, not in reset() — the mastery flags aren't set yet when the kit resets.
-    if (this.stormStartedAt < 0) this.stormStartedAt = time;
-
-    const bounds = this.stormBounds(time)!;
-    if (!this.stormGfx || !this.stormGfx.active) this.stormGfx = this.arena.scene.add.graphics().setDepth(1);
-    this.stormGfx.clear();
-    PlasmaFx.drawStorm(this.stormGfx, this.pcol, this.arena.width, this.arena.height, bounds, this.vizT);
-
-    // Everyone outside the live edge gets struck — the storm has no allegiance.
-    const victims: Fighter[] = [this.arena.player, this.arena.npc, ...this.arena.enemies];
-    for (const f of victims) {
-      if (!f || !f.active || f.hp <= 0) continue;
-      // Online: their own sim strikes them, so we'd otherwise double-bill the hit.
-      if (f === this.arena.npc && f.netGhost) continue;
-      const outside = f.x < bounds.left || f.x > bounds.right || f.y < bounds.top || f.y > bounds.bottom;
-      if (!outside) continue;
-      if (time - (this.stormLastStrike.get(f) ?? -99999) < STORM_STRIKE_COOLDOWN_MS) continue;
-      this.stormLastStrike.set(f, time);
-      this.doChaosStormStrike(f, bounds);
-    }
-  }
-
-  /** A bolt drops out of the wall onto whoever strayed into it. */
-  private doChaosStormStrike(victim: Fighter, bounds: { left: number; right: number; top: number; bottom: number }): void {
-    // Come down from the nearest edge so the bolt visibly belongs to the wall they touched.
-    const dl = Math.abs(victim.x - bounds.left);
-    const dr = Math.abs(victim.x - bounds.right);
-    const dt = Math.abs(victim.y - bounds.top);
-    const db = Math.abs(victim.y - bounds.bottom);
-    const nearest = Math.min(dl, dr, dt, db);
-    let fromX = victim.x, fromY = victim.y;
-    if (nearest === dl) { fromX = bounds.left - 60; }
-    else if (nearest === dr) { fromX = bounds.right + 60; }
-    else if (nearest === dt) { fromY = bounds.top - 60; }
-    else { fromY = bounds.bottom + 60; }
-
-    this.doPlasmaChainLightning(fromX, fromY, victim.x, victim.y, PLASMA.hot);
-    // The storm wall is a stage hazard with no allegiance — it strikes a co-op
-    // player through their friendly-fire block, same as it does solo.
-    Fighter.asNonAllyDamage(() => victim.takeDamage(STORM_STRIKE_DAMAGE));
-    this.arena.spawnHitFlash(victim.x, victim.y, this.col(victim === this.arena.player ? 'npc' : 'player')(0xff2f8f));
-    // The wall earthing itself through whoever touched it.
-    this.pfx.discharge(victim.x, victim.y, 30, 5, PLASMA.hot, 260, 9);
-    this.pfx.ring(victim.x, victim.y, 10, 34, PLASMA.rose, 260, 8, 2);
-    this.arena.showFloatingText(victim.x, victim.y - 34, '⚡ STORM WALL', '#ff88cc');
-  }
-
-  // ── Mastery — Unstable Orbital ────────────────────────────────────
-
-  private hasOrbital(): boolean {
-    return this.arena.masteryBindFor('shift') === 'unstable-orbital';
-  }
-
-  /** Ability-bar fill: full while it is circling, otherwise the recharge. */
-  getOrbitalCooldownRatio(time: number): number {
-    if (this.orbitals.some(o => o.owner === 'player')) return 1;
-    return Math.min(1, (time - this.orbitalLastCastAt) / ORBITAL_COOLDOWN_MS);
-  }
-
-  private tryCastOrbital(time: number): void {
-    if (this.orbitals.some(o => o.owner === 'player')) return;
-    if (time - this.orbitalLastCastAt < ORBITAL_COOLDOWN_MS) return;
-    this.orbitalLastCastAt = time;
-    this.spawnOrbital('player');
-    this.arena.broadcastMasteryCast('unstable-orbital');
-  }
-
-  /** Online replay: the remote plasma player put an orbital up around themselves. */
-  doNpcUnstableOrbital(): void {
-    if (this.orbitals.some(o => o.owner === 'npc')) return;
-    this.spawnOrbital('npc');
-  }
-
-  private spawnOrbital(owner: 'player' | 'npc'): void {
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    this.orbitals.push({
-      owner,
-      angle: Math.random() * Math.PI * 2,
-      radius: ORBITAL_START_RADIUS,
-      x: caster.x + ORBITAL_START_RADIUS,
-      y: caster.y,
-      lastHit: new Map<Fighter, number>(),
-    });
-
-    // Struck into orbit: bolts fired out to the ring it will ride, then hauled inward.
+  doPulse(owner: Owner, x: number, y: number): void {
     const fx = this.fx(owner);
-    this.avatar(owner)?.play('flex');
-    fx.charge(caster.x, caster.y, ORBITAL_START_RADIUS, 480, ORBITAL_COLOR, 9);
-    fx.flash(caster.x, caster.y, 30, 10, ORBITAL_COLOR);
-    this.arena.showFloatingText(caster.x, caster.y - 44, '⚛️ UNSTABLE ORBITAL', '#ff2f8f');
-  }
-
-  /**
-   * Damage the owner dealt shoves their orbital back out. Wired from ArenaScene's
-   * `damaged` listeners, so any source counts — that's the whole point of the ability.
-   */
-  onDamageDealt(owner: 'player' | 'npc', amount: number): void {
-    if (amount <= 0) return;
-    const orb = this.orbitals.find(o => o.owner === owner);
-    if (!orb) return;
-    const before = orb.radius;
-    orb.radius = Math.min(ORBITAL_START_RADIUS, orb.radius + amount * ORBITAL_PUSH_PER_DAMAGE);
-    if (orb.radius - before > 12) {
-      const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-      this.arena.showFloatingText(caster.x, caster.y - 52, '⚛️ pushed back', '#ff88cc');
+    fx.ring(x, y, 34, 6, PLASMA.orchid, 230, 8, 2.4);
+    fx.discharge(x, y, 20, 3, PLASMA.magenta, 170, 8);
+    const f = this.fighter(owner);
+    this.play(owner, 'punch', Math.atan2(y - f.y, x - f.x));
+    if (!this.simulates(owner)) return;
+    for (const t of this.trisOf(owner)) {
+      if (t.dash || t.charge?.locked) continue;
+      const dx = x - t.x, dy = y - t.y, d = Math.hypot(dx, dy);
+      if (d < 5) continue;
+      const pull = PULSE_PULL * BOOST_PULL[this.boostOf(t)] * (this.focus(owner, 'livewire') ? LIVE_PULL : 1) * Math.min(1, d / 80);
+      // Old momentum bleeds a little each pulse, or it would only ever circle the cursor.
+      t.vx = t.vx * 0.88 + (dx / d) * pull;
+      t.vy = t.vy * 0.88 + (dy / d) * pull;
+      const v = Math.hypot(t.vx, t.vy), max = TRI_VMAX * (this.boostOf(t) ? 1.25 : 1);
+      if (v > max) { t.vx *= max / v; t.vy *= max / v; }
     }
   }
 
-  private updateOrbitals(time: number, delta: number): void {
-    const dt = delta / 1000;
-    for (let i = this.orbitals.length - 1; i >= 0; i--) {
-      const orb = this.orbitals[i];
-      const caster = orb.owner === 'player' ? this.arena.player : this.arena.npc;
-      if (!caster.active || caster.hp <= 0) {
-        this.orbitals.splice(i, 1);
+  private boostOf(t: Tri): 0 | 1 | 2 { return this.now < t.boostUntil ? t.boost : 0; }
+  private sawOf(t: Tri): 0 | 1 | 2 { return this.now < t.sawUntil ? t.saw : 0; }
+  private isFinal(owner: Owner): boolean { const s = this.side(owner).storm; return !!s && s.final && this.now >= s.from; }
+
+  private tickTri(t: Tri, dt: number): void {
+    const now = this.now, owner = t.owner, me = this.fighter(owner);
+    const list = this.everyone(owner);
+    const px = t.x, py = t.y;
+    const white = this.isFinal(owner);
+
+    if (t.charge) this.tickCharge(t, t.charge, me);
+    if (!t.dash && !t.charge?.locked) {
+      if (this.up(owner, 'click')) {
+        const n = this.nearestOf(list, t.x, t.y, FINICKY_RANGE);
+        if (n) {
+          const a = Math.atan2(n.y - t.y, n.x - t.x);
+          t.vx += Math.cos(a) * FINICKY_ACCEL * dt; t.vy += Math.sin(a) * FINICKY_ACCEL * dt;
+        }
+      }
+      const k = Math.exp(-(white ? FINAL_DRAG : TRI_DRAG) * dt);
+      t.vx *= k; t.vy *= k;
+    }
+    t.x += t.vx * dt; t.y += t.vy * dt;
+
+    const b = this.api.bounds, keep = white ? 0.96 : TRI_BOUNCE;
+    let wall = false;
+    if (t.x < b.left + TRI_R) { t.x = b.left + TRI_R; t.vx = Math.abs(t.vx) * keep; wall = true; }
+    if (t.x > b.right - TRI_R) { t.x = b.right - TRI_R; t.vx = -Math.abs(t.vx) * keep; wall = true; }
+    if (t.y < b.top + TRI_R) { t.y = b.top + TRI_R; t.vy = Math.abs(t.vy) * keep; wall = true; }
+    if (t.y > b.bottom - TRI_R) { t.y = b.bottom - TRI_R; t.vy = -Math.abs(t.vy) * keep; wall = true; }
+    if (t.dash && (wall || now >= t.dash.until)) this.endDash(t, t.dash);
+
+    const v = Math.hypot(t.vx, t.vy);
+    if (v > 40 && !t.charge?.locked) t.face = Phaser.Math.Angle.RotateTo(t.face, Math.atan2(t.vy, t.vx), dt * 14);
+
+    this.triMeetsCurrents(t, px, py);
+    for (const f of list) {
+      const key = this.root(f);
+      if (segDist(f.x, f.y, px, py, t.x, t.y) > TRI_R + this.bodyR(f)) continue;
+      if (t.dash) {
+        if (t.dash.hit.has(key)) continue;
+        t.dash.hit.add(key);
+        t.hits.set(key, now + TRI_HIT_CD);
+        this.hurt(owner, f, DASH_DMG * (this.focus(owner, 'livewire') ? LIVE_DASH : 1) * (white ? FINAL_HIT : 1), t.x, t.y);
+        this.blast(owner, f.x, f.y, 52);
+        this.shake(140, 0.005);
+        if (key !== me) this.record(owner, 'arenaCrumbles');
+      } else if (now >= (t.hits.get(key) ?? 0)) {
+        t.hits.set(key, now + TRI_HIT_CD);
+        const dmg = Phaser.Math.Linear(TRI_DMG_LO, TRI_DMG_HI, Math.min(1, v / 420));
+        this.hurt(owner, f, dmg * (this.focus(owner, 'faultline') ? FAULT_TRI : 1) * (white ? FINAL_HIT : 1), t.x, t.y);
+        this.fx(owner).discharge(f.x, f.y, 34, 5, PLASMA.magenta, 230, 9);
+        this.sfx(owner, 'plasma-arc', f.x, 1.2, 0.5);
+      }
+    }
+    this.tickZap(t, list);
+    this.tickSaw(t, list);
+  }
+
+  // ── Boosts: crossing a current ─────────────────────────────────────────────
+
+  private triMeetsCurrents(t: Tri, px: number, py: number): void {
+    const path = { ax: px, ay: py, bx: t.x, by: t.y } as Current;
+    for (const c of this.currents) {
+      if (c.owner !== t.owner) continue;
+      const near = segDist(t.x, t.y, c.ax, c.ay, c.bx, c.by) < CURRENT_HALF + 6 || crosses(path, c);
+      if (!near) { t.on.delete(c.id); continue; }
+      const level = c.over ? 2 : 1;
+      const had = this.boostOf(t);
+      t.boost = Math.max(had, level) as 1 | 2;
+      t.boostUntil = this.now + BOOST_MS * (this.focus(t.owner, 'livewire') ? LIVE_BOOST : 1);
+      if (t.on.has(c.id)) continue;
+      t.on.add(c.id);
+      if (this.sawOf(t)) { t.saw = 2; t.sawUntil = Math.max(t.sawUntil, this.now + SAW_BIG_MS); }
+      this.fx(t.owner).discharge(t.x, t.y, 54, 7, level > 1 ? PLASMA.hot : PLASMA.blush, 300, 9);
+      this.sfx(t.owner, 'electric-charge', t.x, 1.5, 0.5);
+    }
+  }
+
+  private tickZap(t: Tri, list: Fighter[]): void {
+    const level = this.boostOf(t);
+    if (!level || this.now < t.nextZap) return;
+    const f = this.nearestOf(list, t.x, t.y, ZAP_RANGE);
+    if (!f) return;
+    t.nextZap = this.now + ZAP_GAP[level];
+    this.zapFx(t.owner, t.x, t.y, f.x, f.y);
+    this.send(`plz-z:${Math.round(t.x)}:${Math.round(t.y)}:${Math.round(f.x)}:${Math.round(f.y)}`);
+    if (this.root(f) !== this.fighter(t.owner)) this.record(t.owner, 'voltRelays');
+    this.hurt(t.owner, f, ZAP_DMG[level] * (this.focus(t.owner, 'livewire') ? LIVE_ZAP : 1), t.x, t.y);
+  }
+  private zapFx(owner: Owner, x: number, y: number, tx: number, ty: number): void {
+    const fx = this.fx(owner);
+    fx.bolt(x, y, tx, ty, PLASMA.blush, 9, 260, 3.4);
+    fx.discharge(tx, ty, 24, 4, PLASMA.magenta, 220, 9);
+    this.sfx(owner, 'plasma-arc', tx, 1.4, 0.45);
+  }
+
+  // ── E: Plasma Current ──────────────────────────────────────────────────────
+
+  doCurrent(owner: Owner, x: number, y: number, spread = 165): void {
+    const f = this.fighter(owner);
+    const ang = Math.atan2(y - f.y, x - f.x);
+    this.play(owner, 'clap', ang);
+    if (!this.simulates(owner)) return;
+    const nx = -Math.sin(ang), ny = Math.cos(ang);
+    const a = this.clamp(f.x + nx * spread, f.y + ny * spread, 14), b = this.clamp(f.x - nx * spread, f.y - ny * spread, 14);
+    const mine = this.currents.filter((c) => c.owner === owner);
+    if (mine.length >= CURRENT_MAX) this.currents.splice(this.currents.indexOf(mine[0]), 1);
+    this.currents.push({
+      id: this.nextId++, owner, ax: a.x, ay: a.y, bx: b.x, by: b.y, vx: Math.cos(ang) * CURRENT_SPEED, vy: Math.sin(ang) * CURRENT_SPEED,
+      born: this.now, until: this.now + CURRENT_MS * (this.focus(owner, 'faultline') ? FAULT_MS : 1), tick: 0, over: false,
+    });
+    const fx = this.fx(owner);
+    fx.flash(a.x, a.y, 18, 9, PLASMA.orchid); fx.flash(b.x, b.y, 18, 9, PLASMA.orchid);
+    fx.bolt(a.x, a.y, b.x, b.y, PLASMA.white, 9, 280, 4);
+  }
+  /** E again: whatever is still travelling stops there. */
+  private halt(owner: Owner): boolean {
+    let any = false;
+    for (const c of this.currents) if (c.owner === owner && (c.vx || c.vy)) { c.vx = c.vy = 0; any = true; }
+    return any;
+  }
+
+  private tickCurrents(dt: number): void {
+    const b = this.api.bounds;
+    for (const c of this.currents) c.over = this.up(c.owner, 'e') && this.currents.some((o) => o !== c && o.owner === c.owner && crosses(o, c));
+    for (const c of [...this.currents]) {
+      if (!this.simulates(c.owner)) { c.ax += c.vx * dt; c.bx += c.vx * dt; c.ay += c.vy * dt; c.by += c.vy * dt; continue; }
+      if (this.now >= c.until) { this.dropCurrent(c); continue; }
+      if (c.vx || c.vy) {
+        const q = [c.ax + c.vx * dt, c.bx + c.vx * dt, c.ay + c.vy * dt, c.by + c.vy * dt];
+        // It stops at the wall rather than leaving through it.
+        if (Math.min(q[0], q[1]) < b.left + 13 || Math.max(q[0], q[1]) > b.right - 13 || Math.min(q[2], q[3]) < b.top + 13 || Math.max(q[2], q[3]) > b.bottom - 13) c.vx = c.vy = 0;
+        else [c.ax, c.bx, c.ay, c.by] = q;
+      }
+      const bead = this.targetsOf(c.owner).find((f) => Math.min(Math.hypot(f.x - c.ax, f.y - c.ay), Math.hypot(f.x - c.bx, f.y - c.by)) <= 20);
+      if (bead) { this.hurt(c.owner, bead, COLLAPSE_DMG, bead.x, bead.y); this.collapse(c); continue; }
+      c.tick += dt * 1000;
+      while (c.tick >= CURRENT_TICK) {
+        c.tick -= CURRENT_TICK;
+        for (const f of this.everyone(c.owner)) {
+          const mine = this.root(f) === this.fighter(c.owner);
+          if (mine && (this.now - c.born < CURRENT_GRACE || this.focus(c.owner, 'faultline'))) continue;
+          if (segDist(f.x, f.y, c.ax, c.ay, c.bx, c.by) > CURRENT_HALF + (c.over ? 8 : 0)) continue;
+          this.hurt(c.owner, f, c.over ? CURRENT_OVER_DMG : CURRENT_DMG, f.x, f.y, true);
+          if (Math.random() < 0.3) this.fx(c.owner).motes(f.x, f.y, 1, { speed: 110, size: 3, life: 260, color: PLASMA.orchid });
+        }
+      }
+    }
+  }
+  private dropCurrent(c: Current): void {
+    const i = this.currents.indexOf(c);
+    if (i < 0) return;
+    this.currents.splice(i, 1);
+    this.fx(c.owner).motes((c.ax + c.bx) / 2, (c.ay + c.by) / 2, 6, { speed: 140, size: 4, color: PLASMA.orchid });
+  }
+  /** An enemy ran into a pylon: the whole thing goes off at its middle. */
+  private collapse(c: Current): void {
+    this.dropCurrent(c);
+    const x = (c.ax + c.bx) / 2, y = (c.ay + c.by) / 2, r = splashOf(this.fighter(c.owner), COLLAPSE_R);
+    this.blast(c.owner, x, y, r);
+    for (const f of this.everyone(c.owner)) if (Math.hypot(f.x - x, f.y - y) <= r) this.hurt(c.owner, f, COLLAPSE_DMG, x, y);
+    if (this.simulates(c.owner)) this.api.notifyAoe(x, y, r, c.owner, COLLAPSE_DMG);
+  }
+  private blast(owner: Owner, x: number, y: number, r: number): void {
+    this.fx(owner).boom(x, y, r, { color: PLASMA.orchid, bolts: 8, motes: 7 });
+    this.sfx(owner, 'explosion-small', x, 1.2, 0.5);
+    if (this.simulates(owner)) this.send(`plz-b:${Math.round(x)}:${Math.round(y)}:${Math.round(r)}`);
+  }
+
+  // ── R: Unstable Charge ─────────────────────────────────────────────────────
+
+  doCharge(owner: Owner): void {
+    this.play(owner, 'flex');
+    this.sfx(owner, 'electric-charge', this.fighter(owner).x, 0.8, 0.6);
+    if (!this.simulates(owner)) return;
+    for (const t of this.trisOf(owner)) this.charge(t, true);
+  }
+  private charge(t: Tri, first: boolean): void {
+    t.charge = { start: this.now, goAt: this.now + CHARGE_MS, locked: false, ang: t.face, rebound: first && this.up(t.owner, 'r') };
+    t.dash = null;
+  }
+  /**
+   * How long before it goes the phaser fixes its line: the time to walk clear of it at the speed the
+   * caster is moving now, less the time the dash itself takes. Holding left or right is enough; standing isn't.
+   */
+  private lockLead(me: Fighter, d: number): number {
+    const v = Math.max(80, me.speed * this.api.speedMultOf(me));
+    const clear = (TRI_R + this.bodyR(me) + 12) / v;
+    return Phaser.Math.Clamp(clear - Math.max(0, d - TRI_R - this.bodyR(me)) / DASH_SPEED, 0.08, 0.7) * 1000;
+  }
+  private tickCharge(t: Tri, c: Charge, me: Fighter): void {
+    if (!this.alive(me)) { t.charge = null; return; }
+    const d = Math.hypot(me.x - t.x, me.y - t.y);
+    if (!c.locked) {
+      c.ang = Math.atan2(me.y - t.y, me.x - t.x);
+      if (c.goAt - this.now > this.lockLead(me, d)) return;
+      c.locked = true;
+      t.vx = t.vy = 0;
+      t.face = c.ang;
+      this.sfx(t.owner, 'electric-charge', t.x, 2, 0.6);
+    }
+    if (this.now < c.goAt) return;
+    t.charge = null;
+    t.dash = { until: this.now + ((d + DASH_PAST) / DASH_SPEED) * 1000, hit: new Set(), again: c.rebound };
+    t.vx = Math.cos(c.ang) * DASH_SPEED; t.vy = Math.sin(c.ang) * DASH_SPEED;
+    this.fx(t.owner).discharge(t.x, t.y, 60, 8, PLASMA.hot, 280, 9);
+    this.sfx(t.owner, 'dash', t.x, 0.8, 0.8);
+    this.sentAt = 0;
+  }
+  private endDash(t: Tri, d: NonNullable<Tri['dash']>): void {
+    t.dash = null;
+    if (!this.isFinal(t.owner)) { t.vx *= 0.3; t.vy *= 0.3; }
+    if (d.again) { this.charge(t, false); this.sfx(t.owner, 'electric-charge', t.x, 1, 0.5); }
+  }
+
+  // ── F: Chaos Blades ────────────────────────────────────────────────────────
+
+  doBlades(owner: Owner): void {
+    const f = this.fighter(owner), fx = this.fx(owner);
+    this.play(owner, 'sweep');
+    const n = BLADE_N + (this.focus(owner, 'entropy') ? ENTROPY_BLADES : 0);
+    fx.flash(f.x, f.y, 26, 9, PLASMA.pink);
+    fx.discharge(f.x, f.y, 70, n, PLASMA.pink, 360, 8);
+    fx.ring(f.x, f.y, 12, 60, PLASMA.blush, 340, 7, 3);
+    for (let i = 0; i < n; i++) this.spawnBlade(owner, f.x, f.y, (i * TAU) / n, f, 900);
+  }
+  private spawnBlade(owner: Owner, x: number, y: number, ang: number, safe: Fighter, ms: number): void {
+    if (!this.simulates(owner)) return;
+    if (this.blades.filter((b) => b.owner === owner).length >= BLADE_CAP) return;
+    this.blades.push({ id: this.nextId++, owner, x, y, ang, from: ang, pivotUntil: 0, pivots: 0, hits: new Map([[this.root(safe), this.now + ms]]) });
+  }
+  private pivotMs(owner: Owner): number { return this.focus(owner, 'entropy') ? ENTROPY_PIVOT : BLADE_PIVOT_MS; }
+
+  private tickBlades(dt: number): void {
+    const b = this.api.bounds, now = this.now;
+    for (const k of [...this.blades]) {
+      const sim = this.simulates(k.owner);
+      if (now < k.pivotUntil) continue;
+      const px = k.x, py = k.y;
+      k.x += Math.cos(k.ang) * BLADE_SPEED * dt; k.y += Math.sin(k.ang) * BLADE_SPEED * dt;
+      if (!sim) continue;
+      for (const f of this.everyone(k.owner)) {
+        const key = this.root(f);
+        if (now < (k.hits.get(key) ?? 0) || segDist(f.x, f.y, px, py, k.x, k.y) > this.bodyR(f) + 9) continue;
+        k.hits.set(key, now + BLADE_HIT_CD);
+        this.hurt(k.owner, f, BLADE_DMG, k.x, k.y);
+        this.fx(k.owner).discharge(f.x, f.y, 34, 5, PLASMA.pink, 260, 9);
+        this.sfx(k.owner, 'slash', f.x, 1.4, 0.4);
+        if (key !== this.fighter(k.owner) && !this.alive(f)) this.record(k.owner, 'chaosBladeKills');
+        this.inflictChaos(k.owner, key);
+      }
+      if (this.up(k.owner, 'f')) {
+        for (const t of this.trisOf(k.owner)) {
+          if (segDist(t.x, t.y, px, py, k.x, k.y) > TRI_R + 14) continue;
+          if (!this.sawOf(t)) { t.saw = 1; this.fx(t.owner).ring(t.x, t.y, 10, SAW_R[1], PLASMA.pink, 260, 9, 4); this.sfx(t.owner, 'slash', t.x, 0.7, 0.6); }
+          t.sawUntil = Math.max(t.sawUntil, now + SAW_MS);
+        }
+      }
+      const nx = k.x < b.left + 12 ? 1 : k.x > b.right - 12 ? -1 : 0, ny = k.y < b.top + 12 ? 1 : k.y > b.bottom - 12 ? -1 : 0;
+      if (!nx && !ny) continue;
+      const c = this.clamp(k.x, k.y, 12);
+      k.x = c.x; k.y = c.y;
+      if (k.pivots >= BLADE_PIVOTS) { this.shatter(k); continue; }
+      k.pivots++;
+      k.from = k.ang;
+      k.ang = Math.atan2(ny, nx) + (Math.random() - 0.5) * 2.3;
+      k.pivotUntil = now + this.pivotMs(k.owner);
+      this.fx(k.owner).motes(k.x, k.y, 3, { speed: 130, size: 3.4, angle: Math.atan2(ny, nx), spread: 1, color: PLASMA.pink });
+    }
+  }
+  private shatter(k: Blade): void {
+    this.blades.splice(this.blades.indexOf(k), 1);
+    this.fx(k.owner).motes(k.x, k.y, 8, { speed: 210, size: 4, color: PLASMA.pink });
+    this.fx(k.owner).discharge(k.x, k.y, 26, 5, PLASMA.blush, 240, 9);
+    this.sfx(k.owner, 'shield-break', k.x, 1.7, 0.25);
+  }
+
+  private inflictChaos(by: Owner, f: Fighter): void {
+    if (this.chaos.has(f) || !this.alive(f)) return;
+    if (f === this.fighter(by) && this.unstable(by)) return;
+    this.chaos.set(f, { by, at: this.now + CHAOS_MS });
+  }
+  private tickChaos(): void {
+    for (const [f, c] of this.chaos) {
+      if (!this.alive(f)) { this.chaos.delete(f); continue; }
+      if (this.now < c.at) continue;
+      this.chaos.delete(f);
+      if (!this.simulates(c.by)) continue;
+      // Straight up off the top of the head, so it does not start inside them.
+      this.spawnBlade(c.by, f.x, f.y - this.bodyR(f) - 12, -Math.PI / 2, f, 600);
+      this.fx(c.by).ring(f.x, f.y - this.bodyR(f), 6, 34, PLASMA.pink, 260, 9, 3);
+      this.sfx(c.by, 'chaos', f.x, 1.6, 0.4);
+    }
+  }
+
+  private tickSaw(t: Tri, list: Fighter[]): void {
+    const size = this.sawOf(t);
+    if (!size || this.now < t.nextSaw) return;
+    t.nextSaw = this.now + SAW_TICK;
+    const r = splashOf(this.fighter(t.owner), SAW_R[size]);
+    for (const f of list) {
+      if (Math.hypot(f.x - t.x, f.y - t.y) > r + this.bodyR(f) * 0.6) continue;
+      this.hurt(t.owner, f, SAW_DMG, t.x, t.y, true);
+      this.fx(t.owner).motes(f.x, f.y, 2, { speed: 230, size: 3, life: 240, color: PLASMA.pink });
+      this.inflictChaos(t.owner, this.root(f));
+    }
+  }
+
+  // ── Q: Pure CHAOS! ─────────────────────────────────────────────────────────
+
+  doPureChaos(owner: Owner): void {
+    const f = this.fighter(owner), fx = this.fx(owner), final = this.up(owner, 'q');
+    this.play(owner, 'raise', -Math.PI / 2, final ? FINAL_CHARGE : 900);
+    if (final) fx.charge(f.x, f.y, 120, FINAL_CHARGE, PLASMA.white, 9);
+    else this.openStorm(owner);
+    if (!this.simulates(owner)) return;
+    const from = this.now + (final ? FINAL_CHARGE : 0);
+    // The first volley is on the cast and the last as it ends.
+    this.side(owner).storm = { from, until: from + STORM_MS, next: from, gap: STORM_MS / ((final ? VOLLEYS_UP : VOLLEYS) - 1), final };
+  }
+  private openStorm(owner: Owner): void {
+    const f = this.fighter(owner), fx = this.fx(owner);
+    fx.flash(f.x, f.y, 44, 10, PLASMA.blush);
+    fx.discharge(f.x, f.y, 110, 12, PLASMA.magenta, 460, 9);
+    fx.ring(f.x, f.y, 18, 100, PLASMA.white, 450, 9, 4);
+    this.shake(260, 0.006);
+  }
+  private tickStorm(owner: Owner): void {
+    const s = this.side(owner), q = s.storm;
+    if (!q || !this.simulates(owner)) return;
+    if (!this.alive(this.fighter(owner))) { s.storm = null; return; }
+    if (this.now >= q.next && q.next <= q.until + 1) {
+      if (q.final && q.next === q.from) this.openStorm(owner);
+      q.next += q.gap;
+      this.volley(owner, q.final);
+    }
+    if (this.now >= q.until && q.next > q.until + 1) {
+      s.storm = null;
+      const f = this.fighter(owner);
+      this.fx(owner).discharge(f.x, f.y, 96, 10, PLASMA.magenta, 420, 9);
+    }
+  }
+  private volley(owner: Owner, final: boolean): void {
+    const mine = this.trisOf(owner), me = this.fighter(owner);
+    const n = mine.length > 1 ? 3 : 5;
+    for (const t of mine) {
+      const foe = this.nearestOf(this.targetsOf(owner), t.x, t.y, VOLLEY_RANGE);
+      const strong = this.boostOf(t) > 0;
+      for (let i = 0; i < n; i++) {
+        const a = t.face + (i / n) * TAU + Math.random() * 0.4;
+        this.seekers.push({ owner, x: t.x + Math.cos(a) * 18, y: t.y + Math.sin(a) * 18, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, target: foe ?? me, hostile: !foe, strong, until: this.now + 6000, trail: [] });
+      }
+      t.openAt = this.now;
+      this.fx(owner).discharge(t.x, t.y, 58, n, foe ? PLASMA.magenta : PLASMA.red, 320, 9);
+      if (!final || t.charge?.locked || t.dash) continue;
+      t.vx = Math.cos(t.face) * FINAL_SPEED; t.vy = Math.sin(t.face) * FINAL_SPEED;
+      this.fx(owner).ring(t.x, t.y, 12, 70, PLASMA.white, 320, 9, 4);
+    }
+    this.sfx(owner, 'chaos', me.x, 1.3, 0.5);
+  }
+  private tickSeekers(dt: number): void {
+    this.seekers = this.seekers.filter((s) => {
+      s.trail.push({ x: s.x, y: s.y });
+      if (s.trail.length > 7) s.trail.shift();
+      if (!this.simulates(s.owner)) { s.x += s.vx * dt; s.y += s.vy * dt; return true; }
+      const f = s.target;
+      if (this.now >= s.until || !this.alive(f)) return false;
+      const a = Math.atan2(f.y - s.y, f.x - s.x);
+      // Turned toward them, not pushed: a push this close to the target only ever puts it in orbit.
+      const k = Math.min(1, 3.4 * dt);
+      s.vx += (Math.cos(a) * 300 - s.vx) * k; s.vy += (Math.sin(a) * 300 - s.vy) * k;
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      if (Math.hypot(f.x - s.x, f.y - s.y) > 22) return true;
+      const hit = s.strong ? SEEK_STRONG : 1;
+      if (s.hostile) this.selfHit(s.owner, SEEK_SELF * hit, true);
+      else this.hurt(s.owner, f, SEEK_DMG * hit, s.x, s.y);
+      this.fx(s.owner).discharge(s.x, s.y, s.strong ? 46 : 30, 5, s.hostile ? PLASMA.blood : PLASMA.magenta, 240, 9);
+      return false;
+    });
+  }
+
+  // ── Mastery: Plasmorb ──────────────────────────────────────────────────────
+
+  private orbReady(owner: Owner): boolean { return this.now >= this.side(owner).orbReady && this.trisOf(owner).length > 0; }
+
+  doPlasmorb(owner: Owner, x: number, y: number): void {
+    const f = this.fighter(owner);
+    this.play(owner, 'flex');
+    this.sfx(owner, 'plasma-arc', f.x, 0.8, 0.8);
+    this.side(owner).orbReady = this.now + ORB_CD;
+    if (!this.simulates(owner)) return;
+    this.send(PLASMORB_ID);
+    for (const t of this.trisOf(owner)) {
+      t.openAt = this.now;
+      const a = Math.hypot(x - t.x, y - t.y) > 4 ? Math.atan2(y - t.y, x - t.x) : t.face;
+      if (this.boostOf(t)) this.laser(t, a);
+      else this.shots.push({ owner, x: t.x, y: t.y, vx: Math.cos(a) * ORB_SPEED, vy: Math.sin(a) * ORB_SPEED, until: this.now + ORB_FLY, safeUntil: this.now + 150 });
+    }
+  }
+  /** A boosted phaser's orb gets there at once: down a line, onto the first body on it. You count. */
+  private laser(t: Tri, a: number): void {
+    const b = this.api.bounds, c = Math.cos(a), s = Math.sin(a);
+    let len = Math.min(c > 0 ? (b.right - t.x) / c : c < 0 ? (b.left - t.x) / c : Infinity, s > 0 ? (b.bottom - t.y) / s : s < 0 ? (b.top - t.y) / s : Infinity);
+    let hit: Fighter | null = null;
+    for (const f of this.everyone(t.owner)) {
+      const along = (f.x - t.x) * c + (f.y - t.y) * s;
+      if (along < 0 || along > len || Math.abs((f.y - t.y) * c - (f.x - t.x) * s) > this.bodyR(f) + 9) continue;
+      len = along; hit = f;
+    }
+    const ex = t.x + c * len, ey = t.y + s * len;
+    this.laserFx(t.owner, t.x, t.y, ex, ey);
+    this.send(`plz-l:${Math.round(t.x)}:${Math.round(t.y)}:${Math.round(ex)}:${Math.round(ey)}`);
+    if (hit) this.attach(t.owner, hit, a + Math.PI);
+  }
+  private laserFx(owner: Owner, x: number, y: number, tx: number, ty: number): void {
+    const fx = this.fx(owner);
+    fx.bolt(x, y, tx, ty, PLASMA.hot, 9, 420, 7, 5);
+    fx.bolt(x, y, tx, ty, PLASMA.white, 9, 300, 3, 14);
+    fx.flash(tx, ty, 24, 10, PLASMA.hot);
+    this.sfx(owner, 'plasma-arc', tx, 0.6, 0.8);
+  }
+  private attach(owner: Owner, f: Fighter, ang: number): void {
+    const host = this.root(f);
+    const there = this.orbs.filter((o) => o.owner === owner && o.host === host);
+    if (there.length >= ORB_MAX) this.orbs.splice(this.orbs.indexOf(there[0]), 1);
+    this.orbs.push({ owner, host, x: f.x, y: f.y, ang, until: this.now + ORB_MS * host.statusDurMult, nextTick: this.now + ORB_TICK, fastUntil: 0, brush: new Map() });
+    this.fx(owner).ring(f.x, f.y, 10, ORB_R, PLASMA.orchid, 280, 9, 3);
+  }
+  private tickOrbs(dt: number): void {
+    const now = this.now;
+    this.shots = this.shots.filter((s) => {
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      if (!this.simulates(s.owner)) return true;
+      const b = this.api.bounds;
+      if (now >= s.until || s.x < b.left || s.x > b.right || s.y < b.top || s.y > b.bottom) {
+        this.fx(s.owner).motes(s.x, s.y, 4, { speed: 120, size: 3.6, color: PLASMA.orchid });
+        return false;
+      }
+      const me = this.fighter(s.owner);
+      const f = this.everyone(s.owner).find((q) => (this.root(q) !== me || now >= s.safeUntil) && Math.hypot(q.x - s.x, q.y - s.y) < this.bodyR(q) + 11);
+      if (!f) return true;
+      this.attach(s.owner, f, Math.atan2(s.y - f.y, s.x - f.x));
+      return false;
+    });
+    this.orbs = this.orbs.filter((o) => {
+      const fast = now < o.fastUntil, h = o.host;
+      o.ang += dt * (fast ? 11 : 3.4) * (this.simulates(o.owner) ? 1 : -1);
+      o.x = h.x + Math.cos(o.ang) * ORB_R; o.y = h.y + Math.sin(o.ang) * ORB_R;
+      if (!this.simulates(o.owner)) return this.alive(h);
+      if (now >= o.until || !this.alive(h)) return false;
+      if (now >= o.nextTick) {
+        o.nextTick = now + (fast ? ORB_FAST_TICK : ORB_TICK);
+        this.hurt(o.owner, h, ORB_DMG, o.x, o.y, true);
+      }
+      for (const f of this.everyone(o.owner)) {
+        const key = this.root(f);
+        if (key === h || now < (o.brush.get(key) ?? 0) || Math.hypot(f.x - o.x, f.y - o.y) > this.bodyR(f) + 9) continue;
+        o.brush.set(key, now + 600);
+        this.hurt(o.owner, f, ORB_BRUSH, o.x, o.y);
+        this.fx(o.owner).discharge(f.x, f.y, 22, 4, PLASMA.orchid, 200, 9);
+      }
+      if (this.trisOf(o.owner).some((t) => Math.hypot(t.x - o.x, t.y - o.y) < TRI_R + 12)) {
+        if (!fast) { this.fx(o.owner).ring(o.x, o.y, 6, 36, PLASMA.hot, 240, 9, 3); this.sfx(o.owner, 'electric-charge', o.x, 1.8, 0.5); o.nextTick = now; }
+        o.fastUntil = now + ORB_FAST_MS;
+      }
+      return true;
+    });
+  }
+
+  // ── Mastery: Chaos Storm, the closing walls ────────────────────────────────
+
+  private walls(): { left: number; right: number; top: number; bottom: number; ratio: number } {
+    const W = this.api.width, H = this.api.height;
+    const ratio = Phaser.Math.Clamp((this.now - this.wallStart) / WALL_MS, 0, 1);
+    const hw = Phaser.Math.Linear(W / 2 - WALL_PAD, WALL_FINAL_HALF, ratio), hh = Phaser.Math.Linear(H / 2 - WALL_PAD, WALL_FINAL_HALF, ratio);
+    return { left: W / 2 - hw, right: W / 2 + hw, top: H / 2 - hh, bottom: H / 2 + hh, ratio };
+  }
+  private tickWalls(): void {
+    if (!this.mastered('player') && !this.mastered('npc')) { this.wallGfx?.destroy(); this.wallGfx = null; return; }
+    // Set here, not in reset(): the mastery flags are not in place yet when the kit resets.
+    if (this.wallStart < 0) this.wallStart = this.now;
+    const b = this.walls();
+    const g = this.wallGfx ??= this.api.scene.add.graphics().setDepth(1);
+    g.clear();
+    PlasmaFx.drawStorm(g, this.col('player'), this.api.width, this.api.height, b, this.now / 1000);
+    for (const f of new Set<Fighter>([this.api.player, this.api.npc, ...this.api.enemies])) {
+      // Online, their own machine strikes them; a strike from here would land twice.
+      if (!this.alive(f) || (f === this.api.npc && f.netGhost)) continue;
+      if (f.x >= b.left && f.x <= b.right && f.y >= b.top && f.y <= b.bottom) continue;
+      if (this.now - (this.wallHits.get(f) ?? -99999) < WALL_CD) continue;
+      this.wallHits.set(f, this.now);
+      const x = f.x < b.left ? b.left - 60 : f.x > b.right ? b.right + 60 : f.x, y = f.y < b.top ? b.top - 60 : f.y > b.bottom ? b.bottom + 60 : f.y;
+      const fx = this.fx('player');
+      fx.bolt(x, y, f.x, f.y, PLASMA.hot, 8, 220, 3);
+      fx.discharge(f.x, f.y, 30, 5, PLASMA.hot, 260, 9);
+      fx.ring(f.x, f.y, 10, 34, PLASMA.rose, 260, 8, 2);
+      // Nobody's attack, so it strikes through co-op's friendly-fire block.
+      Fighter.asNonAllyDamage(() => f.takeDamage(WALL_DMG));
+    }
+  }
+
+  /** "Killed while Pure CHAOS! was up" is about when, not what with. */
+  private watchKills(): void {
+    if (!this.isPlasma('player')) return;
+    for (const f of [this.api.npc, ...this.api.enemies]) {
+      if (!f?.active || this.watched.has(f)) continue;
+      this.watched.add(f);
+      f.once('defeated', () => { if (this.side('player').storm) this.record('player', 'pureChaosKills'); });
+    }
+  }
+
+  // ── Lifecycle ──────────────────────────────────────────────────────────────
+
+  reset(): void {
+    for (const f of this.marked) { f.plasmaUnstable = false; f.plasmaIncomingMult = 1; }
+    this.marked.clear();
+    this.sides = { player: makeSide(), npc: makeSide() };
+    this.tris = []; this.currents = []; this.blades = []; this.seekers = []; this.shots = []; this.orbs = [];
+    this.chaos.clear();
+    this.winding = null;
+    this.wallStart = -1;
+    this.wallHits.clear();
+    this.watched = new WeakSet();
+    this.fxs = {};
+    this.sentAt = 0;
+    for (const o of BOTH) this.dropRig(o);
+    this.destroyLayers();
+  }
+  private destroyLayers(): void {
+    this.groundGfx?.destroy(); this.airGfx?.destroy(); this.wallGfx?.destroy();
+    this.groundGfx = this.airGfx = this.wallGfx = null;
+  }
+  private dropRig(o: Owner): void {
+    this.avatars[o]?.destroy(); this.avatars[o] = null;
+    for (const st of ['chaos', 'pure', 'wind'] as const) { this.auras[`${o}:${st}`]?.destroy(); delete this.auras[`${o}:${st}`]; }
+  }
+  /** Playing something else now (a Mirror, a Splice): the field goes with them. */
+  private clearSide(o: Owner): void {
+    const not = (q: { owner: Owner }): boolean => q.owner !== o;
+    this.tris = this.tris.filter(not); this.currents = this.currents.filter(not); this.blades = this.blades.filter(not);
+    this.seekers = this.seekers.filter(not); this.shots = this.shots.filter(not); this.orbs = this.orbs.filter(not);
+    for (const [f, c] of this.chaos) if (c.by === o) this.chaos.delete(f);
+    if (o === 'player') this.winding = null;
+    const s = this.side(o);
+    s.storm = null; s.unstableUntil = 0; s.pull = null;
+  }
+  private idle(): boolean {
+    return !this.isPlasma('player') && !this.isPlasma('npc') && !this.avatars.player && !this.avatars.npc && !this.marked.size
+      && !(this.tris.length || this.currents.length || this.blades.length || this.seekers.length || this.shots.length || this.orbs.length || this.chaos.size);
+  }
+
+  update(_time: number, delta: number): void {
+    if (this.idle()) { if (this.groundGfx || this.wallGfx) this.destroyLayers(); return; }
+    const dt = Math.min(0.05, delta / 1000);
+    this.groundGfx ??= this.api.scene.add.graphics().setDepth(3);
+    this.airGfx ??= this.api.scene.add.graphics().setDepth(8.4);
+    for (const o of BOTH) {
+      if (!this.isPlasma(o)) { this.clearSide(o); continue; }
+      if (this.simulates(o)) { if (this.alive(this.fighter(o))) this.keepTris(o); this.tickStorm(o); }
+    }
+    this.npcPlan();
+    this.tickCurrents(dt);
+    for (const t of this.tris) {
+      if (this.simulates(t.owner)) this.tickTri(t, dt);
+      else { t.x += t.vx * dt; t.y += t.vy * dt; }
+    }
+    this.tickBlades(dt);
+    this.tickChaos();
+    this.tickSeekers(dt);
+    this.tickOrbs(dt);
+    this.tickWalls();
+    this.watchKills();
+    this.writeBody();
+    this.syncField();
+    this.statusTray();
+    this.draw();
+    this.updateAvatars(delta);
+  }
+
+  private statusTray(): void {
+    const set = this.api.setStatusIndicator, s = this.side('player'), me = this.api.player;
+    const on = this.isPlasma('player');
+    set('plasma-unstable', on && this.unstable('player') ? { name: 'Unstable', emoji: '❓', color: PLASMA.pink, until: s.unstableUntil, description: 'Nothing can hurt you.' } : null);
+    set('plasma-resist', on && s.stacks > 0 ? { name: 'Instability', emoji: '🔮', color: PLASMA.purple, description: `You take ${Math.round(this.resist('player') * 100)}% less damage.` } : null);
+    const c = me ? this.chaos.get(me) : undefined;
+    set('plasma-chaos', c ? { name: 'Chaos', emoji: '🌀', color: PLASMA.pink, until: c.at, description: 'A chaos blade is about to fly out of you.' } : null);
+    const o = this.orbs.find((q) => q.host === me);
+    set('plasma-orb', o ? { name: 'Plasmorb', emoji: '🪐', color: PLASMA.orchid, until: o.until, description: 'An orb is circling you and burning you.' } : null);
+  }
+
+  private aura(o: Owner, style: PlasmaAuraStyle, on: boolean, f: Fighter | undefined, delta: number, k: number, r: number): void {
+    const key = `${o}:${style}` as const;
+    if (!on || !this.alive(f)) { this.auras[key]?.destroy(); delete this.auras[key]; return; }
+    const a = this.auras[key] ??= new PlasmaAura(this.api.scene, this.col(o), style, r, style === 'pure' ? 9 : 4);
+    a.setIntensity(k);
+    a.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);
+  }
+
+  private updateAvatars(delta: number): void {
+    for (const o of BOTH) {
+      const f = this.fighter(o);
+      this.aura(o, 'chaos', !!f && this.chaos.has(f), f, delta, 1, 24);
+      if (!this.isPlasma(o)) {
+        this.avatars[o]?.destroy(); this.avatars[o] = null;
+        this.aura(o, 'pure', false, f, delta, 0, 0); this.aura(o, 'wind', false, f, delta, 0, 0);
         continue;
       }
-
-      orb.angle += ORBITAL_ANGULAR_SPEED * dt;
-      orb.radius -= ORBITAL_CLOSE_RATE * dt;
-
-      // Electron-around-a-nucleus: a squashed ring whose plane slowly precesses.
-      const tilt = time * 0.0004 + (orb.owner === 'npc' ? Math.PI / 3 : 0);
-      const ox = Math.cos(orb.angle) * orb.radius;
-      const oy = Math.sin(orb.angle) * orb.radius * 0.42;
-      orb.x = caster.x + ox * Math.cos(tilt) - oy * Math.sin(tilt);
-      orb.y = caster.y + ox * Math.sin(tilt) + oy * Math.cos(tilt);
-
-      // Collapse: it finally reaches the caster.
-      if (orb.radius <= ORBITAL_COLLAPSE_RADIUS) {
-        this.doOrbitalCollapse(orb, caster);
-        this.orbitals.splice(i, 1);
-        continue;
-      }
-
-      // Sweep: anything that isn't the caster takes a solid hit.
-      const victims: Fighter[] = orb.owner === 'player'
-        ? [...this.arena.enemies, this.arena.npc]
-        : [this.arena.player];
-      const seen = new Set<Fighter>();
-      for (const f of victims) {
-        if (!f || f === caster || seen.has(f)) continue;
-        seen.add(f);
-        if (!f.active || f.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(orb.x, orb.y, f.x, f.y) > ORBITAL_HIT_RADIUS + 14) continue;
-        if (time - (orb.lastHit.get(f) ?? -99999) < ORBITAL_ENEMY_COOLDOWN_MS) continue;
-        orb.lastHit.set(f, time);
-        f.takeDamage(ORBITAL_ENEMY_DAMAGE);
-        this.arena.spawnHitFlash(f.x, f.y, ORBITAL_COLOR);
-        this.arena.showFloatingText(f.x, f.y - 36, '⚛️ ORBITAL', '#ff2f8f');
-        this.doPlasmaChainLightning(orb.x, orb.y, f.x, f.y, ORBITAL_COLOR);
-        this.fx(orb.owner).discharge(f.x, f.y, 34, 5, ORBITAL_COLOR, 260, 9);
-      }
+      const av = this.avatars[o] ??= makeSkinAvatar(this.api.skinId(o), this.api.scene) ?? new PlasmaAvatar(this.api.scene, this.col(o), o);
+      const s = this.side(o), q = s.storm;
+      const gather = !!q && this.now < q.from;
+      const wind = o === 'player' && this.winding ? Math.min(1, (this.now - this.winding.since) / SPREAD_MS) : gather ? 1 - (q.from - this.now) / FINAL_CHARGE : 0;
+      const foe = o === 'player' ? null : this.api.player;
+      const ang = foe ? Math.atan2(foe.y - f.y, foe.x - f.x) : Math.atan2(this.api.pointer.worldY - f.y, this.api.pointer.worldX - f.x);
+      av.setFacing(ang);
+      av.setIntensity(q && !gather ? 1.5 : 1);
+      av.setMastered(this.mastered(o));
+      av.setHold(wind > 0 ? 'brace' : null, ang);
+      av.update(delta, f?.x ?? 0, f?.y ?? 0, this.alive(f) && !f.forceInvisible && !this.unstable(o) ? f.alpha : 0);
+      this.aura(o, 'pure', !!q && !gather, f, delta, q ? (q.until - this.now) / 1000 : 0, 30);
+      this.aura(o, 'wind', wind > 0, f, delta, wind, 24);
     }
   }
 
-  private doOrbitalCollapse(orb: PlasmaOrbital, caster: Fighter): void {
-    // Online: the remote player's own sim detonates their orbital on them.
-    if (!(orb.owner === 'npc' && caster.netGhost)) {
-      caster.applySelfDamage(ORBITAL_SELF_DAMAGE);
-      this.arena.spawnHitFlash(caster.x, caster.y, ORBITAL_COLOR);
+  // ── Drawing ────────────────────────────────────────────────────────────────
+
+  private draw(): void {
+    const gg = this.groundGfx, ag = this.airGfx;
+    if (!gg || !ag) return;
+    gg.clear(); ag.clear();
+    const now = this.now, t = now / 1000;
+    for (const c of this.currents) {
+      PlasmaFx.drawCurrent(ag, this.col(c.owner), c.ax, c.ay, c.bx, c.by, !c.vx && !c.vy, c.over, Phaser.Math.Clamp((c.until - now) / 400, 0.2, 1), t);
     }
-    this.arena.showFloatingText(caster.x, caster.y - 44, '⚛️ ORBITAL COLLAPSE!', '#ff2f8f');
-
-    // The whole orbit dumping into the nucleus at once.
-    this.fx(orb.owner).boom(caster.x, caster.y, 96, { color: ORBITAL_COLOR, bolts: 12, motes: 14 });
-    this.arena.scene.cameras.main.shake(260, 0.006);
-  }
-
-  // ── Private helpers ───────────────────────────────────────────────
-
-  private doPlasmaApplyChaos(target: 'player' | 'npc', durationMs = 15000): void {
-    const { scene } = this.arena;
-    const now = scene.time ? scene.time.now : 0;
-    const existing = this.plasmaChaosEffects.findIndex(e => e.target === target);
-    if (existing >= 0) this.plasmaChaosEffects.splice(existing, 1);
-    const fighter = target === 'player' ? this.arena.player : this.arena.npc;
-    this.plasmaChaosEffects.push({ target, expiresAt: now + durationMs, tickAccum: 0 });
-    // The snap on application. The continuous tell is the chaos aura, so the status stays
-    // readable on the victim between its 5s releases.
-    this.pfx.discharge(fighter.x, fighter.y, 28, 5, PLASMA.pink, 300, 8);
-    this.arena.showFloatingText(fighter.x, fighter.y - 36, durationMs < 5000 ? '🌀 Mini-Chaos!' : '🌀 CHAOS', '#ff44ff');
-  }
-
-  private doPlasmaSpawnChaosOrbs(x: number, y: number, owner: 'player' | 'npc'): void {
-    for (let i = 0; i < 5; i++) {
-      const ang = (i / 5) * Math.PI * 2;
-      const speed = 80 + Math.random() * 60;
-      this.plasmaChaosOrbs.push({
-        x: x + Math.cos(ang) * 20,
-        y: y + Math.sin(ang) * 20,
-        vx: Math.cos(ang) * speed,
-        vy: Math.sin(ang) * speed,
-        owner,
-        active: true,
+    if (this.winding) {
+      const p = this.api.player, col = this.col('player');
+      const k = Math.min(1, (now - this.winding.since) / SPREAD_MS), spread = Phaser.Math.Linear(SPREAD_MIN, SPREAD_MAX, k);
+      const a = Math.atan2(this.api.pointer.worldY - p.y, this.api.pointer.worldX - p.x);
+      const u = this.clamp(p.x - Math.sin(a) * spread, p.y + Math.cos(a) * spread, 14), v = this.clamp(p.x + Math.sin(a) * spread, p.y - Math.cos(a) * spread, 14);
+      arcBolt(ag, col, u.x, u.y, v.x, v.y, 14, t * 60, 2.2 + k * 1.6, PLASMA.orchid, 0.35 + k * 0.4, 10);
+      for (const e of [u, v]) plasmaBead(ag, col, e.x, e.y, 6 + k * 3, t, PLASMA.orchid, 0.8, 3);
+    }
+    for (const q of this.tris) {
+      const col = this.col(q.owner), saw = this.sawOf(q);
+      if (saw) PlasmaFx.drawSaw(ag, col, q.x, q.y, splashOf(this.fighter(q.owner), SAW_R[saw]), Math.min(1, (q.sawUntil - now) / 500), t);
+      const c = q.charge;
+      const k = c ? Phaser.Math.Clamp((now - c.start) / CHARGE_MS, 0.02, 1) : 0;
+      if (c && k > 0.25) {
+        const me = this.fighter(q.owner);
+        PlasmaFx.drawDashLine(gg, col, q.x, q.y, c.ang, Math.hypot(me.x - q.x, me.y - q.y) + (c.locked ? DASH_PAST : 0), k, c.locked, t);
+      }
+      const open = Phaser.Math.Clamp(1 - (now - q.openAt) / 420, 0, 1);
+      PlasmaFx.drawPhaser(ag, col, q.x, q.y, q.face, TRI_R, t, {
+        red: this.up(q.owner, 'click'), white: this.isFinal(q.owner), boost: this.boostOf(q), charge: k, locked: !!c?.locked,
+        open: Math.sin(open * Math.PI), speed: Math.hypot(q.vx, q.vy),
       });
     }
-    this.fx(owner).ring(x, y, 8, 40, PLASMA.blush, 300, 7, 2);
-  }
-
-  private doPlasmaChainLightning(fromX: number, fromY: number, toX: number, toY: number, color: number = PLASMA.magenta): void {
-    // A live bolt: it re-rolls its own kinks every frame it exists, rather than being one
-    // static polyline faded out by a tween.
-    this.pfx.bolt(fromX, fromY, toX, toY, color, 8, 220, 3);
-  }
-
-  private doPlasmaSpawnVoltPoints(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    const { scene } = this.arena;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const dx = tx - caster.x, dy = ty - caster.y;
-    const ang = Math.atan2(dy, dx);
-    const perpX = -Math.sin(ang), perpY = Math.cos(ang);
-    const spread = 96;
-    const ax = caster.x + perpX * spread, ay = caster.y + perpY * spread;
-    const bx = caster.x - perpX * spread, by = caster.y - perpY * spread;
-
-    const now = scene.time ? scene.time.now : 0;
-    const expiresAt = now + VOLT_POINT_MS;
-    const voltA: PlasmaVoltPoint = { x: ax, y: ay, owner, charges: 3, expiresAt, paired: { x: bx, y: by } };
-    const voltB: PlasmaVoltPoint = { x: bx, y: by, owner, charges: 3, expiresAt, paired: { x: ax, y: ay } };
-    voltA.pairedRef = voltB;
-    voltB.pairedRef = voltA;
-    this.plasmaVoltPoints.push(voltA, voltB);
-    // Both sockets earth themselves as they're planted, and the pair links up once.
-    const fx = this.fx(owner);
-    this.avatar(owner)?.play('clap', ang);
-    fx.flash(ax, ay, 20, 9, PLASMA.magenta);
-    fx.flash(bx, by, 20, 9, PLASMA.magenta);
-    fx.bolt(ax, ay, bx, by, PLASMA.white, 8, 300, 2.4);
-    this.arena.showFloatingText(caster.x, caster.y - 40, '⚡ VOLT POINTS!', '#dd66ff');
-  }
-
-  private doPlasmaCurrentExplode(orb: PlasmaCurrentOrb): void {
-    const cx = (orb.ax + orb.bx) / 2;
-    const cy = (orb.ay + orb.by) / 2;
-    const radius = splashOf(orb.owner === 'player' ? this.arena.player : this.arena.npc, 70);
-
-    // The whole current collapsing into its own midpoint.
-    this.fx(orb.owner).boom(cx, cy, radius, { color: PLASMA.orchid, bolts: 9, motes: 8 });
-
-    const player = this.arena.player;
-    const npc = this.arena.npc;
-    const playerDist = Phaser.Math.Distance.Between(cx, cy, player.x, player.y);
-    if (playerDist <= radius) {
-      // Our own current still burns us in co-op; the ally's is friendly fire and is blocked.
-      if (orb.owner === 'player') Fighter.asNonAllyDamage(() => player.takeDamage(10, { selfInflicted: true }));
-      else player.takeDamage(10);
-      this.arena.spawnHitFlash(player.x, player.y, this.col(orb.owner)(0xcc44ff));
+    for (const b of this.blades) {
+      const left = Math.max(0, (b.pivotUntil - now) / this.pivotMs(b.owner));
+      // It spins round once and settles on the way it will go.
+      const ang = left > 0 ? b.ang + (b.from + TAU - b.ang) * left * left : b.ang;
+      PlasmaFx.drawDagger(ag, this.col(b.owner), b.x, b.y, ang, t, left);
     }
-    const npcDist = Phaser.Math.Distance.Between(cx, cy, npc.x, npc.y);
-    if (npcDist <= radius) {
-      npc.takeDamage(10, orb.owner === 'npc' ? { selfInflicted: true } : undefined);
-      this.arena.spawnHitFlash(npc.x, npc.y, this.col(orb.owner)(0xcc44ff));
+    for (const s of this.seekers) PlasmaFx.drawSeeker(ag, this.col(s.owner), s.x, s.y, s.trail, s.hostile, t, s.strong);
+    for (const s of this.shots) PlasmaFx.drawPlasmorb(ag, this.col(s.owner), s.x, s.y, t, null);
+    for (const o of this.orbs) {
+      PlasmaFx.drawPlasmorb(ag, this.col(o.owner), o.x, o.y, t, { cx: o.host.x, cy: o.host.y, r: ORB_R, ang: o.ang, dir: this.simulates(o.owner) ? 1 : -1, fast: now < o.fastUntil ? 1 : 0 });
     }
-
-    orb.active = false;
+    for (const o of BOTH) {
+      const f = this.fighter(o), s = this.side(o);
+      if (this.isPlasma(o) && this.unstable(o) && this.alive(f) && !f.forceInvisible) PlasmaFx.drawUnstable(ag, f.x, f.y, s.seed, (s.unstableUntil - now) / UNSTABLE_MS, t);
+    }
   }
 
-  private doPlasmaVoltRelay(hitX: number, hitY: number, owner: 'player' | 'npc'): void {
-    const target = owner === 'player' ? this.arena.npc : this.arena.player;
-    const triggerRadius = 60;
-    for (const vp of this.plasmaVoltPoints) {
-      if (vp.owner !== owner) continue;
-      const now = this.arena.scene.time.now;
-      if (now < (vp.relayReadyAt ?? 0)) continue;
-      const d = Phaser.Math.Distance.Between(hitX, hitY, vp.x, vp.y);
-      if (d <= triggerRadius) {
-        // A short recharge per pair stands in for the old 3-relay cap, so a socket can live its
-        // whole 12s without a blade storm machine-gunning relays through it.
-        vp.relayReadyAt = now + VOLT_RELAY_COOLDOWN_MS;
-        const pairedVp = vp.pairedRef;
-        const toX = pairedVp?.x ?? (vp.x + (Math.random() - 0.5) * 80);
-        const toY = pairedVp?.y ?? (vp.y + (Math.random() - 0.5) * 80);
-        this.doPlasmaChainLightning(vp.x, vp.y, toX, toY);
-        const relayDist = Phaser.Math.Distance.Between(target.x, target.y, toX, toY);
-        if (relayDist <= 100) {
-          target.takeDamage(8);
-          this.arena.spawnHitFlash(target.x, target.y, this.col(vp.owner)(0xdd66ff));
-          this.arena.showFloatingText(target.x, target.y - 36, '⚡ VOLT RELAY', '#dd66ff');
-          if (owner === 'player') this.arena.recordMasteryStat('voltRelays', 1);
-        }
-        if (pairedVp) pairedVp.relayReadyAt = vp.relayReadyAt;
-        break;
+  // ── Registry hooks ─────────────────────────────────────────────────────────
+
+  /** Space does not dash: it is this kit's. */
+  claimsSpace(): boolean { return this.isPlasma('player'); }
+
+  handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
+    const p = this.api.player;
+    if (!this.isPlasma('player') || !this.alive(p)) { this.winding = null; return; }
+    const { eKey, rKey, fKey, qKey, shiftKey, spaceKey } = this.api;
+    const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
+    const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
+    const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
+
+    if (just(spaceKey) && !this.pressSpace('player')) denied();
+    if (pointer.leftButtonDown()) p.castAbility(PLASMA_ID.click, ctx());
+
+    // E: hold for width, let go to launch; pressed while one is travelling, it stops it.
+    if (just(eKey) && !this.winding && !this.halt('player')) {
+      if (p.getCooldownRatio(PLASMA_ID.e) >= 1 && Date.now() >= p.disarmedUntil && Date.now() >= p.silencedUntil) this.winding = { since: this.now };
+      else denied();
+    }
+    if (this.winding && !eKey.isDown) {
+      const k = Math.min(1, (this.now - this.winding.since) / SPREAD_MS);
+      this.winding = null;
+      this.doCurrent('player', mouseX, mouseY, Phaser.Math.Linear(SPREAD_MIN, SPREAD_MAX, k));
+      p.triggerCooldown(PLASMA_ID.e);
+    }
+    if (just(rKey) && !p.castAbility(PLASMA_ID.r, ctx())) denied();
+    if (just(fKey) && !p.castAbility(PLASMA_ID.f, ctx())) denied();
+    if (just(qKey) && !p.castAbility(PLASMA_ID.q, ctx())) denied();
+    if (this.hasOrb('player') && just(shiftKey)) {
+      if (this.orbReady('player') && Date.now() >= p.disarmedUntil) this.doPlasmorb('player', mouseX, mouseY);
+      else denied();
+    }
+  }
+
+  cancelCharges(f: Fighter): string[] {
+    const out: string[] = [];
+    for (const o of BOTH) {
+      if (this.fighter(o) !== f || !this.isPlasma(o)) continue;
+      if (o === 'player' && this.winding) { this.winding = null; out.push('Plasma Current'); }
+      const mine = this.trisOf(o).filter((t) => t.charge);
+      if (mine.length) { for (const t of mine) t.charge = null; out.push('Unstable Charge'); }
+      const s = this.side(o);
+      if (s.storm && this.now < s.storm.from) { s.storm = null; out.push('Pure CHAOS!'); }
+    }
+    return out;
+  }
+
+  getBarRatio(abilityId: string): number | null {
+    if (abilityId !== PLASMORB_ID || !this.isPlasma('player')) return null;
+    return Phaser.Math.Clamp(1 - (this.side('player').orbReady - this.now) / ORB_CD, 0, 1);
+  }
+
+  // ── Online ─────────────────────────────────────────────────────────────────
+
+  /** The whole field on one line. Groups are split by `|`, things by `;`, numbers by `,`. */
+  private syncField(): void {
+    if (!this.online || !this.isPlasma('player') || this.now - this.sentAt < SYNC_MS) return;
+    this.sentAt = this.now;
+    const now = this.now, s = this.side('player'), q = s.storm, foe = this.api.npc;
+    const line = (rows: number[][]): string => rows.map((r) => r.map((n) => Math.round(n * 100) / 100).join(',')).join(';');
+    const left = (u: number): number => Math.max(0, Math.round(u - now));
+    const mine = <T extends { owner: Owner }>(l: T[]): T[] => l.filter((o) => o.owner === 'player');
+    const I = Math.round;
+    this.send(`plz-w:${[
+      line([[left(s.unstableUntil), s.seed, q ? left(q.until) : 0, q ? left(q.from) : 0, q?.final ? 1 : 0, left(this.chaos.get(this.api.player)?.at ?? 0), left(this.chaos.get(foe)?.at ?? 0)]]),
+      line(mine(this.tris).map((t) => [t.id, I(t.x), I(t.y), I(t.vx), I(t.vy), t.face, this.boostOf(t), this.sawOf(t), t.charge ? left(t.charge.goAt) + 1 : 0, t.charge?.locked ? 1 : 0, t.charge?.ang ?? 0, now - t.openAt < 200 ? 1 : 0])),
+      line(mine(this.currents).map((c) => [c.id, I(c.ax), I(c.ay), I(c.bx), I(c.by), I(c.vx), I(c.vy)])),
+      line(mine(this.blades).map((b) => [b.id, I(b.x), I(b.y), b.ang, b.from, left(b.pivotUntil)])),
+      line(mine(this.seekers).map((k) => [I(k.x), I(k.y), I(k.vx), I(k.vy), k.hostile ? 1 : 0, k.strong ? 1 : 0])),
+      line(mine(this.shots).map((k) => [I(k.x), I(k.y), I(k.vx), I(k.vy)])),
+      line(mine(this.orbs).map((o) => [o.host === this.api.player ? 0 : 1, o.ang, left(o.until), left(o.fastUntil)])),
+    ].join('|')}`);
+  }
+
+  private readField(text: string): void {
+    const now = this.now, s = this.side('npc');
+    const [head, tris, currents, blades, seekers, shots, orbs] = text.split('|').map((g) => (g ? g.split(';').slice(0, 40).map((r) => r.split(',').map((n) => Number(n) || 0)) : []));
+    const flip = (a: number): number => Math.PI - a;
+    const h = head?.[0];
+    if (!h) return;
+    const wasUnstable = this.unstable('npc');
+    s.unstableUntil = now + Math.min(UNSTABLE_MS, h[0]); s.seed = h[1];
+    if (h[0] && !wasUnstable) this.unstableFx('npc');
+    s.storm = h[2] ? { from: now + h[3], until: now + h[2], next: Infinity, gap: 0, final: !!h[4] } : null;
+    for (const [f, ms] of [[this.api.npc, h[5]], [this.api.player, h[6]]] as const) {
+      if (ms) this.chaos.set(f, { by: 'npc', at: now + ms }); else if (this.chaos.get(f)?.by === 'npc') this.chaos.delete(f);
+    }
+    const old = new Map(this.tris.filter((t) => t.owner === 'npc').map((t) => [t.id, t]));
+    this.tris = this.tris.filter((t) => t.owner !== 'npc').concat((tris ?? []).map((r) => {
+      const was = old.get(-r[0]), x = this.mx(r[1]), y = r[2];
+      // Eased rather than snapped, unless it is far out.
+      const ease = was && Math.hypot(was.x - x, was.y - y) < 140 ? 0.6 : 1;
+      return {
+        id: -r[0], owner: 'npc', x: was ? was.x + (x - was.x) * ease : x, y: was ? was.y + (y - was.y) * ease : y, vx: -r[3], vy: r[4], face: flip(r[5]),
+        boost: r[6] as 0 | 1 | 2, boostUntil: r[6] ? now + 400 : 0, nextZap: Infinity, on: new Set(), saw: r[7] as 0 | 1 | 2, sawUntil: r[7] ? now + 600 : 0, nextSaw: Infinity,
+        charge: r[8] ? { goAt: now + r[8], start: now + r[8] - CHARGE_MS, locked: !!r[9], ang: flip(r[10]), rebound: false } : null,
+        dash: null, hits: new Map(), openAt: r[11] ? (was && now - was.openAt < 420 ? was.openAt : now) : was?.openAt ?? -9999,
+      } satisfies Tri as Tri;
+    }));
+    this.currents = this.currents.filter((c) => c.owner !== 'npc').concat((currents ?? []).map((r) => ({
+      id: -r[0], owner: 'npc', ax: this.mx(r[1]), ay: r[2], bx: this.mx(r[3]), by: r[4], vx: -r[5], vy: r[6], born: now, until: now + 1000, tick: 0, over: false,
+    })));
+    this.blades = this.blades.filter((b) => b.owner !== 'npc').concat((blades ?? []).map((r) => ({
+      id: -r[0], owner: 'npc', x: this.mx(r[1]), y: r[2], ang: flip(r[3]), from: flip(r[4]), pivotUntil: r[5] ? now + r[5] : 0, pivots: 0, hits: new Map(),
+    })));
+    this.seekers = this.seekers.filter((k) => k.owner !== 'npc').concat((seekers ?? []).map((r) => {
+      const x = this.mx(r[0]);
+      return { owner: 'npc', x, y: r[1], vx: -r[2], vy: r[3], target: null, hostile: !!r[4], strong: !!r[5], until: Infinity, trail: [2, 1].map((i) => ({ x: x + r[2] * i * 0.04, y: r[1] - r[3] * i * 0.04 })) };
+    }));
+    this.shots = this.shots.filter((k) => k.owner !== 'npc').concat((shots ?? []).map((r) => ({ owner: 'npc', x: this.mx(r[0]), y: r[1], vx: -r[2], vy: r[3], until: Infinity, safeUntil: 0 })));
+    this.orbs = this.orbs.filter((o) => o.owner !== 'npc').concat((orbs ?? []).map((r) => {
+      const host = r[0] ? this.api.player : this.api.npc;
+      return { owner: 'npc', host, x: host.x, y: host.y, ang: flip(r[1]), until: now + r[2], nextTick: Infinity, fastUntil: now + r[3], brush: new Map() };
+    }));
+  }
+
+  replayNet(id: string): boolean {
+    if (id === PLASMORB_ID) { if (this.isPlasma('npc')) this.doPlasmorb('npc', 0, 0); return true; }
+    if (!id.startsWith('plz-')) return false;
+    if (!this.isPlasma('npc')) return true;
+    const cut = id.indexOf(':');
+    const n = id.slice(cut + 1).split(':').map((v) => Number(v) || 0);
+    switch (id.slice(0, cut)) {
+      case 'plz-w': this.readField(id.slice(cut + 1)); break;
+      case 'plz-z': this.zapFx('npc', this.mx(n[0]), n[1], this.mx(n[2]), n[3]); break;
+      case 'plz-l': this.laserFx('npc', this.mx(n[0]), n[1], this.mx(n[2]), n[3]); break;
+      case 'plz-b': this.blast('npc', this.mx(n[0]), n[1], Math.min(160, n[2])); break;
+    }
+    return true;
+  }
+
+  // ── Bot ────────────────────────────────────────────────────────────────────
+  // Synergies (the bot synergy contract), every check kit-side:
+  //   Current → phaser: with an unboosted phaser and a current out, it pulls the phaser through it (`npcPullAim`).
+  //   Current → itself: it stops the current once it lies across the target (`npcPlan`).
+  //   Phaser ↔ target ↔ self: Unstable Charge only when the target stands on the dash's line (`npcLined`),
+  //     then it holds one way across that line and is clear when the dash comes (`npcSidestep`).
+  //   Pure CHAOS! only with a phaser close enough to the target for the orbs to pick them.
+  //   Blade → saw (F+): thrown when a phaser is close to it. Plasmorb: prefers a boosted phaser's laser.
+  //   Instability: against a shot or its own phaser about to land, not on cooldown.
+
+  private npcBlocked(f: Fighter): boolean { return Date.now() < f.stunnedUntil || this.now < f.frozenUntil || Date.now() < f.disarmedUntil; }
+
+  /** Pulling is many pulses a second and the bot decides a few times one, so it says where and this does it. */
+  private npcPlan(): void {
+    const s = this.side('npc'), f = this.fighter('npc');
+    if (!this.isPlasma('npc') || !this.simulates('npc') || !this.alive(f) || this.npcBlocked(f)) return;
+    if (s.pull && this.now < s.pull.until) f.castAbility(PLASMA_ID.click, this.api.buildNpcContext(s.pull.x, s.pull.y));
+    const p = this.api.player;
+    for (const c of this.currents) {
+      if (c.owner !== 'npc' || (!c.vx && !c.vy) || segDist(p.x, p.y, c.ax, c.ay, c.bx, c.by) > 12) continue;
+      c.stops ??= Math.random() >= this.api.npcSlack;
+      if (c.stops) this.halt('npc');
+    }
+  }
+  private npcPullAim(b: KitBot): Pt {
+    const t = this.trisOf('npc').reduce<Tri | null>((a, q) => (!a || Math.hypot(q.x - b.target.x, q.y - b.target.y) < Math.hypot(a.x - b.target.x, a.y - b.target.y) ? q : a), null);
+    if (!t) return { x: b.aimX, y: b.aimY };
+    if (!this.boostOf(t)) {
+      const c = this.currents.find((q) => q.owner === 'npc' && !q.vx && !q.vy);
+      if (c) {
+        const mx = (c.ax + c.bx) / 2, my = (c.ay + c.by) / 2, a = Math.atan2(my - t.y, mx - t.x);
+        if (Math.hypot(mx - t.x, my - t.y) < 380) return { x: mx + Math.cos(a) * 70, y: my + Math.sin(a) * 70 };
       }
     }
+    // Round itself, not through itself.
+    if (segDist(b.self.x, b.self.y, t.x, t.y, b.aimX, b.aimY) < TRI_R + this.bodyR(b.self) + 14) {
+      const a = Math.atan2(b.aimY - t.y, b.aimX - t.x), side = (b.self.x - t.x) * -Math.sin(a) + (b.self.y - t.y) * Math.cos(a) > 0 ? -1 : 1;
+      return { x: b.self.x - Math.sin(a) * side * 110, y: b.self.y + Math.cos(a) * side * 110 };
+    }
+    return { x: b.aimX, y: b.aimY };
   }
-
-  private doPlasmaArenaExplode(arena: PlasmaArenaZone): void {
-    const radius = arena.radius + 20;
-    // 80 damage deserves the full six layers, plus a shake to match.
-    this.fx(arena.owner).boom(arena.x, arena.y, radius, {
-      color: PLASMA.purple, bolts: 14, motes: 16, duration: 520,
+  /** The target stands between a phaser and the bot, or right behind the bot on the same line. */
+  private npcLined(b: KitBot): boolean {
+    return this.trisOf('npc').some((t) => {
+      const a = Math.atan2(b.self.y - t.y, b.self.x - t.x), d = Math.hypot(b.self.x - t.x, b.self.y - t.y) + DASH_PAST * 0.7;
+      return segDist(b.target.x, b.target.y, t.x, t.y, t.x + Math.cos(a) * d, t.y + Math.sin(a) * d) < 46;
     });
-    this.arena.scene.cameras.main.shake(300, 0.008);
-
-    const player = this.arena.player;
-    const npc = this.arena.npc;
-    const dmg = this.focus(arena.owner, 'livewire') ? LIVEWIRE_ARENA_DAMAGE : 80;
-    const selfDmg = this.focus(arena.owner, 'faultline') ? FAULTLINE_SELF_DAMAGE : dmg;
-    const pDist = Phaser.Math.Distance.Between(arena.x, arena.y, player.x, player.y);
-    if (pDist <= radius) {
-      // Our own collapsing floor still hits us in co-op; the ally's is blocked.
-      if (arena.owner === 'player') Fighter.asNonAllyDamage(() => player.takeDamage(selfDmg, { selfInflicted: true }));
-      else player.takeDamage(dmg);
-      this.arena.spawnHitFlash(player.x, player.y, this.col(arena.owner)(0xaa22ff));
-    }
-    const nDist = Phaser.Math.Distance.Between(arena.x, arena.y, npc.x, npc.y);
-    if (nDist <= radius) {
-      if (arena.owner === 'npc') npc.takeDamage(selfDmg, { selfInflicted: true });
-      else npc.takeDamage(dmg);
-      this.arena.spawnHitFlash(npc.x, npc.y, this.col(arena.owner)(0xaa22ff));
-      // Mastery req: the floor crumbling under an enemy, not under you.
-      if (arena.owner === 'player') this.arena.recordMasteryStat('arenaCrumbles', 1);
-    }
-    this.arena.showFloatingText(arena.x, arena.y - 30, '💥 ARENA EXPLOSION!', '#ff44ff');
+  }
+  private npcSidestep(b: KitBot): boolean {
+    const t = this.trisOf('npc').find((q) => (q.charge && q.charge.goAt - this.now < 650) || q.dash);
+    if (!t) return false;
+    const a = t.charge?.ang ?? t.face, mid = this.api.bounds;
+    // Whichever way there is more room.
+    const nx = -Math.sin(a), ny = Math.cos(a), way = nx * (mid.centerX - b.self.x) + ny * (mid.centerY - b.self.y) >= 0 ? 1 : -1;
+    b.moveToward(b.self.x + nx * way * 160, b.self.y + ny * way * 160);
+    return true;
+  }
+  private npcThreat(): boolean {
+    const f = this.fighter('npc');
+    const shot = (this.api.projectiles.getChildren() as Projectile[]).some((p) => {
+      if (!p.active || !p.isFromPlayer || p.isHeal) return false;
+      const v = (p.body as Phaser.Physics.Arcade.Body | null)?.velocity, d = Math.hypot(p.x - f.x, p.y - f.y);
+      return !!v && d < 110 && (f.x - p.x) * v.x + (f.y - p.y) * v.y > 0.88 * d * Math.hypot(v.x, v.y);
+    });
+    return shot || this.tris.some((t) => t.dash && Math.hypot(t.x - f.x, t.y - f.y) < 190 && !t.dash.hit.has(f))
+      || this.seekers.filter((k) => k.target === f && Math.hypot(k.x - f.x, k.y - f.y) < 90).length >= 3;
   }
 
-  // ── Solar helpers ─────────────────────────────────────────────────
+  bot(b: KitBot): string | null {
+    const s = this.side('npc'), mine = this.trisOf('npc');
+    const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
+    const near = (r: number): Tri | undefined => mine.find((t) => Math.hypot(t.x - b.target.x, t.y - b.target.y) < r);
+    if (!this.npcBlocked(b.self) && Math.random() >= this.api.npcSlack && this.npcThreat()) this.pressSpace('npc');
+    const stepping = this.npcSidestep(b);
+    const aim = this.npcPullAim(b);
+    s.pull = { ...aim, until: this.now + 450 };
 
-  private doSolarEndpointExplosion(cx: number, cy: number, owner: 'player' | 'npc'): void {
-    const r = splashOf(owner === 'player' ? this.arena.player : this.arena.npc, 60);
-    this.fx(owner).boom(cx, cy, r, { color: PLASMA.orchid, bolts: 8, motes: 8 });
-    this.arena.dealAoeDamage(cx, cy, r, 15, owner);
-  }
-
-  private segmentIntersection(
-    ax: number, ay: number, bx: number, by: number,
-    cx: number, cy: number, dx: number, dy: number,
-  ): { x: number; y: number } | null {
-    const denom = (ax - bx) * (cy - dy) - (ay - by) * (cx - dx);
-    if (Math.abs(denom) < 0.001) return null;
-    const t = ((ax - cx) * (cy - dy) - (ay - cy) * (cx - dx)) / denom;
-    const u = -((ax - bx) * (ay - cy) - (ay - by) * (ax - cx)) / denom;
-    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
-      return { x: ax + t * (bx - ax), y: ay + t * (by - ay) };
+    if (!b.skipSpecials) {
+      if (!s.storm && near(VOLLEY_RANGE - 25)) { const c = cast(PLASMA_ID.q); if (c) return c; }
+      if (this.hasOrb('npc') && this.orbReady('npc') && !this.npcBlocked(b.self)) {
+        const t = mine.find((q) => this.boostOf(q)) ?? near(260);
+        const clear = t && segDist(b.self.x, b.self.y, t.x, t.y, b.target.x, b.target.y) > this.bodyR(b.self) + 14;
+        if (t && clear) { this.doPlasmorb('npc', b.aimX, b.aimY); return PLASMORB_ID; }
+      }
+      if (!stepping && !mine.some((t) => t.charge || t.dash) && this.npcLined(b)) { const c = cast(PLASMA_ID.r); if (c) return c; }
+      if (b.dist < 420) { const c = cast(PLASMA_ID.e, b.target.x, b.target.y); if (c) return c; }
+      const saw = this.up('npc', 'f') && mine.some((t) => !this.sawOf(t) && Math.hypot(t.x - b.self.x, t.y - b.self.y) < 150);
+      if (b.dist < 300 || saw) { const c = cast(PLASMA_ID.f); if (c) return c; }
     }
     return null;
-  }
-
-  private spawnSolarPuddle(x: number, y: number, owner: 'player' | 'npc'): void {
-    this.solarPuddles.push({ x, y, expiresAt: this.arena.scene.time.now + 1000, tickAccum: 0, owner });
-  }
-
-  /** Returns true if point (px, py) is within `threshold` units of the segment (ax,ay)→(bx,by). */
-  private pointNearSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number, threshold: number): boolean {
-    const dx = bx - ax, dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq === 0) return Phaser.Math.Distance.Between(px, py, ax, ay) <= threshold;
-    let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    const cx = ax + t * dx, cy = ay + t * dy;
-    return Phaser.Math.Distance.Between(px, py, cx, cy) <= threshold;
   }
 }

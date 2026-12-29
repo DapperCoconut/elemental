@@ -45,7 +45,7 @@ const mortarBattery: Ability = {
 const cannonBarrage: Ability = {
   id: 'gunpowder-cannon-barrage',
   name: 'Cannon Barrage',
-  description: 'Roll out a Napoleonic field cannon that turns to follow your cursor. Press F again to fire: a roundshot that flies in a straight line, dealing 34 dmg, knocking enemies back and piercing everything. The cannon disappears 3s after it fires.',
+  description: 'Roll out a Napoleonic field cannon that turns to follow your cursor. While it is out, click to fire it: a roundshot that flies in a straight line, dealing 34 dmg, knocking enemies back and piercing everything. The cannon disappears 3s after it fires.',
   displayKey: 'F',
   cooldown: 11000,
   cast(ctx: CastContext) { kit(ctx).doF(ownerOf(ctx), ctx.targetX, ctx.targetY); },

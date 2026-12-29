@@ -14,7 +14,7 @@ import type { SplashHand } from '../potions/SplashHand';
 
 /** In the Ten Isles J opens the log on its quests. */
 export const ISLES = ['IsleWorldScene', 'IslesMapScene', 'IslesGeneScene', 'IslesResultScene', 'OblivionScene'];
-const NEVER = ['BootScene', 'IslesCutsceneScene', 'PotionBenchScene', 'RespiteScene'];
+const NEVER = ['BootScene', 'IslesCutsceneScene', 'PotionBenchScene', 'RespiteScene', 'NightScene', 'HauntOfficeScene', 'HauntMapScene'];
 /** Fights say nothing about quests until they are over. */
 export const QUIET = [...NEVER, 'ArenaScene', 'OblivionScene', 'StrongholdScene', 'PauseMenuScene', 'QuestLogScene', 'CrateScene', 'PotionBenchScene', 'AudioSettingsScene'];
 

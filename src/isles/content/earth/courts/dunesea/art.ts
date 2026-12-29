@@ -1059,6 +1059,38 @@ export function fulgurite(g: G, x: number, y: number, s: number, crack: number, 
   }
 }
 
+/**
+ * A tower that lightning made: a shaft of fused sand and coloured glass, snapped off and leaning, most of it under the dune.
+ * Its doorway is broken open at `x`, `y`; what light comes out of it is the secret spot's own (`boss/glass/GlassSpots.ts`).
+ */
+export function glassTower(g: G, x: number, y: number, rng: () => number): void {
+  const X = (k: number, u: number): Pt => ({ x: x + 14 + u * (46 - k * 12) + k * 26, y: y - k * 150 });
+  shadow(g, x + 40, y + 2, 170, 30, 0.28);
+  // The shaft, in courses of glass that never quite line up.
+  poly(g, [X(0, -1.12), X(1, -1.1), X(1.12, -0.5), X(0.98, 0), X(1.2, 0.5), X(1.02, 1.1), X(0, 1.12)], GLASS_DARK);
+  const tints = [GLASS, 0x4fb3e8, SAND_LIT, 0x48d6c8, 0xf2b33d, 0xa86fe0, GLASS, 0xe8785a];
+  for (let r = 0; r < 9; r++) {
+    const k0 = r / 9, k1 = (r + 0.92) / 9, n = 5, off = (r % 2) * 0.18;
+    for (let i = 0; i < n; i++) {
+      const u0 = -1 + (i / n) * 2 + (i ? off : 0), u1 = -1 + ((i + 1) / n) * 2 + (i < n - 1 ? off : 0) - 0.04, c = tints[Math.floor(rng() * tints.length)], sun = 0.12 - i * 0.09;
+      if (r === 8 && rng() < 0.4) continue;
+      const t = (rng() - 0.5) * 0.03; poly(g, [X(k0, u0), X(k1 + t, u0), X(k1 - t, u1), X(k0, u1)], sun > 0 ? lit(c, sun) : dim(c, -sun));
+      if (rng() < 0.5) { const a = X(k0 + 0.02, u0 + 0.05), b = X(k1 - 0.01, u0 + 0.05); g.lineStyle(1.4, GLASS_LIT, 0.8); g.lineBetween(a.x, a.y, b.x, b.y); }
+    }
+  }
+  // The scar the bolt left, running down it.
+  g.lineStyle(3, GLASS_LIT, 0.9); let q = X(1, 0.3); for (let i = 1; i <= 7; i++) { const w = X(1 - i / 9, 0.3 + (i % 2 ? 0.26 : -0.1)); g.lineBetween(q.x, q.y, w.x, w.y); q = w; }
+  // Broken teeth at the top.
+  for (const u of [-0.9, -0.55, 0.1, 0.52, 0.92]) { const b = X(1, u), h = 12 + rng() * 22; g.fillStyle(GLASS_DARK, 1); g.fillTriangle(b.x - 8, b.y + 3, b.x + 8, b.y + 3, b.x + 5, b.y - h); g.fillStyle(GLASS, 1); g.fillTriangle(b.x - 6, b.y + 3, b.x + 3, b.y + 3, b.x + 4, b.y - h + 4); }
+  // The doorway, cracked open.
+  const jamb: Pt[] = [{ x: x - 21, y: y + 2 }, { x: x - 22, y: y - 34 }, { x: x - 12, y: y - 50 }, { x: x + 2, y: y - 46 }, { x: x + 9, y: y - 55 }, { x: x + 20, y: y - 38 }, { x: x + 21, y: y + 2 }];
+  poly(g, jamb.map((p) => ({ x: x + (p.x - x) * 1.22, y: y + (p.y - y) * 1.12 })), GLASS_DARK); poly(g, jamb.map((p) => ({ x: x + (p.x - x) * 1.12, y: y + (p.y - y) * 1.06 })), GLASS_LIT); poly(g, jamb, 0x123640);
+  for (let i = 1; i < 5; i++) poly(g, jamb.map((p) => ({ x: x + (p.x - x) * (1 - i * 0.17), y: y + 2 + (p.y - y) * (1 - i * 0.13) })), mixC(0x1c5660, 0xc8fff4, i / 5));
+  // The dune over its shoulder, and shards of the door on the sand.
+  drift(g, x + 62, y + 4, 130, 54, rng, false); drift(g, x - 48, y + 4, 66, 22, rng, true);
+  for (let i = 0; i < 9; i++) { const sx = x - 44 + rng() * 80, sy = y + 6 + rng() * 14; g.fillStyle(tints[i % tints.length], 0.95); g.fillTriangle(sx, sy, sx + 8 + rng() * 6, sy + 2, sx + 3, sy - 8 - rng() * 5); }
+}
+
 /** A quicksand pool's swirl: rings of wet sand spiralling inward, bubbles of air breaking. */
 export function quicksand(g: G, x: number, y: number, r: number, t: number, seed: number, danger = 0): void {
   g.fillStyle(FLOW_DARK, 0.85); g.fillEllipse(x, y, r * 2, r * 1.5);

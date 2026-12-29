@@ -74,7 +74,7 @@ import { huntElement } from './hunt';
 import { iceElement } from './ice';
 import { illusionElement } from './illusion';
 import { justiceElement } from './justice';
-import { kingElement } from './king';
+import { venomBeastElement } from './venomBeast';
 import { lifeElement } from './life';
 import { lightElement } from './light';
 import { magicElement } from './magic';
@@ -141,11 +141,9 @@ export const ELEMENT_MAP: Record<string, Element> = {
   echo: echoElement,
   subterfuge: subterfugeElement,
   quantum: quantumElement,
-  king: kingElement,
+  'venom-beast': venomBeastElement,
   reality: realityElement,
-  // Rewards for the two endings of the Devourer fight. Their kits are not
-  // written yet, so MenuScene lists them as unavailable — these entries exist
-  // so the info panel and any future wiring have a real Element to read.
+  // Rewards for the two endings of Venom's hard form: kill, spare.
   justice: justiceElement,
   dream: dreamElement,
   // Late-roster elements: the unstable ten out of the Disgraced Lab, and the seven that

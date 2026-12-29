@@ -10,7 +10,7 @@ import { ElementCodex } from '../AbilityCodex';
  */
 const dream: ElementCodex = {
   identity:
-    'The element earned by sparing the Devourer of Kings: a sandman with two little guns and a way '
+    'The element earned by sparing Venom, under the trapdoor: a sandman with two little guns and a way '
     + 'into your head. Out here it puts you to sleep — gently, because anything that hurts a sleeper '
     + 'wakes them. Then it steps into your dream, where you are awake and fighting but nothing it does '
     + 'can wake you, and every one of its keys turns into something worse. The dream only lasts as long '

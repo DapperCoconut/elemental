@@ -25,7 +25,7 @@ export const SIZES: Record<PotionSize, { name: string; vessel: string; fights: n
 export type PotionUse = 'fight' | 'timed' | 'quest' | 'once' | 'held' | 'sea' | 'inert' | 'splash';
 export type PotionEmblem =
   | 'skull' | 'plus' | 'wing' | 'cog' | 'flame' | 'fish' | 'leaf' | 'feather' | 'fist' | 'bolt' | 'fang' | 'dice' | 'note' | 'halo'
-  | 'hook' | 'pick' | 'coin' | 'arrow' | 'sword' | 'heart' | 'eye' | 'cup' | 'pumpkin' | 'cauldron' | 'mug' | 'snowflake' | 'burst' | 'wilt';
+  | 'hook' | 'pick' | 'coin' | 'arrow' | 'sword' | 'heart' | 'eye' | 'cup' | 'pumpkin' | 'cauldron' | 'mug' | 'snowflake' | 'burst' | 'wilt' | 'bee';
 
 export interface PotionDef {
   id: string;
@@ -87,13 +87,17 @@ const list: PotionDef[] = [
   // Thrown. (New potions go at the end: a cheat profile is stocked from where it left off.)
   { id: 'blast', name: 'Splash Blast Potion', color: 0xff5a3a, emblem: 'burst', use: 'splash', worth: 60, oneSize: true, text: 'Throw it in the mine: 650 damage to every rock and crystal it splashes.', xText: 'Throw it in the mine: 2,400 damage to every rock and crystal on the floor.' },
   { id: 'weaken', name: 'Splash Weakening Potion', color: 0x9a7ae0, emblem: 'wilt', use: 'splash', worth: 220, oneSize: true, text: 'Throw it at a campaign foe before you fight: they do 20% less damage in that fight.' },
+  { id: 'grow', name: 'Splash Growth Potion', color: 0x6fdc4a, emblem: 'leaf', use: 'splash', worth: 70, oneSize: true, text: 'Throw it in the Hub\'s garden: every plant it splashes grows 3 hours at once.', xText: 'Throw it in the Hub\'s garden: every plant it splashes grows 12 hours at once.' },
+  { id: 'pollen', name: 'Splash Pollination Potion', color: 0xffcf3a, emblem: 'bee', use: 'splash', worth: 260, oneSize: true, text: 'Throw it at one growing plant in the Hub\'s garden: bees pollinate it. It bears double and may hold a Wax Shard.' },
 ];
 export const POTIONS: readonly PotionDef[] = list;
 const byId = new Map(list.map((p) => [p.id, p]));
 export const getPotion = (id: string): PotionDef | undefined => byId.get(id);
 
 /** How far a thrown one reaches, and what the blast does to stone. The X blast reaches the whole floor. */
-export const SPLASH_REACH: Record<string, number> = { blast: 150, weaken: 80 };
+export const SPLASH_REACH: Record<string, number> = { blast: 150, weaken: 80, grow: 120, pollen: 46 };
+/** Hours a splashed plant skips. */
+export const GROW_HOURS = 3, X_GROW_HOURS = 12;
 export const BLAST = 650, X_BLAST = 2400;
 /** What a weakened foe's damage is multiplied by. */
 export const WEAKENED = 0.8;

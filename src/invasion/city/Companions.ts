@@ -6,7 +6,6 @@ import { BaseAvatar, ArmGesture } from '../../elements/kits/ElementVisuals';
 import { makeElementAvatar, elementBodyTexture } from '../../elements/kits/ElementAvatars';
 import { allSelectableElements } from '../../data/ElementRoster';
 import { Sfx } from '../../audio';
-import { Husk } from '../Husk';
 import { BASIC_HUSK, huskTextureKey } from '../HuskVariants';
 import { CityMap, CITY_MAIN, CITY_LANES } from './CityMap';
 import type { NetBotState } from '../../network/NetworkManager';
@@ -24,6 +23,18 @@ import type { NetBotState } from '../../network/NetworkManager';
  */
 
 export type CompanionStyle = 'bolt' | 'cleave' | 'nova' | 'lob' | 'mend';
+
+/** What a companion can fight: a husk, or whatever a 2V2 hands it (`PairKit`). */
+export interface CompanionFoe {
+  readonly x: number;
+  readonly y: number;
+  readonly roomIndex: number;
+  readonly possessing: unknown;
+  readonly sizeMult: number;
+  effectSpeedMult: number;
+  effectHasteUntil: number;
+  takeForeignDamage(amount: number): void;
+}
 
 /** How each element fights when a bot is wearing it. Anything unlisted throws bolts. */
 const STYLE_OF: Record<string, CompanionStyle> = {
@@ -157,7 +168,7 @@ export interface CompanionWorld {
   readonly player: Fighter;
   readonly core: Fighter | null;
   readonly elementId: string;
-  livingHusks(): Husk[];
+  livingHusks(): CompanionFoe[];
   showFloatingText(x: number, y: number, text: string, color: string): void;
   /** The run's wave — companions hit a little harder as the night goes on. */
   readonly wave: number;
@@ -169,6 +180,8 @@ export class CompanionKit {
   protected fx: CFx[] = [];
   protected fxG: Phaser.GameObjects.Graphics | null = null;
   protected nextAssignAt = 0;
+  /** How many foes in reach make an ultimate worth it. */
+  protected readonly ultCrowd: number = 4;
 
   /** The local player's own down state — the city has no co-op kit to own it. */
   protected playerDowned = false;
@@ -348,7 +361,7 @@ export class CompanionKit {
    * there — and every bot already heading somewhere makes it less attractive to
    * the next, so a party spreads across the lanes instead of clumping.
    */
-  protected assignPosts(husks: Husk[]): void {
+  protected assignPosts(husks: CompanionFoe[]): void {
     const counts = new Map<number, number>();
     for (const h of husks) counts.set(h.roomIndex, (counts.get(h.roomIndex) ?? 0) + 1);
     const taken = new Map<number, number>();
@@ -373,7 +386,7 @@ export class CompanionKit {
     }
   }
 
-  protected think(c: Companion, husks: Husk[], time: number): void {
+  protected think(c: Companion, husks: CompanionFoe[], time: number): void {
     const body = c.body as Phaser.Physics.Arcade.Body;
     const map = this.world.map;
 
@@ -440,14 +453,14 @@ export class CompanionKit {
     if (sign > 0) c.facingAngle = Math.atan2(dy, dx);
   }
 
-  protected nearestHusk(c: Companion, husks: Husk[], within: number): Husk | null {
+  protected nearestHusk(c: Companion, husks: CompanionFoe[], within: number): CompanionFoe | null {
     const here = husks.filter((h) => h.roomIndex === c.roomIndex);
     const h = this.huskNearest(c.x, c.y, here);
     return h && Phaser.Math.Distance.Between(c.x, c.y, h.x, h.y) <= within ? h : null;
   }
 
-  protected huskNearest(x: number, y: number, list: Husk[]): Husk | null {
-    let best: Husk | null = null;
+  protected huskNearest(x: number, y: number, list: CompanionFoe[]): CompanionFoe | null {
+    let best: CompanionFoe | null = null;
     let bd = Infinity;
     for (const h of list) {
       const d = Phaser.Math.Distance.Between(x, y, h.x, h.y);
@@ -463,7 +476,7 @@ export class CompanionKit {
     return base * c.dmgMult * c.woodDamageMult * (1 + this.world.wave * 0.04);
   }
 
-  protected attack(c: Companion, target: Husk, husks: Husk[], time: number): void {
+  protected attack(c: Companion, target: CompanionFoe, husks: CompanionFoe[], time: number): void {
     const ang = Math.atan2(target.y - c.y, target.x - c.x);
     c.facingAngle = ang;
     const d = Phaser.Math.Distance.Between(c.x, c.y, target.x, target.y);
@@ -473,7 +486,7 @@ export class CompanionKit {
     if (c.tier >= 3 && time >= c.nextUltAt) {
       const crowd = husks.filter((h) => h.roomIndex === c.roomIndex
         && Phaser.Math.Distance.Between(c.x, c.y, h.x, h.y) < 260).length;
-      if (crowd >= 4 || (c.style === 'mend' && this.someoneHurt(c, 0.5))) {
+      if (crowd >= this.ultCrowd || (c.style === 'mend' && this.someoneHurt(c, 0.5))) {
         c.nextUltAt = time + 15000 * c.cdMult * c.woodCooldownMult;
         this.ultimate(c, target, time);
         return;
@@ -509,7 +522,7 @@ export class CompanionKit {
     }));
   }
 
-  protected primary(c: Companion, target: Husk, ang: number, husks: Husk[]): void {
+  protected primary(c: Companion, target: CompanionFoe, ang: number, husks: CompanionFoe[]): void {
     this.gesture(c, ang);
     switch (c.style) {
       case 'cleave':
@@ -527,7 +540,7 @@ export class CompanionKit {
     }
   }
 
-  protected secondary(c: Companion, target: Husk, ang: number, time: number): void {
+  protected secondary(c: Companion, target: CompanionFoe, ang: number, time: number): void {
     const husks = this.world.livingHusks();
     switch (c.style) {
       case 'cleave': {
@@ -565,7 +578,7 @@ export class CompanionKit {
     }
   }
 
-  protected ultimate(c: Companion, target: Husk, time: number): void {
+  protected ultimate(c: Companion, target: CompanionFoe, time: number): void {
     const husks = this.world.livingHusks();
     this.gesture(c, c.facingAngle, 'raise');
     if (c.roomIndex === this.world.map.currentRoom) {
@@ -623,7 +636,7 @@ export class CompanionKit {
     this.pushFx({ kind: 'plus', room: c.roomIndex, x: hurt.x, y: hurt.y, r: 22, color: 0x77ff99, t: 0, dur: 600 });
   }
 
-  protected slash(c: Companion, ang: number, r: number, arc: number, dmg: number, husks: Husk[]): void {
+  protected slash(c: Companion, ang: number, r: number, arc: number, dmg: number, husks: CompanionFoe[]): void {
     for (const h of husks) {
       if (h.roomIndex !== c.roomIndex) continue;
       const d = Phaser.Math.Distance.Between(c.x, c.y, h.x, h.y);
@@ -635,7 +648,7 @@ export class CompanionKit {
     if (c.roomIndex === this.world.map.currentRoom) Sfx.play('slash', { volume: 0.35 });
   }
 
-  protected nova(c: Companion, r: number, dmg: number, husks: Husk[], slow: number): void {
+  protected nova(c: Companion, r: number, dmg: number, husks: CompanionFoe[], slow: number): void {
     for (const h of husks) {
       if (h.roomIndex !== c.roomIndex) continue;
       if (Phaser.Math.Distance.Between(c.x, c.y, h.x, h.y) > r) continue;
@@ -784,7 +797,7 @@ export class CompanionKit {
     a.update(delta, c.x, c.y, visible ? (c.downed ? 0.45 : 1) : 0);
   }
 
-  protected updateShots(delta: number, husks: Husk[], view: number): void {
+  protected updateShots(delta: number, husks: CompanionFoe[], view: number): void {
     const dt = delta / 1000;
     const W = this.world.scene.scale.width, H = this.world.scene.scale.height;
     for (let i = this.shots.length - 1; i >= 0; i--) {
@@ -828,7 +841,7 @@ export class CompanionKit {
     }
   }
 
-  protected updateFx(delta: number, husks: Husk[], view: number): void {
+  protected updateFx(delta: number, husks: CompanionFoe[], view: number): void {
     const g = this.fxG;
     if (!g) return;
     g.clear();

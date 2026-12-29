@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import { BaseAvatar } from '../../../elements/kits/ElementVisuals';
 import {
-  SUB, SubterfugeAvatar, SubterfugeFx, banknoteLayered, discoBallShape, smokeBank, stiletto,
+  SUB, SubterfugeAvatar, SubterfugeFx, banknoteLayered, stiletto,
 } from '../../../elements/kits/SubterfugeVisuals';
 import {
   CrewType, MoneyIcon, drawBomb, drawBomber, drawCrew, drawCrewRank, drawFlare, drawMoneyBag,
@@ -12,6 +12,11 @@ import {
   RIDE_SIZE, RideKind, drawHijackCharge, drawRide, drawRideHp, drawRideTop, drawShell,
   drawSpaceHint,
 } from '../../../elements/kits/SubterfugeRideVisuals';
+import {
+  RoundStyle, TOMMY_MUZZLE, TrailPoint, VAULT_R, drawBladeTrail, drawBurstNotes, drawCamera, drawCameraCone, drawHeistPool, drawLooseCash,
+  drawRound, drawVault, pushTrail, trimTrail,
+} from '../../../elements/kits/SubterfugeHeistVisuals';
+import { HEIST_HP, HEIST_POOL_MAX, HEIST_TROOPS, heistBundles, heistPromotion } from '../../../elements/kits/SubterfugeHeist';
 import { RIDE_BY_TIER, RIDE_SPECS } from '../../../elements/kits/SubterfugeRide';
 
 /**
@@ -27,9 +32,8 @@ import { RIDE_BY_TIER, RIDE_SPECS } from '../../../elements/kits/SubterfugeRide'
  * stub card in the corner (`cardStub`) and hangs the kit's real `drawMoneyButton` above it.
  *
  * Subterfuge puts no sprite in the world: daggers, recruits, banknotes, bars, the bomber, the
- * rides and the disco ball are every one of them Graphics repainted per frame out of
- * `SubterfugeVisuals`, `SubterfugeCrewVisuals` and `SubterfugeRideVisuals`, and the Spray is
- * hitscan, so `ctx.fly` is useless throughout.
+ * rides and the safe are every one of them Graphics repainted per frame out of the kit's own painters,
+ * and so are the bullets (`bullets` below), so `ctx.fly` is useless throughout.
  *
  * Containment: `ctx.at` and `ctx.onFrame` run outside the harness's capture window, so anything
  * built inside one goes through `ctx.adopt`. `SubterfugeFx` carries a sticky sink.
@@ -56,7 +60,9 @@ const FIVE_MS = 10000;
 const SPRAY_CONE_HALF = Phaser.Math.DegToRad(7.5);
 const SPRAY_DMG = 2;
 const SPRAY_INTERVAL_MS = 80;
+/** How far the drawn aim cone reaches; the bullets themselves go on to the wall. */
 const SPRAY_RANGE = 520;
+const ROUND_SPEED = 1500;
 const BULLETS_MAX = 50;
 const BULLETS_START = 25;
 const BULLETS_RELOAD = 25;
@@ -133,9 +139,7 @@ const BRIBE_MS = 8000;
 const BRIBE_DMG_MULT = 0.75;
 const BRIBE_COOLDOWN_MS = 1000;
 
-const TREACHERY_DELAY_MS = 2000;
-const RETAINER_MS = 8000;
-const RETAINER_COST = 2;
+const LARCENY_COST = 1;
 
 const BOOM_RADIUS = 96;
 const BOOM_DAMAGE = 10;
@@ -286,6 +290,51 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
   const len2 = dx * dx + dy * dy || 1;
   const k = Phaser.Math.Clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1);
   return Math.hypot(px - (ax + dx * k), py - (ay + dy * k));
+}
+
+/** Bullets in the air. `fire` one and it flies until it meets the target or the edge of the box. */
+interface Shot { from: Mark; angle: number; style: RoundStyle; muzzle: number; onHit: () => void; block?: () => (Mark & { r: number }) | null; onBlock?: () => void }
+function bullets(ctx: PreviewCtx, foe: Mark): (shot: Shot) => void {
+  const live: Array<Shot & { x: number; y: number; dead: number }> = [];
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(D_AIR));
+  ctx.onFrame((dt, elapsed) => {
+    g.clear();
+    for (let i = live.length - 1; i >= 0; i--) {
+      const b = live[i];
+      if (b.dead > 0 && elapsed - b.dead > 110) { live.splice(i, 1); continue; }
+      if (b.dead === 0) {
+        const px = b.x, py = b.y;
+        b.x += Math.cos(b.angle) * ROUND_SPEED * dt / 1000;
+        b.y += Math.sin(b.angle) * ROUND_SPEED * dt / 1000;
+        const wall = b.block?.();
+        if (wall && segDist(wall.x, wall.y, px, py, b.x, b.y) <= wall.r) { b.dead = elapsed; b.onBlock?.(); }
+        else if (segDist(foe.x, foe.y, px, py, b.x, b.y) <= 21) { b.dead = elapsed; b.onHit(); }
+        else if (b.x < 0 || b.x > ctx.w || b.y < 0 || b.y > ctx.h) b.dead = elapsed;
+      }
+      const gone = Math.hypot(b.x - b.from.x, b.y - b.from.y) - b.muzzle;
+      const k = b.dead > 0 ? 1 - (elapsed - b.dead) / 110 : 1;
+      if (gone > 0) drawRound(g, ctx.tint, b.x, b.y, b.angle, Math.min(96, gone) * k, b.style, elapsed / 1000, k, b.dead === 0);
+    }
+  });
+  return (shot) => { live.push({ ...shot, from: { ...shot.from }, x: shot.from.x, y: shot.from.y, dead: 0 }); };
+}
+
+/** Keep the Tommy gun in his hands while `read` says so. */
+function holdTommy(ctx: PreviewCtx, s: Stage, read: () => { firedAt: number; silver: boolean; empty: boolean; aim: number } | null): void {
+  ctx.onFrame((_dt, elapsed) => {
+    const o = read();
+    if (o) s.av.setFacing(o.aim);
+    (s.av as SubterfugeAvatar).setTommy(o ? { firedAgoMs: elapsed - o.firedAt, silver: o.silver, empty: o.empty } : null, o?.aim ?? ctx.aim);
+  });
+}
+
+/** Where a line out of the caster leaves the box: the previews' walls. */
+function wallAt(ctx: PreviewCtx, tx: number, ty: number): Mark {
+  const dx = tx - ctx.cx, dy = ty - ctx.cy, m = 10;
+  const kx = dx > 0 ? (ctx.w - m - ctx.cx) / dx : dx < 0 ? (m - ctx.cx) / dx : Infinity;
+  const ky = dy > 0 ? (ctx.h - m - ctx.cy) / dy : dy < 0 ? (m - ctx.cy) / dy : Infinity;
+  const k = Math.min(kx, ky);
+  return { x: ctx.cx + dx * k, y: ctx.cy + dy * k };
 }
 
 // ── Money bars ────────────────────────────────────────────────────────
@@ -448,6 +497,7 @@ function paintHand(
  */
 function fireHand(
   s: Stage, h: Hand, foe: Mark, elapsed: number, onHit: (dmg: number, color: number, note?: string) => void,
+  fire: (shot: Shot) => void,
 ): void {
   h.facing = Math.atan2(foe.y - h.y, foe.x - h.x);
   const dist = Phaser.Math.Distance.Between(h.x, h.y, foe.x, foe.y);
@@ -471,7 +521,10 @@ function fireHand(
     h.lastShot = elapsed;
     h.bullets -= 1;
     const cone = h.level >= 1 ? THUG_CONE_HALF_L1 : SPRAY_CONE_HALF;
-    if (round(aim + Phaser.Math.FloatBetween(-cone, cone), THUG_RANGE, SUB.rust)) onHit(THUG_DMG, SUB.rust);
+    fire({
+      from: h, angle: aim + Phaser.Math.FloatBetween(-cone, cone), style: 'crew', muzzle: 26,
+      onHit: () => onHit(THUG_DMG, SUB.scarlet),
+    });
     if (h.bullets <= 0) h.reloadingUntil = elapsed + THUG_RELOAD_MS;
     return;
   }
@@ -533,7 +586,7 @@ function daggerLoop(ctx: PreviewCtx, opts: { five: boolean; boom: boolean }): vo
   interface Dagger {
     x: number; y: number; dx: number; dy: number; destX: number; destY: number;
     state: 'flying' | 'planted' | 'returning'; red: boolean; hit: boolean;
-    fromX: number; fromY: number; boomed: boolean; gone: boolean;
+    fromX: number; fromY: number; boomed: boolean; gone: boolean; trail: TrailPoint[];
   }
   const daggers: Dagger[] = [];
   interface Boom { x: number; y: number; born: number }
@@ -542,8 +595,9 @@ function daggerLoop(ctx: PreviewCtx, opts: { five: boolean; boom: boolean }): vo
 
   const throwOne = (tx: number, ty: number, i: number): void => {
     const a = Math.atan2(ty - ctx.cy, tx - ctx.cx);
+    const end = wallAt(ctx, tx, ty);
     daggers.push({
-      x: ctx.cx, y: ctx.cy, dx: Math.cos(a), dy: Math.sin(a), destX: tx, destY: ty,
+      x: ctx.cx, y: ctx.cy, dx: Math.cos(a), dy: Math.sin(a), destX: end.x, destY: end.y, trail: [],
       state: 'flying', red: i % 2 === 0,
       hit: false, fromX: 0, fromY: 0, boomed: false, gone: false,
     });
@@ -558,6 +612,8 @@ function daggerLoop(ctx: PreviewCtx, opts: { five: boolean; boom: boolean }): vo
 
     for (const d of daggers) {
       if (d.gone) continue;
+      if (d.state === 'planted') trimTrail(d.trail, elapsed); else pushTrail(d.trail, d.x, d.y, elapsed);
+      drawBladeTrail(g, ctx.tint, d.trail, elapsed, 1, d.state === 'returning' ? 1.25 : 1);
       if (d.state === 'flying') {
         d.x += d.dx * DAGGER_SPEED * step;
         d.y += d.dy * DAGGER_SPEED * step;
@@ -603,7 +659,7 @@ function daggerLoop(ctx: PreviewCtx, opts: { five: boolean; boom: boolean }): vo
         }
       }
       SubterfugeFx.drawDagger(g, ctx.tint, d.x, d.y, Math.atan2(d.dy, d.dx), d.state,
-        d.red ? SUB.blood : SUB.ink, t, 1);
+        d.red ? SUB.blood : SUB.ink, t, 1, d.state === 'planted');
     }
 
     for (let i = booms.length - 1; i >= 0; i--) {
@@ -648,6 +704,7 @@ function daggerLoop(ctx: PreviewCtx, opts: { five: boolean; boom: boolean }): vo
       d.fromX = d.x;
       d.fromY = d.y;
       d.state = 'returning';
+      d.trail = [];
       d.hit = false;
       s.fx.cut(d.x, d.y, Math.atan2(ctx.cy - d.y, ctx.cx - d.x), 20,
         { color: SUB.steelHi, scores: 1, duration: 200, depth: D_AIR });
@@ -667,7 +724,7 @@ function daggerLoop(ctx: PreviewCtx, opts: { five: boolean; boom: boolean }): vo
 export const cutter: PreviewScript = {
   duration: 5200,
   scale: 0.9,
-  caption: 'Click — three blades planted, then all three recalled through anything in the way',
+  caption: 'Click — three blades into the walls, then all three recalled through anything in the way',
   run(ctx) { daggerLoop(ctx, { five: false, boom: false }); },
 };
 
@@ -700,6 +757,8 @@ function sprayLoop(ctx: PreviewCtx, opts: { steady: boolean }): void {
 
   let firingFrom = -1;
   let nextShot = 0;
+  let firedAt = -9999;
+  const fire = bullets(ctx, foe);
   const aimAt = (): number => Math.atan2(foe.y - ctx.cy, foe.x - ctx.cx);
   // Steady Hands: the cone closes continuously over 8s of unbroken fire.
   const coneHalf = (elapsed: number): number => {
@@ -712,7 +771,7 @@ function sprayLoop(ctx: PreviewCtx, opts: { steady: boolean }): void {
     if (firingFrom < 0) return;
     const half = lux > 0 ? 0.004 : Math.max(0.004, coneHalf(elapsed));
     const a = aimAt();
-    cone.fillStyle(ctx.tint(lux > 0 ? SUB.gold : SUB.crimson), 0.1);
+    cone.fillStyle(ctx.tint(lux > 0 ? SUB.steelHi : SUB.crimson), 0.1);
     cone.beginPath();
     cone.moveTo(ctx.cx, ctx.cy);
     cone.arc(ctx.cx, ctx.cy, SPRAY_RANGE, a - half, a + half, false);
@@ -720,7 +779,8 @@ function sprayLoop(ctx: PreviewCtx, opts: { steady: boolean }): void {
     cone.fillPath();
   });
 
-  ctx.at(400, () => { firingFrom = 400; s.av.setHold('spray'); });
+  ctx.at(400, () => { firingFrom = 400; });
+  holdTommy(ctx, s, () => (firingFrom < 0 ? null : { firedAt, silver: lux > 0, empty: lux + gun.bullets <= 0, aim: aimAt() }));
   let shots = 0;
   ctx.onFrame((_dt, elapsed) => {
     if (firingFrom < 0 || elapsed < nextShot) return;
@@ -738,15 +798,17 @@ function sprayLoop(ctx: PreviewCtx, opts: { steady: boolean }): void {
     shots++;
     const half = luxe ? 0 : coneHalf(elapsed);
     const a = aimAt() + (Math.random() - 0.5) * half * 2;
-    const ex = ctx.cx + Math.cos(a) * SPRAY_RANGE;
-    const ey = ctx.cy + Math.sin(a) * SPRAY_RANGE;
-    const color = luxe ? SUB.gold : SUB.brass;
-    s.fx.tracer(ctx.cx, ctx.cy, ex, ey, { color, depth: D_AIR, duration: 90, width: luxe ? 1.8 : 1.4 });
-    // Hitscan: it either was pointed at them or it was not.
-    if (segDist(foe.x, foe.y, ctx.cx, ctx.cy, ex, ey) > 24) return;
-    const dmg = luxe ? LUX_DMG : SPRAY_DMG;
-    kickback(gun, dmg);
-    if (shots % 2 === 0) tick(ctx, foe.x + (Math.random() - 0.5) * 24, foe.y - 12, `${dmg}`, color);
+    const color = luxe ? SUB.steelHi : SUB.scarlet;
+    const show = shots % 2 === 0;
+    firedAt = elapsed;
+    fire({
+      from: s.at, angle: a, style: luxe ? 'silver' : 'house', muzzle: TOMMY_MUZZLE,
+      onHit: () => {
+        const dmg = luxe ? LUX_DMG : SPRAY_DMG;
+        kickback(gun, dmg);
+        if (show) tick(ctx, foe.x + (Math.random() - 0.5) * 24, foe.y - 12, `${dmg}`, color);
+      },
+    });
   });
 
   if (opts.steady) {
@@ -778,14 +840,14 @@ function sprayLoop(ctx: PreviewCtx, opts: { steady: boolean }): void {
 export const spray: PreviewScript = {
   duration: 5600,
   scale: 0.9,
-  caption: 'E — 2 damage a round, hitscan, and an empty magazine costs a note to refill',
+  caption: 'E — a Tommy gun: 2 damage a bullet, and an empty magazine costs a note to refill',
   run(ctx) { sprayLoop(ctx, { steady: false }); },
 };
 
 export const sprayUpgraded: PreviewScript = {
   duration: 9000,
   scale: 0.9,
-  caption: 'Steady Hands — the cone closes over eight seconds, and the money bar sells 35 Luxury Rounds',
+  caption: 'Steady Hands — the cone closes over eight seconds, and the money bar sells 35 silver Luxury Rounds',
   run(ctx) { sprayLoop(ctx, { steady: true }); },
 };
 
@@ -813,13 +875,14 @@ function thugLoop(ctx: PreviewCtx): void {
   const crew: Hand[] = [];
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(D_WORLD));
   const hit = crewHits(ctx, foe);
+  const fire = bullets(ctx, foe);
   ctx.onFrame((dt, elapsed) => {
     // The target walks. Nobody on the payroll does: they turn and keep firing.
     foe.y = ctx.h * 0.45 + Math.sin(elapsed / 1100) * ctx.h * 0.27;
     g.clear();
     for (const h of crew) {
       h.loyalty -= dt;
-      fireHand(s, h, foe, elapsed, hit);
+      fireHand(s, h, foe, elapsed, hit, fire);
       paintHand(g, ctx, h, elapsed);
     }
   });
@@ -872,11 +935,12 @@ function rolodexLoop(ctx: PreviewCtx): void {
 
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(D_WORLD));
   const hit = crewHits(ctx, foe);
+  const fire = bullets(ctx, foe);
   ctx.onFrame((dt, elapsed) => {
     g.clear();
     for (const h of crew) {
       h.loyalty -= dt;
-      fireHand(s, h, foe, elapsed, hit);
+      fireHand(s, h, foe, elapsed, hit, fire);
       if (h.type === 'medic') {
         // The boss is standing inside his ring, and (for the showcase) hurt: 2 a second.
         h.healing = true;
@@ -971,10 +1035,11 @@ function bribeLoop(ctx: PreviewCtx): void {
   censor(ctx, s, foe, () => bribedUntil);
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(D_WORLD));
   const hit = crewHits(ctx, foe);
+  const fire = bullets(ctx, foe);
   ctx.onFrame((dt, elapsed) => {
     g.clear();
     thug.loyalty = Math.max(0, thug.loyalty - dt);
-    fireHand(s, thug, foe, elapsed, hit);
+    fireHand(s, thug, foe, elapsed, hit, fire);
     paintHand(g, ctx, thug, elapsed);
   });
 
@@ -1049,6 +1114,7 @@ function hardenedLoop(ctx: PreviewCtx): void {
   const world = ctx.adopt(ctx.scene.add.graphics().setDepth(D_WORLD));
   const air = ctx.adopt(ctx.scene.add.graphics().setDepth(D_AIR));
   const hit = crewHits(ctx, foe);
+  const fire = bullets(ctx, foe);
 
   ctx.onFrame((dt, elapsed) => {
     const t = elapsed / 1000;
@@ -1071,7 +1137,7 @@ function hardenedLoop(ctx: PreviewCtx): void {
 
     for (const d of planted) SubterfugeFx.drawDagger(world, ctx.tint, d.x, d.y, 0.9, 'planted', SUB.blood, t, 1);
     sniper.loyalty -= dt;
-    fireHand(s, sniper, foe, elapsed, hit);
+    fireHand(s, sniper, foe, elapsed, hit, fire);
     paintHand(world, ctx, sniper, elapsed);
 
     if (bagBorn >= 0) {
@@ -1191,104 +1257,152 @@ export const bribeUpgraded: PreviewScript = {
   run(ctx) { hardenedLoop(ctx); },
 };
 
-// ── Q — Dark Treachery ────────────────────────────────────────────────
+// ── Q — Heist ─────────────────────────────────────────────────────────
 
-function treacheryLoop(ctx: PreviewCtx, opts: { retainer: boolean }): void {
+/** The bare job, or one with the whole pool behind it. The safe's health is cut down so the loop fits its box. */
+function heistLoop(ctx: PreviewCtx, opts: { stake: number }): void {
   const s = stageIt(ctx);
-  const foe: Mark = { x: ctx.w * 0.76, y: ctx.h * 0.42 };
+  const big = opts.stake > 0;
+  const foe: Mark = { x: ctx.w * 0.9, y: ctx.h * 0.8 };
   dummy(ctx, foe);
   let money = MONEY_MAX;
-  wallet(ctx, s.at, () => money);
-
-  // The channel: two full seconds of black fog before anything happens at all.
-  let channelFrom = -1;
-  let retainerUntil = -9999;
+  let pool = 0;
+  let stakedAt = -9999;
   let clock = 0;
-  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(D_GROUND));
-  ctx.onFrame((_dt, elapsed) => {
-    const t = elapsed / 1000;
-    clock = elapsed;
-    g.clear();
-    if (channelFrom >= 0 && elapsed - channelFrom < TREACHERY_DELAY_MS) {
-      const k = (elapsed - channelFrom) / TREACHERY_DELAY_MS;
-      smokeBank(g, ctx.cx, ctx.cy, 26 + k * 26, 3, t, ctx.tint(SUB.ink), 0.55, 9);
-      g.lineStyle(2, ctx.tint(SUB.crimson), 0.4 + 0.4 * Math.sin(t * 12));
-      g.strokeCircle(ctx.cx, ctx.cy, 30 + k * 22);
-    }
-  });
+  wallet(ctx, s.at, () => Math.min(MONEY_MAX, money));
+  const fire = bullets(ctx, foe);
 
-  // On Retainer: the contract is a bar above the Q card for as long as the window is open.
-  let pressRetainer: (() => void) | null = null;
-  if (opts.retainer) {
+  const R = VAULT_R[opts.stake];
+  const safe = { x: ctx.w * 0.6, y: 30 + R, r: R * 0.95 };
+  const full = big ? 70 : 60;
+  let hp = 0, landed = -1, cracked = -1, hitAt = -9999, spin = 0;
+  const shut = (): (Mark & { r: number }) | null => (landed >= 0 && cracked < 0 && clock > landed + 250 ? safe : null);
+
+  let press: (() => void) | null = null;
+  if (big) {
     const bar = cardStub(ctx, 'Q');
-    pressRetainer = moneyBar(ctx, s, () => bar, () => money, () => ({
-      cost: RETAINER_COST, icon: 'retainer', hidden: clock >= retainerUntil,
-      progress: (retainerUntil - clock) / RETAINER_MS,
-    }));
-  }
-
-  // A disco ball, because Sound's is the crooked copy that reads best in a small box.
-  interface Disco { x: number; y: number; born: number; next: number }
-  const balls: Disco[] = [];
-  const air = ctx.adopt(ctx.scene.add.graphics().setDepth(D_AIR));
-  ctx.onFrame((_dt, elapsed) => {
-    const t = elapsed / 1000;
-    air.clear();
-    for (let i = balls.length - 1; i >= 0; i--) {
-      const b = balls[i];
-      if (elapsed - b.born > 12000) { balls.splice(i, 1); continue; }
-      discoBallShape(air, ctx.tint, b.x, b.y, 13, t * 2, 1);
-      if (elapsed < b.next) continue;
-      b.next = elapsed + 3000;
-      s.fx.tracer(b.x, b.y, foe.x, foe.y, { color: SUB.neon, depth: D_AIR, duration: 200, width: 2 });
-      tick(ctx, foe.x, foe.y - 14, '10', SUB.neon);
-    }
-  });
-
-  const resolve = (at: number, x: number): void => {
-    channelFrom = -1;
-    s.fx.deal(ctx.cx, ctx.cy, 60, { depth: D_AIR });
-    balls.push({ x, y: ctx.h * 0.24, born: at, next: at + 600 });
-    tick(ctx, ctx.cx, ctx.cy - 74, '🪩 SOUND — DISCO BALL', SUB.neon);
-  };
-
-  ctx.at(500, () => {
-    channelFrom = 500;
-    s.av.play('raise', ctx.aim, 1100);
-    tick(ctx, ctx.cx, ctx.cy - 74, '🕴️ DARK TREACHERY', SUB.crimson);
-    tick(ctx, ctx.cx, ctx.cy - 90, `${TREACHERY_DELAY_MS / 1000}s CHANNEL`, SUB.ashDark);
-  });
-  ctx.at(500 + TREACHERY_DELAY_MS, () => {
-    resolve(500 + TREACHERY_DELAY_MS, ctx.w * 0.5);
-    if (opts.retainer) retainerUntil = 500 + TREACHERY_DELAY_MS + RETAINER_MS;
-  });
-  if (opts.retainer) {
-    ctx.at(4400, () => {
-      pressRetainer?.();
-      money -= RETAINER_COST;
-      tick(ctx, ctx.cx, ctx.cy - 90, `💵 −${RETAINER_COST} · RECAST · NO CHANNEL`, SUB.gold);
-      resolve(4400, ctx.w * 0.62);
+    press = moneyBar(ctx, s, () => bar, () => 9, () => ({ cost: LARCENY_COST, icon: 'vault', blocked: pool >= HEIST_POOL_MAX }));
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(19));
+    ctx.onFrame((_dt, elapsed) => {
+      g.clear();
+      drawHeistPool(g, ctx.tint, bar.x, bar.y - 12, bar.w, 9, pool, HEIST_POOL_MAX, elapsed / 1000, elapsed - stakedAt);
     });
   }
 
+  const crew: Hand[] = [];
+  for (const [i, y] of [0.3, 0.72].entries()) {
+    crew.push(newHand('thug', { x: ctx.w * 0.36, y: ctx.h * y }, 0, { level: 0 }));
+    crew[i].nextShot = i * 60;
+  }
+  interface Cash { x: number; y: number; born: number }
+  const cash: Cash[] = [];
+  const ground = ctx.adopt(ctx.scene.add.graphics().setDepth(D_GROUND));
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(D_WORLD));
+  const hurt = (dmg: number): void => {
+    if (!shut()) return;
+    hp -= dmg; hitAt = clock; spin += dmg * 0.1;
+    if (hp > 0) return;
+    cracked = clock;
+    s.fx.deal(safe.x, safe.y, R * 1.6, { notes: 14, rings: 3, duration: 620, color: SUB.gold, depth: D_AIR });
+    const up = heistPromotion(opts.stake);
+    for (const h of crew) {
+      h.loyalty = Math.min(h.maxLoyalty * CREW_BRIBE_BONUS, h.loyalty + h.maxLoyalty * 0.2 * opts.stake);
+      h.level = Math.min(CREW_MAX_LEVEL, h.level + up);
+      if (up > 0) s.fx.ring(h.x, h.y, 8, 40, SUB.gold, 420, D_AIR, 2.6);
+    }
+    if (up > 0) tick(ctx, ctx.w * 0.36, ctx.h * 0.5, `+${up} LEVELS`, SUB.gold);
+  };
+
+  let burst = 0;
+  ctx.onFrame((_dt, elapsed) => {
+    clock = elapsed;
+    const t = elapsed / 1000;
+    g.clear(); ground.clear();
+    for (const h of crew) {
+      const at = shut();
+      if (at) {
+        h.facing = Math.atan2(at.y - h.y, at.x - h.x);
+        if (elapsed >= h.nextShot) {
+          h.nextShot = elapsed + THUG_INTERVAL; h.lastShot = elapsed;
+          fire({
+            from: h, angle: h.facing + Phaser.Math.FloatBetween(-0.06, 0.06), style: 'crew', muzzle: 26,
+            onHit: () => undefined, block: shut, onBlock: () => hurt(THUG_DMG),
+          });
+        }
+      }
+      paintHand(g, ctx, h, elapsed);
+    }
+    if (landed >= 0) {
+      const fall = Phaser.Math.Clamp((elapsed - landed) / 260, 0, 1);
+      if (big && cracked < 0) {
+        // It has seen the boss, and is about to say so.
+        const a = Math.atan2(ctx.cy - 24, ctx.cx - (safe.x - R - 60)) + Math.sin(t * 1.2) * 0.3;
+        drawCameraCone(ground, ctx.tint, safe.x - R - 60, 24, a, 0.38, 230, 0.6, t, fall);
+        drawCamera(g, ctx.tint, safe.x - R - 60, 24, a, 0.6, elapsed % 900, t, fall);
+      }
+      drawVault(g, ctx.tint, safe.x, safe.y - (1 - fall * fall) * 160, t, 1, {
+        tier: opts.stake, hp: Phaser.Math.Clamp(hp / full, 0, 1), hitAgoMs: elapsed - hitAt, spin,
+        open: cracked < 0 ? 0 : Phaser.Math.Easing.Back.Out(Phaser.Math.Clamp((elapsed - cracked) / 700, 0, 1)),
+      });
+    }
+    if (cracked >= 0 && burst < 3 && elapsed >= cracked + (burst + 1) * 900) {
+      burst++;
+      s.fx.anim(D_AIR, 700, (fg, k) => drawBurstNotes(fg, ctx.tint, safe.x, safe.y, k, clock / 1000));
+      const n = heistBundles(opts.stake);
+      for (let i = 0; i < n; i++) {
+        cash.push({ x: ctx.w * (0.3 + 0.6 * ((i + 0.5) / n)) + burst * 9, y: Math.min(ctx.h - 22, safe.y + R + 18 + ((i * 37 + burst * 23) % 60)), born: elapsed });
+      }
+      if (burst === 3) {
+        const inside = HEIST_TROOPS[opts.stake];
+        inside.crew.forEach((type, i) => crew.push(newHand(type, { x: safe.x + (i - 1) * 52, y: Math.min(ctx.h - 26, safe.y + R + 30) }, Math.PI / 2, { level: inside.level })));
+        if (inside.crew.length) tick(ctx, safe.x, safe.y - R, 'THEY WERE INSIDE', SUB.gold);
+      }
+    }
+    for (const c of cash) {
+      const k = Phaser.Math.Clamp((elapsed - c.born) / 520, 0, 1);
+      drawLooseCash(g, ctx.tint, Phaser.Math.Linear(safe.x, c.x, k), Phaser.Math.Linear(safe.y, c.y, k), k < 1 ? Math.sin(k * Math.PI) * 40 : 0, t, 1, false);
+    }
+  });
+
+  // His own gun does its share.
+  let firedAt = -9999, nextShot = 0;
+  const aim = (): number => Math.atan2(safe.y - ctx.cy, safe.x - ctx.cx);
+  holdTommy(ctx, s, () => (shut() ? { firedAt, silver: false, empty: false, aim: aim() } : null));
+  ctx.onFrame((_dt, elapsed) => {
+    if (!shut() || elapsed < nextShot) return;
+    nextShot = elapsed + SPRAY_INTERVAL_MS * 1.6;
+    firedAt = elapsed;
+    fire({ from: s.at, angle: aim() + Phaser.Math.FloatBetween(-0.07, 0.07), style: 'house', muzzle: TOMMY_MUZZLE, onHit: () => undefined, block: shut, onBlock: () => hurt(SPRAY_DMG) });
+  });
+
+  for (let i = 0; i < opts.stake; i++) {
+    ctx.at(300 + i * 260, () => { press?.(); pool++; stakedAt = clock; });
+  }
+  const call = big ? 1900 : 500;
+  ctx.at(call, () => {
+    landed = clock; hp = full; pool = 0; money = 0;
+    s.av.play('raise');
+    tick(ctx, ctx.cx, ctx.cy - 74, `HEIST · ${HEIST_HP[opts.stake]} HEALTH`, SUB.gold);
+  });
+
   label(ctx, ctx.w * 0.5, ctx.h - 8,
-    opts.retainer ? `${RETAINER_MS / 1000}s on the bar above the Q card to run the exact same theft again for ${RETAINER_COST}💵, with no second channel`
-      : 'their ultimate, reinterpreted — Sound becomes a disco ball, Metal becomes 50 shield, Growth becomes two free Thugs',
+    big ? `${opts.stake} money in: ${HEIST_HP[opts.stake]} health, 3 cameras, ${heistBundles(opts.stake)} bundles a burst, the crew promoted, and more men inside`
+      : `${HEIST_HP[0]} health, then 3 bursts of ${heistBundles(0)} money · walk over it to pick it up · it never disappears`,
     SUB.ash);
 }
 
-export const treachery: PreviewScript = {
-  duration: 6000,
-  scale: 0.9,
-  caption: 'Q — two seconds of black fog, then you cast their ultimate through a crooked lens',
-  run(ctx) { treacheryLoop(ctx, { retainer: false }); },
+export const heist: PreviewScript = {
+  duration: 7000,
+  scale: 0.8,
+  caption: 'Q — a bank safe drops in, the crew breaks it, and it throws out cash',
+  run(ctx) { heistLoop(ctx, { stake: 0 }); },
 };
 
-export const treacheryUpgraded: PreviewScript = {
-  duration: 8000,
-  scale: 0.9,
-  caption: 'On Retainer — the contract stays open for 8s as a money bar: 2 money, and no channel',
-  run(ctx) { treacheryLoop(ctx, { retainer: true }); },
+export const heistUpgraded: PreviewScript = {
+  duration: 8600,
+  scale: 0.8,
+  caption: 'Grand Larceny — money in first, for a harder safe that pays far more',
+  run(ctx) { heistLoop(ctx, { stake: HEIST_POOL_MAX }); },
 };
 
 // ── Passives ──────────────────────────────────────────────────────────
@@ -1344,7 +1458,7 @@ export const dirtyMoney: PreviewScript = {
     }
 
     label(ctx, ctx.w * 0.5, ctx.h - 8,
-      `reloads, recruits, bribes, money bars and recasts all compete for the same ${MONEY_MAX} notes`, SUB.ash);
+      `reloads, recruits, bribes, money bars and heists all compete for the same ${MONEY_MAX} notes`, SUB.ash);
   },
 };
 
@@ -1390,16 +1504,21 @@ export const kickbacks: PreviewScript = {
 
     let nextShot = 0;
     let shots = 0;
+    let firedAt = -9999;
+    let clock = 0;
+    const fire = bullets(ctx, foe);
+    holdTommy(ctx, s, () => (clock < 2700 || (gun.bullets <= 0 && clock - firedAt > 400) ? null
+      : { firedAt, silver: false, empty: gun.bullets <= 0, aim: Math.atan2(foe.y - ctx.cy, foe.x - ctx.cx) }));
     ctx.onFrame((_dt, elapsed) => {
+      clock = elapsed;
       if (elapsed < 2800 || elapsed < nextShot || gun.bullets <= 0) return;
       nextShot = elapsed + SPRAY_INTERVAL_MS;
       gun.bullets--;
       shots++;
       const a = Math.atan2(foe.y - ctx.cy, foe.x - ctx.cx) + (Math.random() - 0.5) * SPRAY_CONE_HALF * 2;
-      const ex = ctx.cx + Math.cos(a) * SPRAY_RANGE;
-      const ey = ctx.cy + Math.sin(a) * SPRAY_RANGE;
-      s.fx.tracer(ctx.cx, ctx.cy, ex, ey, { color: SUB.brass, depth: D_AIR, duration: 90, width: 1.4 });
-      if (segDist(foe.x, foe.y, ctx.cx, ctx.cy, ex, ey) <= 24) pay(SPRAY_DMG, SUB.brass, shots % 2 === 0);
+      const show = shots % 2 === 0;
+      firedAt = elapsed;
+      fire({ from: s.at, angle: a, style: 'house', muzzle: TOMMY_MUZZLE, onHit: () => pay(SPRAY_DMG, SUB.scarlet, show) });
     });
 
     label(ctx, ctx.w * 0.5, ctx.h - 8,

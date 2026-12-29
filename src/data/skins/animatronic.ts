@@ -33,6 +33,7 @@ export const ANIMATRONIC_SKIN: SkinDef = {
   name: 'Animatronic',
   description: 'The crying child, grey and tear-streaked, with a golden animatronic bear in place of the golem.',
   elementId: 'clay',
+  achievementId: 'fifth-night',
   avatar: 'animatronic',
   bodyTint: [0x9a9aa2, 0x6a6a73],
   palette: ANIMATRONIC_PALETTE,

@@ -4,8 +4,8 @@ import * as PlayerData from '../data/PlayerData';
 import { RECIPES } from '../data/Recipes';
 import { UNSTABLE_RECIPES } from '../data/UnstableRecipes';
 import { JournalBook, journalTotals } from '../invasion/HuskJournal';
-import { GIVERS } from '../quests/QuestData';
-import { currentQuest, giverPhase, hasJournal, pour, pourBlocker, questsDone, refreshGivers } from '../quests/Quests';
+import { getGiver, GIVERS, lineLength } from '../quests/QuestData';
+import { counterPhase, currentQuest, giverPhase, hasJournal, mainLine, pour, pourBlocker, questsDone, refreshGivers } from '../quests/Quests';
 import { bottleName } from '../potions/PotionDefs';
 import { countOf } from '../potions/PotionSave';
 import type { SplashHand } from '../potions/SplashHand';
@@ -147,29 +147,30 @@ export class QuestLogScene extends Phaser.Scene {
 
   private renderQuests(g: Phaser.GameObjects.Graphics): void {
     const x = L + 26, w = 268, gap = 4, rowH = Math.floor((H - 48) / GIVERS.length) - gap, py = (rowH - 46) / 2;
-    if (giverPhase(lastGiver) === 'locked') lastGiver = 'hunt';
+    if (counterPhase(lastGiver) === 'locked') lastGiver = 'hunt';
+    const shown = mainLine(lastGiver);
     GIVERS.forEach((giver, i) => {
-      const y = TOP + 26 + i * (rowH + gap), phase = giverPhase(giver.id), locked = phase === 'locked', mine = giver.id === lastGiver, c = locked ? 0x4a4a5a : giver.accent;
+      const y = TOP + 26 + i * (rowH + gap), quests = mainLine(giver.id), phase = giverPhase(quests), locked = phase === 'locked', mine = giver.id === lastGiver, c = locked ? 0x4a4a5a : giver.accent;
       g.fillStyle(mix(C.plate, c, mine ? 0.3 : 0.1), 1); g.fillRoundedRect(x, y, w, rowH, 8);
       g.lineStyle(mine ? 2 : 1, c, mine ? 1 : 0.5); g.strokeRoundedRect(x, y, w, rowH, 8);
-      const face = new ElementPortrait(this, { x: x + 42, y: y + rowH / 2, w: 74, h: rowH - 8, elementId: giver.element, mastered: false, depth: DEPTH.content, scale: 0.56, skinId: null });
+      const face = new ElementPortrait(this, { x: x + 42, y: y + rowH / 2, w: 74, h: rowH - 8, elementId: giver.element, mastered: false, depth: DEPTH.content, scale: 0.56, skinId: giver.skinId ?? null });
       if (locked) { const veil = this.add.rectangle(x + 42, y + rowH / 2, 74, rowH - 8, 0x08070c, 0.93).setDepth(DEPTH.content + 1); this.parts.push(veil); const lock = this.add.graphics().setDepth(DEPTH.content + 2); drawIcon(lock, 'lock', x + 42, y + rowH / 2, 12, 0x7a7a8a); this.parts.push(lock); }
       const handle = this.add.rectangle(x + w / 2, y + rowH / 2, w, rowH, 0xffffff, 0).setDepth(DEPTH.content + 3).setInteractive({ useHandCursor: !locked });
       handle.once(Phaser.GameObjects.Events.DESTROY, () => face.destroy());
       handle.on('pointerdown', () => { if (locked) { Sfx.play('ui-denied'); return; } lastGiver = giver.id; Sfx.play('ui-click'); this.render(); });
       this.parts.push(handle);
       this.text(x + 86, y + py, locked ? '???' : giver.name.toUpperCase(), 14, hex(mix(c, 0xffffff, 0.45)), { display: true });
-      this.text(x + 86, y + py + 17, locked ? giver.unlock : currentQuest(giver.id)?.name ?? 'Every quest done', locked ? 10 : 12, locked ? T.dim : T.normal, { wrap: w - 92 });
+      this.text(x + 86, y + py + 17, locked ? giver.unlock : currentQuest(quests)?.name ?? 'Every quest done', locked ? 10 : 12, locked ? T.dim : T.normal, { wrap: w - 92 });
       if (locked) return;
-      const say = { offer: 'New quest waiting', active: 'In progress', ready: 'Done. Collect your pay', king: 'Waits on the Disgraced King', finished: '' }[phase as Exclude<typeof phase, 'locked'>];
-      this.text(x + 86, y + py + 33, `${questsDone(giver.id)}/${giver.quests.length}${say ? `   ${say}` : ''}`, 11, phase === 'ready' ? T.gold : T.dim);
+      const say = { offer: 'New quest waiting', active: 'In progress', ready: 'Done. Collect your pay', finished: '' }[phase as Exclude<typeof phase, 'locked'>];
+      this.text(x + 86, y + py + 33, `${questsDone(quests)}/${lineLength(getGiver(quests))}${say ? `   ${say}` : ''}`, 11, phase === 'ready' ? T.gold : T.dim);
     });
-    const sheet = drawQuestSheet(this, lastGiver, { x: L + 326, y: TOP + 34, w: W - 360 }, DEPTH.content, { where: true });
+    const sheet = drawQuestSheet(this, shown, { x: L + 326, y: TOP + 34, w: W - 360 }, DEPTH.content, { where: true });
     this.parts.push(...sheet.objects);
-    const phase = giverPhase(lastGiver);
+    const phase = giverPhase(shown);
     if (phase === 'active' && this.place !== 'fight') (['vile', 'swift'] as const).forEach((p, i) => {
       const key = [`${p}:b`, `${p}:x`].find((k) => countOf(k));
-      if (key && !pourBlocker(lastGiver, p)) bagButton(this.host(g), L + 446 + i * 256, TOP + H - 38, 244, `POUR ${bottleName(key).toUpperCase()} (${countOf(key)})`, p === 'vile' ? 0x8fd61e : 0x9ae0ff, () => { if (pour(lastGiver, key)) Sfx.play('splash'); this.render(); }, { size: 11 });
+      if (key && !pourBlocker(shown, p)) bagButton(this.host(g), L + 446 + i * 256, TOP + H - 38, 244, `POUR ${bottleName(key).toUpperCase()} (${countOf(key)})`, p === 'vile' ? 0x8fd61e : 0x9ae0ff, () => { if (pour(shown, key)) Sfx.play('splash'); this.render(); }, { size: 11 });
     });
     if (phase === 'offer' || phase === 'ready') this.text(L + 326, TOP + H - 44, `${phase === 'offer' ? 'Take this quest' : 'Collect your pay'} at the Quest Board: Adventure, then Quests.`, 12, T.gold);
   }
@@ -190,7 +191,7 @@ export class QuestLogScene extends Phaser.Scene {
 
   /** Which pairs have been tried and which have not. What an untried one makes is not written down. */
   private renderLab(g: Phaser.GameObjects.Graphics): void {
-    const king = PlayerData.isKingDefeated(), forge = king ? UNSTABLE_RECIPES : [];
+    const king = PlayerData.isVenomDefeated(), forge = king ? UNSTABLE_RECIPES : [];
     const groups: { label: string; accent: number; rows: { a: string; b: string; result: string }[] }[] = [
       { label: 'BASE  +  BASE', accent: 0x66cc44, rows: RECIPES.slice(0, 10).map((r) => ({ a: r.ingredients[0], b: r.ingredients[1], result: r.result })) },
       { label: 'ABSTRACT  +  ABSTRACT', accent: C.corrupt, rows: RECIPES.slice(10).map((r) => ({ a: r.ingredients[0], b: r.ingredients[1], result: r.result })) },

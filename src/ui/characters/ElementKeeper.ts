@@ -42,7 +42,7 @@ export class ElementKeeper {
 
   constructor(
     private scene: Phaser.Scene, x: number, y: number,
-    private opts: { elementId: string; scale?: number; depth?: number; face?: 'left' | 'right'; spectral?: boolean },
+    private opts: { elementId: string; skinId?: string | null; scale?: number; depth?: number; face?: 'left' | 'right'; spectral?: boolean },
   ) {
     const s = this.scale = opts.scale ?? 3;
     const depth = opts.depth ?? DEPTH.content;
@@ -56,7 +56,7 @@ export class ElementKeeper {
     const drain = (c: number): number => mix(mix(c, MOONLIT, 0.55), 0x6a7aa8, 0.25);
     this.portrait = new ElementPortrait(scene, {
       x: this.cx, y: this.cy, w: 160 * s, h: 130 * s, foot: 0.5,
-      elementId: opts.elementId, mastered: false, skinId: null, depth, scale: s,
+      elementId: opts.elementId, mastered: false, skinId: opts.skinId ?? null, depth, scale: s,
       // Out to either side, just clear of the counter: never over the face.
       restHands: [[-29, 7], [30, 3]],
       ...(opts.spectral ? { tint: drain, bodyTint: [0xb4dcf4, 0x5f7fae] as [number, number], alpha: 0.72 } : {}),

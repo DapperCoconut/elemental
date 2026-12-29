@@ -26,13 +26,13 @@ const hunt: ElementCodex = {
         'Crossbow bolts lodge in the bodies they hit — up to 3 per body, counting the opposing hunter\'s '
         + 'as well, with a fourth passing straight through. A buried bolt keeps its offset and entry '
         + 'angle so it rides the victim wherever they run. They are ammunition for everything else: Slash '
-        + 'rips the newest one out for 15 instead of 5, the mastery beastling bites a studded target for '
-        + 'double, and Tracking Arrows pings off them. Every bolt in a body is discarded the moment it '
+        + 'rips the newest one out for 15 instead of 5, the mastery beastling tears a studded target for '
+        + '1.75× the damage, and Tracking Arrows pings off them. Every bolt in a body is discarded the moment it '
         + 'dies.',
       effects: [
         { tag: 'utility', label: 'They stick', detail: 'Up to 3 bolts can be buried in one body at a time. A fourth simply passes through without lodging — and the limit counts every bolt in that body, including the opposing hunter\'s.' },
         { tag: 'utility', label: 'They ride along', detail: 'A bolt keeps its offset from the victim\'s centre and its entry angle, so it tracks the body wherever it runs.' },
-        { tag: 'damage', label: 'What they are for', detail: 'Slash rips the newest one out for 15 instead of 5, the mastery beastling bites a studded target for double, and Tracking Arrows pings off them.' },
+        { tag: 'damage', label: 'What they are for', detail: 'Slash rips the newest one out for 15 instead of 5, the mastery beastling tears a studded target for 1.75× the damage, and Tracking Arrows pings off them.' },
         { tag: 'cost', label: 'They are lost on death', detail: 'Every bolt in a body is discarded the moment it dies. Nothing carries over between kills.' },
       ],
     },
@@ -198,7 +198,7 @@ const hunt: ElementCodex = {
         ],
       },
       notes: [
-        'The Rage perk holds the marks for 6s instead of 4, and the mastery beastling runs 1.5× faster over them.',
+        'The Rage perk holds the marks for 6s instead of 4.',
       ],
     },
 
@@ -310,9 +310,6 @@ const hunt: ElementCodex = {
           { tag: 'control', label: 'No input', detail: 'Their movement is overwritten every frame — this is loss of control, not a slow, and only an unstoppable target ignores it.', requiresUpgrade: 'r' },
         ],
       },
-      notes: [
-        'With the mastery beastling out, a Roar makes it throw its head back and join in for a further 20% slow over 5s — the two slows stack multiplicatively.',
-      ],
     },
 
     'hunt-grapple': {
@@ -361,13 +358,13 @@ const hunt: ElementCodex = {
           'Twenty seconds of Blood Moon: the whole arena is repainted and every hunt effect on your side '
           + 'recoloured. While it is up, the current transform gains 5 seconds and every future timed '
           + 'transform does too, the Blood Scent threshold rises from 30% to 50% health so it fires on a '
-          + 'target only half down, and a mastery beastling grows to 1.4× size, moves 35% faster and bites '
-          + 'for 60% more.',
+          + 'target only half down, and a mastery beastling is changed for the rest of the match: red, shaggy '
+          + 'and hitting half again as hard.',
         effects: [
           { tag: 'buff', label: 'The moon', detail: '20s of Blood Moon, repainting the whole arena and recolouring every hunt effect on your side.', requiresUpgrade: 'q' },
           { tag: 'buff', label: 'Longer as the beast', detail: '+5s on the current transform, and +5s on every future timed transform raised while the moon is up.', requiresUpgrade: 'q' },
           { tag: 'buff', label: 'A lower bar', detail: 'The Blood Scent threshold rises from 30% to 50% health, so the buff fires on a target that is only half down.', requiresUpgrade: 'q' },
-          { tag: 'buff', label: 'It feeds the pup', detail: 'A mastery beastling under the moon grows to 1.4× size, moves 35% faster and bites for 60% more.', requiresUpgrade: 'q' },
+          { tag: 'buff', label: 'It feeds the pup', detail: 'The moon alone is enough to turn a mastery beastling red and shaggy for the rest of the match, scent or no scent: everything it does hits for 1.5×.', requiresUpgrade: 'q' },
         ],
       },
       notes: [
@@ -564,7 +561,7 @@ const hunt: ElementCodex = {
         + 'between 24px and 54px out. Any hit whose approach angle falls inside it deals double. Crossbow '
         + 'and bomb bolts, both shotgun cones, Slash and Pounce qualify, measured from where the attack '
         + 'came from rather than where you are standing now; the grenade, searing gashes, hook Scrape, '
-        + 'Wall Slam, the bomb bolt\'s splash and the beastling\'s bite are area or secondary damage and '
+        + 'Wall Slam, the bomb bolt\'s splash and the beastling\'s claws are area or secondary damage and '
         + 'never double. A 🎯 WEAK POINT callout and a rake mark the seam, throttled to one announcement '
         + 'every 0.35s. It cuts both ways: a mastered Hunt opponent has the same wedge sweeping around '
         + 'you, drawn on your body for you to read.',
@@ -572,7 +569,7 @@ const hunt: ElementCodex = {
         { tag: 'damage', label: 'The bonus', detail: '×2 damage on any hit whose approach angle falls inside the wedge.' },
         { tag: 'area', label: 'The wedge', detail: '60° wide (±30°), drawn between 24px and 54px out from the body, sweeping at 0.9 rad/s — about one full revolution every 7 seconds.' },
         { tag: 'utility', label: 'What qualifies', detail: 'Crossbow bolts and bomb bolts, both shotgun cones, Slash and Pounce. The angle is measured from where the attack came from, not from where you are standing now.' },
-        { tag: 'utility', label: 'What does not', detail: 'The grenade, searing gashes, hook Scrape, Wall Slam, the bomb bolt\'s splash and the beastling\'s bite are all area or secondary damage and never double.' },
+        { tag: 'utility', label: 'What does not', detail: 'The grenade, searing gashes, hook Scrape, Wall Slam, the bomb bolt\'s splash and the beastling\'s claws are all area or secondary damage and never double.' },
         { tag: 'utility', label: 'Readable', detail: 'A "🎯 WEAK POINT" callout and a rake right on the seam, throttled to one announcement every 0.35s so a cone does not spam it.' },
         { tag: 'cost', label: 'It cuts both ways', detail: 'A mastered Hunt opponent gets the same wedge sweeping around *you*, and it is drawn on your body for you to read.' },
       ],
@@ -582,27 +579,29 @@ const hunt: ElementCodex = {
     },
     beastling: {
       basics:
-        'A bindable pup — E, R or F, in human form only — that lives 15 seconds at 210 px/s, aggroing '
-        + 'anything within 420px and otherwise trotting 46px behind you. It bites for 5 every 2 seconds '
-        + 'within 34px, or 10 against a body holding one of your bolts. It fetches: your own grenade '
-        + 'within 22px is picked up, its fuse frozen completely while carried, run to the nearest enemy '
-        + 'and detonated within 44px for the full 35 damage in 130px. It joins every Roar for a ×0.8 '
-        + 'enemy slow that multiplies with your own ×0.75, runs your trail marks at ×1.5 like you do, and '
-        + 'under the Blood Moon grows to 1.4× size at ×1.35 speed and ×1.6 bite. 30s cooldown, one pup at '
-        + 'a time.',
-      cast: 'SHIFT, in human form only. The whistle does nothing while you are the beast or hybrid.',
+        'A mastered hunter always has a beastling at heel. SHIFT sends it 420px forward at 760 px/s: the '
+        + 'first enemy it meets is mauled four times for 6, or 11 a time with one of your bolts in them. A '
+        + 'grenade of yours within 130px of its path comes first: it carries it back to you, and you '
+        + 'hold it, red, until you throw it with R for nothing: 70 damage over a 195px blast. In beast '
+        + 'form it rides you. Entering the form gives 25 shield, Slash deals 4 more, and holding SHIFT '
+        + 'throws it out to latch on and scratch for 4 every 0.26s, up to 1.8s, until you let go and leap '
+        + 'to it. Blood Scent makes everything it does hit for 1.5× for the rest of the match. 8s cooldown.',
+      cast: 'SHIFT in every form. Tap as the hunter or hybrid; hold as the beast.',
       effects: [
-        { tag: 'summon', label: 'The pup', detail: '15s of life, moving at 210 px/s. It aggroes anything within 420px and otherwise trots 46px behind you.' },
-        { tag: 'damage', label: 'Bite', detail: '5 damage every 2s within 34px — 10 against any body that has a bolt buried in it.' },
-        { tag: 'utility', label: 'Fetch', detail: 'Picks up your own grenade within 22px, freezes its fuse completely while carried, runs it to the nearest enemy and detonates it within 44px of them — the full 35 damage in 130px, delivered.' },
-        { tag: 'debuff', label: 'It roars too', detail: 'Every Roar you cast makes the pup join in: ×0.8 enemy move speed for 5s, multiplying with your own ×0.75 rather than replacing it.' },
-        { tag: 'buff', label: 'On the trail', detail: '×1.5 movement over your own Hunter\'s Trail marks, same as you get.' },
-        { tag: 'buff', label: 'Under the Blood Moon', detail: '1.4× size, ×1.35 speed and ×1.6 bite damage — 8 a bite, 16 against a studded target.' },
-        { tag: 'utility', label: 'Availability', detail: '30s cooldown, one pup at a time. The bar counts down the pup\'s own 15s while it is out and then refills.' },
+        { tag: 'summon', label: 'Always there', detail: 'It trots 46px behind you from the first bell. It has no health and cannot be shot.' },
+        { tag: 'damage', label: 'Maul', detail: 'Four strikes of 6, one every 0.24s, on the first enemy it catches and anything within 42px of it.' },
+        { tag: 'damage', label: 'Impaled', detail: '1.75× damage to any body with a bolt buried in it. The bolt stays in.' },
+        { tag: 'utility', label: 'Fetch', detail: 'Brings back your own grenade. Its fuse stops in the pup\'s mouth and starts over, full, when you pull the pin again. The throw does not use or wait for Grenade\'s cooldown.' },
+        { tag: 'damage', label: 'Red grenade', detail: '70 damage instead of 35 and a 195px blast instead of 130. Cooked too long, the 70 is yours.' },
+        { tag: 'shield', label: 'It climbs on', detail: '25 shield each time you become the beast with it at your side.' },
+        { tag: 'damage', label: 'Riding', detail: '+4 damage on every Slash that lands.' },
+        { tag: 'control', label: 'Latch', detail: 'Hold SHIFT as the beast: it dashes out, hangs on and scratches for up to 1.8s while you move at 45% speed and cast nothing. Let go, or let it miss, and you leap to where it is.' },
+        { tag: 'buff', label: 'Blooded', detail: 'Once Blood Scent takes hold (or the Blood Moon rises) it is red, bigger and shaggy, and its maul, latch and riding claws deal 1.5× for the rest of the match.' },
+        { tag: 'utility', label: 'Availability', detail: '8s cooldown, from the moment it is sent.' },
       ],
       notes: [
-        'A pup that runs out of time while carrying a grenade drops it with the remaining fuse restored — it does not swallow your frag.',
-        'It cannot be hurt and it cannot die early; it simply expires.',
+        'In hybrid form it fights as it does beside the hunter. A red grenade in hand is thrown with R before the Hook.',
+        'An effect that destroys summons keeps it away for 15 seconds. It cannot be taken off your back.',
       ],
     },
   },

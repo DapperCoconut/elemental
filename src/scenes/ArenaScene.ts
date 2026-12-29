@@ -6,7 +6,7 @@ import { NpcOpponent, NpcAiState, DIFFICULTY_PRESETS, DifficultyConfig } from '.
 import { Husk } from '../invasion/Husk';
 import { InvasionKit, InvasionArenaApi, getInvasionDifficulty } from '../invasion/InvasionKit';
 import { InvasionCoopKit, InvasionCoopArenaApi, CoopAllySpec, isCoopRelayId } from '../invasion/InvasionCoopKit';
-import { DisgracedKingKit, DisgracedKingArenaApi, BossOutcome } from '../boss/DisgracedKingKit';
+import type { VenomKit, BossOutcome } from '../boss/venom/VenomKit';
 import { WorldBossKit, WorldBossArenaApi } from '../boss/framework/WorldBossKit';
 import { getWorldBossDef } from '../boss/bosses';
 import { IslesFightKit, paintIslesFloor } from '../isles/fight/IslesFightKit';
@@ -14,6 +14,10 @@ import type { IslesFightPayload } from '../isles/IslesTypes';
 import { SecretMapKit, SecretMapArenaApi } from '../elements/kits/SecretMapKit';
 import { MutationKit } from '../mutations/MutationKit';
 import { DuoKit, DuoArenaApi } from '../elements/kits/DuoKit';
+import type { GuideKit } from '../guide/GuideKit';
+import { noteFightDone } from '../data/FirstSteps';
+import type { PairKit } from '../elements/kits/PairKit';
+import { type DuelFormat, formatPay, type PairSetup } from '../data/DuelFormats';
 import { HubArenaKit } from '../hub/HubArenaKit';
 import { SecretTagState } from '../data/SecretModes';
 import { setProgressLocked } from '../data/ProgressLock';
@@ -63,6 +67,7 @@ import { ShadowKit } from '../elements/kits/ShadowKit';
 import { ElectricityKit } from '../elements/kits/ElectricityKit';
 import { TechnologyKit, TechArenaApi } from '../elements/kits/TechnologyKit';
 import { ProjectileRegistry } from '../combat/ProjectileRegistry';
+import { findInfusables } from '../combat/Infusables';
 import { isStrikeTarget, strikeTargetHit } from '../boss/framework/StrikeTargets';
 import { BodySection } from '../entities/BodySection';
 import { shotsNear } from '../combat/ShotHandles';
@@ -190,7 +195,6 @@ import { SkinsKit, SkinsArenaApi } from '../elements/kits/SkinsKit';
 import { StatusHudKit, StatusHudArenaApi, CustomStatus } from '../elements/kits/StatusHudKit';
 import { getAchievementDef } from '../data/Achievements';
 import { getSkinDef } from '../data/Skins';
-import { kingElement } from '../elements/king';
 import { justiceElement } from '../elements/justice';
 import { dreamElement } from '../elements/dream';
 import { chalkElement } from '../elements/chalk';
@@ -226,7 +230,7 @@ import { paintLegendsFloor } from '../legends/LegendsArt';
 import { CharmsKit, releaseCharms } from '../elements/kits/CharmsKit';
 import { armPotions, slayer, spendPotionRound } from './arena/ArenaPotions';
 import * as UI from '../ui';
-import { abilityTags } from '../data/AbilityTags';
+import { abilityTags, type AbilityCharges } from '../data/AbilityTags';
 import { Sfx, Music } from '../audio';
 import { setUpCoreKits, resetMutations, setUpLaterKits } from './arena/ArenaKitSetup';
 import { buildPlayerCastContext, buildNpcCastContext, buildRaidCastContext } from './arena/ArenaCastContexts';
@@ -237,7 +241,7 @@ import { buildNpcAiState } from './arena/NpcAiStateBuilder';
 import { computeSpeedMults } from './arena/ArenaSpeedMults';
 import { DUMMY_COMBO_WINDOW_MS, ELEMENT_TEXTURES } from './arena/arenaConstants';
 import { setUpModeKits } from './arena/ArenaModeSetup';
-import { wireCombatEvents } from './arena/ArenaCombatEvents';
+import { shotSource, wireCombatEvents } from './arena/ArenaCombatEvents';
 
 /** `DIFFICULTY_PRESETS[3]` — the "Expert" rung, named for the achievements that gate on it. */
 const EXPERT_DIFFICULTY_LEVEL = 4;
@@ -263,6 +267,8 @@ export interface AbilityBarEntry {
   ability?: Ability;
   /** The visible words on the card — `lbl`/`desc` are hidden text the kits write and it reads. */
   face?: UI.AbilityCardFace;
+  /** Stored charges, refreshed every frame for an ability that has them. */
+  charges?: AbilityCharges | null;
 }
 
 interface Puddle {
@@ -324,7 +330,7 @@ interface PosSnapshot {
 const BOT_QUANTUM_POOL = ['fire', 'water', 'life', 'air', 'earth', 'ice', 'electricity', 'shadow', 'metal', 'plasma'];
 
 /** What a scene start hands ArenaScene: the elements, the mode and everything each mode carries. */
-export type ArenaSceneData = { elementId: string; enemyElementId?: string; difficulty?: number; mutations?: string[]; playerMutations?: string[]; mode?: string; invasionDifficulty?: string; invasionMap?: import('../network/NetworkManager').InvasionMapId; invasionParty?: number; invasionIsle?: string; playerFocus?: string | null; npcFocus?: string | null; npcLoadout?: import('../data/NpcLoadout').NpcLoadout; npcQuantumForms?: string[]; hpMult?: number; npcOutgoingDamageMult?: number; legends?: import('../legends/LegendsTypes').LegendsFight; encounter?: import('../data/Encounters').EncounterFight; bounty?: { key: string; reward: number }; bossHard?: boolean; bossId?: string; isles?: IslesFightPayload; tagTeam?: TagTeamState; secretMode?: string; secretMap?: string; duoEnemyElementId?: string; secretTag?: SecretTagState; stabilize?: { result: string }; reality?: RealityRunPayload; online?: { isHost: boolean; npcUpgrades?: string[]; npcMasteryBinds?: Record<string, string>; npcMasteryOn?: boolean; npcSkin?: string | null; npcPotions?: string[]; mySlot?: number; npcSlot?: number; extraAllies?: CoopAllySpec[] }; ranked?: import('../data/RankedData').RankedSeries; npcDifficulty?: DifficultyConfig; hub?: import('../hub/HubDuel').HubArena; showcase?: Showcase };
+export type ArenaSceneData = { elementId: string; secret?: import('../boss/secret/SecretBoss').SecretRun; enemyElementId?: string; difficulty?: number; mutations?: string[]; playerMutations?: string[]; mode?: string; invasionDifficulty?: string; invasionMap?: import('../network/NetworkManager').InvasionMapId; invasionParty?: number; invasionIsle?: string; playerFocus?: string | null; npcFocus?: string | null; npcLoadout?: import('../data/NpcLoadout').NpcLoadout; npcQuantumForms?: string[]; hpMult?: number; npcOutgoingDamageMult?: number; legends?: import('../legends/LegendsTypes').LegendsFight; encounter?: import('../data/Encounters').EncounterFight; bossHard?: boolean; bossId?: string; isles?: IslesFightPayload; tagTeam?: TagTeamState; secretMode?: string; secretMap?: string; duoEnemyElementId?: string; secretTag?: SecretTagState; format?: DuelFormat; pair?: PairSetup; /** The guided first fight. */ guide?: boolean; stabilize?: { result: string }; reality?: RealityRunPayload; online?: { isHost: boolean; npcUpgrades?: string[]; npcMasteryBinds?: Record<string, string>; npcMasteryOn?: boolean; npcSkin?: string | null; npcPotions?: string[]; mySlot?: number; npcSlot?: number; extraAllies?: CoopAllySpec[] }; ranked?: import('../data/RankedData').RankedSeries; npcDifficulty?: DifficultyConfig; hub?: import('../hub/HubDuel').HubArena; showcase?: Showcase };
 
 export class ArenaScene extends Phaser.Scene {
   player!: Player;
@@ -348,13 +354,16 @@ export class ArenaScene extends Phaser.Scene {
   npcSelectedElementId = 'water';
   npcDifficulty!: DifficultyConfig;
   isInvasion = false;
-  /** The Disgraced King fight. Drives the npc slot itself — see DisgracedKingKit. */
+  /** The fight under Venom's quest counter. Drives the npc slot itself — see VenomKit. */
   isBossFight = false;
-  /** Hard mode: the Devourer of Kings behind the King. */
+  /** Behind the forbidden door: abstract elements, and a choice at the end. */
   isBossHard = false;
-  /** Which ending the player took, once the Devourer offers the choice. */
+  /** Which ending the player took, once the hard fight offers the choice. */
   bossOutcome: BossOutcome | null = null;
-  bossKit: DisgracedKingKit | null = null;
+  bossKit: VenomKit | null = null;
+  /** One of the campaign's secret bosses: `boss/secret/SecretBoss.ts`. */
+  secretRun: import('../boss/secret/SecretBoss').SecretRun | null = null;
+  secretBoss: import('../boss/secret/SecretBoss').SecretBoss | null = null;
   /** A campaign world's Sovereign (mode 'worldboss') — the world id doubles as the boss id. */
   worldBossId: string | null = null;
   worldBossKit: WorldBossKit | null = null;
@@ -378,8 +387,6 @@ export class ArenaScene extends Phaser.Scene {
   tagTeam: TagTeamState | null = null;
   /** The create() payload, kept for tag-team scene restarts. */
   private bootData: Record<string, unknown> = {};
-  /** Bounty contract this fight is settling, if any. Paid out by GameOverScene. */
-  private bounty: { key: string; reward: number } | null = null;
 
   // ── Online multiplayer ─────────────────────────────────────────
   isOnline = false;
@@ -439,6 +446,9 @@ export class ArenaScene extends Phaser.Scene {
   secretMapKit!: SecretMapKit;
   /** Duo's second opponent. */
   duoKit!: DuoKit;
+  /** 2V2: the second body on each side. */
+  pairKit!: PairKit;
+  guideKit: GuideKit | null = null;
 
   // Input keys
   wKey!: Phaser.Input.Keyboard.Key;
@@ -477,7 +487,6 @@ export class ArenaScene extends Phaser.Scene {
   isDodging = false;
   /** `time.now` of the player's last dodge. Magma's Blunderblast only kicks straight out of one. */
   lastDodgeAt = -99999;
-  private echoHypersenseNextDodgeAt = 0; // Echo Q+ Hypersense: internal auto-dodge throttle
   gameEnded = false;
   playerSpeedMult = 1;
   /** Ranked best-of-3 series in flight — scored by RankedIntermissionScene, not here. */
@@ -671,8 +680,6 @@ export class ArenaScene extends Phaser.Scene {
   // ── Soul — managed by SoulKit ─────────────────────────────────────────
   soulKit!: SoulKit;
 
-  // ── Plasma (electricity + light abstract combined) — managed by PlasmaKit ─
-  plasmaKit!: PlasmaKit;
 
   /**
    * Hunt Mastery only (Weak Points + Beastling). Base Hunt is still inline above —
@@ -769,6 +776,7 @@ export class ArenaScene extends Phaser.Scene {
   gravityMasteryOn = false;
   // ── Metal mastery ─────────────────────────────────────────────────────
   private metalMasteryOn = false;
+  private fearMasteryOn = false;
   // ── Acid (slime) mastery ──────────────────────────────────────────────
   slimeMasteryOn = false;
   // ── Magnet mastery ────────────────────────────────────────────────────
@@ -796,6 +804,7 @@ export class ArenaScene extends Phaser.Scene {
   rubberMasteryOn = false;
   technologyMasteryOn = false;
   gunpowderMasteryOn = false;
+  magicMasteryOn = false;
   growthMasteryOn = false;
   subterfugeMasteryOn = false;
   plasmaMasteryOn = false;
@@ -861,7 +870,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   create(data: ArenaSceneData): void {
-    setArenaSize(this, data.mode === 'invasion' && data.invasionMap === 'journey' || data.hub?.mode === 'void'); // Before anything asks how big the arena is.
+    setArenaSize(this, data.mode === 'invasion' && data.invasionMap === 'journey' || data.hub?.mode === 'void' || data.hub?.mode === 'ball'); // Before anything asks how big the arena is.
     this.showcase = data.showcase ?? null;
     if (this.showcase) beginShowcase(this, this.showcase);
     this.selectedElementId = data.elementId ?? 'fire';
@@ -880,8 +889,9 @@ export class ArenaScene extends Phaser.Scene {
     // Nothing in a practice bout is written to the save. Set on every entry,
     // both ways, so a mode change can never leave the lock stuck on.
     this.hub = data.hub ?? null;
+    this.secretRun = data.secret ?? null;
     // Gems do not fight back either, so nothing done to them counts toward anything but shards.
-    setProgressLocked(this.dummyPractice || this.hubRoom);
+    setProgressLocked(this.dummyPractice || this.hubRoom || !!this.secretRun);
     // Quantum is several elements wearing one body: resolve the loadout up front and run the
     // whole of create() as Click's element, so every downstream read (upgrades, mastery binds,
     // the skin, the ability tray, every per-element gate) keys off a real kit rather than off
@@ -918,7 +928,7 @@ export class ArenaScene extends Phaser.Scene {
       if (this.playerLoadout && nearQuantum(this.player, x, y)) return false;
       return !(this.npcSelectedElementId === 'quantum' && nearQuantum(this.npc, x, y));
     };
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { BaseAvatar.rigFilter = null; Fighter.creditUltDamage = null; releaseCharms(); Fighter.focusHit = null; });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { setProgressLocked(false); BaseAvatar.rigFilter = null; Fighter.creditUltDamage = null; releaseCharms(); Fighter.focusHit = null; });
     this.isInvasion = data.mode === 'invasion';
     this.isBossFight = data.mode === 'boss';
     this.isBossHard = this.isBossFight && data.bossHard === true;
@@ -927,7 +937,6 @@ export class ArenaScene extends Phaser.Scene {
     this.tagTeam = data.tagTeam ?? null;
     this.bootData = data as unknown as Record<string, unknown>;
     this.bossOutcome = null;
-    this.bounty = data.bounty ?? null;
     this.isOnline = !!data.online;
     this.cityRun = this.isInvasion && data.invasionMap === 'city';
     this.journeyIsle = this.isInvasion && data.invasionMap === 'journey' ? (data.invasionIsle ?? 'fire') : null;
@@ -990,7 +999,6 @@ export class ArenaScene extends Phaser.Scene {
     this.fightMs = 0;
     this.dodgeOnCooldown = false;
     this.isDodging = false;
-    this.echoHypersenseNextDodgeAt = 0;
     this.abilityBars = [];
     this.inkHudCards = [];
     this.hpBarFill = undefined;
@@ -1062,9 +1070,10 @@ export class ArenaScene extends Phaser.Scene {
       paintLegendsFloor(this, this.legends.mapIndex, W, H);
     } else if (this.hubRoom) {
       // MineKit paints each floor as you come to it.
+    } else if (this.secretRun) {
+      // Each secret boss paints its own.
     } else if (this.isBossFight) {
-      // The Disgraced King fights in his own throne room — DisgracedKingKit
-      // paints it. Drawing the default grid here would sit on top of it.
+      // Venom's basement: VenomKit paints it. The default grid would sit on top.
     } else if (this.journeyIsle) {
       // The isle itself: JourneyStage bakes each screen of it.
     } else if (this.reality) {
@@ -1081,7 +1090,7 @@ export class ArenaScene extends Phaser.Scene {
 
     const border = this.add.graphics();
     border.lineStyle(3, 0x3a3a5a, 1);
-    if (!this.journeyIsle && !this.hubRoom) border.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+    if (!this.journeyIsle && !this.hubRoom && !this.secretRun) border.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
 
     // ── Physics ───────────────────────────────────────────────────
     this.physics.world.setBounds(pad, pad, W - pad * 2, H - pad * 2);
@@ -1131,7 +1140,7 @@ export class ArenaScene extends Phaser.Scene {
     // so mutations must not touch it. Reality's trials keep the normal path —
     // their room-five duel is a standard expert bot — but the chapel body is
     // kit-owned like every other boss.
-    if (!this.isInvasion && !this.isBossFight && !this.worldBossId && this.reality?.kind !== 'boss') {
+    if (!this.isInvasion && !this.isBossFight && !this.secretRun && !this.worldBossId && this.reality?.kind !== 'boss') {
       if (this.dummyPractice) {
         // The practice range: a real element, immortal in the literal sense
         // rather than the "very large number" sense.
@@ -1374,9 +1383,9 @@ export class ArenaScene extends Phaser.Scene {
     this.createHUD(screenW, screenH);
 
     setUpModeKits(this, data, difficultyConfig, W, cy);
-    if (this.journeyIsle || this.inVoid) setArenaCameras(this);
+    if (this.journeyIsle || this.inVoid || this.inBall) setArenaCameras(this);
     // ── Arena labels ───────────────────────────────────────────────
-    if (!this.isInvasion && !this.isBossFight && !this.worldBossId && !this.reality && this.isles?.kind !== 'voyage' && !this.hubRoom) {
+    if (!this.isInvasion && !this.isBossFight && !this.worldBossId && !this.reality && this.isles?.kind !== 'voyage' && !this.hubRoom && !this.secretRun) {
       this.add.text(180, 20, `${this.playerElement.emoji} YOU`, {
         fontSize: '14px', color: '#ffffff',
       }).setOrigin(0.5).setDepth(20);
@@ -1403,7 +1412,7 @@ export class ArenaScene extends Phaser.Scene {
     // re-armed per match rather than guarded against double-registration.
     this.time.addEvent({ delay: 250, loop: true, callback: () => this.updateMusicIntensity() });
 
-    if (this.isBossFight || this.worldBossId) {
+    if (this.isBossFight || this.secretRun || this.worldBossId) {
       Sfx.play('boss-intro');
       Music.play('boss', { intensity: 0.55 });
       return;
@@ -1430,7 +1439,7 @@ export class ArenaScene extends Phaser.Scene {
       : 0;
     // Weighted toward the player's own danger — a fight you are losing should
     // sound more urgent than one you are winning.
-    const base = (this.isBossFight || this.worldBossId) ? 0.5 : 0.3;
+    const base = (this.isBossFight || this.secretRun || this.worldBossId) ? 0.5 : 0.3;
     Music.setIntensity(Math.min(1, base + playerHurt * 0.5 + foeHurt * 0.2));
 
     // A separate heartbeat under 25% HP, so low health is felt and not just seen.
@@ -1499,6 +1508,7 @@ export class ArenaScene extends Phaser.Scene {
     this.earthMasteryOn = this.masteryOnFor('earth');
     this.gravityMasteryOn = this.masteryOnFor('gravity') && this.masteryEarned('gravity');
     this.metalMasteryOn = this.masteryOnFor('metal');
+    this.fearMasteryOn = this.masteryOnFor('silence');
     this.slimeMasteryOn = this.masteryOnFor('slime');
     this.timeMasteryOn = this.masteryOnFor('sand');
     this.echoMasteryOn = this.masteryOnFor('echo');
@@ -1511,6 +1521,7 @@ export class ArenaScene extends Phaser.Scene {
     this.rubberMasteryOn = this.masteryOnFor('rubber');
     this.technologyMasteryOn = this.masteryOnFor('technology');
     this.gunpowderMasteryOn = this.masteryOnFor('gunpowder');
+    this.magicMasteryOn = this.masteryOnFor('magic');
     this.growthMasteryOn = this.masteryOnFor('growth');
     this.subterfugeMasteryOn = this.masteryOnFor('subterfuge');
     this.plasmaMasteryOn = this.masteryOnFor('plasma');
@@ -1654,6 +1665,8 @@ export class ArenaScene extends Phaser.Scene {
   private creditUltDamage(victim: Fighter, amount: number): void {
     // Striking a lever is not fighting anyone.
     if (isStrikeTarget(victim)) return;
+    // 2V2: a companion's blow is neither lead's own.
+    if (this.pairKit?.striking) { if (victim === this.player || victim === this.npc) victim.addUltCharge(amount); return; }
     this.fateKit?.noteDamage(victim, amount);
     const npcHostile = !this.npc?.allyDamageBlocked;
     if (victim === this.player) {
@@ -1726,7 +1739,14 @@ export class ArenaScene extends Phaser.Scene {
   get hubRoom(): boolean { return !!this.hub && this.hub.mode !== 'duel'; }
   /** Where the bag puts a splash potion: the mine is the one arena they can be thrown in. */
   get splashHand(): import('../potions/SplashHand').SplashHand | null { return this.hubKit?.mine?.splash ?? null; }
+  secretKeys(): import('../boss/secret/SecretBoss').SecretApi['keys'] {
+    return { space: this.spaceKey, w: this.wKey, a: this.aKey, s: this.sKey, d: this.dKey, e: this.eKey, q: this.qKey, r: this.rKey, f: this.fKey, shift: this.shiftKey };
+  }
   get inVoid(): boolean { return this.hub?.mode === 'void'; }
+  /** Football in the Hub: the npc is the ball. */
+  get inBall(): boolean { return this.hub?.mode === 'ball'; }
+  /** Whether anything had the npc held on the spot this frame. */
+  npcLocked = false;
 
   /** Refresh the top health bar's width, colour, shield overlay and numeric readout. */
   updatePlayerHpBar(): void {
@@ -1962,6 +1982,15 @@ export class ArenaScene extends Phaser.Scene {
   registerKits(): void {
     this.kits.add(new FearKit(this.kitApi('silence', {
       setPlayerYankUntil: (t: number) => { this.fearPlayerYankUntil = Math.max(this.fearPlayerYankUntil, t); },
+      masteryOn: () => this.fearMasteryOn && this.playerIs('silence'),
+      npcMasteryOn: () => this.npcMasteryOn && this.npcElement.id === 'silence',
+      npcMasteryBind: (slot: string) => this.npcMasteryBindFor(slot),
+      addMasteryStat: (key: string, amount: number) => { if (this.playerIs('silence')) PlayerData.addMasteryStat('silence', key, amount); },
+      addEnemyBody: (f: Fighter) => this.addMapEnemy(f),
+      removeEnemyBody: (f: Fighter) => this.removeMapEnemy(f),
+      addPlayerPart: (f: Fighter) => this.playerParts.add(f),
+      removePlayerPart: (f: Fighter) => this.playerParts.remove(f, false, false),
+      plainDuel: () => !this.isInvasion && !this.isBossFight && !this.worldBossId && !this.reality && this.isles?.kind !== 'voyage' && !this.hubRoom && !this.secretRun && !this.showcase && !this.pairKit?.active && !this.duoKit?.isActive,
     })));
     this.kits.add(new SnowKit(this.kitApi('snow')));
     this.kits.add(new SpaceKit(this.kitApi('space')));
@@ -2039,6 +2068,14 @@ export class ArenaScene extends Phaser.Scene {
         if (this.playerIs('metal')) PlayerData.addMasteryStat('metal', key, amount);
       },
     })));
+    this.kits.add(new PlasmaKit(this.kitApi('plasma', {
+      masteryOn: () => this.plasmaMasteryOn && this.playerIs('plasma'),
+      npcMasteryOn: () => this.npcMasteryOn && this.npcElement.id === 'plasma',
+      npcMasteryBind: (slot: string) => this.npcMasteryBindFor(slot),
+      addMasteryStat: (key: string, amount: number) => {
+        if (this.playerIs('plasma')) PlayerData.addMasteryStat('plasma', key, amount);
+      },
+    })));
     this.kits.add(new AdrenalineKit(this.kitApi('adrenaline', {
       stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
       lastDodgeAt: () => this.lastDodgeAt,
@@ -2060,11 +2097,11 @@ export class ArenaScene extends Phaser.Scene {
       coopDowned: () => this.hubKit.boss?.woodMates(true) ?? (this.isInvasion && this.isOnline ? this.invasionCoopKit?.downedTeammates() ?? [] : []),
       sendGift: (slot: number, g: import('../elements/kits/WoodKit').WoodGift) => { if (this.hubKit.boss) this.hubKit.boss.sendGift(slot, g); else this.invasionCoopKit?.sendWoodGift(slot, g); },
       reviveCoop: (slot: number) => { if (this.hubKit.boss) this.hubKit.boss.reviveSlot(slot); else this.invasionCoopKit?.reviveTeammate(slot); },
-      companions: () => this.hubKit.boss?.woodBots() ?? this.invasionKit?.journeyDirector?.party.list ?? this.invasionKit?.cityDirector?.companionsHere() ?? [],
-      reviveCompanion: (f: Fighter, frac: number) => this.hubKit.boss?.owns(f) ? this.hubKit.boss.reviveBody(f) : (this.invasionKit?.journeyDirector?.party ?? this.invasionKit?.cityDirector?.companions)?.revive(f, frac),
+      companions: () => this.pairKit?.allies ?? this.hubKit.boss?.woodBots() ?? this.invasionKit?.journeyDirector?.party.list ?? this.invasionKit?.cityDirector?.companionsHere() ?? [],
+      reviveCompanion: (f: Fighter, frac: number) => this.pairKit?.active ? this.pairKit.revive(f, frac) : this.hubKit.boss?.owns(f) ? this.hubKit.boss.reviveBody(f) : (this.invasionKit?.journeyDirector?.party ?? this.invasionKit?.cityDirector?.companions)?.revive(f, frac),
       purgeDebuffs: (f: Fighter) => this.purgeDebuffs(f),
       carriedRoots: () => this.tagTeam?.woodRoots ?? [],
-      stripTop: () => this.inVoid ? 668 : this.hpBarY + this.hpBarH / 2 + 8,
+      stripTop: () => this.inVoid || this.inBall ? 668 : this.hpBarY + this.hpBarH / 2 + 8,
     })));
     this.kits.add(new WaxKit(this.kitApi('wax', {
       masteryOn: () => this.waxMasteryOn && this.playerIs('wax'),
@@ -2125,6 +2162,8 @@ export class ArenaScene extends Phaser.Scene {
       addMasteryStat: (key: string, amount: number) => {
         if (this.playerIs('gunpowder')) PlayerData.addMasteryStat('gunpowder', key, amount);
       },
+      npcMasteryBind: (slot: string) => this.npcMasteryBindFor(slot),
+      infusables: (shieldsOf: 'player' | 'npc') => findInfusables(this, shieldsOf),
     })));
   }
 
@@ -2303,9 +2342,9 @@ export class ArenaScene extends Phaser.Scene {
 
   /**
    * Performs the Space-dodge dash in the given normalized direction. Extracted from
-   * the update loop so Echo's Q+ Hypersense can trigger it automatically. When
-   * `bypassCooldown` is true the 1s dodge cooldown is skipped — Hypersense gates
-   * itself with its own shorter timer (`echoHypersenseNextDodgeAt`).
+   * the update loop so Echo's Hypersense can trigger it automatically. When
+   * `bypassCooldown` is true the 1s dodge cooldown is skipped — Hypersense keeps
+   * its own time in the kit.
    */
   private executeDodge(dx: number, dy: number, bypassCooldown = false): void {
     if (!bypassCooldown) this.dodgeOnCooldown = true;
@@ -2339,11 +2378,6 @@ export class ArenaScene extends Phaser.Scene {
       playerBody.setVelocity(dx * len, dy * len);
     }
 
-    // Echo light trail on dodge (consumes a psychic eye if one is orbiting)
-    if (this.playerIs('echo') && this.echoKit) {
-      this.echoKit.tryConsumeEyeForDodge(this.player.x, this.player.y, dx, dy);
-    }
-
     const trail = this.add.circle(this.player.x, this.player.y, 18, 0x8844ff, 0.4).setDepth(4);
     this.tweens.add({ targets: trail, alpha: 0, scaleX: 0.5, scaleY: 0.5, duration: 300, onComplete: () => trail.destroy() });
 
@@ -2359,45 +2393,6 @@ export class ArenaScene extends Phaser.Scene {
       const clayCd = this.playerIs('clay') ? this.clayKit.getDodgeCooldownMult('player') : 1;
       this.time.delayedCall(Math.round(1000 * clayCd), () => { this.dodgeOnCooldown = false; });
     }
-  }
-
-  /**
-   * Echo Hypersense: find an imminent incoming attack and return a normalized
-   * sidestep/away direction to dodge it, or null if nothing threatens the player.
-   * Prioritises enemy projectiles on a collision course, then a closing melee enemy.
-   */
-  private findHypersenseThreat(): { dx: number; dy: number } | null {
-    const px = this.player.x, py = this.player.y;
-    // 1) Nearest enemy projectile heading toward us within ~150px.
-    let best: Projectile | null = null;
-    let bestDist = 150;
-    for (const obj of this.projectiles.getChildren() as Projectile[]) {
-      if (!obj.active || obj.isFromPlayer) continue;
-      const body = obj.body as Phaser.Physics.Arcade.Body | null;
-      if (!body) continue;
-      const toPx = px - obj.x, toPy = py - obj.y;
-      const dist = Math.sqrt(toPx * toPx + toPy * toPy);
-      if (dist > bestDist) continue;
-      if (body.velocity.x * toPx + body.velocity.y * toPy <= 0) continue; // not closing in
-      bestDist = dist;
-      best = obj;
-    }
-    if (best) {
-      const body = best.body as Phaser.Physics.Arcade.Body;
-      let perpX = -body.velocity.y, perpY = body.velocity.x;
-      const plen = Math.sqrt(perpX * perpX + perpY * perpY) || 1;
-      perpX /= plen; perpY /= plen;
-      // Sidestep to whichever perpendicular side moves us further from the shot's path.
-      if ((px - best.x) * perpX + (py - best.y) * perpY < 0) { perpX = -perpX; perpY = -perpY; }
-      return { dx: perpX, dy: perpY };
-    }
-    // 2) Melee: a live enemy pressed right up against us — dash straight away.
-    const edist = Phaser.Math.Distance.Between(px, py, this.npc.x, this.npc.y);
-    if (edist <= 58 && this.npc.hp > 0) {
-      const ang = Math.atan2(py - this.npc.y, px - this.npc.x);
-      return { dx: Math.cos(ang), dy: Math.sin(ang) };
-    }
-    return null;
   }
 
   /** What the opponent has grown, along the top of the arena. */
@@ -2455,14 +2450,14 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /**
-   * The player fell to the Disgraced King with a switch still in hand: burn this
+   * The player fell to Venom with a switch still in hand: burn this
    * element, take the fight's body and health with us, and go back to the door
    * to tag in another.
    *
-   * The Disgraced fights are loaded out in
+   * The boss is loaded out for in
    * MenuScene, so that is where this returns to. The resume state is read *now*
    * rather than inside the delayed call — the fight keeps running underneath the
-   * defeat sting, and by the time the scene changes the King has moved on.
+   * defeat sting, and by the time the scene changes the boss has moved on.
    */
   bossTagSwapOut(): void {
     if (this.gameEnded || !this.tagTeam) return;
@@ -2731,6 +2726,7 @@ export class ArenaScene extends Phaser.Scene {
         ...this.bootData,
         elementId: tag.playerTeam[tag.playerIndex],
         enemyElementId: tag.enemies[nextIdx],
+        ...tag.foeData?.[nextIdx],
         // A fresh foe arrives whole; only a foe you were mid-way through keeps its wounds.
         secretTag: { ...tag, enemyIndex: nextIdx, enemyHp: null },
       });
@@ -2771,11 +2767,13 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   endGame(playerWon: boolean): void {
-    if (this.gameEnded) return;
+    // A match of football ends when the referee says so.
+    if (this.gameEnded || this.inBall) return;
     this.gameEnded = true;
     spendPotionRound(this);
     if (this.isOnline) this.onlineKit?.onMatchEnded();
     if (playerWon) noteFoeBeaten(this);
+    noteFightDone();
     // Written down the moment it is decided: closing the game now changes nothing.
     const result = this.legends ? settleFight(this.legends, playerWon) : null;
 
@@ -2825,9 +2823,12 @@ export class ArenaScene extends Phaser.Scene {
     );
 
     const hubBack = this.hub ? this.hubKit.finish(playerWon) : null;
+    const secret = this.secretRun, secretBack = secret && this.secretBoss ? { id: secret.id, won: playerWon, ...this.secretBoss.finish(playerWon) } : undefined;
     this.time.delayedCall(700, () => {
       if (hubBack) {
         this.scene.start('HubScene', hubBack);
+      } else if (secret) {
+        this.scene.start('IsleWorldScene', { area: secret.area, pos: secret.pos, secret: secretBack });
       } else if (this.isOnline) {
         this.scene.start('GameOverScene', {
           playerWon,
@@ -2849,7 +2850,7 @@ export class ArenaScene extends Phaser.Scene {
           difficulty: this.npcDifficulty.level,
           mode: 'boss',
           bossHard: this.isBossHard,
-          devourerChoice: this.bossOutcome ?? undefined,
+          venomChoice: this.bossOutcome ?? undefined,
         });
       } else if (this.isInvasion) {
         PlayerData.addCorruptShards(this.invasionKit.shardsEarned);
@@ -2869,13 +2870,13 @@ export class ArenaScene extends Phaser.Scene {
           playerWon,
           ...this.fighterIds(),
           difficulty: this.npcDifficulty.level,
-          rewardMult: playerWon ? mutationRewardMult(this.mutations) * this.astraKit.rewardMult() : undefined,
-          bounty: this.bounty ?? undefined,
+          rewardMult: playerWon ? mutationRewardMult(this.mutations) * this.astraKit.rewardMult() * formatPay(this.bootData.format as DuelFormat | undefined) : undefined,
           // A secret mode pays its own flat purse instead of the difficulty table's.
           secretMode: this.secretMode ?? undefined,
           // An unstable forge is settled on the results screen, win or lose.
           stabilize: this.stabilize ?? undefined,
           encounter: this.encounter ?? undefined,
+          guide: this.bootData.guide,
         });
       }
     });
@@ -2896,7 +2897,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private openPauseMenu(): void {
-    if (this.gameEnded || this.hubKit.boss?.noPause()) return;
+    if (this.gameEnded || this.hubKit.noPause()) return;
     if (this.scene.isPaused()) return;
     this.pausedAt = Date.now();
     this.scene.launch('PauseMenuScene', { parentSceneKey: this.scene.key });
@@ -3135,7 +3136,6 @@ export class ArenaScene extends Phaser.Scene {
       magic: (t, d) => { if (!skip('magic')) this.mathKit.update(t, d); },
       soul: (t, d) => { if (!skip('soul')) this.soulKit.update(t, d); },
       hunt: (t, d) => { if (!skip('hunt')) this.huntKit.update(t, d); },
-      plasma: (t, d) => { if (!skip('plasma')) this.plasmaKit.update(t, d); },
       justice: (t, d) => { if (!skip('justice')) this.justiceKit.update(t, d); },
       dream: (t, d) => { if (!skip('dream')) this.dreamKit.update(t, d); },
       chalk: (t, d) => { if (!skip('chalk')) this.chalkKit.update(t, d); },
@@ -3638,7 +3638,7 @@ export class ArenaScene extends Phaser.Scene {
     // ── Invasion co-op: downed, awaiting revive ────────────────────
     const invasionDowned = !!this.invasionCoopKit?.isPlayerDowned()
       || (this.isInvasion && this.invasionKit.isPlayerDowned())
-      || this.hubKit.holdsPlayer();
+      || this.hubKit.holdsPlayer() || !!this.secretBoss?.holdsPlayer() || this.pairKit.playerDowned;
     if (invasionDowned) {
       playerBody.setVelocity(0, 0);
     }
@@ -3728,8 +3728,6 @@ export class ArenaScene extends Phaser.Scene {
       this.soundKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'magnet') {
       this.magnetKit.handleInput(time, pointer, mouseX, mouseY);
-    } else if (this.elementId === 'plasma') {
-      this.plasmaKit.handleInput(time, delta, pointer, mouseX, mouseY);
     } else if (this.elementId === 'rubber') {
       this.rubberKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'magic') {
@@ -3974,20 +3972,20 @@ export class ArenaScene extends Phaser.Scene {
       this.executeDodge(dx, dy, this.clayKit.consumeSlipstreamCharge('player'));
     }
 
-    // ── Echo Q+ Hypersense: auto-dodge incoming attacks during the 4s reveal ──
-    if (this.playerIs('echo') && this.echoKit.isHypersenseActive() && !this.isDodging
+    // ── Echo Hypersense: a bullet about to land is dodged without being asked ──
+    if (this.playerIs('echo') && !this.isDodging && this.player.hp > 0
         && !this.nukeChanneling && !this.kits.playerControlLost()
-        && time >= this.echoHypersenseNextDodgeAt) {
-      const threat = this.findHypersenseThreat();
-      if (threat) {
-        this.executeDodge(threat.dx, threat.dy, true);
-        this.echoHypersenseNextDodgeAt = time + 350;
-        PlayerData.addMasteryStat('echo', 'hypersenseDodges', 1);
+        && time >= this.player.highGravityUntil && time >= this.player.mobilityBlockedUntil) {
+      const way = this.echoKit.hypersenseDodge(time);
+      if (way) {
+        this.executeDodge(way.dx, way.dy, true);
+        this.echoKit.onHypersenseDodge(time);
       }
     }
 
     // ── NPC AI ───────────────────────────────────────────────────
     const aiState = buildNpcAiState(this, time);
+    this.npcLocked = aiState.isLocked;
 
     // ── World Shift steering ──────────────────────────────────────
     // The map is allowed to override where the bot walks (a campfire it is about
@@ -4010,17 +4008,18 @@ export class ArenaScene extends Phaser.Scene {
     const npcTarget = this.illusionKit.npcDecoyTarget()
       ?? this.radiationKit.npcDecoyTarget()
       ?? this.slimeKit.npcDecoyTarget()
+      ?? this.pairKit.leadTarget(time)
       ?? this.secretMapKit.aiTargetOverride(this.npc, this.player) ?? this.player;
 
     const npcPreDashX = this.npc.x;
     const npcPreDashY = this.npc.y;
     const npcCastId = this.isOnline
       ? (this.isInvasion ? (this.invasionCoopKit?.consumeNpcCast() ?? null) : (this.onlineKit?.consumeNpcCast() ?? null))
-      // The boss never runs the NPC state machine — DisgracedKingKit drives its
+      // The boss never runs the NPC state machine — VenomKit drives its
       // body and every attack it makes.
       // The practice range is the other body that never decides for itself: the
       // player drives it, and `O` is the only thing that hands it back its kit.
-      : (this.isInvasion || this.isBossFight || !!this.worldBossId || this.isles?.kind === 'voyage' || this.reality?.kind === 'boss' || (this.reality?.kind === 'trials' && this.realityDungeonKit?.npcDormant() === true) || (this.dummyPractice && !this.dummyAttacksOn) || this.hubRoom) ? null : (this.npc as NpcOpponent).doAI(
+      : (this.isInvasion || this.isBossFight || !!this.worldBossId || this.isles?.kind === 'voyage' || this.reality?.kind === 'boss' || (this.reality?.kind === 'trials' && this.realityDungeonKit?.npcDormant() === true) || (this.dummyPractice && !this.dummyAttacksOn) || this.hubRoom || !!this.secretRun || this.pairKit.leadOut) ? null : (this.npc as NpcOpponent).doAI(
         npcTarget,
         (tx: number, ty: number) => this.buildNpcContext(tx, ty),
         time,
@@ -4042,6 +4041,14 @@ export class ArenaScene extends Phaser.Scene {
       this.duoKit.clampToArena();
       this.duoKit.drawNameplate();
     }
+
+    // ── 2V2: the second of each side ───────────────────────────────
+    if (this.pairKit.active) {
+      this.pairKit.update(time, delta, npcCastId);
+      if (this.gameEnded) return;
+    }
+
+    this.guideKit?.update(delta);
 
     // ── World Shift: the arena's own rules ────────────────────────
     this.secretMapKit.update(time, delta);
@@ -4082,6 +4089,7 @@ export class ArenaScene extends Phaser.Scene {
     // once the target's abilities have been switched back on.
     if (this.dummyPractice && !this.showcase) this.updateDummyPractice(time, delta);
     if (this.hub) this.hubKit.update(time, delta);
+    this.secretBoss?.update(time, delta);
 
     // ── Generic toxic DOT (Death / Life kits) ──────────────
     for (const t of this.enemies) {
@@ -4195,11 +4203,6 @@ export class ArenaScene extends Phaser.Scene {
     // ── Magnet per-frame ──────────────────────────────────────────
     if (this.playerIs('magnet') || this.npcElement.id === 'magnet') {
       this.magnetKit.update(time, delta, this.playerIs('magnet'), this.npcElement.id === 'magnet');
-    }
-
-    // ── Plasma per-frame ─────────────────────────────────────────
-    if (this.playerIs('plasma') || this.npcElement.id === 'plasma') {
-      this.plasmaKit.update(time, delta);
     }
 
     // ── Justice per-frame ────────────────────────────────────────
@@ -4372,7 +4375,8 @@ export class ArenaScene extends Phaser.Scene {
       const wb = this.physics.world.bounds;
       // Duo's partner and the Graveyard's risen are clamped by their own kits;
       // this is still the slot body's clamp.
-      const allEnemies: Fighter[] = [this.npc];
+      // A 2V2's fallen lead is kept off the floor on purpose.
+      const allEnemies: Fighter[] = this.pairKit.leadOut ? [] : [this.npc];
       for (const e of allEnemies) {
         if (!e.active) continue;
         let clamped = false;
@@ -4389,7 +4393,7 @@ export class ArenaScene extends Phaser.Scene {
 
     updateArenaHud(this, time, delta);
 
-    // ── Disgraced King ────────────────────────────────────────────────
+    // ── Venom, the boss ────────────────────────────────────────────────
     // Runs last on purpose: the boss body has `moves = false` and is placed by
     // the kit, so anything that dragged or shoved it earlier this frame (a
     // grapple, a pull) is corrected before the frame is drawn.
@@ -4463,7 +4467,7 @@ export class ArenaScene extends Phaser.Scene {
     // Fireball: Blaze's bonus on burning targets, and the Flameshredder (Click+) burn — molten
     // fire instead when the shot is a Blaze fireball.
     if (proj.texture.key === 'proj-fire') _npcDmg = this.fireKit.onFireballHit(proj, target, _npcDmg, this.hasUpgrade('click'));
-    target.takeDamage(_npcDmg);
+    target.takeDamage(_npcDmg, this.inBall ? shotSource(proj) : undefined);
     if (this.playerIs('water')) this.waterKit.noteDamageDealtByPlayer(_npcDmg);
     if (this.playerIs('life')) this.lifeKit.onPlayerProjectileHit(proj, target, _npcDmg);
     this.spawnHitFlash(proj.x, proj.y, 0xff6600);
@@ -4721,7 +4725,7 @@ export class ArenaScene extends Phaser.Scene {
           // Kill credit — see Fighter.lastDamageOwner. The Graveyard's runic bars
           // are the only reader today, and they only ask about husks.
           t.lastDamageOwner = 'player';
-          t.takeDamage(damage);
+          t.takeDamage(damage, this.inBall ? { sourceX: cx, sourceY: cy } : undefined);
           this.spawnHitFlash(t.x, t.y, 0x9944ff);
           this.spawnDamageNumber(t.x, t.y - 28, damage);
         }
@@ -4739,6 +4743,7 @@ export class ArenaScene extends Phaser.Scene {
           this.spawnHitFlash(t.x, t.y, 0x9944ff);
         }
       }
+      this.pairKit?.npcBlast(cx, cy, radius, damage);
       // The player, and every extra body that is part of them (String's abdomen).
       for (const t of this.player.bodies()) {
         if (t === except || this.player === except) continue;

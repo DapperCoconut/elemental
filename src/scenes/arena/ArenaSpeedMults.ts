@@ -224,6 +224,9 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
     arena.playerSpeedMult *= arena.pressureKit.getPlayerSpeedMult();
     arena.npcSpeedMult *= arena.pressureKit.getNpcSpeedMult();
   }
+  // Math: the bounds of Integration by parts drag at whoever crosses them.
+  arena.playerSpeedMult *= arena.player.mathSlowMult;
+  arena.npcSpeedMult *= arena.npc.mathSlowMult;
   // Astra's mass slows it; the punch's wind-up and the finale root it. Pulled for the same reason.
   if (arena.playerIs('astra') || arena.npcElement.id === 'astra') {
     arena.playerSpeedMult *= arena.astraKit.getPlayerSpeedMult();
@@ -288,8 +291,9 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // folded in here as one factor rather than relying on each kit's npc-side replay.
   if (arena.isOnline && !arena.isInvasion) arena.playerSpeedMult *= arena.player.netSpeedMult;
 
-  // ── Disgraced King: cleaves and grasping hands leave you wading ───
+  // ── Venom, the boss: what is on the floor slows you ───
   if (arena.isBossFight && arena.bossKit) arena.playerSpeedMult *= arena.bossKit.getPlayerSpeedMult();
+  if (arena.secretBoss) arena.playerSpeedMult *= arena.secretBoss.speedMult();
   if (arena.reality?.kind === 'boss' && arena.realityBossKit) arena.playerSpeedMult *= arena.realityBossKit.getPlayerSpeedMult();
   // ── World Sovereigns hold their slows the same way ────────────────
   if (arena.worldBossId && arena.worldBossKit) arena.playerSpeedMult *= arena.worldBossKit.getPlayerSpeedMult();

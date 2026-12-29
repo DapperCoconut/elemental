@@ -38,6 +38,18 @@ TitleScene → RankedScene → RankedBanScene → RankedSelectScene → ArenaSce
 - **LabScene**: Drag two base elements into slots and spend a Nucleus to unlock a combined element.
 - **ShopScene**: Spend shards to buy element-specific upgrades (5 slots per base element).
 
+### Three downloads (`src/ui/LateScenes.ts`)
+
+The title screen loads alone; `src/game.ts` (every other scene) follows while it is up; the isles' content (`src/isles/content/all.ts`) is
+fetched by `loadIsles()` the first time a screen in `needsIsles` opens. So: a new scene goes in `src/game.ts`, not `main.ts`; a new screen that
+reads `IslesRegistry` goes in `needsIsles`; nothing reads the registry at import time; `TitleScene` never imports the `../ui` index or a kit.
+Run `.verify-first-steps.mjs split` against a build.
+
+### A new player's first hour
+
+`src/data/FirstSteps.ts`: a browser with no save gets one guided fight (`src/guide/GuideKit.ts`), then the title's doors open by fights finished
+(`OPENS`). A new mode on the title needs a `door`. Run `.verify-first-steps.mjs <guide|doors|old>`.
+
 ### Element + Ability System
 
 Each element is defined in `src/elements/[id].ts` and exports a const implementing `Element`:
@@ -76,6 +88,13 @@ A plain duel asks FIGHT or CUSTOM after the player's pick. FIGHT asks for a diff
 plays and its gear (`ENCOUNTER_TIERS` in `src/data/Encounters.ts`), and separately a mutation level on a slider (0–30). It rolls the whole foe, shows it on `EncounterScene`, and carries it through ArenaScene as `encounter` so `GameOverScene` can offer a rematch
 or a new foe at the same difficulty and mutation level. Launch only through `startEncounterFight`.
 
+### 1V1, 2V2 and Tag Team (plain duels)
+
+Picked beside the difficulty on both FIGHT and CUSTOM (`src/data/DuelFormats.ts`, which also sets what each pays). Tag team is the `secretTag`
+chain with `foeData`, so each foe brings its own gear. In a 2V2 the lead foe is the arena's `npc` with its whole kit; the second of each side is an
+Invasion `Companion` with simple attacks, run by `PairKit`. Don't use `DuoKit` for it: a registered kit's bot does nothing there.
+Run `node .verify-formats.mjs <part>`.
+
 ### Charms and Crests
 
 150 rune stat boosts set in per-element crests (`src/data/charms/`, `CharmsKit`, `CrestScene`). A new element needs a crest line
@@ -88,6 +107,11 @@ One playstyle per element: a boost to part of its kit, nerfs elsewhere, and a ti
 Each element has one mixed in the Lab, one in the Disgraced Lab (`src/data/FocusRecipes.ts`) and one with no source yet; cheat mode has all. All 100 elements have three (`src/data/focuses/` holds everything after the Lab fusions). A new element needs three. Kits read `hasFocus(owner, id)`; don't add perks or `hasPerk` branches.
 Run `node .check-focuses.mjs` and `.verify-focuses.mjs <element>`. Details: `docs/claude/focuses.md`.
 
+### Venom, the boss under the bench
+
+Four bodies that absorb random elements (a win opens the Disgraced Lab), a hard form whose spare-or-kill ending gives Dream or Justice: `src/boss/venom/`, entered by the trapdoor at Venom's counter on
+`QuestScene`. One "strain" per element holds all it changes. Run `.verify-venom.mjs`. Details: `docs/claude/venom-boss.md`.
+
 ### Potions, crates and fishing
 
 Replaced every campaign item, artifact and food, the Vault and the Classic campaign: `src/potions/`, `ArenaPotions`, `src/ui/bag/` (TAB menu),
@@ -96,7 +120,7 @@ shards. Run `node .check-potions.mjs`. Details: `docs/claude/potions.md`.
 
 ### Quests
 
-Seven quest givers on `QuestScene`, a TAB log (`QuestLogScene`), bounties, MEGA mutations (`src/quests/`) and anomaly runes in duels (`AnomalyKit`). Report anything a quest could
+Eight quest givers on `QuestScene` (Venom has three lines, the last endless), a TAB log (`QuestLogScene`), bounties, MEGA mutations (`src/quests/`) and anomaly runes in duels (`AnomalyKit`). Report anything a quest could
 count through `note()`. Run `node .check-quests.mjs`. Details: `docs/claude/quests.md`.
 
 ### Hunter's Journal (replacing the Codex)
@@ -120,7 +144,7 @@ unlisted, but the Mansion still runs campaign invasion nodes. Run `node .check-j
 
 ### The Hub
 
-A walkable place shared live with other players: market stalls (charms for shards), a four-floor mine (mimics, timed dungeons), a shrine that turns elemental shards into elements, a garden (seeds that ripen offline, event seeds, golden seeds), a coliseum, an auction, callouts (E) that bring bots over, and bots.
+A walkable place shared live with other players: market stalls (charms for shards), a four-floor mine (mimics, timed dungeons), a shrine that turns elemental shards into elements, a garden (seeds that ripen offline, event seeds, golden seeds), a football pitch, an auction, callouts (E) that bring bots over, and bots.
 `src/hub/`, `HubScene` (ground) + `HubUiScene` (menus). The `Hub` peer singleton is separate from `Net`, which only carries a duel.
 Arena hooks go through `HubArenaKit`. Run `.verify-hub.mjs` and `.check-auction.mjs`. Details: `docs/claude/hub.md`.
 
@@ -128,6 +152,20 @@ Arena hooks go through `HubArenaKit`. Run `.verify-hub.mjs` and `.check-auction.
 
 Four platforms round the shrine start a five-phase boss for Subterfuge, Wood, Earth and Electricity, people or bots: `src/voidboss/`, `hub.mode === 'void'`.
 Its hooks into those four kits go through `voidFight` (`VoidHooks.ts`). Run `.verify-void.mjs`. Details: `docs/claude/perfect-void.md`.
+
+### Fear (id `silence`): the night inside a fight
+
+Fear's Q+ stops a plain duel for a 40s night in the office (`src/night/duel/`): the victim plays `HauntOfficeScene`, Fear moves the monsters on `HauntMapScene`, either seat can be a bot or online.
+`Night.ts` rules are shared with the Virus's night. Run `node .check-haunt.mjs`, `.check-night.mjs` and `.verify-fear-kit.mjs <part>`. Details: `docs/claude/fear.md`.
+
+### Football (the Hub's pitch) and the isles' secret bosses
+
+- Football: 3v3, people or bots, `src/football/`, `hub.mode === 'ball'`. The ball is the arena's `npc`, so damage, slows and stuns reach it as they would a foe; a kit that
+  stuns through its own field needs it in `BallKit.settle`. Run `.verify-football.mjs`. Details: `docs/claude/football.md`.
+- Secret bosses share `src/boss/secret/SecretBoss.ts` (arena, `secret` scene data) and `isles/world/SecretSpots.ts` (the way in). Glass: side-on parkour in the
+  Dunesea, `src/boss/glass/`, `.verify-glass.mjs`, `docs/claude/glass-boss.md`. Virus: in the Hush Court, behind the first-person night game (`src/night/`, five
+  reusable entities), `src/boss/virus/`, `.verify-virus.mjs`, `.check-night.mjs`, `docs/claude/virus-boss.md`.
+- Adrenaline, Glass and Code come from these as elemental shards (`TROPHY_SHARDS`), for the Hub's shrine.
 
 ### Menu Style
 
@@ -209,6 +247,9 @@ element gate.
 
 `castSkipChance` in difficulty presets causes lower-difficulty NPCs to randomly skip special abilities. `aimOffsetDeg` adds angular error to hitscan calculations.
 
+`KitBot.moveToward` / `stop` are orders that hold until the bot's next decision (`NpcOpponent.kitSteer`). Give neither to leave it to its normal
+footwork; don't end a movement chain with `else b.stop()`, which really stands still. Run `.verify-bot-steering.mjs roster 1/4`.
+
 **Bot synergy contract** (mandatory for every new or reworked element): every kit has internal synergies — casts only worth making because of something else the kit already put on the field (Fear's jumpscare only exists inside its own dark; smoking its own cage traps the target in that dark). Bots must execute these deliberately, not by accident:
 
 - The **kit** computes each opportunity owner-side (a cast position or a "combo is live" read). The kit owns the geometry and upgrade checks; the AI never re-derives either. Reads must be side-effect-free. Registered kits read them directly in `bot()`; legacy kits publish them as `NpcAiState` fields.
@@ -219,12 +260,23 @@ The bot-overhaul roadmap (per-element batch checklist, remaining elements, and h
 
 ArenaScene reacts to certain returned cast IDs in the `npcCastId` block (e.g. `if (npcCastId === 'flame-body')`) to trigger state changes that couldn't happen inside the NPC context method.
 
+### Hunt's beastling (`HuntBeastling.ts`)
+
+A mastered hunter's pup is always out (`HuntPack`, reached only through `PackHost`): sent on SHIFT, ridden in beast form, changed for the match by Blood Scent. A grenade it
+fetches becomes `redGrenades`, thrown free with R. Run `.verify-hunt.mjs <part>`.
+
 ### Mastery abilities (SHIFT)
 
 An element's active mastery ability (at most one, `bindable: true` in `Mastery.ts`) is a sixth ability on **SHIFT**; it never replaces
 R, F or Q, for players or bots. Kits ask `masteryBind(For)('shift') === ID` and read `api.shiftKey`; nothing is saved, `masteryBinds(elementId)`
 answers it. An element with one must not use SHIFT for anything else (Adrenaline sprints on it). Bots play it if the element is in
 `NPC_MASTERY_ELEMENTS`. Run `node .verify-mastery-shift.mjs 1/4` (`BOTS=1` for bots).
+
+### Blast Infuse reads every kit (`src/combat/Infusables.ts`)
+
+Gunpowder's SHIFT can turn any object into a bomb, so `findInfusables` walks every kit's fields for things with a position. A new kit is
+covered without wiring if its records have `x`/`y` and an `until`-style clock or sit in a list; name effect lists `fx`. A shield kept as a
+number needs a case in `shieldsOf`. Run `node .verify-gunpowder.mjs scan <element>`.
 
 ### Fighter & Combat
 
@@ -247,7 +299,8 @@ All mutable state must be reset in `create()` (which runs on every match start).
 ### Ability Tray
 
 Cards print keycap, name and RMB / HOLD / RECAST tags from `src/data/AbilityTags.ts` — keep it current when an
-ability's controls change. Details: `docs/claude/ability-tray.md`.
+ability's controls change, `FORM_TAGS` included for a card a kit renames. An ability that stores charges reports them through
+the kit's `getCharges`. Run `.verify-tray.mjs`. Details: `docs/claude/ability-tray.md`.
 
 ### Data Layer
 

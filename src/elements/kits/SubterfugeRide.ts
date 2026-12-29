@@ -91,6 +91,8 @@ export interface Ride {
   firedAt: number;
   nextShellAt: number;
   ramReadyAt: Map<Fighter, number>;
+  /** When it can next be driven into a safe. */
+  safeRamAt: number;
   lastX: number;
   lastY: number;
   smokeAccum: number;
@@ -118,6 +120,8 @@ export interface RideHost {
   moveAxis(): { x: number; y: number };
   pointer(): { x: number; y: number };
   dealAoe(owner: Owner, x: number, y: number, radius: number, damage: number): void;
+  /** Driven into his own heist's safe. */
+  ramSafe(owner: Owner, x: number, y: number, radius: number, damage: number): void;
   spawnHitFlash(x: number, y: number, color: number): void;
   knock(f: Fighter, vx: number, vy: number, ms: number): void;
   /** False for an online replica, whose owner's machine decides what its ride has taken. */
@@ -192,7 +196,7 @@ export class SubterfugeRides {
       owner, kind, x: px, y: py, heading, vx: 0, vy: 0,
       hp: RIDE_SPECS[kind].hp, ridden: false, steer: 0,
       turret: heading, firedAt: -99999, nextShellAt: 0,
-      ramReadyAt: new Map(), lastX: px, lastY: py, smokeAccum: 0,
+      ramReadyAt: new Map(), safeRamAt: 0, lastX: px, lastY: py, smokeAccum: 0,
     };
     // It was not there, and then it was: tyre smoke and a few notes for whoever was paid off.
     const fx = this.host.fx(owner);
@@ -379,6 +383,11 @@ export class SubterfugeRides {
     if (speed < RAM_MIN_SPEED && r.kind !== 'tank') return;
     if (r.kind === 'tank' && speed < 40) return;
     const spec = RIDE_SPECS[r.kind];
+    if (time >= r.safeRamAt) {
+      r.safeRamAt = time + RAM_CD_MS;
+      this.host.ramSafe(r.owner, r.x, r.y, spec.radius, r.kind === 'tank'
+        ? RAM_TANK_DMG : Math.round(RAM_BASE_DMG + RAM_SPEED_DMG * Math.min(1.2, speed / RAM_REF_SPEED)));
+    }
     for (const foe of this.host.foes(r.owner)) {
       if (!foe.active || foe.hp <= 0) continue;
       if (Phaser.Math.Distance.Between(r.x, r.y, foe.x, foe.y) > spec.radius + 16) continue;

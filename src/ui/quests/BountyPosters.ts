@@ -4,13 +4,13 @@ import { bountyDifficulty } from '../../data/Encounters';
 import { MEGA_COST } from '../../data/MutationTree';
 import { bountyBlock } from '../../quests/BountyFoes';
 import { getGiver } from '../../quests/QuestData';
-import type { GiverId, Quest, QuestBounty } from '../../quests/QuestTypes';
+import type { LineId, Quest, QuestBounty } from '../../quests/QuestTypes';
 import { Sfx } from '../../audio';
 import { fillDiamond } from '../Shapes';
 import { ElementPortrait } from '../ElementPortrait';
 import { DEPTH, FONT_DISPLAY, FONT_UI, hex, mix } from '../Theme';
 
-type Wanted = { giver: GiverId; quest: Quest; bounty: QuestBounty };
+type Wanted = { giver: LineId; quest: Quest; bounty: QuestBounty };
 
 const PAPER = 0xe2cfa2, INK = 0x3a2412;
 
@@ -79,9 +79,9 @@ export function drawBountyPosters(
     g.once(Phaser.GameObjects.Events.DESTROY, () => portrait.destroy());
     const name = text(top + 190, (bounty.mirror ? 'Yourself' : bounty.name).toUpperCase(), 17, hex(INK));
     for (let s = 17; s > 11 && name.height > 26; s--) name.setFontSize(s);
-    text(top + 213, `${bounty.mega ? '☣ MEGA ' : ''}${el?.name ?? ''}`, 12, bounty.mega ? '#8a1a10' : '#6a4a22');
+    text(top + 213, `${bounty.mega ? '☣ MEGA ' : ''}${el?.name ?? ''}${bounty.pair ? ` + ${findElementDef(bounty.pair.second)?.name}` : ''}`, 12, bounty.mega ? '#8a1a10' : '#6a4a22');
     text(top + 252, bounty.mirror ? 'Your build, Nightmare' : `Mutation ${bounty.level + (bounty.mega?.length ?? 0) * MEGA_COST}`, 12, '#5a3a18', false);
-    text(top + 282, block ?? `${who.name}: ${quest.name}`, 11, block ? '#8a1a10' : '#6a4a22', false);
+    text(top + 282, block ?? (bounty.pair ? `2V2, with ${findElementDef(bounty.pair.ally)?.name} beside you` : `${who.name}: ${quest.name}`), 11, block ? '#8a1a10' : '#6a4a22', false);
 
     const hit = scene.add.rectangle(x, y, w, h, 0xffffff, 0).setDepth(DEPTH.content + 3).setInteractive({ useHandCursor: !block });
     hit.on('pointerover', () => { if (block) return; paint(true); portrait.poke('flex'); Sfx.play('ui-hover'); });

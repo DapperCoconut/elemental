@@ -2,7 +2,7 @@
 
 <!-- Moved out of CLAUDE.md to keep it short; CLAUDE.md links here. -->
 
-The workshop menus are drawn rooms with a character in them, not plates of text: the Shop (Gold behind the counter, wares standing on shelves, hanging arrow signs to page, a floor vent down to the boss door), the Lab and the Disgraced Lab (Venom, the same one who runs the quest stall — the King's is a ghost of him — pouring vials into a flask that explodes on a bad mix), the Vault (a keeper at his lectern), the Entanglement Lab, the trophy hall and the campaign kit bag. They share:
+The workshop menus are drawn rooms with a character in them, not plates of text: the Shop (Gold behind the counter, wares standing on shelves, hanging arrow signs to page), the Lab and the Disgraced Lab (whoever `benchKeeper()` says runs the quest stall, Venom to begin with; the Disgraced Lab's is a ghost of Venom; pouring vials into a flask that explodes on a bad mix), the Vault (a keeper at his lectern), the Entanglement Lab, the trophy hall and the campaign kit bag. They share:
 
 - `src/ui/Woodwork.ts` — planks, shelves, hanging signs, price tags.
 - `src/ui/SpeechBubble.ts` — the typewriter bubble (non-blocking; `place`, `offsetX/Y`) and `addHoverLabel`.

@@ -575,9 +575,8 @@ export class RomanceKit implements KitModule {
         const d = Math.hypot(t.x - cx, t.y - cy);
         if (d > this.bodyR(t) + BITE_R) continue;
         hitT = t;
-        // Cupid and Chocolatier go by how far off centre its line runs, not where it first touched (nearly always the rim).
-        off = this.focus(owner, 'cupid') || this.focus(owner, 'chocolatier')
-          ? Math.abs((t.x - b.x) * b.vy - (t.y - b.y) * b.vx) / BITE_SPEED : d;
+        // How far off centre its line runs, not where it first touched: that is nearly always the rim.
+        off = Math.abs((t.x - b.x) * b.vy - (t.y - b.y) * b.vx) / BITE_SPEED;
         break;
       }
       if (hitT) {

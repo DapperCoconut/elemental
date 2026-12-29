@@ -7,8 +7,8 @@ import { allSelectableElements, findElementDef } from '../data/ElementRoster';
 import { getElementProfile } from '../data/ElementProfiles';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addButton, addCurrencyMenu, addModal, addWell, fillDiamond, fillNotchedGradient, strokeNotched,
-  drawGlow, drawOrnateRule, drawKeyCap, addElementCrest, addBackButton,
+  addButton, addCurrencyMenu, addModal, addWell, fillDiamond,
+  drawKeyCap, addElementCrest, addBackButton,
 } from '../ui';
 import { drawItem, itemKindFor, ItemKind } from '../ui/ItemArt';
 import { addHangingSign, drawPlank, drawShelf, drawPriceTag, WOOD } from '../ui/Woodwork';
@@ -44,9 +44,6 @@ const LAB_UPGRADES: { level: number; name: string; description: string; kind: It
 
 /** Which currency a shelf trades in. */
 type Currency = 'shards' | 'corrupt';
-
-/** The door's near-black violet — corrupt pushed most of the way to the void. */
-const DOOR_ACCENT = mix(C.corrupt, 0x000000, 0.55);
 
 /** One thing standing on a shelf. */
 interface ShopItem {
@@ -89,8 +86,8 @@ interface ShopPage {
   shelves: Shelf[];
 }
 
-/** Scene data: which page, whether we are down in the vent, and a line the keeper should open with. */
-interface ShopInit { page?: number; vent?: boolean; say?: string[] }
+/** Scene data: which page, and a line the keeper should open with. */
+interface ShopInit { page?: number; say?: string[] }
 
 const FLOOR_Y = 500;
 const SHELF_X = 58;
@@ -101,7 +98,6 @@ const ITEM_S = 24;
 
 export class ShopScene extends Phaser.Scene {
   private currentPage = 0;
-  private inVent = false;
   private openingLine: string[] | null = null;
   private pages: ShopPage[] = [];
   private purse!: { refresh: () => void };
@@ -119,7 +115,6 @@ export class ShopScene extends Phaser.Scene {
 
   init(data: ShopInit): void {
     this.currentPage = data?.page ?? 0;
-    this.inVent = !!data?.vent;
     this.openingLine = data?.say ?? null;
     this.detailObjects = [];
     this.wares = [];
@@ -138,14 +133,8 @@ export class ShopScene extends Phaser.Scene {
     const back = () => this.scene.start('TitleScene');
     this.input.keyboard!.on('keydown-ESC', () => {
       if (this.detailObjects.length > 0) this.closeDetail();
-      else if (this.inVent) this.climbOut();
       else back();
     });
-
-    if (this.inVent) {
-      this.buildVentPage(width, height);
-      return;
-    }
 
     const page = this.pages[this.currentPage];
     this.paintInterior(width, height);
@@ -157,7 +146,6 @@ export class ShopScene extends Phaser.Scene {
 
     page.shelves.forEach((shelf, i) => this.buildShelf(shelf, SHELF_YS[i], i));
 
-    this.buildVent();
     this.maybeDrawScrewdriver();
 
     // The keeper, and his opening line — a quote on whatever just happened, or the stock.
@@ -787,179 +775,5 @@ export class ShopScene extends Phaser.Scene {
       fontSize: 17, depth: DEPTH.modalContent, onClick: () => this.closeDetail(),
     }).container);
     this.bubble?.say(['Not stock. Not for sale. Keep it.']);
-  }
-
-  // ── The vent ───────────────────────────────────────────────────────
-
-  /**
-   * An iron grate in the floorboards at the far left. Nothing marks it. It opens onto the
-   * crawlspace under the shop, and the door down there.
-   */
-  private buildVent(): void {
-    const x = 128;
-    const y = 598;
-    const open = PlayerData.isKingDoorOpen();
-    const g = this.add.graphics().setDepth(DEPTH.panel + 1);
-    const paint = (lit: boolean): void => {
-      g.clear();
-      g.fillStyle(0x000000, 0.5); g.fillRect(x - 44, y - 14, 88, 30);
-      // Light through the slats, if the door below is lit.
-      if (open) {
-        g.fillStyle(C.corrupt, lit ? 0.5 : 0.28 + 0.1 * Math.sin(this.elapsed * 3));
-        g.fillRect(x - 40, y - 11, 80, 24);
-      }
-      g.fillStyle(lit ? 0x565566 : 0x3b3a44, 1);
-      g.fillRect(x - 44, y - 14, 88, 4); g.fillRect(x - 44, y + 12, 88, 4);
-      g.fillRect(x - 44, y - 14, 4, 30); g.fillRect(x + 40, y - 14, 4, 30);
-      for (let i = 0; i < 7; i++) g.fillRect(x - 36 + i * 11, y - 10, 4, 22);
-      g.fillStyle(0x7a7a8c, 0.8);
-      g.fillRect(x - 44, y - 14, 88, 1);
-      for (const [sx, sy] of [[x - 40, y - 10], [x + 40, y - 10], [x - 40, y + 12], [x + 40, y + 12]]) {
-        g.fillStyle(0x7a7a8c, 1); g.fillCircle(sx, sy, 1.6);
-      }
-    };
-    paint(false);
-    if (open) this.wares.push({ paint: () => paint(false) });
-    const hit = this.add.rectangle(x, y, 88, 30, 0xffffff, 0).setDepth(DEPTH.content + 3).setInteractive({ useHandCursor: true });
-    hit.on('pointerover', () => paint(true));
-    hit.on('pointerout', () => paint(false));
-    hit.on('pointerdown', () => {
-      Sfx.play('ui-open');
-      this.bubble?.hide();
-      this.cameras.main.fade(300, 0, 0, 0);
-      this.time.delayedCall(320, () => this.scene.restart({ page: this.currentPage, vent: true } as ShopInit));
-    });
-  }
-
-  private climbOut(): void {
-    this.cameras.main.fade(220, 0, 0, 0);
-    this.time.delayedCall(240, () => this.scene.restart({ page: this.currentPage } as ShopInit));
-  }
-
-  /**
-   * The crawlspace under the shop.
-   *
-   * Nothing here is sold. The page holds one thing: a slab of a door set into the far wall,
-   * sealed until enough elements have been fused to be worth what is behind it. Locked, it is
-   * stone-dead and the counter is the only tell; open, the seams light and the whole frame
-   * breathes.
-   */
-  private buildVentPage(width: number, height: number): void {
-    const cx = width / 2;
-    const open = PlayerData.isKingDoorOpen();
-    const kingDown = PlayerData.isKingDefeated();
-    const cy = height / 2 + 6;
-
-    // Underfloor: joists overhead, dirt, the void past the door.
-    const bg = this.add.graphics().setDepth(DEPTH.backdrop);
-    bg.fillStyle(0x07050a, 1); bg.fillRect(0, 0, width, height);
-    for (let i = 0; i < 9; i++) drawPlank(bg, i * 112 - 20, -6, 26, 70, { seed: i, vertical: true, lit: -0.5 });
-    drawPlank(bg, -4, 58, width + 8, 12, { seed: 9, lit: -0.4 });
-    for (let i = 0; i < 40; i++) {
-      const h = Math.sin(i * 127.1) * 43758.5453;
-      const px = (h - Math.floor(h)) * width;
-      bg.fillStyle(0x2a2320, 0.6); bg.fillEllipse(px, height - 20 - (i % 5) * 6, 14 + (i % 4) * 6, 4);
-    }
-    for (let k = 0; k < 22; k++) { bg.fillStyle(0x000000, 0.05); bg.fillRect(0, k * 6, width, 6); bg.fillRect(0, 0, k * 6, height); bg.fillRect(width - k * 6, 0, k * 6, height); }
-    this.cameras.main.fadeIn(360, 0, 0, 0);
-
-    const dw = 168;
-    const dh = 268;
-    const left = cx - dw / 2;
-    const top = cy - dh / 2;
-    const g = this.add.graphics().setDepth(DEPTH.panel);
-
-    // Stepped stone arch, so the door sits *in* something.
-    for (let i = 3; i >= 1; i--) {
-      const o = i * 13;
-      fillNotchedGradient(g, left - o, top - o, dw + o * 2, dh + o,
-        mix(C.plate, DOOR_ACCENT, 0.10 - i * 0.02), mix(C.void_, DOOR_ACCENT, 0.05), 1, 16 + o, [true, true, false, false], 10);
-      strokeNotched(g, left - o, top - o, dw + o * 2, dh + o, mix(C.line, DOOR_ACCENT, 0.35), 0.5, 1, 16 + o, [true, true, false, false]);
-    }
-    const slabTop = open ? mix(DOOR_ACCENT, 0x000000, 0.25) : mix(C.plate, 0x000000, 0.55);
-    const slabBot = mix(C.void_, DOOR_ACCENT, open ? 0.12 : 0.03);
-    fillNotchedGradient(g, left, top, dw, dh, slabTop, slabBot, 1, 16, [true, true, false, false], 22);
-    strokeNotched(g, left, top, dw, dh, open ? mix(C.corrupt, 0xffffff, 0.25) : C.line, open ? 0.9 : 0.5, 2, 16, [true, true, false, false]);
-    for (const by of [top + 52, top + 134, top + 216]) {
-      g.fillStyle(mix(C.void_, DOOR_ACCENT, open ? 0.22 : 0.06), 1); g.fillRect(left + 4, by, dw - 8, 13);
-      g.lineStyle(1, open ? mix(C.corrupt, 0xffffff, 0.3) : C.line, open ? 0.6 : 0.35); g.strokeRect(left + 4, by, dw - 8, 13);
-      for (const rx of [left + 16, left + dw - 16]) fillDiamond(g, rx, by + 6.5, 3.5, open ? mix(C.corrupt, 0xffffff, 0.5) : C.line, open ? 0.9 : 0.5);
-    }
-    g.lineStyle(1, open ? mix(C.corrupt, 0xffffff, 0.4) : C.lineSoft, open ? 0.55 : 0.4);
-    g.beginPath(); g.moveTo(cx, top + 18); g.lineTo(cx, top + dh); g.strokePath();
-    g.lineStyle(4, open ? mix(C.corrupt, 0x000000, 0.2) : mix(C.line, 0x000000, 0.2), 1); g.strokeCircle(cx, top + 178, 17);
-    g.lineStyle(2, open ? mix(C.corrupt, 0xffffff, 0.45) : C.line, open ? 0.85 : 0.45); g.strokeCircle(cx, top + 178, 17);
-    // The broken crown in the lintel — the same motif the King wears.
-    const sigilY = top + 24;
-    const crownColor = open ? mix(C.corrupt, 0xffffff, 0.55) : mix(C.line, 0x000000, 0.15);
-    g.lineStyle(2, crownColor, open ? 0.95 : 0.45);
-    g.beginPath();
-    g.moveTo(cx - 30, sigilY + 10); g.lineTo(cx - 30, sigilY - 4); g.lineTo(cx - 15, sigilY + 4); g.lineTo(cx, sigilY - 9);
-    g.lineTo(cx + 15, sigilY + 4); g.lineTo(cx + 30, sigilY - 4); g.lineTo(cx + 30, sigilY + 10);
-    g.strokePath();
-    g.lineStyle(2, crownColor, open ? 0.6 : 0.3);
-    g.beginPath(); g.moveTo(cx + 30, sigilY + 10); g.lineTo(cx + 20, sigilY + 14); g.strokePath();
-
-    if (open) {
-      const lightG = this.add.graphics().setDepth(DEPTH.panel + 1);
-      drawGlow(lightG, left, top, dw, dh, C.corrupt, 0.6, 6, 4, 16, [true, true, false, false]);
-      for (let k = 5; k >= 1; k--) { lightG.fillStyle(C.corrupt, 0.05); lightG.fillCircle(cx, sigilY, 12 + k * 7); }
-      for (let i = 0; i < 8; i++) { lightG.fillStyle(C.corrupt, 0.10 - i * 0.011); lightG.fillRect(left - i * 4, top + dh + i * 2, dw + i * 8, 3); }
-      this.tweens.add({ targets: lightG, alpha: { from: 0.55, to: 1 }, duration: 2200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    }
-
-    const ruleG = this.add.graphics().setDepth(DEPTH.content);
-    drawOrnateRule(ruleG, cx, cy - dh / 2 - 58, 190, open ? C.corrupt : C.line, open ? 0.7 : 0.4);
-    this.add.text(cx, cy - dh / 2 - 84, open ? 'IT IS OPEN' : 'SOMETHING IS SEALED HERE', {
-      fontSize: '13px', fontFamily: FONT_DISPLAY, color: open ? hex(mix(C.corrupt, 0xffffff, 0.55)) : T.faint, letterSpacing: 4,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    addButton(this, {
-      x: 90, y: 36, w: 130, h: 34, label: 'CLIMB OUT', icon: '▲', accent: C.steel, variant: 'quiet', fontSize: 12, cut: 8,
-      onClick: () => this.climbOut(),
-    });
-
-    const footY = cy + dh / 2 + 34;
-    if (!open) {
-      this.add.text(cx, footY, `${PlayerData.getFusedElementCount()} / ${PlayerData.KING_FUSION_REQUIREMENT}  ELEMENTS FUSED`, {
-        fontSize: '15px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 3,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.add.text(cx, footY + 24, 'Fuse elements in the LAB. It will know when you are ready.', {
-        fontSize: '11px', fontFamily: FONT_UI, color: T.ghost,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      return;
-    }
-
-    this.add.text(cx, footY, kingDown ? '👑  THE DISGRACED KING' : '👑  ? ? ?', {
-      fontSize: '16px', fontFamily: FONT_DISPLAY, color: hex(mix(C.corrupt, 0xffffff, 0.6)), letterSpacing: 3,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    const enter = (hard: boolean) => {
-      this.cameras.main.shake(hard ? 420 : 260, hard ? 0.011 : 0.006);
-      this.cameras.main.fade(320, 0, 0, 0);
-      this.time.delayedCall(340, () => this.scene.start('MenuScene', { mode: 'boss', hard }));
-    };
-
-    // The second way through: once the King is down and every Lab fusion has been found,
-    // there is a hole under the door as well as a door.
-    const devourerReady = PlayerData.isDevourerUnlocked();
-    const devourerShown = kingDown;
-    addButton(this, {
-      x: cx, y: footY + (devourerShown ? 34 : 40), w: 260, h: 46, label: 'ENTER', icon: '🚪',
-      sublabel: kingDown ? 'He waits for you again' : 'You do not know what is inside',
-      accent: C.corrupt, variant: 'solid', fontSize: 18, cut: 12, onClick: () => enter(false),
-    }).pulse();
-    if (devourerShown) {
-      const beaten = PlayerData.isDevourerDefeated();
-      const hardBtn = addButton(this, {
-        x: cx, y: footY + 90, w: 300, h: 46,
-        label: devourerReady ? 'GO DOWN' : 'SOMETHING IS UNDER IT', icon: devourerReady ? '🕳' : '🔒',
-        sublabel: devourerReady ? (beaten ? 'The Devourer of Kings — again' : 'The Devourer of Kings — no heals') : `${PlayerData.getFusedElementCount()} / ${PlayerData.DEVOURER_FUSION_REQUIREMENT} elements fused`,
-        accent: C.blood, variant: devourerReady ? 'solid' : 'quiet', fontSize: 17, cut: 12,
-        onClick: () => { if (devourerReady) enter(true); },
-      });
-      if (devourerReady) hardBtn.pulse();
-    }
-    this.add.rectangle(cx, cy, dw, dh, 0xffffff, 0).setDepth(DEPTH.content + 2).setInteractive({ useHandCursor: true }).on('pointerdown', () => enter(false));
   }
 }

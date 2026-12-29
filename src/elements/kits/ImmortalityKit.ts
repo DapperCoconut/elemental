@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { type Fighter, type DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
@@ -1880,6 +1881,13 @@ export class ImmortalityKit implements KitModule {
       if (s.abyss) { s.abyss = null; return ['Abyssal Martyrdom']; }
     }
     return [];
+  }
+
+  getCharges(abilityId: string, time: number): AbilityCharges | null {
+    if (abilityId !== IMM_ID.click || !this.isImm('player')) return null;
+    const s = this.side('player');
+    if (s.champ?.host !== 'gun') return null;
+    return { have: s.ammo, max: s.champ.ammoMax, reload: time < s.reloadUntil ? 1 - (s.reloadUntil - time) / GN.reloadMs : undefined };
   }
 
   getBarRatio(abilityId: string, time: number): number | null {

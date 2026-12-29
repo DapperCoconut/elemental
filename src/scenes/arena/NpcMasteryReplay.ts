@@ -183,10 +183,12 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     if (arena.npcElement.id === 'water') arena.waterKit.replayNet(enhId);
     return;
   }
+  // Hunt: the beastling sent, called back, changed by blood, and the red grenade it fetched.
+  if (enhId.startsWith('beastling')) {
+    if (arena.npcElement.id === 'hunt') arena.huntKit.replayNet(enhId, tx, ty);
+    return;
+  }
   switch (enhId) {
-    case 'beastling':
-      if (arena.npcElement.id === 'hunt') arena.huntKit.doNpcBeastling();
-      break;
     case 'heatwave':
       if (arena.npcElement.id === 'fire') arena.fireKit.doNpcHeatwave(tx, ty);
       break;
@@ -264,6 +266,11 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     case 'echo-bloom':
       if (arena.npcElement.id === 'echo') arena.echoKit.doNpcEchoBloom(tx, ty);
       break;
+    case 'echo-whip':
+    case 'echo-claws':
+    case 'echo-fold':
+      if (arena.npcElement.id === 'echo') arena.echoKit.replayHunt(enhId, tx, ty);
+      break;
     case 'echo-bloom-shot':
       if (arena.npcElement.id === 'echo') arena.echoKit.doNpcBloomShot(tx, ty);
       break;
@@ -275,13 +282,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
       break;
     case 'killer-kebab':
       if (arena.npcElement.id === 'light') arena.lightKit.doNpcKillerKebab();
-      break;
-    case 'unstable-orbital':
-      if (arena.npcElement.id === 'plasma') arena.plasmaKit.doNpcUnstableOrbital();
-      break;
-    // Plasma: recasting R halts a current mid-flight — a press that never touches a cooldown.
-    case 'plasma-current-halt':
-      if (arena.npcElement.id === 'plasma') arena.plasmaKit.doNpcHaltCurrents();
       break;
     case 'atom-nhilego':
       if (arena.npcElement.id === 'rubber') arena.rubberKit.doNpcAtomNhilego();

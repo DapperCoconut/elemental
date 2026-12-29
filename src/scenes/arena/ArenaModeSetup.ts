@@ -1,4 +1,4 @@
-// Match-start setup of the mode kits — Invasion, the Disgraced King, World Sovereigns, Reality,
+// Match-start setup of the mode kits — Invasion, Venom the boss, World Sovereigns, Reality,
 // and the standing arena rules (campaign formats, gimmicks, secret modes) — split out of create().
 
 import Phaser from 'phaser';
@@ -7,12 +7,14 @@ import { Fighter } from '../../entities/Fighter';
 import { Husk } from '../../invasion/Husk';
 import { InvasionKit, InvasionArenaApi, getInvasionDifficulty } from '../../invasion/InvasionKit';
 import { InvasionCoopKit, InvasionCoopArenaApi } from '../../invasion/InvasionCoopKit';
-import { DisgracedKingKit, DisgracedKingArenaApi } from '../../boss/DisgracedKingKit';
+import { makeSecretBoss } from '../../boss/secret/SecretBoss';
+import { VenomKit, type VenomArenaApi } from '../../boss/venom/VenomKit';
 import { WorldBossKit, WorldBossArenaApi } from '../../boss/framework/WorldBossKit';
 import { getWorldBossDef } from '../../boss/bosses';
 import { IslesFightKit } from '../../isles/fight/IslesFightKit';
 import { SecretMapKit, SecretMapArenaApi } from '../../elements/kits/SecretMapKit';
 import { DuoKit, DuoArenaApi } from '../../elements/kits/DuoKit';
+import { PairKit } from '../../elements/kits/PairKit';
 import { isPledgeFight } from '../../data/FightFormats';
 import { RealityDungeonKit, RealityDungeonArenaApi } from '../../reality/RealityDungeonKit';
 import { RealityBossKit, RealityBossArenaApi } from '../../reality/RealityBossKit';
@@ -21,6 +23,7 @@ import { waterElement } from '../../elements/water';
 import { shotsNear } from '../../combat/ShotHandles';
 import { HubArenaKit } from '../../hub/HubArenaKit';
 import { LegendsKit } from '../../legends/LegendsKit';
+import { GuideKit } from '../../guide/GuideKit';
 import { AnomalyKit } from '../../elements/kits/AnomalyKit';
 // Registers the sky's own boss with the resolver.
 import '../../legends/Zodiac';
@@ -151,15 +154,14 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
     });
   }
 
-  // ── Disgraced King setup ───────────────────────────────────────
+  // ── Venom setup ────────────────────────────────────────────────
   // Sits after the npc is built, since the fight takes that body over.
   if (arena.isBossFight) {
     if (!arena.bossKit) {
-      const bossApi: DisgracedKingArenaApi = {
+      const bossApi: VenomArenaApi = {
         get scene() { return arena as Phaser.Scene; },
         get player() { return arena.player; },
         get npc() { return arena.npc; },
-        get enemies() { return arena.enemies; },
         get width() { return arena.scale.width; },
         get height() { return arena.scale.height; },
         addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
@@ -167,22 +169,42 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
           arena.enemies = arena.enemies.filter((e) => e !== f);
           arena.enemyGroup.remove(f, false, false);
         },
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
         spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
         bossVictory: (outcome) => {
-          // Hard mode's ending decides which element is granted; the kit has
+          // The hard ending decides which element is granted; the kit has
           // already written the unlock, this only carries it to the results.
           arena.bossOutcome = outcome ?? null;
           arena.endGame(true);
         },
         setPointerLatched: (latched) => { arena.pointerInputLatched = latched; },
       };
-      arena.bossKit = new DisgracedKingKit(bossApi);
+      arena.bossKit = new VenomKit(bossApi);
     }
-    // A tag-team switch hands the fight on: the King resumes on the body, at
-    // the health, and with the set piece the element that just fell left him.
+    // A tag-team switch hands the fight on: he resumes in the body, at the
+    // health, and with the elements the one that just fell left him.
     arena.bossKit.reset(arena.isBossHard, arena.tagTeam?.bossResume ?? null);
+  }
+
+  // ── The campaign's secret bosses ───────────────────────────────
+  arena.secretBoss?.close();
+  arena.secretBoss = null;
+  if (arena.secretRun) {
+    const boss = arena.secretBoss = makeSecretBoss(arena.secretRun.id, {
+      get scene() { return arena as Phaser.Scene; },
+      get player() { return arena.player; },
+      get npc() { return arena.npc; },
+      get element() { return arena.npcElement; },
+      get width() { return arena.scale.width; },
+      get height() { return arena.scale.height; },
+      get keys() { return arena.secretKeys(); },
+      gameEnded: () => arena.gameEnded,
+      addEnemy: (f) => arena.addMapEnemy(f),
+      removeEnemy: (f) => arena.removeMapEnemy(f),
+      victory: () => arena.endGame(true),
+      defeat: () => arena.endGame(false),
+      kit: (id) => arena.kits.get(id),
+    });
+    arena.events.once('shutdown', () => { boss.close(); if (arena.secretBoss === boss) arena.secretBoss = null; });
   }
 
   // ── World Sovereign setup ──────────────────────────────────────
@@ -309,7 +331,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
     }
     arena.islesKit.reset(arena.isles);
 
-    // ── The Hub: its cave and its coliseum ───────────────────────
+    // ── The Hub: its cave, its boss and its pitch ────────────────
     arena.hubKit ??= new HubArenaKit({
       get scene() { return arena as Phaser.Scene; },
       get player() { return arena.player; },
@@ -320,6 +342,8 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       leave: (back) => { if (arena.gameEnded) return; arena.gameEnded = true; arena.scene.start('HubScene', back); },
       kit: (id) => arena.kits.get(id),
       get sub() { return arena.subterfugeKit; },
+      npcSpeed: () => arena.npcSpeedMult,
+      npcHeld: () => arena.npcLocked,
       get keys() { return { space: arena.spaceKey, e: arena.eKey, q: arena.qKey }; },
       addEnemy: (f) => arena.addMapEnemy(f),
       removeEnemy: (f) => arena.removeMapEnemy(f),
@@ -406,6 +430,29 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       });
     }
 
+    // ── 2V2 ──────────────────────────────────────────────────────
+    arena.pairKit ??= new PairKit({
+      get scene() { return arena as Phaser.Scene; },
+      get player() { return arena.player as Fighter; },
+      get npc() { return arena.npc; },
+      get projectiles() { return arena.projectiles; },
+      addEnemy: (f) => arena.addMapEnemy(f),
+      removeEnemy: (f) => arena.removeMapEnemy(f),
+      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
+      spawnDamageNumber: (x, y, n) => arena.spawnDamageNumber(x, y, n),
+      clearNpc: () => {
+        arena.revertFormsOn(arena.npc);
+        arena.kits.cancelCharges(arena.npc);
+        arena.purgeSummonsInCircle(arena.scale.width / 2, arena.scale.height / 2, 2000, 'player');
+      },
+      win: () => arena.endGame(true),
+    });
+    arena.pairKit.reset(data.pair ?? null, difficultyConfig, cy);
+
+    // ── The guided first fight ────────────────────────────────────
+    arena.guideKit?.destroy();
+    arena.guideKit = data.guide ? new GuideKit(arena) : null;
+
     // ── Anomalies: a rune in the wall of a plain bot duel ─────────
     arena.anomalyKit ??= new AnomalyKit({
       get scene() { return arena as Phaser.Scene; },
@@ -430,7 +477,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       win: () => arena.endGame(true),
     });
     arena.anomalyKit.reset(!arena.isOnline && !arena.isInvasion && !arena.isBossFight && !arena.worldBossId && !arena.reality && !arena.isles
-      && !arena.legends && !arena.rankedSeries && !arena.hub && !arena.secretMode && !data.secretMap && !arena.secretTag && !arena.tagTeam && !data.stabilize);
+      && !arena.legends && !arena.rankedSeries && !arena.hub && !arena.secretRun && !arena.secretMode && !data.secretMap && !arena.secretTag && !arena.tagTeam && !data.stabilize && !data.pair && !data.guide);
 
     // A tag-team enemy carries its wounds across the player's element swap. A boss does
     // too, but through its own kit — its HP is a per-phase pool, not one bar.

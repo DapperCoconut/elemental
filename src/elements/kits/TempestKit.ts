@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
@@ -2299,6 +2300,13 @@ export class TempestKit {
   }
   getNpcSpeedMult(): number {
     return (this.sides.npc.airborne ? AIR_SPEED_MULT : 1) * (this.slowed.has(this.api.npc) ? PUDDLE_SLOW : 1);
+  }
+
+  getCharges(abilityId: string): AbilityCharges | null {
+    if (abilityId !== 'tempest-gale') return null;
+    const s = this.sides.player;
+    const max = this.maxCharges('player');
+    return s.charges < 0 || s.charges >= max ? { have: max, max } : { have: s.charges, max, next: s.walked / this.rechargeDist('player') };
   }
 
   getBarRatio(abilityId: string, time: number): number {

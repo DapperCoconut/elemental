@@ -7,7 +7,7 @@ import { Ability } from './Ability';
 const crunch: Ability = {
   id: 'math-crunch',
   name: 'Crunch the Numbers',
-  description: 'A sum is always up on the slate over your head. Type the answer on the number keys and a pillar of math joins the ring circling your cursor (up to 5) — a wrong answer just wipes the slate. Click and every pillar stops where it is and launches through the point you clicked: 16 dmg each, heavy knockback.',
+  description: 'A sum is always up on the slate over your head. Type the answer on the number keys and a pillar of math joins the clump circling your cursor (up to 5) — a wrong answer just wipes the slate. Click and the whole clump flies through the point you clicked: 16 dmg each, and a heavy push in the direction they fly, so pick your moment.',
   displayKey: 'Click',
   cooldown: 450,
   cast(ctx) { ctx.mathCrunch(ctx.targetX, ctx.targetY); },

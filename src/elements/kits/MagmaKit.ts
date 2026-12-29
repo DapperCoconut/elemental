@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
@@ -402,7 +403,6 @@ export interface MagmaArenaApi {
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
   /** The tray card showing this ability, if there is one — the click's charge pips sit on it. */
-  barFor(abilityId: string): { fill: Phaser.GameObjects.Rectangle; maxWidth: number } | undefined;
 }
 
 // ── MagmaKit ─────────────────────────────────────────────────────────────────
@@ -428,7 +428,6 @@ export class MagmaKit {
   /** What is in hand or on a body: guns, the tankard, numbness, cores and their gauges. */
   private toolGfx: Phaser.GameObjects.Graphics | null = null;
   /** The click card's charge pips and cell divider, on the ability tray. */
-  private trayGfx: Phaser.GameObjects.Graphics | null = null;
   private vizT = 0;
 
   // ── Sim ──
@@ -562,7 +561,6 @@ export class MagmaKit {
     this.hullGfx?.destroy(); this.hullGfx = null;
     this.objGfx?.destroy(); this.objGfx = null;
     this.toolGfx?.destroy(); this.toolGfx = null;
-    this.trayGfx?.destroy(); this.trayGfx = null;
   }
 
   // ── Input ──────────────────────────────────────────────────────────────────
@@ -1480,7 +1478,6 @@ export class MagmaKit {
     this.paintHull(time);
     this.paintObjects(time);
     this.paintTools(time);
-    this.paintTray(playerIs, time);
     this.pushStatuses(playerIs, time);
   }
 
@@ -1898,61 +1895,13 @@ export class MagmaKit {
 
   // ── Ability tray ───────────────────────────────────────────────────────────
 
-  /**
-   * The click card holds two shots, so it is drawn as two cells: a divider down the middle of
-   * the fill, and one pip per shot in the corner — lit while held, filling as a pie while it
-   * reloads. With the flintlocks out the same two pips count the rounds left in them.
-   */
-  private paintTray(playerIs: boolean, time: number): void {
-    const card = playerIs ? this.api.barFor('magma-blunder') : undefined;
-    if (!card || !card.fill.visible) { this.trayGfx?.clear(); return; }
-    if (!this.trayGfx) this.trayGfx = this.api.scene.add.graphics().setDepth(24);
-    const g = this.trayGfx;
-    g.clear();
-    g.setAlpha(card.fill.alpha > 0 ? 1 : 0);
-
+  /** The click's shots: Hotshot's drawn pistols while they last, else the blunderbuss. */
+  getCharges(abilityId: string, time: number): AbilityCharges | null {
+    if (abilityId !== 'magma-blunder') return null;
     const s = this.sides.player;
-    const hot = s.hotRounds > 0;
-    const slots = hot ? HOTSHOT_ROUNDS : this.maxCharges('player');
-    const held = hot ? s.hotRounds : s.blunderCharges;
-    const reload = hot ? 0
-      : Phaser.Math.Clamp(1 - (s.blunderRechargeAt - time) / this.rechargeMs('player'), 0, 1);
-    const left = card.fill.x;
-    const top = card.fill.y - card.fill.height / 2;
-    const lit = this.pcol(hot ? MAG.white : MAG.gold);
-
-    // Cell dividers: the fill crossing one is a whole shot back.
-    for (let i = 1; i < slots; i++) {
-      const dx = Math.round(left + (card.maxWidth * i) / slots);
-      g.fillStyle(0x000000, 0.6);
-      g.fillRect(dx - 1, top + 3, 2, card.fill.height - 6);
-      g.fillStyle(0xffffff, 0.18);
-      g.fillRect(dx + 1, top + 3, 1, card.fill.height - 6);
-    }
-
-    const R = 4;
-    for (let i = 0; i < slots; i++) {
-      const px = left + card.maxWidth - 9 - (slots - 1 - i) * 12;
-      const py = top + 9;
-      g.fillStyle(0x140805, 0.95);
-      g.fillCircle(px, py, R + 1.5);
-      if (i < held) {
-        g.fillStyle(lit, 1);
-        g.fillCircle(px, py, R);
-        g.fillStyle(0xffffff, 0.55);
-        g.fillCircle(px - 1.2, py - 1.2, 1.3);
-      } else if (i === held && reload > 0) {
-        // The one shot on its way back, as a pie filling clockwise from the top.
-        g.fillStyle(lit, 0.5);
-        g.beginPath();
-        g.moveTo(px, py);
-        g.arc(px, py, R, -Math.PI / 2, -Math.PI / 2 + reload * Math.PI * 2, false);
-        g.closePath();
-        g.fillPath();
-      }
-      g.lineStyle(1, lit, i < held ? 1 : 0.55);
-      g.strokeCircle(px, py, R);
-    }
+    if (s.hotRounds > 0) return { have: s.hotRounds, max: HOTSHOT_ROUNDS };
+    const max = this.maxCharges('player');
+    return { have: s.blunderCharges, max, next: s.blunderCharges < max ? Phaser.Math.Clamp(1 - (s.blunderRechargeAt - time) / this.rechargeMs('player'), 0, 1) : 0 };
   }
 
   getBarRatio(abilityId: string, time: number): number {

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { C, T, FONT_DISPLAY, FONT_UI, hex, mix, lighten, darken, tintPlate } from './Theme';
-import type { AbilityTag } from '../data/AbilityTags';
+import type { AbilityCharges, AbilityTag } from '../data/AbilityTags';
 import {
   ALL_CORNERS, fillNotched, fillNotchedGradient, strokeNotched, drawSheen, drawGlow,
   drawCornerBrackets, fillDiamond, fillStar,
@@ -28,6 +28,8 @@ export interface TrayCard {
   /** The card's label as kits write it ("E  Name", "[E] Name") — hidden; the face reads it. */
   lbl?: Phaser.GameObjects.Text;
   face?: AbilityCardFace;
+  /** Stored charges, on an ability that has them: the card is cut into one cell each. */
+  charges?: AbilityCharges | null;
 }
 
 // ── Tray band ─────────────────────────────────────────────────────────
@@ -135,19 +137,42 @@ export function drawAbilityCardPlate(
 
 // ── Ability card text face ────────────────────────────────────────────
 
-/** What the scene knows about the ability on a card: its own name, its tags, whether it is charged. */
+/** What the scene knows about the ability a card is showing: its tags, and whether it is an ultimate paid for in charge. */
 export interface CardFaceInfo {
-  /** The ability's real name. Tags and the ult readout only show while the card says this. */
-  name?: string;
   tags: readonly AbilityTag[];
   ult: boolean;
 }
+
+/** Stored charges: the pips, and the lit edge of a full cell. */
+const CHARGE_COLOR = 0x6dffb8;
 
 const TAG_STYLE: Record<AbilityTag, { label: string; color: number }> = {
   rmb: { label: 'RMB', color: 0x5fd0ff },
   hold: { label: 'HOLD', color: 0xffb84d },
   recast: { label: 'RECAST', color: 0xc58bff },
 };
+
+/** Above this a magazine is printed as a count rather than cut into cells. */
+const MAX_CELLS = 6;
+const isCells = (c: AbilityCharges | null | undefined): c is AbilityCharges => !!c && c.max > 1 && c.max <= MAX_CELLS;
+
+/** The 9px glyph in front of a tag's word, and all there is of it on a crowded card. */
+function drawTagIcon(g: Phaser.GameObjects.Graphics, tag: AbilityTag, cx: number, cy: number, color: number): void {
+  g.fillStyle(color, 1);
+  g.lineStyle(1.25, color, 1);
+  if (tag === 'hold') {
+    // A key pressed onto a bar.
+    g.fillRect(cx - 4, cy + 2, 8, 2);
+    g.fillTriangle(cx - 3, cy - 3, cx + 3, cy - 3, cx, cy + 1);
+  } else if (tag === 'recast') {
+    g.beginPath(); g.arc(cx, cy, 3, -0.6, Math.PI * 1.35, false); g.strokePath();
+    g.fillTriangle(cx + 0.5, cy - 4.5, cx + 0.5, cy + 0.2, cx + 4.5, cy - 2);
+  } else {
+    // A mouse with the right button lit.
+    g.fillRect(cx, cy - 4, 3, 3.5);
+    g.strokeRoundedRect(cx - 3, cy - 4, 6, 8, 2.5);
+  }
+}
 
 const KEY_LABEL = /^\s*\[?(Click|Space|SHIFT|[A-Z0-9])\]?\s+([\s\S]+)$/;
 const KEYCAP = 22;
@@ -156,7 +181,11 @@ const NAME_X = 35;
 /**
  * The words on one ability card: a keycap, the ability's name, and up to three small control
  * tags (RMB / HOLD / RECAST) under it — no description, which is the Codex's job. An ultimate
- * paid for in charge gets one more pill, its charge in percent, turning to READY when it is.
+ * paid for in charge gets one more pill, its charge in percent, turning to READY when it is, and
+ * an ability that stores charges leads the row with a pip each.
+ *
+ * `drawMarks` adds the shapes that say how a key is used without reading anything: a rail along
+ * the foot that fills and stays full (hold), and a loop of arrows round the keycap (recast).
  *
  * Kits still write the card's label as plain text ("E  Name", "[Click] Titan Smash") on a
  * hidden `lbl`; the face re-reads that string whenever it changes, so a form that renames the
@@ -171,6 +200,9 @@ export class AbilityCardFace {
   private lastLabel: string | null = null;
   private lastId = '';
   private lastPct = -1;
+  private charges: AbilityCharges | null = null;
+  private shownName = '';
+  private syncs = 0;
   private keyId = '';
   private shownTags: readonly AbilityTag[] = [];
   private isUlt = false;
@@ -185,9 +217,10 @@ export class AbilityCardFace {
     private readonly accent: number,
     private readonly fallbackKey: string,
     private readonly bound: boolean,
-    private readonly resolve: (abilityId: string) => CardFaceInfo,
+    /** Asked again whenever the card's text changes, with the name now written on it. */
+    private readonly resolve: (abilityId: string, shown: string) => CardFaceInfo,
     depth = 23,
-    /** A half-height card (Splice's split tray): smaller keycap, no tag row — only the ult pill, beside the name. */
+    /** A half-height card (Splice's split tray): smaller keycap, no tag row — only the ult pill or charges, beside the name. */
     private readonly compact = false,
   ) {
     this.cy = y0 + h / 2;
@@ -200,7 +233,7 @@ export class AbilityCardFace {
       fontSize: '11px', fontFamily: FONT_DISPLAY, color: bound ? T.gold : T.bright, letterSpacing: 0.4,
     }).setOrigin(0, 0.5).setDepth(depth);
     this.pills = scene.add.graphics().setDepth(depth);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       this.pillTexts.push(scene.add.text(0, 0, '', {
         fontSize: '8px', fontFamily: FONT_UI, color: T.bright, fontStyle: 'bold', letterSpacing: 0.3,
       }).setOrigin(0, 0.5).setDepth(depth));
@@ -217,32 +250,88 @@ export class AbilityCardFace {
     return this.isUlt && this.lastPct >= 100;
   }
 
-  /** Re-read the label if a kit changed it, and keep the ult readout current. `ratio` is 0–1. */
-  sync(label: string, abilityId: string, ratio: number): void {
-    if (label !== this.lastLabel || abilityId !== this.lastId) {
+  /** Re-read the label if a kit changed it, and keep the ult and charge readouts current. `ratio` is 0–1. */
+  sync(label: string, abilityId: string, ratio: number, charges: AbilityCharges | null = null): void {
+    const c = charges && charges.max > 1 ? charges : null;
+    const was = this.charges;
+    this.charges = c;
+    const resized = c?.max !== was?.max;
+    let stale = resized || c?.have !== was?.have;
+    // An upgrade can be drafted mid-match (City), so the tags are asked for again now and then.
+    const info = ++this.syncs % 30 === 0 ? this.resolve(abilityId, this.shownName) : null;
+    if (resized || info && (info.ult !== this.isUlt || info.tags.join() !== this.shownTags.join()) || label !== this.lastLabel || abilityId !== this.lastId) {
       this.lastLabel = label;
       this.lastId = abilityId;
       const m = KEY_LABEL.exec(label);
       const keyName = m ? m[1] : this.fallbackKey;
       const name = (m ? m[2] : label).trim();
-      const info = this.resolve(abilityId);
-      // A row a form has renamed is not the ability the tags describe.
-      const own = info.name === undefined || info.name === name;
-      this.shownTags = own ? info.tags : [];
-      this.isUlt = own && info.ult;
+      this.shownName = name;
+      const now = this.resolve(abilityId, name);
+      this.shownTags = now.tags;
+      this.isUlt = now.ult;
       this.fitName(name);
       if (keyName !== this.keyId) {
         this.keyId = keyName;
         this.drawKeycap();
       }
-      this.lastPct = -1;
+      stale = true;
     }
     const pct = this.isUlt ? Math.floor(Phaser.Math.Clamp(ratio, 0, 1) * 100 + 0.0001) : -1;
-    if (pct !== this.lastPct) {
+    if (stale || pct !== this.lastPct) {
       const wasReady = this.lastPct >= 100;
       this.lastPct = pct;
       this.layoutPills();
-      if (this.isUlt && wasReady !== pct >= 100) this.drawKeycap();
+      if (wasReady !== pct >= 100) this.drawKeycap();
+    }
+  }
+
+  /** The hold rail and the recast loop, painted under the words by the overlay every frame. */
+  drawMarks(g: Phaser.GameObjects.Graphics, bottom: number, time: number, ready: boolean): void {
+    const alpha = ready ? 1 : 0.45;
+    if (this.shownTags.includes('hold')) {
+      const color = TAG_STYLE.hold.color;
+      const h = this.compact ? 2 : 3;
+      const x = this.x0 + CARD_CUT + 1;
+      const w = this.w - CARD_CUT * 2 - 2;
+      const y = bottom - h - 2;
+      g.fillStyle(0x000000, 0.65);
+      g.fillRect(x - 1, y - 1, w + 2, h + 2);
+      g.fillStyle(color, 0.35 * alpha);
+      g.fillRect(x, y, w, h);
+      // Press, fill, keep holding: the bar runs up and then stays full for a beat.
+      const k = ready ? Math.min(1, ((time % 1800) / 1800) * 1.6) : 0;
+      if (k > 0) {
+        g.fillStyle(color, 0.95);
+        g.fillRect(x, y, w * k, h);
+        g.fillStyle(0xffffff, 0.9);
+        g.fillRect(x + w * k - 2, y, 2, h);
+      }
+    }
+    if (this.shownTags.includes('recast')) {
+      const color = lighten(TAG_STYLE.recast.color, 0.1);
+      const pad = this.compact ? 2 : 3;
+      const cx = this.x0 + 7 + this.capW / 2;
+      const rx = this.capW / 2 + pad;
+      const ry = this.KEYCAP / 2 + pad;
+      const turn = ready ? time * 0.0014 : 0;
+      const at = (a: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(cx + Math.cos(a) * rx, this.cy + Math.sin(a) * ry);
+      for (const from of [turn, turn + Math.PI]) {
+        const arc = Array.from({ length: 11 }, (_, i) => at(from + i * 0.23));
+        g.lineStyle(this.compact ? 3 : 4, 0x000000, 0.55 * alpha);
+        g.strokePoints(arc, false);
+        g.lineStyle(this.compact ? 1.5 : 2, color, alpha);
+        g.strokePoints(arc, false);
+        const tip = at(from + 2.72);
+        const end = arc[arc.length - 1];
+        const dir = Math.atan2(tip.y - end.y, tip.x - end.x);
+        const s = this.compact ? 2.5 : 4;
+        g.fillStyle(color, alpha);
+        g.fillTriangle(
+          end.x + Math.cos(dir) * s * 1.5, end.y + Math.sin(dir) * s * 1.5,
+          end.x + Math.cos(dir + Math.PI / 2) * s, end.y + Math.sin(dir + Math.PI / 2) * s,
+          end.x + Math.cos(dir - Math.PI / 2) * s, end.y + Math.sin(dir - Math.PI / 2) * s,
+        );
+      }
     }
   }
 
@@ -251,8 +340,16 @@ export class AbilityCardFace {
   private get capW(): number { return this.KEYCAP + (this.fallbackKey === 'SHIFT' ? 14 : 0); }
   private get NAME_X(): number { return (this.compact ? 26 : NAME_X) + this.capW - this.KEYCAP; }
 
+  /** Room a compact card keeps at its right end for the one readout beside the name. */
+  private get tailW(): number {
+    if (!this.compact) return 0;
+    if (this.isUlt) return 38;
+    return isCells(this.charges) ? this.charges.max * this.pipGap + 3 : this.charges ? 38 : 0;
+  }
+  private get pipGap(): number { return this.compact ? 6 : 8; }
+
   private fitName(name: string): void {
-    const avail = this.w - this.NAME_X - 7 - (this.compact && this.isUlt ? 38 : 0);
+    const avail = this.w - this.NAME_X - 7 - this.tailW;
     const t = this.name;
     t.setText(name);
     for (const size of this.compact ? [10, 9, 8] : [11, 10, 9]) {
@@ -306,35 +403,57 @@ export class AbilityCardFace {
     if (this.bound) fillStar(g, kx + capW - 1, ky + 1, 3.5, C.gold, 1);
   }
 
-  /** The ult pill (if any) leads, then the control tags, all on one row under the name. */
+  /** Charges and the ult pill (if any) lead, then the control tags, all on one row under the name. */
   private layoutPills(): void {
     const g = this.pills;
     g.clear();
-    const items: Array<{ label: string; color: number; strong?: boolean }> = [];
+    const items: Array<{ label: string; color: number; strong?: boolean; tag?: AbilityTag }> = [];
+    const ch = this.charges;
+    const pips = isCells(ch) ? ch : null;
+    if (ch && !pips) items.push({ label: `${ch.have}/${ch.max}`, color: ch.have > 0 ? CHARGE_COLOR : C.blood });
     if (this.isUlt) {
       items.push(this.lastPct >= 100
         ? { label: 'READY', color: C.gold, strong: true }
         : { label: `${this.lastPct}%`, color: C.gold });
     }
-    if (!this.compact) for (const tag of this.shownTags) items.push(TAG_STYLE[tag]);
+    if (!this.compact) for (const tag of this.shownTags) items.push({ ...TAG_STYLE[tag], tag });
 
     // A card with nothing under its name centres the name in the card. A compact card puts its
     // one pill (the ult charge) at the right end of the name's own row.
-    this.name.setY(items.length && !this.compact ? this.cy - 7 : this.cy);
+    this.name.setY((items.length || pips) && !this.compact ? this.cy - 7 : this.cy);
     const rowY = this.compact ? this.cy : this.cy + 8;
     const right = this.x0 + this.w - 7;
-    let px = this.compact ? right - 36 : this.x0 + this.NAME_X;
+    let px = this.compact ? right - (this.tailW - 2) : this.x0 + this.NAME_X;
+    if (pips) {
+      const r = this.compact ? 2.2 : 3;
+      for (let i = 0; i < pips.max; i++) {
+        const cx = px + r + 1 + i * this.pipGap;
+        const lit = i < pips.have;
+        g.fillStyle(lit ? CHARGE_COLOR : 0x05070c, lit ? 1 : 0.85);
+        g.fillCircle(cx, rowY, r);
+        g.lineStyle(1, lit ? 0xffffff : CHARGE_COLOR, lit ? 0.85 : 0.6);
+        g.strokeCircle(cx, rowY, r);
+      }
+      px += pips.max * this.pipGap + 4;
+    }
+    // Icon and word if the row has room, then the words alone, then the icons alone.
+    const widths = items.map((it, i) => { this.pillTexts[i].setText(it.label); return this.pillTexts[i].width; });
+    const pillW = (i: number, mode: number): number =>
+      !items[i].tag ? widths[i] + 6 : mode === 0 ? widths[i] + 16 : mode === 1 ? widths[i] + 6 : 15;
+    const rowW = (mode: number): number => items.reduce((sum, _, i) => sum + pillW(i, mode) + 3, -3);
+    const mode = [0, 1, 2].find((m) => px + rowW(m) <= right) ?? 2;
     this.pillTexts.forEach((t, i) => {
       const it = items[i];
       if (!it) { t.setText(''); return; }
-      t.setText(it.label);
-      const pw = t.width + 6;
+      const pw = pillW(i, mode);
       if (px + pw > right) { t.setText(''); return; }
       g.fillStyle(it.color, it.strong ? 0.5 : 0.16);
       g.fillRoundedRect(px, rowY - 6, pw, 12, 3);
       g.lineStyle(1, it.color, it.strong ? 1 : 0.7);
       g.strokeRoundedRect(px, rowY - 6, pw, 12, 3);
-      t.setPosition(px + 3, rowY);
+      if (it.tag && mode !== 1) drawTagIcon(g, it.tag, px + 7.5, rowY, lighten(it.color, 0.35));
+      if (it.tag && mode === 2) t.setText('');
+      t.setPosition(px + (it.tag && mode === 0 ? 13 : 3), rowY);
       t.setColor(it.strong ? '#1a1206' : hex(lighten(it.color, 0.35)));
       px += pw + 3;
     });
@@ -351,13 +470,14 @@ export class AbilityCardFace {
 
 // ── Live tray overlay ─────────────────────────────────────────────────
 
-interface CardState { prev: number; readyAt: number }
+interface CardState { prev: number; readyAt: number; have: number }
 
 /**
  * Paints over the live cooldown fills every frame, between the fill and the card text:
  * hatched "recharging" veil over the empty part, a bright leading edge riding the fill,
  * glass highlight, and — once an ability is up — a breathing outline, a periodic sheen sweep
- * and a one-shot flash the moment it comes off cooldown.
+ * and a one-shot flash the moment it comes off cooldown. A card with charges is cut into a cell
+ * each, and flashes for every charge that comes back.
  *
  * It reads `abilityBars` through a getter on purpose: form-swapping elements reassign that
  * array, and hidden rows are skipped because their fills are invisible.
@@ -388,7 +508,7 @@ export class AbilityTrayFx {
       this.drawCard(g, c, i, time);
       if (c.face) {
         const r = c.maxWidth > 0 ? f.width / c.maxWidth : 0;
-        c.face.sync(c.lbl?.text ?? '', c.abilityId ?? '', r);
+        c.face.sync(c.lbl?.text ?? '', c.abilityId ?? '', r, c.charges);
       }
     }
   }
@@ -404,16 +524,20 @@ export class AbilityTrayFx {
     const r = Phaser.Math.Clamp(w > 0 ? f.width / w : 0, 0, 1);
     const col = f.fillColor;
     const frame = c.baseFillColor ?? col;
-    const ready = r >= 0.995;
+    const cells = isCells(c.charges) ? c.charges : null;
+    const full = r >= 0.995;
+    // With a charge in hand the key works, however much of the rest is still coming back.
+    const ready = c.charges ? c.charges.have > 0 && c.charges.reload === undefined : full;
 
     let st = this.state.get(f);
-    if (!st) { st = { prev: r, readyAt: -99999 }; this.state.set(f, st); }
-    if (ready && st.prev < 0.995) st.readyAt = time;
+    if (!st) { st = { prev: r, readyAt: -99999, have: c.charges?.have ?? 0 }; this.state.set(f, st); }
+    if (cells ? cells.have > st.have : full && st.prev < 0.995) st.readyAt = time;
     st.prev = r;
+    st.have = c.charges?.have ?? 0;
 
     const edge = x0 + w * r;
 
-    if (!ready) {
+    if (!full) {
       // Recharging veil with slow-scrolling hatch.
       g.fillStyle(0x000000, 0.3);
       g.fillRect(edge, top, x0 + w - edge, h);
@@ -441,6 +565,32 @@ export class AbilityTrayFx {
         g.fillCircle(edge, sy, 1.6);
         g.fillStyle(hot, 0.35);
         g.fillCircle(edge, sy, 3.5);
+      }
+    }
+
+    if (cells) {
+      const cw = w / cells.max;
+      for (let i = 0; i < cells.max; i++) {
+        const cx = x0 + cw * i;
+        if (i < cells.have) {
+          g.fillStyle(lighten(col, 0.4), 0.2);
+          g.fillRect(cx + 2, top + 2, cw - 4, h - 4);
+          g.fillStyle(CHARGE_COLOR, 0.9);
+          g.fillRect(cx + (i ? 3 : cut), top + 1, cw - (i ? 3 : cut) - (i < cells.max - 1 ? 3 : cut), 2);
+        }
+        if (i) {
+          // The cut between two charges: deep notches at the head and foot, faint behind the name.
+          const n = h * 0.24;
+          g.fillStyle(this.cornerBottom, 0.4);
+          g.fillRect(cx - 1, top + n, 2, h - n * 2);
+          for (const y of [top, bot - n]) {
+            g.fillStyle(this.cornerBottom, 1);
+            g.fillRect(cx - 2, y, 4, n);
+            g.fillStyle(lighten(frame, 0.3), 0.7);
+            g.fillRect(cx - 3, y, 1, n);
+            g.fillRect(cx + 2, y, 1, n);
+          }
+        }
       }
     }
 
@@ -492,6 +642,8 @@ export class AbilityTrayFx {
 
     // Re-stroke the frame on top of the fill so the card edge never disappears under it.
     strokeNotched(g, x0, top, w, h, frame, ready ? 0.85 : 0.5, 1.5, cut);
+
+    c.face?.drawMarks(g, bot, time, ready);
 
     // A charged ultimate gets a gold halo on top of the usual ready pulse — it is earned.
     if (c.face?.ultReady) {

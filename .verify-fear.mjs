@@ -1,5 +1,5 @@
 // Headless smoke test for the 2026-12-19 Fear revamp (element id `silence`). Needs the dev server on :5173.
-//   CHROME=/path/to/chrome-headless-shell LD_LIBRARY_PATH=... node .verify-fear.mjs [screenshot-dir]
+//   CHROME=/path/to/chrome-headless-shell LD_LIBRARY_PATH=... node .verify-fear.mjs [screenshot-dir]      PART=1 or PART=2 runs half of it: side by side they are twice as quick
 // Without CHROME it connects to a Chrome on :9222.
 import puppeteer from './node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js';
 const URL = process.env.URL ?? 'http://localhost:5173';
@@ -24,14 +24,18 @@ async function startMatch(P, N) {
     window.game.scene.start('ArenaScene', { elementId: P, enemyElementId: N, difficulty: 0 });
   }, P, N);
   await sleep(2500);
-  await ev(() => { window.game.loop.sleep(); window.__t = performance.now(); });
+  // Cooldowns run on the wall clock: it has to move with the frames, however fast they are stepped.
+  await ev(() => { window.game.loop.sleep(); window.__t = performance.now(); window.__now ??= Date.now.bind(Date); const d0 = window.__now(), t0 = window.__t; Date.now = () => d0 + (window.__t - t0); });
 }
-const step = (n) => ev((n) => { for (let i = 0; i < n; i++) { window.__t += 16; window.game.loop.step(window.__t); } }, n);
+// Software WebGL is the slow part, so a frame is only drawn for a screenshot.
+const step = (n, draw = false) => ev((n, draw) => { const g = window.game; g.loop.callback = (draw ? g.step : g.headlessStep).bind(g); for (let i = 0; i < n; i++) { window.__t += 16; g.loop.step(window.__t); } }, n, draw);
 const sc = (fn, ...a) => ev((src, ...a) => { const sc = window.game.scene.getScene('ArenaScene'); return (new Function('sc', ...a.map((_, i) => 'a' + i), 'return (' + src + ')(sc,' + a.map((_, i) => 'a' + i).join(',') + ')'))(sc, ...a); }, fn.toString(), ...a);
-const shot = async (name) => { if (SHOTS) { await step(1); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+const shot = async (name) => { if (SHOTS) { await step(1, true); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
 const still = (sc) => { sc.npc.doAI = () => { sc.npc.body.setVelocity(0, 0); return null; }; sc.npc.speed = 0; sc.npc.maxHp = 5000; sc.npc.hp = 5000; sc.npc.setPosition(600, 320); sc.player.setPosition(300, 320); sc.player.maxHp = 50000; sc.player.hp = 50000; };
 const K = (sc) => sc.kits.get('silence');
 
+const PART = process.env.PART ?? '';
+if (PART !== '2') {
 console.log('\n[1] player Fear vs a still Fire bot');
 await startMatch('silence', 'fire');
 await step(10);
@@ -119,11 +123,8 @@ await step(55);
 await shot('07-panic-burst');
 const pa = await sc((sc) => ({ hp: sc.npc.hp, r: sc.npc.body.radius, panic: sc.kits.get('silence').isPanicking(sc.npc), fear: sc.kits.get('silence').fearOf(sc.npc) }));
 check('panic: 10 dmg, +15 fear, 20% bigger hitbox', hp0 - pa.hp === 10 && pa.panic && Math.abs(pa.r - 26) <= 1 && pa.fear >= 14, JSON.stringify({ dmg: hp0 - pa.hp, ...pa }));
-hp0 = await sc((sc) => sc.npc.hp);
-const nonClick = await sc((sc) => { const a = sc.npc.element.abilities.find((x) => x.displayKey !== 'Click' && !x.isUltimate); sc.npc.resetCooldown(a.id); sc.npc.castAbility(a.id, sc.buildNpcContext(sc.player.x, sc.player.y)); return a.id; });
-await step(2);
-const pc = await sc((sc) => ({ hp: sc.npc.hp }));
-check('panicked non-click cast hurts (>= 12)', hp0 - pc.hp >= 12, `${nonClick}: ${hp0 - pc.hp}`);
+const sealed = await sc((sc) => { const N = sc.npc, ab = (c) => N.element.abilities.find((x) => (x.displayKey === 'Click') === c && !x.isUltimate), go = (a) => { N.resetCooldown(a.id); return N.castAbility(a.id, sc.buildNpcContext(sc.player.x, sc.player.y)); }; return { other: go(ab(false)), click: go(ab(true)) }; });
+check('panicked: nothing works but the click', !sealed.other && sealed.click, JSON.stringify(sealed));
 await step(400);
 check('panic ends, hitbox back', await sc((sc) => !sc.kits.get('silence').isPanicking(sc.npc) && sc.npc.body.radius === 22));
 
@@ -147,6 +148,8 @@ const ended = await sc((sc) => sc.kits.get('silence').sides.player.haunt === nul
 const hDmg = hp0 - (await sc((sc) => sc.npc.hp));
 check('haunt: several kinds come, something gets in, it ends', seenKinds.size >= 3 && maxIn >= 1 && ended, `kinds=${[...seenKinds]} maxIn=${maxIn} dmg=${hDmg}`);
 
+}
+if (PART !== '1') {
 console.log('\n[2] Fear bot vs a still Fire player');
 await startMatch('fire', 'silence');
 await step(10);
@@ -185,6 +188,7 @@ await step(20);
 await shot('11-panic-me');
 check('panic on you: hitbox swells', await sc((sc) => sc.player.body.radius === 26));
 
+}
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed, ${errors.length} page errors`);
 await browser.close().catch(() => {});
 process.exit(results.every((r) => r.ok) && errors.length === 0 ? 0 : 1);

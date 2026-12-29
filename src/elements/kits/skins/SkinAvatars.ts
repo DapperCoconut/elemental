@@ -28,6 +28,7 @@ import { WardenAvatar } from './WardenAvatar';
 import { HollowAvatar } from './HollowAvatar';
 import { AnomalyAvatar } from './AnomalyAvatar';
 import { ConductorAvatar } from './ConductorAvatar';
+import { EmperorAvatar } from './EmperorAvatar';
 import { MonkeyAvatar } from './MonkeyAvatar';
 
 /**
@@ -68,6 +69,7 @@ const SKIN_AVATARS: Record<string, AvatarFactory> = {
   anomaly: (scene, depth) => new AnomalyAvatar(scene, (c) => c, depth),
   conductor: (scene, depth) => new ConductorAvatar(scene, (c) => c, depth),
   monkey: (scene, depth) => new MonkeyAvatar(scene, (c) => c, depth),
+  emperor: (scene, depth) => new EmperorAvatar(scene, depth),
 };
 
 /**

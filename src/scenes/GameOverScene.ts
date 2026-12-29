@@ -7,7 +7,8 @@ import { SHARD_REWARDS } from '../data/Upgrades';
 import { CRATES, crateForWin, isleCrate } from '../potions/Crates';
 import { type CrateId, giveCrate } from '../potions/PotionSave';
 import { drawCrate } from '../potions/PotionArt';
-import { currentBountySeed } from '../data/Bounties';
+import { settleVenom } from '../boss/venom/VenomSave';
+import { getGiver } from '../quests/QuestData';
 import { getSecretMode } from '../data/SecretModes';
 import { getUnstableRecipe } from '../data/UnstableRecipes';
 import { setProgressLocked } from '../data/ProgressLock';
@@ -23,13 +24,6 @@ import { startEncounterFight } from './EncounterScene';
 
 /** One line in the rewards ledger. */
 type RewardLine = { icon: string; text: string; color: string; big?: boolean; crate?: CrateId };
-
-/** Killing the Disgraced King. The first clear is the one that pays properly. */
-const BOSS_FIRST_CLEAR_SHARDS = 400;
-const BOSS_REPEAT_SHARDS = 150;
-/** And the thing behind him, which is the end of the game. */
-const DEVOURER_FIRST_CLEAR_SHARDS = 1200;
-const DEVOURER_REPEAT_SHARDS = 450;
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -51,17 +45,18 @@ export class GameOverScene extends Phaser.Scene {
     invasionDifficulty?: string;
     /** ArenaScene data to run the same journey again (solo). */
     relaunch?: Record<string, unknown>;
-    bounty?: { key: string; reward: number };
     online?: boolean;
     onlineReason?: string;
     bossHard?: boolean;
-    devourerChoice?: 'spare' | 'kill';
+    venomChoice?: 'spare' | 'kill';
     /** Set for a fight that came out from under a difficulty plate. */
     secretMode?: string;
     /** Set for a stabilisation bout — the Disgraced Lab's second-tier forge rides on the result. */
     stabilize?: { result: string };
     /** Set for the duel menu's FIGHT: offers a rematch, or the next foe at the same mutation level. */
     encounter?: EncounterFight;
+    /** The guided first fight: win or lose, it goes back to the title, where the next doors are open. */
+    guide?: boolean;
   }): void {
     const { height } = this.scale;
 
@@ -79,24 +74,14 @@ export class GameOverScene extends Phaser.Scene {
     const isBoss = data.mode === 'boss';
     const isOnline = !!data.online;
 
-    // ── The Disgraced King ──────────────────────────────────────────
-    // The first kill is what opens his laboratory; every kill after that pays
-    // in shards, so the door stays worth walking through.
-    const isDevourer = isBoss && !!data.bossHard;
-    let labUnlocked = false;
-    let bossShards = 0;
-    let devourerFirstClear = false;
-    if (isBoss && data.playerWon) {
-      labUnlocked = PlayerData.markKingDefeated();
-      note({ on: 'king' });
-      if (isDevourer) {
-        // The element itself was already granted by the kit the moment the
-        // player chose — this only records the clear and pays the shards.
-        devourerFirstClear = PlayerData.markDevourerDefeated(data.devourerChoice ?? 'kill');
-        bossShards = devourerFirstClear ? DEVOURER_FIRST_CLEAR_SHARDS : DEVOURER_REPEAT_SHARDS;
-      } else {
-        bossShards = labUnlocked ? BOSS_FIRST_CLEAR_SHARDS : BOSS_REPEAT_SHARDS;
-      }
+    // ── Venom, under the bench ──────────────────────────────────────
+    // The element that was standing at the end is the one that gets the credit: new to the fight it pays in
+    // Divine Nuclei, and after that in a crate. The first win of all opens the laboratory.
+    const bossHard = isBoss && !!data.bossHard;
+    const spoils = isBoss && data.playerWon ? settleVenom(data.playerElementId ?? 'fire', bossHard, data.venomChoice) : null;
+    const bossShards = spoils?.first ? (bossHard ? 1200 : 500) : 0;
+    if (spoils) {
+      note({ on: 'venom', hard: bossHard, as: data.playerElementId ?? 'fire' });
       PlayerData.addShards(bossShards);
     }
 
@@ -117,17 +102,6 @@ export class GameOverScene extends Phaser.Scene {
       forgeLost = !data.playerWon && !!settled;
     }
 
-    // ── Bounty payout ───────────────────────────────────────────────
-    // Marked against the live board's seed, so a contract cashed on an expired
-    // board leaves nothing behind and cannot be claimed twice on this one.
-    let divineEarned = 0;
-    if (data.bounty && data.playerWon && !PlayerData.isBountyCompleted(data.bounty.key)) {
-      divineEarned = data.bounty.reward;
-      PlayerData.addDivineNuclei(divineEarned);
-      PlayerData.markBountyCompleted(data.bounty.key, currentBountySeed());
-      note({ on: 'contract' });
-    }
-
     // ── Secret modes ────────────────────────────────────────────────
     // A mode from under a plate pays a flat purse of its own instead of the
     // difficulty table's, so the number on the button is the number you get.
@@ -141,6 +115,7 @@ export class GameOverScene extends Phaser.Scene {
     const worth = Math.round(baseShard * (data.rewardMult ?? 1)), crates: CrateId[] = worth > 0 ? [crateForWin(worth)] : [];
     // An isle put behind you: Silence's husk-killers brew from what is in this, and each isle's holds an element of its own.
     if (data.journey?.escaped) crates.push(isleCrate(data.journey.isle));
+    if (spoils?.crate) crates.push(spoils.crate);
     for (const c of crates) giveCrate(c);
 
     // ── Headline ────────────────────────────────────────────────────
@@ -160,7 +135,7 @@ export class GameOverScene extends Phaser.Scene {
     } else if (data.encounter) {
       const foeName = data.encounter.bounty?.id === 'mirror-match' ? 'Your reflection' : data.encounter.bounty?.name ?? findElementDef(data.encounter.foe.elementId)?.name ?? 'The challenger';
       [title, subtitle, accent] = data.playerWon
-        ? [data.encounter.bounty ? 'BOUNTY CLAIMED' : 'VICTORY', `${foeName} is beaten.`, C.gold]
+        ? [data.encounter.bounty ? 'BOUNTY CLAIMED' : 'VICTORY', data.encounter.format === 'tag' ? 'All three foes are beaten.' : data.encounter.format === 'pair' ? 'Both foes are beaten.' : `${foeName} is beaten.`, C.gold]
         : ['DEFEATED', `${foeName} stands.`, C.frost];
     } else {
       [title, subtitle, accent] = data.playerWon
@@ -207,35 +182,19 @@ export class GameOverScene extends Phaser.Scene {
     if (bossShards > 0) {
       lines.push({ icon: '💎', text: `+${bossShards}  shards`, color: T.gold, big: true });
     }
-    if (labUnlocked) {
-      lines.push({
-        icon: '⚰',
-        text: 'DISGRACED LABORATORY UNLOCKED — press SPACE in the Lab',
-        color: hex(mix(C.corrupt, 0xffffff, 0.5)),
-        big: true,
-      });
+    if (spoils?.divine) {
+      const el = findElementDef(data.playerElementId ?? '')?.name ?? 'a new element';
+      lines.push({ icon: '💠', text: `+${spoils.divine}  Divine Nucle${spoils.divine === 1 ? 'us' : 'i'}  (first win with ${el})`, color: hex(mix(C.corrupt, 0xffffff, 0.55)), big: true });
     }
-    if (isDevourer && data.playerWon && data.devourerChoice) {
-      const spared = data.devourerChoice === 'spare';
-      lines.push({
-        icon: spared ? '🌙' : '⚖️',
-        text: `${spared ? 'DREAM' : 'JUSTICE'} UNLOCKED — a new element, ${spared ? 'from what it was dreaming' : 'from what it owed'}`,
-        color: spared ? '#9fb8ff' : '#f0d68a',
-        big: true,
-      });
-      lines.push({
-        icon: '🔒',
-        text: 'Its abilities are not built yet — the element is yours, the kit comes later.',
-        color: T.faint,
-      });
-      if (devourerFirstClear) {
-        lines.push({
-          icon: '☠',
-          text: 'THE DEVOURER OF KINGS — first clear',
-          color: hex(mix(C.blood, 0xffffff, 0.45)),
-          big: true,
-        });
-      }
+    if (spoils?.first && !bossHard) {
+      lines.push({ icon: '⚰', text: 'DISGRACED LAB OPEN: press SPACE in the Lab', color: hex(mix(C.corrupt, 0xffffff, 0.5)), big: true });
+      lines.push({ icon: '📜', text: `${getGiver('venomHard').name} has a second line of quests for you.`, color: T.normal });
+    }
+    if (bossHard && spoils && data.venomChoice) {
+      const spared = data.venomChoice === 'spare';
+      lines.push({ icon: spared ? '🌙' : '⚖️', text: `${spared ? 'DREAM' : 'JUSTICE'} is yours`, color: spared ? '#9fb8ff' : '#f0d68a', big: true });
+      lines.push({ icon: spared ? '🥼' : '🔨', text: spared ? 'Venom is back at the bench, in white.' : 'Creation has taken over the bench.', color: T.normal });
+      if (spoils.first) lines.push({ icon: '♾️', text: 'ENDLESS QUESTS at the Brewing Bench', color: hex(mix(C.verdant, 0xffffff, 0.45)), big: true });
     }
     if (stabilised && stabiliseRecipe) {
       lines.push({
@@ -250,14 +209,6 @@ export class GameOverScene extends Phaser.Scene {
         icon: '💠',
         text: 'The forge collapsed. The Divine Nucleus is spent.',
         color: hex(mix(C.blood, 0xffffff, 0.4)),
-        big: true,
-      });
-    }
-    if (divineEarned > 0) {
-      lines.push({
-        icon: '💠',
-        text: `+${divineEarned}  Divine Nucle${divineEarned === 1 ? 'us' : 'i'} — bounty claimed`,
-        color: hex(mix(C.corrupt, 0xffffff, 0.55)),
         big: true,
       });
     }
@@ -282,15 +233,14 @@ export class GameOverScene extends Phaser.Scene {
 
     // ── Continue ────────────────────────────────────────────────────
     const goBack = () => {
-      if (isOnline) {
+      if (data.guide) {
+        this.scene.start('TitleScene');
+      } else if (isOnline) {
         this.scene.start('OnlineLobbyScene');
       } else if (isBoss) {
-        // Back to the door itself — 999 clamps to the last shop page.
-        this.scene.start('ShopScene', { page: 999 });
-      } else if (data.bounty) {
-        this.scene.start('DisgracedLabScene', { tab: 'bounties' });
+        this.scene.start('QuestScene', { giver: 'venom' });
       } else if (isStabilise) {
-        this.scene.start('DisgracedLabScene', { tab: 'synthesis' });
+        this.scene.start('DisgracedLabScene');
       } else if (j) {
         this.scene.start('MenuScene', { mode: 'invasion' });
       } else {
@@ -307,9 +257,8 @@ export class GameOverScene extends Phaser.Scene {
       return;
     }
 
-    const btnLabel = isOnline ? 'BACK TO LOBBY'
-      : isBoss ? 'BACK TO THE DOOR'
-      : data.bounty ? 'BACK TO CONTRACTS'
+    const btnLabel = data.guide ? 'CONTINUE' : isOnline ? 'BACK TO LOBBY'
+      : isBoss ? 'BACK TO THE TRAPDOOR'
       : isStabilise ? 'BACK TO THE BENCH'
       : j ? 'BACK TO THE CHART'
       : 'PLAY AGAIN';
@@ -331,9 +280,9 @@ export class GameOverScene extends Phaser.Scene {
       x, y: 474, w: 426, h: 84, color: 0xe8213c, size: 34, icon: bounty ? 'scroll' : 'sword',
       label: bounty ? 'QUEST BOARD' : 'NEXT FIGHT',
       sub: bounty ? 'Back to the quest givers' : `${DIFFICULTY_PRESETS[foe.difficulty - 1].label}, mutation level ${foe.mutationLevel}`,
-      onClick: () => (bounty ? this.scene.start('QuestScene') : this.scene.start('EncounterScene', { playerElement, difficulty: foe.difficulty, mutationLevel: foe.mutationLevel })),
+      onClick: () => (bounty ? this.scene.start('QuestScene') : this.scene.start('EncounterScene', { playerElement, difficulty: foe.difficulty, mutationLevel: foe.mutationLevel, format: fight.format, team: fight.team })),
     }).pulse();
-    addPosterButton(this, { x: x - 116, y: 572, w: 212, h: 62, label: 'REMATCH', sub: 'The same foe again', color: 0xc4581c, size: 22, onClick: () => startEncounterFight(this, fight) });
+    addPosterButton(this, { x: x - 116, y: 572, w: 212, h: 62, label: 'REMATCH', sub: fight.format === 'tag' || fight.format === 'pair' ? 'The same foes again' : 'The same foe again', color: 0xc4581c, size: 22, onClick: () => startEncounterFight(this, fight) });
     addPosterButton(this, { x: x + 100, y: 572, w: 212, h: 62, label: 'MAIN MENU', sub: 'ESC', color: 0x4a4a66, size: 22, quiet: true, onClick: menu });
     this.input.keyboard!.on('keydown-ESC', menu);
   }

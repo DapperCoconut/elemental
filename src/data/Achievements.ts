@@ -37,6 +37,13 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     skinReward: 'wither',
   },
   {
+    id: 'fifth-night',
+    name: 'The Last Night',
+    emoji: '🐻',
+    description: 'Survive the golden disc\'s night on the broken computer in the Hush Court.',
+    skinReward: 'animatronic',
+  },
+  {
     id: 'swoon',
     name: 'Swoon',
     emoji: '💘',

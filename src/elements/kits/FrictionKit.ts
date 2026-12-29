@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
@@ -1236,6 +1237,13 @@ export class FrictionKit implements KitModule {
     if (!n) return false;
     if (this.tosses.get(n)?.move) return true;
     return this.isFric('npc') && !!this.sides.npc.dash;
+  }
+
+  getCharges(abilityId: string): AbilityCharges | null {
+    const s = this.sides.player;
+    if (abilityId === FRIC_ID.eight) return { have: s.eight.n, max: EIGHT_CHARGES, next: s.eight.prog / EIGHT_RECHARGE_MS };
+    if (abilityId === FRIC_ID.dance) return { have: s.dance.n, max: this.danceMax('player'), next: s.dance.prog / DANCE_RECHARGE_MS };
+    return null;
   }
 
   getBarRatio(abilityId: string): number | null {

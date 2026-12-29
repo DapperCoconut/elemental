@@ -1,3 +1,4 @@
+import type { AbilityCharges } from '../../data/AbilityTags';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
@@ -717,6 +718,13 @@ export class LightKit {
   private blinkMaxCharges(): number {
     if (this.focus('player', 'afterimage')) return AFTERIMAGE_CHARGES;
     return this.arena.hasPerk('player', 'flicker') ? FLICKER_MAX_CHARGES : BLINK_MAX_CHARGES;
+  }
+
+  getCharges(abilityId: string, time: number): AbilityCharges | null {
+    if (abilityId !== 'blink') return null;
+    const max = this.blinkMaxCharges();
+    const at = this.blinkRechargeQueue[0];
+    return { have: this.blinkCharges, max, next: at === undefined ? 0 : Phaser.Math.Clamp(1 - (at - time) / this.blinkRechargeMs(), 0, 1) };
   }
 
   private blinkRechargeMs(): number {

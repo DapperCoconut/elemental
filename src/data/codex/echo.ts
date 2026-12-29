@@ -26,13 +26,13 @@ const echo: ElementCodex = {
         'The whole arena is under a sheet — bodies, projectiles, hazards and health bars alike — and '
         + 'you see 90px of clear ground around you, 128px with the lantern lit, and only 45px in bat '
         + 'form, because a bat sees by sound rather than by light. A landed Guess opens an 80px window '
-        + 'for half a second, an Echo summon shows only its own 14px of body, and Total Eclipse takes the '
+        + 'for half a second, an Echo summon shows itself, 30px round, and Total Eclipse takes the '
         + 'sheet off the whole arena for 4 seconds. Under mastery, warping to a bloom leaves you glowing '
         + 'for 8 seconds with your own light ×1.25 wider — 112px normally, 160px with the lantern up.',
       effects: [
         { tag: 'utility', label: 'How far you see', detail: '90px of clear ground around you normally. 128px with the lantern lit, and only 45px in bat form — a bat sees by sound, not by light.' },
         { tag: 'utility', label: 'What the dark hides', detail: 'Everything. Bodies, projectiles, hazards and health bars are all painted under the sheet.' },
-        { tag: 'utility', label: 'What lifts it', detail: 'A landed Guess opens an 80px window for half a second. An Echo summon shows only its own 14px of body. Total Eclipse takes the sheet off the whole arena for 4 seconds.' },
+        { tag: 'utility', label: 'What lifts it', detail: 'A landed Guess opens an 80px window for half a second. An Echo summon shows itself, 30px round. Total Eclipse takes the sheet off the whole arena for 4 seconds.' },
         { tag: 'buff', label: 'Bioluminescence', detail: 'Warping to a bloom leaves you glowing for 8 seconds: your own light is ×1.25 wider, which is 112px normally and 160px with the lantern up.', requiresMastery: true },
       ],
       notes: [
@@ -41,21 +41,20 @@ const echo: ElementCodex = {
       ],
     },
     {
-      emoji: '👁️',
-      name: 'Psychic Eyes',
+      emoji: '👂',
+      name: 'Hypersense',
       basics:
-        'Right-click spends an eye to arm the next cast: whatever you press next — E, R, F or Q — is '
-        + 'retargeted onto the enemy\'s exact position rather than your cursor. You may hold 5, and a '
-        + 'sixth prints (max) and is refused. The right-click does nothing at all unless E+ Paranoia or '
-        + 'Q+ Hypersense is owned; without one, the eyes are decoration.',
+        'Your ears hear the bullet before you do. Every 3 seconds the next shot about to hit you is dodged '
+        + 'for you, 145px to the side and untouchable for 0.28 seconds on the way. In bat form it is ready '
+        + 'every 1 second.',
       effects: [
-        { tag: 'buff', label: 'Right-click to spend one', detail: 'Consumes an eye and arms the next cast. Whatever you press next — E, R, F or Q — is retargeted onto the enemy\'s exact position rather than your cursor.' },
-        { tag: 'utility', label: 'The cap', detail: '5 at once. A sixth prints (max) and is refused.' },
-        { tag: 'utility', label: 'It needs an upgrade', detail: 'The right-click does nothing at all unless E+ Paranoia or Q+ Hypersense is owned. Without one, the eyes are decoration.' },
+        { tag: 'movement', label: 'The dodge', detail: '145px sideways out of a shot\'s path when it is 0.3 seconds from landing. It does not spend your own dodge.' },
+        { tag: 'shield', label: 'Untouchable on the way', detail: '0.28 seconds, the same as a dodge you make yourself.' },
+        { tag: 'utility', label: 'How often', detail: 'Every 3 seconds, or every 1 second in bat form.' },
+        { tag: 'cost', label: 'Only bullets', detail: '0 help against melee, beams, blasts or anything on the floor.' },
       ],
       notes: [
-        'An armed eye makes the Guess a certainty, which pairs with Paranoia: a guaranteed hit drops the cooldown to a second, and the next one can be a real guess.',
-        'It is also the only reliable way to land a direct-target Lantern, Bat Form or Eclipse against somebody you genuinely cannot see.',
+        'It goes off on the next shot that would land, so a weak one can bait it out ahead of a strong one.',
       ],
     },
   ],
@@ -69,11 +68,17 @@ const echo: ElementCodex = {
         + 'with each bounce gated at 0.5s so a corner cannot eat two at once. Every bounce throws a chirp '
         + 'back off the wall it hit and knocks three motes loose, which is genuinely readable information '
         + 'about where the walls are in the dark, and the collapse that lands is bigger the further it '
-        + 'came — 46px plus 6 per bounce — so the shape tells you how far the shot had gone. 2s cooldown.',
-      cast: 'Click, aimed at the cursor. 2s cooldown.',
+        + 'came — 46px plus 6 per bounce — so the shape tells you how far the shot had gone. Whoever it hits is '
+        + 'exposed: a squiggling outline over the dark for 2 seconds. 2s cooldown. Right click, held with the '
+        + 'cursor on an enemy within 340px, lashes them with sonic whips: 10 damage every 0.4 seconds, and red '
+        + 'lash marks round them for 5 seconds that your claws cut 50% deeper into.',
+      cast: 'Click, aimed at the cursor. 2s cooldown. Hold right click on an enemy for the whips.',
       effects: [
         { tag: 'damage', label: 'The hit', detail: '18 damage to the first body anywhere along the front — a crescent about 110px wide and 16px deep, so what you see is what connects. The shout is spent on that first body.' },
         { tag: 'area', label: 'The flight', detail: '440 px/s, bouncing off the arena edges up to 5 times before it dies. Each bounce is gated at 0.5s so a corner cannot eat two at once.' },
+        { tag: 'utility', label: 'Exposed', detail: 'Whoever it hits wears a squiggling outline you can see through the dark for 2 seconds.' },
+        { tag: 'damage', label: 'Sonic whips', detail: 'Hold right click with the cursor within 42px of an enemy, up to 340px away: 10 damage every 0.4 seconds.' },
+        { tag: 'debuff', label: 'Lashed', detail: 'Red marks in a 95px area round them for 5 seconds, seen through the dark. Claws deal 50% more to them.' },
         { tag: 'utility', label: 'It maps the room', detail: 'Every bounce throws a chirp back off the wall it hit and knocks three motes loose, which is genuinely readable information about where the walls are in the dark.' },
         { tag: 'utility', label: 'The collapse scales with travel', detail: 'The wavefront that lands is bigger the further it came — 46px plus 6 per bounce, with more arcs and a longer ring. Cosmetic, but it tells you how far the shot had gone.' },
       ],
@@ -95,67 +100,60 @@ const echo: ElementCodex = {
 
     'echo-guess': {
       basics:
-        'A guess at where they are standing. Within 35px of where you pointed is 30 damage plus a '
-        + 'half-second reveal of the spot; within 72px is 15, because the wash is wider than the guess '
+        'A guess at where they are standing. Within 44px of where you pointed is 30 damage plus a '
+        + 'half-second reveal of the spot; within 90px is 15, because the wash is wider than the guess '
         + 'and being roughly right is still worth something. Being wrong leaves you Disoriented — 50% '
         + 'move speed for 3 seconds — and the cooldown is gone, which is the single worst thing you can '
         + 'do to yourself in this element. The wash it throws is tight when it lands and loose when it '
         + 'does not, so the shape alone tells you whether you were right. 5s cooldown.',
       cast: 'E, aimed at the cursor. 5s cooldown. The wash it throws is tight when it lands and loose when it does not, so the shape alone tells you whether you were right.',
       effects: [
-        { tag: 'damage', label: 'A direct hit', detail: '30 damage within 35px of where you pointed, plus a 0.5-second reveal of the spot.' },
-        { tag: 'damage', label: 'A near miss', detail: '15 damage if they are within 72px — the wash is wider than the guess, so being roughly right is still worth something.' },
+        { tag: 'damage', label: 'A direct hit', detail: '30 damage within 44px of where you pointed, plus a 0.5-second reveal of the spot.' },
+        { tag: 'damage', label: 'A near miss', detail: '15 damage if they are within 90px — the wash is wider than the guess, so being roughly right is still worth something.' },
         { tag: 'cost', label: 'Being wrong', detail: 'Disoriented: 50% move speed for 3 seconds, and the cooldown is gone. It is the single worst thing you can do to yourself in this element.' },
       ],
       upgrade: {
         basics:
           'Any correct guess knocks 4 seconds straight off the cooldown, leaving 1, and it counts the '
-          + '15-damage near miss as well as the 30. Owning either this or Q+ Hypersense is also what makes '
-          + 'the Psychic Eyes passive spendable at all.',
+          + '15-damage near miss as well as the 30.',
         effects: [
           { tag: 'buff', label: 'The chain', detail: '4 seconds knocked straight off the cooldown on any correct guess, leaving 1 second. It works on the 15-damage near miss as well as the 30.', requiresUpgrade: 'e' },
-          { tag: 'utility', label: 'It also switches the eyes on', detail: 'Owning either this or Q+ is what makes the Psychic Eyes passive spendable at all.', requiresUpgrade: 'e' },
         ],
       },
       notes: [
         'A chain of guesses at 1 second each is by a distance the highest damage output in the element — and one miss ends it, spends five seconds and halves your speed.',
-        'Spending a Psychic Eye before pressing E aims it at their exact position, which turns the gamble into a guaranteed 30 and a guaranteed chain.',
+        'A shout that lands shows you their outline for 2 seconds, which turns the next Guess into a sure thing.',
       ],
     },
 
     'echo-lantern': {
       basics:
         'One key, two jobs, decided by whether a body is within 35px of the cursor. Away from a body it '
-        + 'toggles the lantern: 128px of vision instead of 90 for as long as it stays lit — but any '
-        + 'damage at all, one single point, shatters it instantly with a hard flash and the dark rushing '
-        + 'back in, and there is no grace period. On a body it summons an Echo: 25 HP, alive 10 seconds, '
-        + 'walking toward whoever you are fighting at 80 px/s and stopping 40px short, firing a slow '
-        + 'chirp every 2 seconds at 160 px/s for 5 damage. It is deliberately weak — a distraction and a '
-        + 'moving light source rather than a turret — and it shows 14px of itself through the dark and '
-        + 'nothing around it, so an Echo walking at somebody is a small moving pinprick they can watch '
-        + 'coming. 10s cooldown.',
+        + 'toggles the lantern: 128px of vision instead of 90 until 3 hits, of any size, break the glass. On '
+        + 'a body it tears an Echo off them: a pale double with 25 HP that lives 10 seconds, wears their '
+        + 'element and fights them with their own attacks at 60% damage. 10s cooldown.',
       cast: 'R. 10s cooldown. A body within 35px of the cursor summons; anything else toggles the lantern.',
       effects: [
         { tag: 'utility', label: 'The lantern', detail: 'A toggle: 128px of vision instead of 90 for as long as it stays lit. Pressing R again puts it out.' },
-        { tag: 'cost', label: 'It shatters', detail: 'Any damage at all — one point — breaks the lantern instantly, with a hard flash and the dark rushing back in. There is no grace period.' },
-        { tag: 'summon', label: 'The Echo', detail: '25 HP, alive 10 seconds, walking toward whoever you are fighting at 80 px/s and stopping 40px short.' },
-        { tag: 'damage', label: 'What it fires', detail: 'A slow chirp every 2 seconds at 160 px/s for 5 damage. Deliberately weak — it is a distraction and a moving light source, not a turret.' },
-        { tag: 'utility', label: 'A summon is a light', detail: 'It shows 14px of itself through the dark and nothing around it, so an Echo walking at somebody is a small moving pinprick the enemy can watch coming.' },
+        { tag: 'cost', label: 'It breaks', detail: '3 hits that cost you health, however small, and the glass goes.' },
+        { tag: 'summon', label: 'The Echo', detail: '25 HP for 10 seconds. It keeps about 170px away and sidesteps, or walks right up if their attack is a short one.' },
+        { tag: 'damage', label: 'Their own attacks', detail: 'It casts the element\'s real click and its damaging abilities at 60% damage, 1.5 times as far apart. It leaves out ultimates, held abilities and anything that would move, heal or shield you.' },
+        { tag: 'damage', label: 'When the attack comes to nothing', detail: 'A plain bolt in their colour instead, for 7 damage.' },
+        { tag: 'utility', label: 'You can see it', detail: 'It shows itself through the dark, 30px round.' },
       ],
       upgrade: {
         basics:
-          'The lantern heals 5 HP a second while it is lit, paid as 1 point every 200ms so it lands even '
-          + 'in short windows, and every Echo summoned carries its own small circle of light — which makes '
-          + 'a summon a scout rather than a pinprick.',
+          'The lantern spills its light as you walk: a trail on the floor that lasts 5 seconds and shows '
+          + '48px round every step of it. Summoned Echoes light 62px of ground around them.',
         effects: [
-          { tag: 'heal', label: 'The warmth', detail: '5 HP a second while the lantern is lit, paid out as 1 point every 200ms so it lands even in short windows.', requiresUpgrade: 'r' },
-          { tag: 'utility', label: 'Lit summons', detail: 'Every Echo summoned while the upgrade is owned carries its own small circle of light, which makes a summon a scout rather than a pinprick.', requiresUpgrade: 'r' },
+          { tag: 'utility', label: 'The trail', detail: 'A pool of light every 24px you walk with the lantern lit. Each lasts 5 seconds and shows 48px round it.', requiresUpgrade: 'r' },
+          { tag: 'utility', label: 'Lit summons', detail: 'Every Echo shows 62px of ground round it instead of 30.', requiresUpgrade: 'r' },
         ],
       },
       notes: [
-        'The heal is real sustain — thirty seconds of an unbroken lantern is 150 health — and the whole difficulty is that one stray hit ends it.',
-        'A summon is destroyed by 8 damage a shot from enemy projectiles, so three shots take one down. It also eats the shot that killed it.',
-        'The summon has to be aimed at an actual body, so getting one at all usually means either a Psychic Eye or a very good idea of where they are standing.',
+        'Enemy shots cost a summon 8 HP each and are eaten by it, so four take one down.',
+        'What you summon depends on who you fight: an Echo of a sniper snipes, an Echo of a brawler walks up and swings.',
+        'The summon has to be aimed at an actual body. A shout that lands outlines them for 2 seconds, which is long enough.',
       ],
     },
 
@@ -163,69 +161,67 @@ const echo: ElementCodex = {
       basics:
         'One key, two jobs, again decided by whether a body is within 35px of the cursor. Away from a '
         + 'body it is bat form: 5 seconds at ×2 move speed and half size, with vision cut from 90px to '
-        + '45px and every ability except the click locked out. On a body it is an attach: you are flown '
-        + 'onto them at 500 px/s and held on their body for 3 seconds, unable to move or cast for any of '
-        + 'it but fully invincible throughout — the only hard immunity in the element — draining 3 damage '
-        + 'every 0.5 seconds, 18 in total, with a thread of them dragged back toward the thing on their '
-        + 'shoulder each pull. 15s cooldown.',
-      cast: 'F. 15s cooldown. A body within 35px of the cursor is attached to; anything else is the form change.',
+        + '45px and Hypersense ready every second. Your abilities are put away; hold right click for a '
+        + 'barrage of claws, 4 damage every 0.16 seconds within 62px, 6 on a lashed enemy. F again '
+        + 'changes you back. On a body it is a latch: 3 seconds held on them, untouchable, drinking 5 '
+        + 'health every 0.5 seconds, and untouchable for 2 seconds more after letting go. 15s cooldown.',
+      cast: 'F. 15s cooldown. A body within 35px of the cursor is latched on to; anything else is the form change. F again ends the form.',
       effects: [
-        { tag: 'movement', label: 'Bat form', detail: '5 seconds at ×2 move speed and half size, with vision cut from 90px to 45px. Every ability except the click is locked out for the duration.' },
-        { tag: 'movement', label: 'The attach', detail: '3 seconds. You are flown onto them at 500 px/s and held on their body, and you cannot move or cast for any of it.' },
-        { tag: 'shield', label: 'Untouchable while attached', detail: 'Fully invincible for the whole 3 seconds. It is the only hard immunity in the element.' },
-        { tag: 'dot', label: 'The drain', detail: '3 damage every 0.5 seconds while attached — 18 across the three seconds — with a thread of them dragged back toward the thing on their shoulder each pull.' },
+        { tag: 'movement', label: 'Bat form', detail: '5 seconds at ×2 move speed and half size, with vision cut from 90px to 45px. Shouts, Guess, Lantern and Eclipse are locked out.' },
+        { tag: 'damage', label: 'Claws', detail: 'Hold right click: 4 damage every 0.16 seconds to everyone in front of you within 62px. 6 to anyone lashed.' },
+        { tag: 'movement', label: 'The latch', detail: '3 seconds. You are flown onto them at 500 px/s and held on their body, and you cannot move or cast.' },
+        { tag: 'dot', label: 'The drink', detail: '5 damage every 0.5 seconds: 30 across the 3 seconds.' },
+        { tag: 'heal', label: 'Lifesteal', detail: 'Every bite heals you for the same 5.' },
+        { tag: 'shield', label: 'Untouchable', detail: 'Invincible for the whole latch and for 2 seconds after it ends.' },
+        { tag: 'utility', label: 'F again', detail: 'Drops bat form at once. It costs 0, and the cooldown is already running.' },
       ],
       upgrade: {
         basics:
-          'Pressing F again during bat form drops it instantly, for free, with no cooldown spent, though '
-          + 'not during an attach. An attach also leaves an 8-second tag: every 3 seconds the target is '
-          + 'pinged — a sonar wash, an eye and the word "ping" over their head — wherever they are, through '
-          + 'the dark. The cost is that Echolocation is restricted to bat form, which turns the whole '
-          + 'element into a hit-and-run: go bat, shout, come back.',
+          'In bat form a click launches a smaller Echolocation: 60% of the size and 55% of the damage, '
+          + 'every 0.9 seconds. Claws reach 98px and leave whoever they hit lashed. A latch also leaves '
+          + 'an 8-second tag that pings them every 3 seconds, wherever they are.',
         effects: [
-          { tag: 'utility', label: 'Recast to cancel', detail: 'Pressing F again during bat form drops it instantly, for free, with no cooldown spent. Not available during an attach.', requiresUpgrade: 'f' },
-          { tag: 'utility', label: 'The tracker', detail: 'An attach leaves an 8-second tag: every 3 seconds the target is pinged — a sonar wash, an eye and the word "ping" over their head — wherever they are, through the dark.', requiresUpgrade: 'f' },
-          { tag: 'cost', label: 'Only the bat shouts', detail: 'Echolocation is restricted to bat form, which turns the whole element into a hit-and-run: go bat, shout, come back.', requiresUpgrade: 'f' },
+          { tag: 'damage', label: 'Squeaks', detail: 'Click in bat form for a shout of 10 damage, 60% of the size, every 0.9 seconds. It bounces and exposes like the full one.', requiresUpgrade: 'f' },
+          { tag: 'area', label: 'Longer claws', detail: '98px instead of 62.', requiresUpgrade: 'f' },
+          { tag: 'debuff', label: 'Lashing claws', detail: 'Every hit lashes for 5 seconds, so all but the first swipe deal 50% more.', requiresUpgrade: 'f' },
+          { tag: 'utility', label: 'The tracker', detail: 'A latch leaves an 8-second tag: every 3 seconds the target is pinged wherever they are, through the dark.', requiresUpgrade: 'f' },
         ],
       },
       notes: [
-        'Three seconds of invincibility for 18 damage is a poor trade on paper and an excellent one in practice — it is three seconds of the enemy\'s ultimate landing on nobody.',
-        'Bat form doubles your speed and halves your sight at the same time, which makes it superb for crossing the arena and useless for finding anybody.',
-        'The tracker is the most reliable information in the entire element. Eight seconds of knowing exactly where they are is worth more than anything the ability actually damages them for.',
+        'Whips first, then the bat: lash marks last 5 seconds, which is as long as the form does.',
+        'The 2 seconds after a latch are yours to walk away in, or to start whipping.',
+        'Bat form doubles your speed and halves your sight, so it is much better at reaching somebody than at finding them.',
       ],
     },
 
     'echo-eclipse': {
       basics:
-        'One key, two jobs. Away from a body it lifts the dark entirely for 4 seconds — both players '
-        + 'see everything — while scattering the enemy\'s aim by 90° for the whole window, so revealing '
-        + 'the room does not simply hand them a free shot at you. On a body it lays 8 standing waves at '
-        + 'random positions and angles, each the full arena diagonal long, each chirping at its centre '
-        + '60ms apart as it is laid and detonating 3 seconds later for 60 damage to anything within 35px '
-        + '— three full seconds in which to work out where not to be standing. 40s cooldown.',
+        'One key, two jobs. Away from a body it lifts the dark for 4 seconds and packs the light into '
+        + 'your enemies\' eyes, scattering their aim by 90° for as long. On a body it lays 8 standing '
+        + 'waves at random places and angles right across the arena, detonating 3 seconds later for 60 '
+        + 'damage to anything within 35px. Either way your Echo Blooms flourish for 8 seconds: 1.7 times '
+        + 'the size, and shooting at enemies on their own. 40s cooldown.',
       cast: 'Q, ultimate. 40s cooldown. A body within 35px of the cursor gives the lines; anything else gives the reveal.',
       effects: [
-        { tag: 'utility', label: 'The reveal', detail: '4 seconds with no dark at all, anywhere. Both players can see everything.' },
-        { tag: 'debuff', label: 'Their aim goes', detail: '90° of aim scatter on the enemy for the full 4 seconds — so revealing the room does not simply hand them a free shot at you.' },
-        { tag: 'damage', label: 'The lines', detail: '8 standing waves at random positions and angles, each the full arena diagonal long, detonating 3 seconds after the cast for 60 damage to anything within 35px of the line.' },
-        { tag: 'area', label: 'The warning', detail: 'Each line chirps at its centre 60ms apart as it is laid, so there are three full seconds in which to work out where not to be standing.' },
+        { tag: 'utility', label: 'The reveal', detail: '4 seconds with no dark at all, anywhere.' },
+        { tag: 'debuff', label: 'Flash-blind', detail: 'Light covers their eyes and throws their aim off by up to 90° for 4 seconds.' },
+        { tag: 'damage', label: 'The lines', detail: '8 standing waves right across the arena, detonating 3 seconds after the cast for 60 damage to anything within 35px of the line.' },
+        { tag: 'summon', label: 'Blooms flourish', detail: 'For 8 seconds every bloom you have is 1.7 times the size and spits at the nearest enemy within 460px every 0.85 seconds.', requiresMastery: true },
       ],
       upgrade: {
         basics:
-          'The reveal cast gains Hypersense: automatic dodging of incoming projectiles and melee for the '
-          + 'whole 4 seconds. The direct cast gets bigger detonations instead — 62px instead of 48, nine '
-          + 'blasts along each line instead of six, and an afterimage holding 2.4 seconds instead of half '
-          + 'of one. Owning either this or E+ Paranoia is what makes the Psychic Eyes passive spendable.',
+          'The reveal cast turns the tables: for its 4 seconds the enemy has your 90px circle of sight '
+          + 'and you have none of the dark. The direct cast strings 6 of its 8 lines within 130px of your '
+          + 'cursor, and each leaves its light along the slash for 2 seconds.',
         effects: [
-          { tag: 'shield', label: 'Hypersense', detail: 'Automatic dodging of incoming projectiles and melee for the whole 4-second reveal. It is on the non-direct cast only.', requiresUpgrade: 'q' },
-          { tag: 'utility', label: 'Lingering lines', detail: 'A direct Q\'s detonations are bigger — 62px instead of 48 and nine blasts along each line instead of six — and the afterimage holds for 2.4 seconds instead of half of one.', requiresUpgrade: 'q' },
-          { tag: 'utility', label: 'It also switches the eyes on', detail: 'Owning either this or E+ Paranoia is what makes the Psychic Eyes passive spendable.', requiresUpgrade: 'q' },
+          { tag: 'debuff', label: 'Lights out', detail: '4 seconds in which they see only 90px round themselves. A bot that cannot see you wanders.', requiresUpgrade: 'q' },
+          { tag: 'damage', label: 'Lines where you pointed', detail: '6 of the 8 lines cross within 130px of your cursor instead of anywhere in the arena, 2 of them right through it.', requiresUpgrade: 'q' },
+          { tag: 'utility', label: 'Lingering lines', detail: 'Bigger blasts, 62px instead of 48, and an afterimage that holds for 2.4 seconds.', requiresUpgrade: 'q' },
         ],
       },
       notes: [
-        'Eight lines at 60 damage each is a theoretical 480, and in practice a body that stands still for three seconds catches two or three of them. The three-second telegraph is not generous by accident.',
-        'The reveal is the more useful half against a human and the lines are the more useful half against a bot, which wanders into them.',
-        'Hypersense is the only mastery requirement in this element that needs a specific upgrade to be trained at all.',
+        'Every line that crosses them counts, so with Q+ whoever stands still for the 3 seconds takes several.',
+        'Plant your blooms before you press it: the flourish refills their batteries too.',
       ],
     },
   },
@@ -284,8 +280,9 @@ const echo: ElementCodex = {
         + 'at once with a fourth replacing the oldest, and they never wilt. Aiming within 35px of a body '
         + 'sprouts a terror bloom straight out of them instead, for 15 seconds, cutting their damage '
         + 'dealt by 25% the whole time it is rooted. Holding the key for 0.22s opens a bloom\'s eye: a '
-        + '76px pool of light around it, 50px for a terror bloom, with the arena dark everywhere else '
-        + 'including around your own body. While viewing, Click spits a bullet at your cursor at 620 px/s '
+        + 'thin 24° beam at your cursor, 300px long or 210px from a terror bloom, with the arena dark '
+        + 'everywhere else including around your own body. The beam runs on a battery: 7 seconds of light, '
+        + 'refilled over 11 while you are not looking through that bloom. While viewing, Click spits a bullet at your cursor at 620 px/s '
         + 'every 0.35 seconds — 5 damage from an echo bloom, 10 from a terror bloom — and a bullet that '
         + 'finds your own body is worth +25 shield HP instead. Right-click cycles to the next bloom, '
         + 'drawing a line from the eye you left to the one you took, and Space teleports you into the '
@@ -299,7 +296,9 @@ const echo: ElementCodex = {
       effects: [
         { tag: 'summon', label: 'Echo blooms', detail: 'A seed at 540 px/s planting on the first wall or body it touches. Up to 3 at once; a fourth replaces the oldest. They never wilt.' },
         { tag: 'debuff', label: 'Terror blooms', detail: 'Aiming the cast within 35px of a body sprouts one straight out of them for 15 seconds, cutting their damage dealt by 25% for the whole time it is rooted.' },
-        { tag: 'utility', label: 'Looking through one', detail: 'A 76px pool of light around the bloom — 50px for a terror bloom — and the arena is dark everywhere else, including around your own body.' },
+        { tag: 'utility', label: 'Looking through one', detail: 'A thin 24° beam at your cursor, 300px long, or 210px from a terror bloom. The arena is dark everywhere else, including around your own body.' },
+        { tag: 'resource', label: 'The battery', detail: '7 seconds of light per bloom. It refills over 11 seconds while you are not looking through it, and a dead one relights at 30%.' },
+        { tag: 'summon', label: 'Flourishing', detail: 'Total Eclipse makes every bloom 1.7 times the size for 8 seconds, refills its battery and has it shoot on its own.' },
         { tag: 'damage', label: 'Shooting out of one', detail: 'Click while viewing to spit a bullet at your cursor: 5 damage from an echo bloom, 10 from a terror bloom, at 620 px/s, one every 0.35 seconds.' },
         { tag: 'shield', label: 'Shooting yourself', detail: 'A bullet that finds your own body is worth +25 shield HP instead of damage.' },
         { tag: 'utility', label: 'Hopping', detail: 'Right-click while viewing cycles to the next bloom, drawing a line from the eye you left to the one you took.' },

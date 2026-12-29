@@ -3,7 +3,6 @@ import { isProgressLocked } from './ProgressLock';
 import { FocusDef, focusesLive, getAllFocuses, getFocusById } from './Focuses';
 import { getPerksForElement, perkSlotsFor, splitPerkIds, PERK_SEP } from './Perks';
 import { ALT_ULT_SLOT, hasAltUlt } from './AltUlts';
-import { RECIPES } from './Recipes';
 
 const STORAGE_BASE = 'elemental_save';
 
@@ -45,11 +44,9 @@ interface SaveData {
   achievements: string[];                                  // unlocked achievement ids
   equippedSkins: Record<string, string>;                   // elementId -> equipped skin id
   divineNuclei: number;                // Divine Nucleus count — fuel for the Disgraced Lab
-  kingDefeated: boolean;               // true once the Disgraced King has been beaten
-  devourerDefeated: boolean;           // true once the hard-mode Devourer of Kings has been put down
+  kingDefeated: boolean;               // true once Venom, under the trapdoor, has been beaten
+  devourerDefeated: boolean;           // the same for the hard form
   devourerChoice: string;              // '' | 'spare' | 'kill' — which ending was taken first
-  bountyRerollOffset: number;          // bumped by a manual bounty refresh, shifts the hourly seed
-  completedBountyKeys: string[];       // "<seed>:<index>" of bounties already cashed in
   passionQTaps: number;                // taps on Passion's Q row in the info panel — 10 unlocks the toggle
   passionQCensored: boolean;           // whether that toggle is currently on
   paperJournal: Record<string, PaperJournalRecord>; // enemy elementId -> fights won/lost as Paper
@@ -311,8 +308,6 @@ function load(): SaveData {
         kingDefeated: parsed.kingDefeated ?? false,
         devourerDefeated: parsed.devourerDefeated ?? false,
         devourerChoice: parsed.devourerChoice ?? '',
-        bountyRerollOffset: parsed.bountyRerollOffset ?? 0,
-        completedBountyKeys: parsed.completedBountyKeys ?? [],
         passionQTaps: parsed.passionQTaps ?? 0,
         passionQCensored: parsed.passionQCensored ?? false,
         paperJournal: parsed.paperJournal ?? {},
@@ -376,7 +371,7 @@ function load(): SaveData {
     // corrupted save — start fresh
   }
   // A save that never existed has nothing to migrate — born already stamped.
-  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, unlockedFocuses: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', bountyRerollOffset: 0, completedBountyKeys: [], passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
+  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, unlockedFocuses: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
 }
 
 function save(data: SaveData): void {
@@ -838,7 +833,10 @@ export function setInfinityBestFight(fightNum: number, hardMode: boolean): void 
 }
 
 export function getMasteryStat(elementId: string, key: string): number {
-  return load().masteryProgress[elementId]?.[key] ?? 0;
+  const have = load().masteryProgress[elementId]?.[key] ?? 0;
+  // Heist replaced Dark Treachery: what was done toward its "steal 10 ultimates" still counts.
+  if (elementId === 'subterfuge' && key === 'heistCash') return Math.max(have, 4 * (load().masteryProgress.subterfuge?.stolenElements ?? 0));
+  return have;
 }
 
 /** Progress under a Progression Potion. Whole steps stay whole: a half is paid every other time. */
@@ -899,7 +897,7 @@ export function getUnlockedAchievements(): string[] {
   return load().achievements;
 }
 
-// ── The Disgraced King ───────────────────────────────────────────────
+// ── Venom, the boss (saved as `king…`) ───────────────────────────────────────────────
 
 export function getDivineNuclei(): number {
   return load().divineNuclei;
@@ -950,12 +948,12 @@ export function resolvePendingUnstable(won: boolean): PendingUnstableForge | nul
   return forge;
 }
 
-export function isKingDefeated(): boolean {
+export function isVenomDefeated(): boolean {
   return load().kingDefeated;
 }
 
 /** Idempotent. Returns true only on the first kill, so the unlock banner shows once. */
-export function markKingDefeated(): boolean {
+export function markVenomDefeated(): boolean {
   const data = load();
   if (data.kingDefeated) return false;
   data.kingDefeated = true;
@@ -963,20 +961,10 @@ export function markKingDefeated(): boolean {
   return true;
 }
 
-// ── The Devourer of Kings (hard mode) ────────────────────────────────
+// ── Venom, corrupted (hard mode; the save fields keep an older name, `devourer…`) ────────────────────────────────
 
 /**
- * What the two doors under the shop want: Lab fusions. The second wants every one of them — hard mode
- * is not a difficulty toggle, it is the end of the game. Both used to count forged perks, and a save
- * that had already met the old price keeps its door open.
- */
-export const KING_FUSION_REQUIREMENT = 10;
-export const DEVOURER_FUSION_REQUIREMENT = RECIPES.length;
-const KING_PERK_REQUIREMENT = 10;
-export const DEVOURER_PERK_REQUIREMENT = 30;
-
-/**
- * The two elements the Devourer's endings grant — kill → justice, spare → dream.
+ * The two elements the endings of the hard fight grant — kill → justice, spare → dream.
  *
  * Neither is unlockable through the Lab, so they are absent from `RECIPES` and from the
  * abstract ID lists. Anything that wants "every element in the game" (the cheat save above
@@ -985,29 +973,12 @@ export const DEVOURER_PERK_REQUIREMENT = 30;
  */
 export const DIVINE_ELEMENT_IDS: string[] = ['justice', 'dream'];
 
-/** The hard fight is only offered once the ordinary one has actually been won. */
-export function isDevourerUnlocked(): boolean {
-  return isKingDefeated()
-    && (getFusedElementCount() >= DEVOURER_FUSION_REQUIREMENT || getTotalForgedPerkCount() >= DEVOURER_PERK_REQUIREMENT);
-}
-
-/** Elements discovered by fusing two others in the Lab. */
-export function getFusedElementCount(): number {
-  const have = new Set(load().unlockedElements);
-  return RECIPES.filter((r) => have.has(r.result)).length;
-}
-
-/** The King's door under the shop. Perks forged before they were retired still open it. */
-export function isKingDoorOpen(): boolean {
-  return getFusedElementCount() >= KING_FUSION_REQUIREMENT || getTotalForgedPerkCount() >= KING_PERK_REQUIREMENT;
-}
-
-export function isDevourerDefeated(): boolean {
+export function isVenomHardDefeated(): boolean {
   return load().devourerDefeated;
 }
 
 /** '' until the fight has been finished once; then whichever ending was taken. */
-export function getDevourerChoice(): '' | 'spare' | 'kill' {
+export function getVenomHardChoice(): '' | 'spare' | 'kill' {
   const c = load().devourerChoice;
   return c === 'spare' || c === 'kill' ? c : '';
 }
@@ -1018,7 +989,7 @@ export function getDevourerChoice(): '' | 'spare' | 'kill' {
  * The choice is only written once — the first ending is the canonical one, but
  * either element stays unlocked once earned.
  */
-export function markDevourerDefeated(choice: 'spare' | 'kill'): boolean {
+export function markVenomHardDefeated(choice: 'spare' | 'kill'): boolean {
   const data = load();
   const first = !data.devourerDefeated;
   data.devourerDefeated = true;
@@ -1105,33 +1076,6 @@ export function markRealityDefeated(order: 'chaos-first' | 'order-first'): boole
   if (!data.realityKillOrder) data.realityKillOrder = order;
   save(data);
   return first;
-}
-
-export function getBountyRerollOffset(): number {
-  return load().bountyRerollOffset;
-}
-
-/** A paid refresh shifts the seed; completions from the old board are dead keys. */
-export function bumpBountyRerollOffset(): void {
-  const data = load();
-  data.bountyRerollOffset += 1;
-  save(data);
-}
-
-export function isBountyCompleted(key: string): boolean {
-  return load().completedBountyKeys.includes(key);
-}
-
-/**
- * Records a cashed-in bounty. Keys carry their board's seed, so anything from a
- * previous board is pruned here rather than accumulating forever.
- */
-export function markBountyCompleted(key: string, liveSeed: number): void {
-  const data = load();
-  if (data.completedBountyKeys.includes(key)) return;
-  const prefix = `${liveSeed}:`;
-  data.completedBountyKeys = [...data.completedBountyKeys.filter((k) => k.startsWith(prefix)), key];
-  save(data);
 }
 
 // ── Passion: the Exhibition easter egg ───────────────────────────────
