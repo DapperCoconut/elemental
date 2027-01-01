@@ -680,14 +680,16 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
   },
   dune: {
     opener: [
-      m('Sand. The only kit whose damage lives in its feet.'),
-      f('No dodge. A real jump. Every button after that buys height.'),
-      m('An obstacle course for a buff, a cruel one for a turret, a pyramid with lava rising.'),
-      f('And a flintlock whose bonuses add up. Fired mid-jump, off my own course, it hurts.'),
+      m('Sand. A hat, a pistol, and a scarf with opinions.'),
+      f('The scarf has saved me more often than the pistol.'),
+      m('You climb for gold, and sell it to an eye in the dark.'),
+      f('The eye pays well. Ask the next man I throw a bomb at.'),
     ],
     mid: [
-      m('The floor is a live simulation. You bury me, then walk beneath it. The crowd cannot see.'),
-      f('They will see when I glass the whole arena. Everyone sees that.'),
+      m('You build a road into the sky just to shoot me from the end of it.'),
+      f('The view is better. So is the damage.'),
+      m('And if I knock it down?'),
+      f('Then I fall. Briefly. I have a scarf for that.'),
     ],
     closer: [
       m('Every dune moves. None of them arrive.'),

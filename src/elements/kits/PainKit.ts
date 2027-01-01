@@ -1413,7 +1413,7 @@ export class PainKit implements KitModule {
       } else if (this.busy('player') || !p.castAbility(PAIN_ID.f, ctx())) denied();
     }
     if (just(qKey) && (this.standing('player') || !p.castAbility(PAIN_ID.q, ctx()))) denied();
-    if (amp && just(this.api.shiftKey)) {
+    if (amp && just(this.api.masteryKey)) {
       if (this.ampReady('player')) this.doAmplifier('player', Math.atan2(mouseY - p.y, mouseX - p.x));
       else denied();
     }

@@ -44,7 +44,7 @@ const elementBlock = (path) => {
 const upg = elementBlock('src/data/Upgrades.ts');
 if (upg) {
   console.log('\nUpgrades');
-  for (const b of upg.split(/\n(?=\s*slot:)/).slice(1)) {
+  for (const b of upg.split(/\n(?=\s*(?:\{\s*)?slot:)/).slice(1)) {
     const name = str(b, 'name'), key = str(b, 'displayKey'), desc = str(b, 'description');
     if (name) console.log(`- [${key ?? str(b, 'slot') ?? '?'}+] ${name}: ${desc ?? ''}`);
   }

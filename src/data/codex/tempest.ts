@@ -274,7 +274,7 @@ const tempest: ElementCodex = {
         + 'does, only with no top speed short of a dive. When they hit the floor they take 6 to 60 damage, '
         + 'by how fast they were falling. Burst a Gale Burst (Click) on them while they are up and they go '
         + '360 higher every time — a juggle is a bigger slam.',
-      cast: 'Press SHIFT to dash at the cursor. 9 second cooldown from the press.',
+      cast: 'Press C to dash at the cursor. 9 second cooldown from the press.',
       effects: [
         { tag: 'movement', label: 'The dash', detail: '250px in 0.22s toward the cursor; stops on the first enemy within 46px.' },
         { tag: 'damage', label: 'Uppercut', detail: '8 damage on contact.' },

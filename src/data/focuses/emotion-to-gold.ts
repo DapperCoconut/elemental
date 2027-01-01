@@ -15,7 +15,7 @@ export const emotionToGold: FocusSet = {
         'A crying enemy takes up to 80% more damage instead of 50%, the healthier you are than them',
       ],
       costs: [
-        'Rile raises two knights instead of three',
+        'Rile raises two knights instead of three (one fewer with Militarize)',
         'Euphoria takes 40% longer to come back',
       ],
       stats: { cooldowns: { 'emotion-euphoria': 1.4 } },
@@ -30,7 +30,7 @@ export const emotionToGold: FocusSet = {
       ],
       costs: [
         'A charge deals 28 instead of 38',
-        'Rile raises one knight instead of three',
+        'Rile raises one knight instead of three (two fewer with Militarize)',
       ],
       stats: {},
     },
@@ -40,7 +40,7 @@ export const emotionToGold: FocusSet = {
       showcase: 'emotion-rile',
       gains: [
         'When a soldier falls, every soldier near it turns ecstatic for 4 seconds',
-        'Rile raises four knights instead of three',
+        'Rile raises four knights instead of three (one more with Militarize)',
       ],
       costs: [
         'Stab deals 9 instead of 14',

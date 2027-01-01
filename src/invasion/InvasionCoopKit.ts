@@ -116,12 +116,12 @@ interface GhostShot {
 /**
  * Kit-private relays (pseudo-casts) that are also sent between co-op allies. Most of a kit's
  * online relays were written for a mirrored duel against an enemy; only the ones checked
- * against a shared, unmirrored arena belong here. `emx-`: Emotion's army. `wdx-`: Wood (cosmetic).
- * `fte-`: Fate, whose replayed side has no targets while it is an ally. `soul-reap/drain`: the same.
+ * against a shared, unmirrored arena belong here. `emx-`: Emotion's army. `mgm-`: Magma's crew and pumps. `wdx-`: Wood (cosmetic). `bnd-`: Bind (cosmetic). `sdx-`: Sand (cosmetic).
+ * `fte-`: Fate, whose replayed side has no targets while it is an ally. `soul-reap/drain`: the same. `snow-`: Snow's piles, walls and mastery, named one by one.
  */
 export function isCoopRelayId(id: string): boolean {
   // Alkaline's relays share the `alk-` prefix with its real cast ids, so they are named one by one.
-  return id.startsWith('emx-') || id.startsWith('wdx-') || id.startsWith('elx-') || id.startsWith('fte-') || id.startsWith('beastling') || /^soul-(reap|drain):/.test(id) || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
+  return id.startsWith('emx-') || id.startsWith('mgm-') || id.startsWith('wdx-') || id.startsWith('bnd-') || id.startsWith('sdx-') || id.startsWith('elx-') || id.startsWith('fte-') || id.startsWith('beastling') || /^soul-(reap|drain):/.test(id) || /^snow-(pile|ps|pg|carry|cone|ice|wall|wh|wx|dune|drop|ici|wind|coc)(:|$)/.test(id) || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
 }
 
 /**

@@ -45,7 +45,7 @@ const release: Ability = {
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 28000,
-  cast(ctx: CastContext) { gas(ctx).doRelease(ownerOf(ctx)); },
+  cast(ctx: CastContext) { gas(ctx).doRelease(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
 export const gasElement: Element = {

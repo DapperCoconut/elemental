@@ -76,13 +76,13 @@ export const CORONA_QUESTS: QuestDef[] = [
     giver: 'corona-hesper',
     offer: [
       'Sunwarden Helia walks a little sun about on a leash. Hers is a cutting from the big one — same light, smaller.',
-      'Beat her and she will let you near the glass pool without her clerks. The carp in there hold the light for days.',
+      'Beat her and she will let you near the glass pool without her clerks. The Photon Tetras in there hold the light for days.',
       'Bring me one. If I hold it, I think I will feel what colour it is. I would like to know one colour again.',
     ],
     accept: ['Helia is on the plaza under the cage. Be careful in the warm band — it makes everyone hit harder.'],
     stages: [
       { objective: { kind: 'defeat', encounter: 'corona-captive-sun' }, hint: 'Beat Sunwarden Helia in the Captive Sun' },
-      { objective: { kind: 'fish', fish: 'fish-carp', count: 1 }, hint: 'Catch 1 Carp in the Glass Pool' },
+      { objective: { kind: 'fish', fish: 'fish-photon-tetra', count: 1 }, hint: 'Catch 1 Photon Tetra in the Glass Pool' },
       {
         objective: {
           kind: 'duel', area: 'corona',
@@ -97,18 +97,18 @@ export const CORONA_QUESTS: QuestDef[] = [
             at: { x: 840, y: 1300 },
             look: { body: 0xc8e8f0, accent: 0x3d5a58, hat: 'cap', traits: ['book', 'glasses'], eye: 0xf4fff8 },
             challenge: [
-              'A glass-pool carp holds three days of light. Light is metered. That fish belongs in my ledger, not your pocket.',
+              'A Photon Tetra holds three days of light. Light is metered. That fish belongs in my ledger, not your pocket.',
               'Helia let you near the pool. She did not let you leave with it.',
             ],
             beaten: ['Keep the fish. I will write it down as "lost to evaporation". Everyone does.'],
             coins: 55,
           },
         },
-        hint: 'Keep the carp from Pool-Clerk Facet (east bank of the glass pool)',
+        hint: 'Keep the tetra from Pool-Clerk Facet (east bank of the glass pool)',
       },
     ],
     complete: [
-      'You fought a clerk for it? Oh, it is heavy. And warm all through. Let me — hush — let me hold it.',
+      'You fought a clerk for it? Oh, it is so small. And warm all through. Let me — hush — let me hold it.',
       'Gold. Not yellow. Gold, with red at the gills. I remember. I remember gold.',
       'Forty years of charting and the last colour I will ever see is a fish. I find that I do not mind at all.',
       'Take these. Orbs, the old astronomers called them — little captured suns. They suit you better than me.',
@@ -123,7 +123,8 @@ export const CORONA_QUESTS: QuestDef[] = [
     offer: [
       'Someone pulled four fuses off my pylons and re-routed the arcs across the town lanes. On a schedule.',
       'It is Ampere. It is always Ampere. The Prince told him the town needs "fencing in at the busy hours".',
-      'Fetch the fuses — they will be lying near the pylon bases — and then go and argue with him. With your fists.',
+      'Fetch the fuses from the pylon bases, then fish the Glass Pool and count the arcs that come down your line. Let go for each.',
+      'That will give me his schedule. Then go and argue with him. With your fists.',
     ],
     accept: ['Spent fuses glow violet. Do not pick them up with wet hands. Do not pick them up with your mouth.'],
     stages: [
@@ -134,6 +135,7 @@ export const CORONA_QUESTS: QuestDef[] = [
         },
         hint: 'Find 4 pulled arc-fuses near the pylon bases',
       },
+      { objective: { kind: 'trade', what: 'surge', count: 4 }, hint: 'Fish the Glass Pool, and let go of the line for 4 discharges' },
       { objective: { kind: 'defeat', encounter: 'corona-arc-pylons' }, hint: 'Talk Pylon-Keeper Ampere out of his schedule' },
     ],
     complete: [
@@ -260,5 +262,43 @@ export const CORONA_QUESTS: QuestDef[] = [
       'That is the Kettle, little one. Seven stars. Yes. It was always there. We just could not see it.',
     ],
     reward: { orbs: 6, coins: 80, crate: 'treasure-rare' },
+  },
+  {
+    id: 'corona-bright-bait', area: 'corona', name: 'Bright Bait', giver: 'corona-pip',
+    offer: [
+      'There\'s eels in the Glass Pool that drink the pylons. Arc Lampreys. One bit a clerk and his hair never came down.',
+      'Doctor Fenwick pays for them, but I\'m not allowed near the pool since the hair.',
+      'Get one, and win anything that pulls back? I want to SEE one.',
+    ],
+    accept: [
+      'When the line hums, let go! Let go, let go, let go! Then grab it again.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'fish:fish-photon-tetra', count: 2 }, hint: 'Catch 2 Photon Tetras in the Glass Pool' },
+      { objective: { kind: 'trade', what: 'fish:fish-arc-lamprey', count: 1 }, hint: 'Catch 1 Arc Lamprey in the Glass Pool' },
+      {
+        objective: {
+          kind: 'duel', area: 'corona',
+          foe: {
+            id: 'corona-bright-bait-duel', court: 'corona', name: 'Exhibit', foeName: 'Exhibit-Keeper Lune',
+            foeElement: 'glass', difficulty: 3, gimmick: '',
+            at: { x: 1000, y: 1300 },
+            look: { body: 0xe0e8f0, accent: 0x4a5a7a, hat: 'tophat', traits: ['glasses', 'book'], size: 1.05, eye: 0xbfe8ff },
+            challenge: [
+              'A living lamprey! In a bucket! It belongs in a case, with a label, and a small entry fee.',
+              'I shall need the bucket. And somebody to stand in the next case.',
+            ],
+            beaten: ['The case is broken. The label is still very good. Would you like the label?'],
+            coins: 55,
+          },
+        },
+        hint: 'Get the lamprey past Exhibit-Keeper Lune, east of the glass pool',
+      },
+    ],
+    complete: [
+      'It\'s SO ugly. I love it. My hair! Look at my hair!',
+      'Fenwick paid for it already and I\'m giving you the bigger half. That\'s how halves work.',
+    ],
+    reward: { orbs: 4, coins: 50, potions: ['sunspill:l'] },
   },
 ];

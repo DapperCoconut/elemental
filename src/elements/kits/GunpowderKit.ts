@@ -147,7 +147,7 @@ const CHARGE_MS = 2600;
 const CHARGE_CONTACT_MS = 220;
 const SABRE_MS = 900;
 
-// ── Mastery: Blast Infuse (SHIFT) ─────────────────────────────────────────────
+// ── Mastery: Blast Infuse (C) ─────────────────────────────────────────────
 const INFUSE_CD = 11000;
 const INFUSE_DASH_MS = 260;
 const INFUSE_SPEED = 920;
@@ -266,7 +266,7 @@ interface Fx { kind: 'thrust' | 'slam'; owner: Owner; x: number; y: number; ang:
  * - Upgrades: Side-Shot (a pistol on its own reload), Fused Powder (powder burns 3s, every hit in it
  *   explodes), Signal Flare (shells that hit re-lay the battery; a re-aim speeds it up), Cycle Shot
  *   (canister and hot shot) and Charge! (the line runs at the enemy).
- * - Mastery ability Blast Infuse (SHIFT): a dash that turns the first object it touches, or the
+ * - Mastery ability Blast Infuse (C): a dash that turns the first object it touches, or the
  *   ground, into a bomb. What counts as an object is `combat/Infusables.ts`.
  * - Mastery passive Fireworks (wall-scrape rockets) is carried over unchanged.
  *
@@ -1349,7 +1349,7 @@ export class GunpowderKit implements KitModule {
     if (relay && owner === 'player') this.send(`gpx-qv:${Math.round(this.mx(q.aimX))}:${Math.round(q.aimY)}`);
   }
 
-  // ── Mastery: Blast Infuse (SHIFT) ──────────────────────────────────────────
+  // ── Mastery: Blast Infuse (C) ──────────────────────────────────────────
 
   private hasInfuse(owner: Owner): boolean {
     return this.masteryFor(owner) && (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === BLAST_INFUSE_ID;
@@ -1862,7 +1862,7 @@ export class GunpowderKit implements KitModule {
       if (this.cannonOnClick('player')) { if (Date.now() >= p.disarmedUntil) this.fireCannon('player'); }
       else p.castAbility(GUNPOWDER_ID.click, ctx());
     }
-    if (this.hasInfuse('player') && just(this.api.shiftKey)) {
+    if (this.hasInfuse('player') && just(this.api.masteryKey)) {
       if (this.infuseReady('player')) this.doInfuse('player', Math.atan2(mouseY - p.y, mouseX - p.x));
       else denied();
     }

@@ -83,7 +83,7 @@ const plasma: ElementCodex = {
       basics:
         'Each phaser launches an orb at the cursor. It circles the first body it meets for 8 seconds, dealing 2 every half second to them and 4 to anyone else it brushes. '
         + 'Touch it with a phaser and for 3 seconds it burns three times as fast. A phaser fed by a Plasma Current fires an instant laser instead. It can catch you too. 14 second cooldown.',
-      cast: 'SHIFT, at the cursor.',
+      cast: 'C, at the cursor.',
       effects: [],
     },
   },

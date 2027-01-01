@@ -20,6 +20,7 @@ import { CrestScene } from './scenes/CrestScene';
 import { IslesGeneScene } from './isles/scenes/IslesGeneScene';
 import { IslesMapScene } from './isles/scenes/IslesMapScene';
 import { IslesCutsceneScene } from './isles/scenes/IslesCutsceneScene';
+import { DigScene } from './isles/trades/DigScene';
 import { OnlineLobbyScene } from './scenes/OnlineLobbyScene';
 import { AchievementsScene } from './scenes/AchievementsScene';
 import { DisgracedLabScene } from './scenes/DisgracedLabScene';
@@ -43,6 +44,7 @@ import { EncounterScene } from './scenes/EncounterScene';
 import { HauntMapScene } from './night/duel/HauntMapScene';
 import { HauntOfficeScene } from './night/duel/HauntOfficeScene';
 import { NightScene } from './night/NightScene';
+import { HighLabScene } from './highlab/HighLabScene';
 import { installCrateOpener } from './potions/CrateOpener';
 import { installQuestHotkey } from './quests/QuestHotkey';
 import { installPotionStrip } from './ui/bag/PotionStrip';
@@ -54,7 +56,7 @@ import { Net } from './network/NetworkManager';
  */
 
 /** In drawing order: a later scene lies over an earlier one. */
-const SCENES = { MenuScene, ShopScene, LabScene, ArenaScene, HauntOfficeScene, HauntMapScene, GameOverScene, LegendsScene, LegendsMapScene, PauseMenuScene, RealityPickScene, CrateScene, RespiteScene, PotionBenchScene, OnlineLobbyScene, AchievementsScene, DisgracedLabScene, QuantumLabScene, AudioSettingsScene, StrongholdSetupScene, StrongholdScene, StrongholdJournalScene, RankedScene, RankedBanScene, RankedSelectScene, RankedIntermissionScene, EncounterScene, IslesSlotScene, IslesJoinScene, IsleWorldScene, ShipyardScene, OblivionScene, IslesResultScene, IslesGeneScene, IslesMapScene, IslesCutsceneScene, CrestScene, HubScene, HubUiScene, HubPickScene, QuestScene, NightScene, QuestLogScene, JournalPreviewScene };
+const SCENES = { DigScene, MenuScene, ShopScene, LabScene, ArenaScene, HauntOfficeScene, HauntMapScene, GameOverScene, LegendsScene, LegendsMapScene, PauseMenuScene, RealityPickScene, CrateScene, RespiteScene, PotionBenchScene, OnlineLobbyScene, AchievementsScene, DisgracedLabScene, QuantumLabScene, AudioSettingsScene, StrongholdSetupScene, StrongholdScene, StrongholdJournalScene, RankedScene, RankedBanScene, RankedSelectScene, RankedIntermissionScene, EncounterScene, IslesSlotScene, IslesJoinScene, IsleWorldScene, ShipyardScene, OblivionScene, IslesResultScene, IslesGeneScene, IslesMapScene, IslesCutsceneScene, CrestScene, HubScene, HubUiScene, HubPickScene, QuestScene, NightScene, QuestLogScene, JournalPreviewScene, HighLabScene };
 
 export function installGame(game: Phaser.Game): void {
   // Every scene's key is its class name. (Spelled as keys here: a build shortens the classes' own names.)

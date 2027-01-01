@@ -31,7 +31,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   const cards: Array<{ ab: Ability; el: string }> = lo
     ? QUANTUM_SLOTS.flatMap((k) => { const ab = slotAbility(lo.slots[k], k, lo.altQ); return ab ? [{ ab, el: lo.slots[k] }] : []; })
     : trayAbilities(arena.elementId).map((ab) => ({ ab, el: arena.elementId }));
-  // The mastery ability gets a sixth card on SHIFT (Quantum's belongs to its sixth slot's element):
+  // The mastery ability gets a sixth card on C (Quantum's belongs to its sixth slot's element):
   // a stand-in ability carrying the enhancement's text, so the loop below draws it like any other.
   // A City run drafts its mastery mid-match, so the card is built hidden and shown when it lands.
   const six = lo?.sixth;
@@ -40,7 +40,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   const masteryId = lo ? six?.enhId : cityHidden ? masteryBinds(masteryEl)[MASTERY_SLOT] : arena.masteryBindFor(MASTERY_SLOT);
   const masteryEnh = getEnhancement(masteryEl, masteryId ?? '');
   const masteryAb: Ability | null = masteryEnh
-    ? { id: masteryEnh.id, name: masteryEnh.name, description: masteryEnh.hudDescription ?? masteryEnh.description, displayKey: 'SHIFT', cooldown: 0, cast: () => {} }
+    ? { id: masteryEnh.id, name: masteryEnh.name, description: masteryEnh.hudDescription ?? masteryEnh.description, displayKey: 'C', cooldown: 0, cast: () => {} }
     : null;
   if (masteryAb) cards.push({ ab: masteryAb, el: masteryEl });
   const abilities = cards.map((c) => c.ab);
@@ -103,13 +103,13 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'paper-shuriken':        0xc8324a,
     'paper-mache':           0xa8996f,
     'paper-climax':          0xd45cf0,
-    // Sand runs its cards up the course: iron for the gun, grey stone for the short obby,
-    // gold for the pyramid at the end of the long one, storm-sand for the F, and the worm.
-    'dune-striker':          0x8e8078,
-    'dune-ruins':            0x8d8b86,
-    'dune-pyramid':          0xffd54a,
-    'dune-sandwalk':         0xd9ab63,
-    'dune-final-trail':      0xd4441c,
+    // Sand: the gun's iron, sandstone, the djinn's purple, soul sand, scarab emerald, and the wings.
+    'dune-striker':          0xc9a05a,
+    'dune-adventure':        0xd9ab63,
+    'dune-sellout':          0x8a3cff,
+    'dune-smuggle':          0xdfe8f6,
+    'dune-scry':             0x28c878,
+    'dune-gauntlet':         0xff8a2b,
     // Death paints its cards with the things it is allowed to be coloured by: the river, the
     // afterimage, the steel and the clock. Amputate takes the blood, which the kit otherwise
     // spends only on midnight.
@@ -169,11 +169,11 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'ink-skedaddle':         0x8a8780,
     'ink-anvil':             0x4a4a4a,
     'ink-foux-world':        0xffffff,
-    // Myth: violet for the whip and the beast, gold for the blade and the oath, void for the guns.
-    'myth-whip':             0x7d5cff,
-    'myth-truth':            0xffd166,
-    'myth-determination':    0xffc83d,
-    'myth-beast':            0x3b2a6b,
+    // Myth: a colour for each legend, void for the guns.
+    'myth-mjolnir':          0x7fd4ff,
+    'myth-excalibur':        0xffd166,
+    'myth-gorgon':           0x5dff7a,
+    'myth-horus':            0xffc93a,
     'myth-destiny':          0xfff6d5,
     'myth-pistol':           0xb39dff,
     'myth-shotgun':          0xb39dff,
@@ -187,6 +187,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'wood-escape-root':      0xa8743f,
     'wood-eternal-regrowth': 0xffd36a,
     'wood-woodland-sprite':  0xb8f07a,
+    'wood-root-protect':     0xa8743f,
     'death-styx':            0x54cbb2,
     'death-disarm':          0xf5e14a,
     'death-riposte':         0xd6dde8,
@@ -391,6 +392,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'snow-blow':    0xe0472c,
     'snow-machine': 0x2f74c9,
     'snow-bite':    0x203f86,
+    'snow-cocoa':   0x9a5c30,
     // Space
     'space-slice':     0xe3202f,
     'space-constrict': 0xb3121f,
@@ -427,6 +429,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'mute-sanctuary': 0x8a8a90,
     'mute-focus':     0x2a2a30,
     'mute-muffle':    0xe0141e,
+    'mute-hush':      0x7a0a10,
     // Flint
     'flint-starter':  0xff6a14,
     'flint-hands':    0xffb43a,
@@ -498,12 +501,20 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'arcana-side':       0xdcccff,
     'arcana-meditate':   0xa66bff,
     'arcana-teleport':   0x7a4ad0,
+    // Bind
+    'bind-daggers':      0xa9a2b8,
+    'bind-link':         0x8fe8ff,
+    'bind-claw':         0xe0b743,
+    'bind-flog':         0x8d5fd3,
+    'bind-final':        0xc4101c,
+    'bind-offer':        0xffaa00,
     // Obsidian
     'obsidian-arrow':    0xb07a44,
     'obsidian-perch':    0xfff4d0,
     'obsidian-molt':     0xb8a0ff,
     'obsidian-become':   0x3fc1b0,
     'obsidian-watch':    0xf0b43a,
+    'obsidian-brood':    0xff2a3a,
     // Spore
     'spore-burst':       0xb07ae0,
     'spore-shell':       0xe8d4b8,
@@ -511,11 +522,11 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'spore-decompose':   0x6ad06a,
     'spore-field':       0xc04ad8,
     // Void
-    'void-shard':        0x9b5cff,
-    'void-horn':         0x5a3a8a,
-    'void-saw':          0x2a2a3a,
-    'void-repulse':      0xc08cff,
-    'void-kin':          0xe8e0ff,
+    'void-slash':        0x9b5cff,
+    'void-awaken':       0x2f6fa8,
+    'void-cloak':        0x3a2a5a,
+    'void-age':          0xb06cff,
+    'void-sea':          0x4a2a9a,
     // Corrosion
     'crs-current':       0x2f7f9a,
     'crs-rust':          0xb5562a,
@@ -534,6 +545,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'copper-emp':        0x3fb8e8,
     'copper-short':      0xd9b34a,
     'copper-overload':   0xffffff,
+    'copper-spark':      0x3fb8e8,
     // Glass
     'glass-blow':         0x7fd8d0,
     'glass-forge':        0x4fb3e8,
@@ -634,14 +646,15 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'justice-bind':           0x7d5f22,
     'justice-pillar':         0xff7a1f,
     'justice-descend':        0xe6e1d2,
-    'justice-seraphim':       0xffffff,
+    'justice-seraphim':       0xd8283c,
     // Dream (divine) — the Sandmen's gold, the pillow, the dagger's silver, the nightmare's red
     'dream-sandmen':          0xd7b25a,
     'dream-delve':            0x8b5cf6,
     'dream-pillow-fight':     0xbfd0ff,
     'dream-sleep-tight':      0xc8d4ff,
     'dream-nightmare':        0xff3b6b,
-    'vigilante-vengeance':    0xff8a3c,
+    testament:                0x2f7bff,
+    'magma-hand-cannon':      0xff3a14,
     // Sound Mastery — the brass of the stave the composition is written on
     compose:                  0xffe9a8,
     // Splice (id `quantum`) — the domination green, the pale of a fresh cut, the lifted stone
@@ -658,7 +671,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   const resolveCard = (id: string, shown: string): UI.CardFaceInfo => {
     const def = cardDefs.get(id);
     const lent = (arena.kits.get('mirror') as MirrorKit | undefined)?.borrowedOn(id);
-    if (lent && lent.name === shown) return { tags: abilityTags(lent.id), ult: false };
+    if (lent && lent.name === shown) return { tags: abilityTags(lent.id), ult: id === 'mir-fortunes' };
     const tags = trayTags(id, shown, def?.name, (slot) => arena.hasUpgradeFor(def?.el ?? arena.elementId, slot));
     return { tags: tags ?? [], ult: tags !== null && arena.player.isChargedUltimateId(id) };
   };
@@ -772,13 +785,13 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
 
   if (arena.elementId === 'hunt') {
     arena.huntNormalFills = [...arena.abilityBars];
-    // The beastling is on SHIFT in every form. As the beast it is held, and called something else.
+    // The beastling is on C in every form. As the beast it is held, and called something else.
     const pup = masteryAb && !cityHidden ? masteryAb : null;
     buildRow([...arena.playerElement.abilities.slice(5, 10), ...(pup ? [{ ...pup, name: 'Latch', description: 'Hold: it latches on and scratches. Let go to leap to it' }] : [])], arena.huntBeastFills, arena.huntBeastHudCards, 0xaa2233);
     buildRow([...arena.playerElement.abilities.slice(10, 15), ...(pup ? [pup] : [])], arena.huntHybridFills, arena.huntHybridHudCards, 0xcc5522);
   } else if (arena.elementId === 'justice') {
     arena.justiceGroundFills = [...arena.abilityBars];
-    // Vigilante Vengeance is on SHIFT in both stances, so the flight row carries its card too.
+    // Vigilante Vengeance is on C in both stances, so the flight row carries its card too.
     buildRow([...arena.playerElement.abilities.slice(5, 10), ...(masteryAb ? [masteryAb] : [])], arena.justiceFlightFills,
       arena.justiceFlightHudCards, 0xa8ccff);
   }
@@ -787,7 +800,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   arena.add.text(W - 50, hudY - 3, 'SPACE', {
     fontSize: '10px', fontFamily: UI.FONT_DISPLAY, color: UI.T.bright, letterSpacing: 1,
   }).setOrigin(0.5).setDepth(23);
-  arena.add.text(W - 50, hudY + 9, arena.elementId === 'alkaline' ? 'Swap' : arena.elementId === 'wax' ? 'Formation' : arena.elementId === 'plasma' ? 'Unstable' : 'Dodge', {
+  arena.add.text(W - 50, hudY + 9, arena.elementId === 'alkaline' ? 'Swap' : arena.elementId === 'wax' ? 'Formation' : arena.elementId === 'plasma' ? 'Unstable' : arena.elementId === 'dune' ? 'Jump, dash' : 'Dodge', {
     fontSize: '9px', fontFamily: UI.FONT_UI, color: UI.T.dim,
   }).setOrigin(0.5).setDepth(23);
 

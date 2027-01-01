@@ -6,6 +6,7 @@ import * as PlayerData from '../data/PlayerData';
 import { SHARD_REWARDS } from '../data/Upgrades';
 import { CRATES, crateForWin, isleCrate } from '../potions/Crates';
 import { type CrateId, giveCrate } from '../potions/PotionSave';
+import { corruptWin } from '../potions/VoidCrate';
 import { drawCrate } from '../potions/PotionArt';
 import { settleVenom } from '../boss/venom/VenomSave';
 import { getGiver } from '../quests/QuestData';
@@ -23,7 +24,7 @@ import { findElementDef } from '../data/ElementRoster';
 import { startEncounterFight } from './EncounterScene';
 
 /** One line in the rewards ledger. */
-type RewardLine = { icon: string; text: string; color: string; big?: boolean; crate?: CrateId };
+type RewardLine = { icon: string; text: string; color: string; big?: boolean; crate?: CrateId; dark?: boolean };
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -117,6 +118,7 @@ export class GameOverScene extends Phaser.Scene {
     if (data.journey?.escaped) crates.push(isleCrate(data.journey.isle));
     if (spoils?.crate) crates.push(spoils.crate);
     for (const c of crates) giveCrate(c);
+    const darkWin = data.playerWon && corruptWin(data.playerElementId, crates[0]);
 
     // ── Headline ────────────────────────────────────────────────────
     let title: string, subtitle: string, accent: number;
@@ -175,7 +177,7 @@ export class GameOverScene extends Phaser.Scene {
       lines.push({ icon: '💀', text: `${j.kills}  put back down`, color: T.normal });
     }
 
-    for (const c of crates) lines.push({ icon: '', crate: c, text: CRATES[c].name, color: hex(mix(CRATES[c].color, 0xffffff, 0.5)), big: true });
+    for (const c of crates) lines.push({ icon: '', crate: c, dark: darkWin && c === crates[0], text: `${darkWin && c === crates[0] ? 'Corrupted ' : ''}${CRATES[c].name}`, color: hex(mix(CRATES[c].color, 0xffffff, 0.5)), big: true });
     if (isInvasion && (data.corruptShardsEarned ?? 0) > 0) {
       lines.push({ icon: '🩸', text: `+${data.corruptShardsEarned}  Corrupt Shards`, color: hex(mix(C.corrupt, 0xffffff, 0.4)) });
     }
@@ -220,7 +222,7 @@ export class GameOverScene extends Phaser.Scene {
       g.fillStyle(0x05040a, 0.82); g.fillPoints(leanPoints({ x: mid, y, w: R - L, h }), true, true);
       g.fillStyle(line.big ? accent : mix(accent, 0x000000, 0.5), 1); g.fillPoints(leanPoints({ x: L + 4, y, w: 8, h }), true, true);
       const icon = this.add.text(L + 32, y, line.icon, { fontSize: line.big ? '21px' : '17px' }).setOrigin(0.5).setDepth(DEPTH.content);
-      if (line.crate) drawCrate(g, line.crate, L + 32, y + h * 0.36, h * 0.86);
+      if (line.crate) drawCrate(g, line.crate, L + 32, y + h * 0.36, h * 0.86, { dark: line.dark });
       const wrap = line.text.length > (line.crate ? 32 : 46) && rowH >= 40;
       const text = this.add.text(L + (line.crate ? 66 : 54), y, line.text, {
         fontSize: wrap ? '13px' : line.big ? '18px' : '15px', fontFamily: line.big ? FONT_DISPLAY : FONT_UI, color: line.color === T.faint ? T.normal : line.color,

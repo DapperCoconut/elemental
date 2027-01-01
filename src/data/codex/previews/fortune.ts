@@ -6,6 +6,8 @@ import {
 } from '../../../elements/kits/FortuneVisuals';
 import { bloodBlot, paintTycoon, poolBall } from '../../../elements/kits/FortuneTycoonVisuals';
 import { GloryId, PART_PRICE, PARTS, PartId, TYCOON_W, Tycoon, TycoonPad } from '../../../elements/kits/FortuneTycoon';
+import { rewardAt, rewardName, tierPrice } from '../../../elements/kits/FortunePass';
+import { PASS_SHOWN, PASS_W, paintPass } from '../../../elements/kits/FortunePassVisuals';
 import { BALL_R, Ball, cueTarget, rackSpots, stepBalls } from '../../../elements/kits/FortuneBilliards';
 
 /**
@@ -105,7 +107,7 @@ function bladeLayer(
 export const fray: PreviewScript = {
   duration: 6500,
   scale: 0.9,
-  caption: 'Click — 7 grass blades, gilded in flight by the other hand, then falling under gravity. 2 a blade',
+  caption: 'Click — 7 grass blades, gilded in flight by the other hand, then falling under gravity. 3 a blade',
   run(ctx) {
     const fx = fxOf(ctx);
     const av = ctx.useAvatar(() => new FortuneAvatar(ctx.scene, ctx.tint));
@@ -119,7 +121,7 @@ export const fray: PreviewScript = {
     bladeLayer(ctx, blades,
       (b) => Phaser.Math.Distance.Between(b.x, b.y, target.x, target.y) < 24,
       (b) => {
-        float(ctx, target.x + (Math.random() - 0.5) * 20, target.y - 24, '2', hex(FOR.goldLit), 12);
+        float(ctx, target.x + (Math.random() - 0.5) * 20, target.y - 24, '3', hex(FOR.goldLit), 12);
         ctx.capture(() => fx.bladeHit(b.x, b.y, Math.atan2(b.vy, b.vx)));
       });
 
@@ -142,7 +144,7 @@ export const fray: PreviewScript = {
     throwAt(2500, 1);
     throwAt(3400, 1);
     throwAt(4300, 1);
-    ctx.at(5300, () => readout.setText('7 blades, 2 each — small alone, a lot when the whole clump lands'));
+    ctx.at(5300, () => readout.setText('7 blades, 3 each — small alone, a lot when the whole clump lands'));
   },
 };
 
@@ -562,15 +564,14 @@ export const theTycoon: PreviewScript = {
 // ══ Mastery ═══════════════════════════════════════════════════════════
 
 /** Gilded Augment: below 30%, the purse buys gold health, dearer every second it runs. */
-export const masteryAugment: PreviewScript = {
+export const gildedAugment: PreviewScript = {
   duration: 9000,
   scale: 0.9,
-  caption: 'Gilded Augment — below 30%, spend gold on 16 gold health a second and run 30% faster. The price climbs the longer it runs',
+  caption: 'Gilded Augment — below 30%, spend gold on 24 gold health a second and run 30% faster. The price climbs the longer it runs',
   run(ctx) {
     const fx = fxOf(ctx);
     const av = ctx.useAvatar(() => new FortuneAvatar(ctx.scene, ctx.tint));
     av.setFacing(ctx.aim);
-    alch(av)?.setMastered(true);
     const readout = label(ctx, ctx.w * 0.5, 12, '#e8dcb8', 11);
     const rate = label(ctx, ctx.cx, ctx.cy + 36, hex(FOR.goldLit), 10);
     let gold = 30;
@@ -584,7 +585,7 @@ export const masteryAugment: PreviewScript = {
       const s = dt / 1000;
       if (e > 600 && e < 1400) hp = Math.max(0.24, hp - s * 0.5);
       const total = hp + ghp;
-      const running = since >= 0 ? total < 0.55 && gold > 0 : total < 0.3 && gold > 0 && e > 1400;
+      const running = since >= 0 ? total < 0.7 && gold > 0 : total < 0.3 && gold > 0 && e > 1400;
       if (running && since < 0) {
         since = e;
         ctx.capture(() => fx.augmentStart(ctx.cx, ctx.cy));
@@ -595,7 +596,7 @@ export const masteryAugment: PreviewScript = {
         rate.setText(`${r.toFixed(1)} 🪙/s`);
         debt += r * s;
         while (debt >= 1 && gold > 0) { debt--; gold--; }
-        ghp += (16 / 400) * s;
+        ghp += (24 / 400) * s;
         if (Math.random() < s * 8) ctx.capture(() => fx.augmentMote(ctx.cx, ctx.cy));
       } else {
         rate.setText('');
@@ -610,12 +611,56 @@ export const masteryAugment: PreviewScript = {
       bar.lineStyle(1, 0xffffff, 0.5); bar.lineBetween(bx + 52 * 0.3, by - 2, bx + 52 * 0.3, by + 9);
     });
     ctx.at(700, () => readout.setText('a heavy hit takes you under 30%...'));
-    ctx.at(1600, () => readout.setText('...and the purse buys gold health: 16 a second, and 30% faster'));
+    ctx.at(1600, () => readout.setText('...and the purse buys gold health: 24 a second, and 30% faster'));
     ctx.at(4400, () => readout.setText('the longer it runs, the more each second costs — gold health cut away pays a little back'));
   },
 };
 
 /** No Pain, No Gain: a dagger in your own side, and the blood thrown out the far side sets into gold. */
+export const masteryPass: PreviewScript = {
+  duration: 11000,
+  scale: 0.9,
+  caption: 'Battle Pass — an endless ladder under the tycoon. Click the first card to buy the next tier: stats, weapons, and machines nothing else can build',
+  run(ctx) {
+    const fx = fxOf(ctx);
+    const av = ctx.useAvatar(() => new FortuneAvatar(ctx.scene, ctx.tint));
+    av.setFacing(ctx.aim);
+    alch(av)?.setMastered(true);
+    const ty = new Tycoon();
+    completeTycoon(ty);
+    let gold = 60;
+    const strip = tycoonStrip(ctx, ty, { paid: (v) => { gold += v; } });
+    purse(ctx, () => gold);
+    let tier = 0;
+    let slide = 0;
+    const s = (TYCOON_W * strip.s) / PASS_W;
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(3).setPosition(strip.x, strip.y + 84 * strip.s).setScale(s));
+    const readout = label(ctx, ctx.w * 0.5, strip.y + 84 * strip.s + 42 * s + 10, '#e8dcb8', 11);
+    ctx.onFrame((dt, e) => {
+      slide = Math.max(0, slide - dt / 260);
+      g.clear();
+      const cards = Array.from({ length: PASS_SHOWN }, (_, i) => {
+        const reward = rewardAt(tier + 1 + i);
+        return { reward, highlight: reward.type !== 'stat' };
+      });
+      paintPass(g, ctx.tint, cards, gold >= tierPrice(tier + 1), -1, slide * slide, e / 1000, 1);
+    });
+    // Sped up for the showcase, and topped up so every tier can be paid for.
+    for (let i = 0; i < 27; i++) {
+      ctx.at(700 + i * 330, () => {
+        gold = Math.max(20, gold - tierPrice(tier + 1));
+        const r = rewardAt(++tier);
+        slide = 1;
+        if (r.type === 'machine') ty.machines[r.id] = ty.level(r.id) + 1;
+        else if (r.type === 'jet') ty.jet = true;
+        else if (r.type === 'overclock') ty.overclocks++;
+        readout.setText(`tier ${tier}: ${rewardName(r)}`);
+        ctx.capture(() => fx.advancePick(ctx.cx, ctx.cy - 26));
+      });
+    }
+  },
+};
+
 export const masteryPain: PreviewScript = {
   duration: 9000,
   scale: 0.9,

@@ -4,7 +4,7 @@ import { ElementCodex } from '../AbilityCodex';
  * Emotion — the commander with the flag (element id `conquest`; it replaced Conquest 2026-11-25).
  *
  * Verified against `src/elements/conquest.ts` and `kits/EmotionKit.ts`. Every number below is a
- * constant at the top of the kit. No upgrades, perks or mastery yet.
+ * constant at the top of the kit. No mastery yet.
  */
 const conquest: ElementCodex = {
   identity:
@@ -24,6 +24,7 @@ const conquest: ElementCodex = {
         { tag: 'summon', label: 'Knight', detail: '30 HP, 105 speed. Slashes every enemy in front of it for 4 every 0.8s. Guards 190px round its post.' },
         { tag: 'summon', label: 'Archer', detail: '8 HP, 62 speed. Looses a 5 damage arrow every 1.5s from up to 290px, after a 0.45s draw it stands still for.' },
         { tag: 'summon', label: 'Barbarian', detail: '60 HP, 48 speed. Swings for 8 every 0.55s. Every buff it is given is doubled.' },
+        { tag: 'summon', label: 'Paladin and mage', detail: 'Only with upgrades. The paladin (110 HP) comes with Militarize or Rule Elantia!, the mage (20 HP) with Rule Elantia! alone.' },
         { tag: 'buff', label: 'Rage potion', detail: 'At 25% HP (15) the Barbarian stops for 0.6s to drink: 60% faster swings and 3 HP a second from then on.' },
         { tag: 'utility', label: 'Orders', detail: 'Hold the click on a soldier and drag. Released within 20px of an enemy: it chases that enemy anywhere. Released on open floor: that is its new post.' },
         { tag: 'utility', label: 'Squads', detail: 'Soldiers within 70px of one another, chained down the rank, take the order together. Moved to open floor they keep their formation; dropped on an enemy they all chase it.' },
@@ -47,6 +48,19 @@ const conquest: ElementCodex = {
         { tag: 'damage', label: 'Thrust', detail: '14 damage to every enemy within 9px of a 210px line.' },
         { tag: 'utility', label: 'Pierces', detail: 'Does not stop at the first body: 1 thrust can hit any number of enemies.' },
       ],
+      upgrade: {
+        basics:
+          'Commandeering. While you are dragging soldiers, right-click: everyone in the squad who is ready uses the special of their kind, at the enemy nearest your cursor. Letting go of the left button still gives the ordinary order.',
+        effects: [
+          { tag: 'utility', label: 'The order', requiresUpgrade: 'click', detail: "Right-click with a squad held. It aims at an enemy within 160px of the cursor, or at the cursor itself. A gold diamond by a soldier's health means it is ready." },
+          { tag: 'damage', label: 'Knight: whirl', requiresUpgrade: 'click', detail: 'Spins for 2.5s, 35% faster on its feet, for 2 damage every 0.2s to every enemy within 46px. 10s cooldown.' },
+          { tag: 'damage', label: 'Archer: barrage', requiresUpgrade: 'click', detail: '8 arrows in 0.8s, 3 damage each, standing still. 9s cooldown.' },
+          { tag: 'damage', label: 'Barbarian: thrown axe', requiresUpgrade: 'click', detail: '30 damage to every enemy within 22px of a 430px line. He cannot swing for the 1s it is in the air. 10s cooldown.' },
+          { tag: 'heal', label: 'Paladin: mending', requiresUpgrade: 'click', detail: 'For 5s, every other soldier within 110px heals 3 every 0.5s, and you heal 1. 14s cooldown.' },
+          { tag: 'area', label: 'Mage: meteors', requiresUpgrade: 'click', detail: '7 meteors over 1.5s, the first on the mark and the rest within 80px of it. 12 damage each in a 48px circle, 0.8s after the circle shows. Reaches 460px. 15s cooldown.' },
+          { tag: 'buff', label: 'Buffs count', requiresUpgrade: 'click', detail: 'The 50% from Maximum Nationalism applies to specials too (100% on the Barbarian).' },
+        ],
+      },
     },
 
     'emotion-rile': {
@@ -58,6 +72,16 @@ const conquest: ElementCodex = {
         { tag: 'summon', label: 'Knights', detail: '3 knights, 52px from you. 30 HP each; 4 damage a slash, every 0.8s.' },
         { tag: 'utility', label: 'They stay', detail: 'No timer: a knight lasts until it is killed. Up to 12 soldiers at once.' },
       ],
+      upgrade: {
+        basics:
+          'Militarize. The flag raises two knights, two archers and a paladin: a giant in black armour with a giant mace, and a forcefield that takes hits for every soldier near it.',
+        effects: [
+          { tag: 'summon', label: 'The levy', requiresUpgrade: 'e', detail: '2 knights, 2 archers and 1 paladin instead of 3 knights.' },
+          { tag: 'summon', label: 'Paladin', requiresUpgrade: 'e', detail: '110 HP, 62 speed. Swings the mace for 9 every 1.3s at everyone in front of it.' },
+          { tag: 'shield', label: 'Forcefield', requiresUpgrade: 'e', detail: 'Takes the damage for every one of your soldiers within 85px of the paladin, itself included, until it has taken 50. It does not cover you.' },
+          { tag: 'utility', label: 'Coming back', requiresUpgrade: 'e', detail: 'Broken, it is gone for 8s and returns full. Left alone for 3s, it mends 6 a second.' },
+        ],
+      },
       notes: ['Everything else in the kit is worth more with knights standing: Euphoria and Maximum Nationalism both buff them.'],
     },
 
@@ -75,6 +99,17 @@ const conquest: ElementCodex = {
         { tag: 'debuff', label: 'Short shots', detail: 'Their projectiles fizzle out 0.65s after they are fired.' },
         { tag: 'debuff', label: 'Outclassed', detail: 'Takes +0.5% damage for every 1% of health bar you have over them: +50% at your full bar against their empty one, nothing at all when they are the healthier.' },
       ],
+      upgrade: {
+        basics:
+          'Total Despair. Enemies you depress turn on their own side until they stop crying: husks on husks, a partner on their partner, an enemy on their own summons.',
+        effects: [
+          { tag: 'damage', label: 'Sorrow', requiresUpgrade: 'r', detail: 'Every 1.2s they strike the nearest teammate or summon within 420px for 10 damage.' },
+          { tag: 'damage', label: 'Summons without health', requiresUpgrade: 'r', detail: 'A summon that cannot be hit like a fighter is struck down whole, one every 2s.' },
+          { tag: 'control', label: 'Soldiers', requiresUpgrade: 'r', detail: 'Depressed soldiers of an enemy Emotion drop their orders and fight their own commander and each other with their own weapons.' },
+          { tag: 'control', label: 'Distracted', requiresUpgrade: 'r', detail: 'Bots and husks go for their own side instead of you. A player keeps control, but the blows still happen by themselves.' },
+          { tag: 'cost', label: 'Nobody there', requiresUpgrade: 'r', detail: 'An enemy with 0 teammates and 0 summons just gets the ordinary Depressed.' },
+        ],
+      },
       notes: [
         'The bonus damage is on everything that hits them — your pike, your soldiers, your slam.',
         'Short shots only reach ordinary projectiles. Beams, melee and things an ability places are not shortened.',
@@ -95,6 +130,15 @@ const conquest: ElementCodex = {
         { tag: 'buff', label: 'Faster', detail: '80% faster movement and 80% faster attacks.' },
         { tag: 'buff', label: 'Barbarian', detail: 'Doubled: +20 HP, 160% faster movement and attacks.' },
       ],
+      upgrade: {
+        basics:
+          'Undying Loyalty. A soldier that dies while it is ecstatic only falls, and gets up again when the ecstasy ends.',
+        effects: [
+          { tag: 'utility', label: 'Fallen', requiresUpgrade: 'f', detail: 'It lies where it dropped until its 4s would have run out. It cannot be hit, healed or ordered.' },
+          { tag: 'heal', label: 'Getting up', requiresUpgrade: 'f', detail: '20% of its maximum health: 6 for a knight, 2 for an archer, 22 for a paladin, 12 for the Barbarian, 4 for a mage.' },
+          { tag: 'utility', label: 'Once per charge', requiresUpgrade: 'f', detail: 'It gets up without the ecstasy, so 1 more death before your next Euphoria is final.' },
+        ],
+      },
       notes: ['A soldier still climbing out of the floor is not caught by it.'],
     },
 
@@ -112,6 +156,17 @@ const conquest: ElementCodex = {
         { tag: 'damage', label: 'Slam', detail: '45 damage to every enemy within 170px.' },
         { tag: 'summon', label: 'Muster', detail: 'One soldier a second for 6s at the planted standard: 3 knights, then 2 archers, then the Barbarian.' },
       ],
+      upgrade: {
+        basics:
+          'Rule Elantia!. While you hold the standard, five cards stand above your abilities and you have 12 credits. What you buy is who answers when it goes into the floor.',
+        effects: [
+          { tag: 'resource', label: 'Prices', requiresUpgrade: 'q', detail: 'Knight 1, archer 2, paladin 3, Barbarian 4, mage 5. 12 credits each time.' },
+          { tag: 'utility', label: 'Choosing', requiresUpgrade: 'q', detail: 'Click a card or press 1 to 5 to add one. Right-click a card to take one back. Credits you do not spend are lost.' },
+          { tag: 'summon', label: 'Mage', requiresUpgrade: 'q', detail: '20 HP, 58 speed. Throws a 7 damage fireball every 1.7s from up to 280px. This is the only way to get one.' },
+          { tag: 'utility', label: 'No choice', requiresUpgrade: 'q', detail: 'Choose nobody and the usual six come: 3 knights, 2 archers and the Barbarian.' },
+          { tag: 'utility', label: 'Arrival', requiresUpgrade: 'q', detail: 'One a second, or faster so that all of them are there within 6s.' },
+        ],
+      },
       notes: [
         'You can still drag soldiers while holding the standard.',
         'Slamming a second standard while the first is still calling makes the first hand over everyone it still owed at once.',

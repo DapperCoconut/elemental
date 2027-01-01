@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { TAU, easeIn, easeOut } from '../ElementVisuals';
 import {
   RUI, RuinColorFn, RuinFx, chainRun, crackWeb, decayCoat, jitter, padlock, rubyJewel,
-  ruinCluster, ruinRing, rustySpike, shrapnelShard, shredWedge, skinShard,
+  ruinCircle, ruinCluster, ruinRing, ruinSkewer, rustySpike, shrapnelShard, shredWedge, skinShard,
 } from '../RuinVisuals';
 
 /**
@@ -560,16 +560,60 @@ export function orderMedallion(
 ): void {
   const pulse = 0.95 + Math.sin(t * 2 + seed) * 0.03;
   g.fillStyle(tint(O.floor), 0.4);
-  g.fillEllipse(x, y + 2, r * 2 * pulse, r * 1.24 * pulse);
+  g.fillEllipse(x, y + 2, r * 2 * pulse, r * 2 * pulse);
   g.fillStyle(tint(O.marble), 0.55);
-  g.fillEllipse(x, y, r * 2 * pulse, r * 1.24 * pulse);
+  g.fillEllipse(x, y, r * 2 * pulse, r * 2 * pulse);
   g.fillStyle(tint(O.white), 0.4);
-  g.fillEllipse(x - r * 0.15, y - r * 0.1, r * 1.3, r * 0.7);
+  g.fillCircle(x, y, r * 0.5);
   g.lineStyle(2, tint(O.gold), 0.75);
-  g.strokeEllipse(x, y, r * 2 * pulse, r * 1.24 * pulse);
+  g.strokeEllipse(x, y, r * 2 * pulse, r * 2 * pulse);
   g.lineStyle(1.4, tint(O.sky), 0.3 + Math.sin(t * 3 + seed) * 0.12);
-  g.strokeEllipse(x, y, r * 1.5, r * 0.93);
-  orderInlay(g, tint, x, y, r * 0.95, seed, 0.6, 1, { runs: 8, squash: 0.62, width: 1.8 });
+  g.strokeEllipse(x, y, r * 1.5, r * 1.5);
+  orderInlay(g, tint, x, y, r * 0.95, seed, 0.6, 1, { runs: 8, squash: 1, width: 1.8 });
+}
+
+/** Stands in for `ruinSkewer`: the whole column in flight, lit down its length once it is fed. */
+export function orderSkewer(
+  g: Phaser.GameObjects.Graphics,
+  tint: RuinColorFn,
+  x: number, y: number, ang: number, len: number, halfWidth: number, t: number,
+  { seed = 0, fed = false } = {},
+): void {
+  orderSpike(g, tint, x, y, ang, len, halfWidth, 1, { seed, wear: 0.85, barbs: 4 });
+  if (!fed) return;
+  const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+  g.lineStyle(7, tint(O.lapis), 0.22 + Math.sin(t * 11) * 0.08);
+  g.lineBetween(x, y, ex, ey);
+  g.lineStyle(2.2, tint(O.gleam), 0.7 + Math.sin(t * 14) * 0.25);
+  g.lineBetween(x, y, ex, ey);
+}
+
+/** Stands in for `ruinCircle`: the same round foundation, unfallen — every stone in its course. */
+export function orderCircle(
+  g: Phaser.GameObjects.Graphics,
+  tint: RuinColorFn,
+  x: number, y: number, r: number, t: number, alpha: number, open = 1,
+): void {
+  const R = r * easeOut(open);
+  if (R < 4) return;
+  g.fillStyle(tint(O.marble), alpha * 0.16);
+  g.fillCircle(x, y, R);
+  g.lineStyle(R * 0.1, tint(O.white), alpha * 0.55);
+  g.strokeCircle(x, y, R * 0.95);
+  g.lineStyle(2.4, tint(O.gold), alpha * 0.9);
+  g.strokeCircle(x, y, R);
+  g.strokeCircle(x, y, R * 0.9);
+  g.lineStyle(1.4, tint(O.sky), alpha * 0.6);
+  g.strokeCircle(x, y, R * 0.66);
+  for (let i = 0; i < 24; i++) {
+    const a = t * 0.12 + (i / 24) * TAU;
+    const c = Math.cos(a), s = Math.sin(a);
+    g.lineStyle(1.4, tint(O.gold), alpha * 0.8);
+    g.lineBetween(x + c * R * 0.9, y + s * R * 0.9, x + c * R, y + s * R);
+    if (i % 3) continue;
+    g.fillStyle(tint(O.goldLit), alpha * 0.9);
+    diamond(g, x + c * R * 0.78, y + s * R * 0.78, 4);
+  }
 }
 
 /** Stands in for the kit's ruinic lightning: a ruled beam of light, gold in a blue sheath. */
@@ -609,13 +653,15 @@ export interface RuinArt {
   decayCoat: typeof decayCoat;
   rubyJewel: typeof rubyJewel;
   ruinCluster: typeof ruinCluster;
+  ruinSkewer: typeof ruinSkewer;
+  ruinCircle: typeof ruinCircle;
   shrapnelShard: typeof shrapnelShard;
   skinShard: typeof skinShard;
 }
 
 export const RUIN_ART: RuinArt = {
   rustySpike, shredWedge, crackWeb, ruinRing, padlock, chainRun, decayCoat, rubyJewel,
-  ruinCluster, shrapnelShard, skinShard,
+  ruinCluster, ruinSkewer, ruinCircle, shrapnelShard, skinShard,
 };
 
 export const ORDER_ART: RuinArt = {
@@ -623,6 +669,8 @@ export const ORDER_ART: RuinArt = {
   shredWedge: orderWedge,
   crackWeb: orderInlay,
   ruinRing: orderRing,
+  ruinSkewer: orderSkewer,
+  ruinCircle: orderCircle,
   padlock: orderPadlock,
   chainRun: orderChain,
   decayCoat: orderCoat,
@@ -676,6 +724,27 @@ export function orderLine(text: string): string {
 
 /** RuinFx with every one-shot redrawn intact. Same method signatures, same timings. */
 export class OrderFx extends RuinFx {
+  screech(x: number, y: number, r: number, ms = 640, depth = 11): void {
+    for (let i = 0; i < 3; i++) this.ring(x, y, 8, r * (1 - i * 0.18), i === 1 ? O.sky : O.gold, ms + i * 90, depth, 1);
+    this.rustPuff(x, y, 18, r * 0.6, ms, depth);
+  }
+
+  decayPulse(x: number, y: number, r: number, ms = 1100): void {
+    this.ring(x, y, 20, r, O.goldBright, ms, 9, 1);
+    this.crack(x, y, 150, ms);
+  }
+
+  rotSeize(x: number, y: number, ms = 620, depth = 11): void {
+    this.ring(x, y, 70, 26, O.goldBright, ms, depth, 1);
+    this.rustPuff(x, y, 12, 34, 700, depth);
+  }
+
+  crystalBlast(x: number, y: number, r: number, ms = 620): void {
+    this.shatter(x, y, 18, r * 0.5, O.lapis, ms, 11);
+    this.ring(x, y, 16, r, O.lapis, ms, 9, 1);
+    this.crack(x, y, r * 0.6);
+  }
+
   shed(x: number, y: number, r: number, ms = 620, depth = 11): void {
     const plates = 25;
     this.anim(depth, ms, (g, t) => {
@@ -735,7 +804,7 @@ export class OrderFx extends RuinFx {
     });
   }
 
-  ring(x: number, y: number, r0: number, r1: number, color = RUI.red, ms = 460, depth = 9, squash = 0.7): void {
+  ring(x: number, y: number, r0: number, r1: number, color = RUI.red, ms = 460, depth = 9, squash = 1): void {
     const c = color === RUI.red ? O.gold : color;
     this.anim(depth, ms, (g, t) => {
       const r = r0 + (r1 - r0) * easeOut(t);
@@ -746,7 +815,7 @@ export class OrderFx extends RuinFx {
       g.fillStyle(this.tint(O.goldLit), (1 - t) * 0.8);
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * TAU;
-        diamond(g, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.7, 2.6);
+        diamond(g, x + Math.cos(a) * r, y + Math.sin(a) * r * squash, 2.6);
       }
     });
   }
@@ -767,7 +836,7 @@ export class OrderFx extends RuinFx {
     });
   }
 
-  crack(x: number, y: number, r = 50, ms = 620, depth = 4, squash = 0.65): void {
+  crack(x: number, y: number, r = 50, ms = 620, depth = 4, squash = 1): void {
     const seed = Math.random() * 999;
     this.anim(depth, ms, (g, t) => {
       orderInlay(g, this.tint, x, y, r, seed, 1 - t, Math.min(1, t * 2.4), { runs: 8, squash, width: 2.6 });

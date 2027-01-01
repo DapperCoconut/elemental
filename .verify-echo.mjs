@@ -202,9 +202,9 @@ if (PART === 'h') {
   console.log('\n[h] looking through a bloom, and a real Invasion');
   await setup({ mastery: true }); await sc((sc, k) => { k.arena.masteryBindFor = () => 'echo-bloom'; k.castBloom(900, 320, 'player'); }); await place(300, 320, 700, 345); await sc((sc) => { sc.npc.setPosition(700, 560); }); await step(130);
   const b = await sc((sc, k) => k.playerBlossoms.map((x) => [Math.round(x.x), Math.round(x.y), x.onHost])); await sc((sc) => { sc.npc.setPosition(700, 345); sc.npc.body.reset(700, 345); });
-  await mouse(700, 335); await page.keyboard.down('Shift'); await step(40);
-  const v = await sc((sc, k) => [k.viewing, k.activeBlossom()?.charge]); await shot('h1-beam'); check('hold SHIFT: a beam on a battery', v[0] && v[1] < 1 && v[1] > 0.9, [b, v]);
-  await step(440); await shot('h2-dead-battery'); const f = await sc((sc, k) => [k.viewing, k.activeBlossom()?.flat]); check('dead after 7s', f[0] && f[1], f); await page.keyboard.up('Shift'); await step(5);
+  await mouse(700, 335); await page.keyboard.down('c'); await step(40);
+  const v = await sc((sc, k) => [k.viewing, k.activeBlossom()?.charge]); await shot('h1-beam'); check('hold C: a beam on a battery', v[0] && v[1] < 1 && v[1] > 0.9, [b, v]);
+  await step(440); await shot('h2-dead-battery'); const f = await sc((sc, k) => [k.viewing, k.activeBlossom()?.flat]); check('dead after 7s', f[0] && f[1], f); await page.keyboard.up('c'); await step(5);
   await ev(() => { const g = window.game; for (const s of g.scene.getScenes(true)) g.scene.stop(s.sys.settings.key); g.scene.start('ArenaScene', { elementId: 'echo', mode: 'invasion', invasionDifficulty: 'normal', invasionMap: 'journey', invasionIsle: 'fire', invasionParty: 1 }); });
   for (let i = 0; i < 20; i++) { await sleep(110); await step(3); }
   const n = await sc((sc) => sc.invasionKit?.journey?.screens?.length ?? 0); let foes = 0;

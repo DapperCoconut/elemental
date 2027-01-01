@@ -6,7 +6,7 @@ import type { ArenaScene } from '../ArenaScene';
 
 export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
   return {
-    isLocked: !!arena.guideKit?.holdsNpc || arena.npcNukeChanneling || arena.npc.frozenUntil > time || (arena.npc.magicChainBound && time < arena.npc.magicChainBoundEnd) || arena.kits.locksNpc(time) || time < arena.emotionKit.getNpcYankUntil() || arena.airKit.locksNpc() || (arena.npcElement.id === 'rubber' && arena.rubberKit.isBounceFormActive('npc')) || arena.npc.chickenUntil > Date.now() || arena.techKit.isNpcDragged() || arena.crystalKit.isCarried(arena.npc) || arena.justiceKit.isLocked('npc') || arena.justiceKit.isOnTrial(arena.npc) || arena.justiceKit.isBeingKicked(arena.npc) || arena.dreamKit.locksNpcAi() || arena.sandKit.locksNpcAbilities() || arena.fireKit.isSupernovaActive('npc') || arena.marrowKit.locksNpc() || arena.mythKit.isTrapped(arena.npc),
+    isLocked: !!arena.guideKit?.holdsNpc || arena.npcNukeChanneling || arena.npc.frozenUntil > time || (arena.npc.magicChainBound && time < arena.npc.magicChainBoundEnd) || arena.kits.locksNpc(time) || time < arena.emotionKit.getNpcYankUntil() || arena.airKit.locksNpc() || (arena.npcElement.id === 'rubber' && arena.rubberKit.isBounceFormActive('npc')) || arena.npc.chickenUntil > Date.now() || arena.techKit.isNpcDragged() || arena.crystalKit.isCarried(arena.npc) || arena.justiceKit.isLocked('npc') || arena.justiceKit.isOnTrial(arena.npc) || arena.dreamKit.locksNpcAi() || arena.fireKit.isSupernovaActive('npc') || arena.marrowKit.locksNpc() || arena.mythKit.isTrapped(arena.npc),
     hasActiveGeyser: arena.geysers.some((g) => g.owner === 'npc'),
     flameBodyActive: arena.fireKit.isNpcFlameBodyActive(),
     // Fire: a charge that would light the bot's own booze around its target (Alcohol → R),
@@ -99,6 +99,9 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcJusticeFlying: arena.justiceKit.getForm('npc') === 'flight',
     npcJusticeSheer: arena.justiceKit.isSheerWillActive('npc'),
     npcJusticeAnchored: arena.justiceKit.hasAnchor('npc'),
+    npcJusticeOdds: arena.justiceKit.getNpcTrialOdds(),
+    npcJusticeEvidence: arena.justiceKit.getNpcEvidence(),
+    npcJusticeExecutioner: arena.justiceKit.isExecutionerActive('npc'),
     justicePillarX: arena.justiceKit.getHostilePillarX(arena.npc) ?? undefined,
     justicePillarHalfWidth: arena.justiceKit.pillarAvoidHalfWidth,
     npcDream: arena.dreamKit.npcAiInfo(),
@@ -149,7 +152,9 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcMagmaBusy: arena.magmaKit.npcBusy(),
     npcMagmaBlunderCharges: arena.magmaKit.npcBlunderCharges(),
     npcMagmaHotRounds: arena.magmaKit.npcHotRounds(),
+    npcMagmaCutlasses: arena.magmaKit.npcCutlasses(),
     npcMagmaNumb: arena.magmaKit.npcNumb(),
+    npcMagmaSoftened: arena.magmaKit.npcSoftened(),
     npcMagmaCoreHolding: arena.magmaKit.npcCoreHolding(),
     npcMagmaCoreInReach: arena.magmaKit.npcCoreInReach(),
     npcMagmaShip: arena.magmaKit.npcHasShip(),
@@ -245,10 +250,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     // Sand: a course in progress owns the body, and three of its five live behind kit state
     // (a reloading gun, a worm already in the sand, an idol already awake) that no cooldown
     // could tell the bot about.
-    npcDuneOnCourse: arena.sandKit.isOnCourse('npc'),
-    npcDuneReloaded: arena.sandKit.isReloaded('npc'),
-    npcDuneTrailUp: arena.sandKit.isTrailActive(),
-    npcDunePyramidAwake: arena.sandKit.isPyramidAwake('npc'),
     // Death: three of its five refuse to be cast twice, and the handshake takes the body away
     // entirely — none of which the bot can see from where it stands.
     npcDeathBusy: arena.deathKit.isBusy('npc'),
@@ -322,18 +323,16 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcTechZipAdrift: arena.techKit.npcZipAdrift(),
     npcTechTargetPinned: arena.techKit.npcTargetPinned(),
 
-    // Myth: the shards, every open window, and where to stand to be run over by its own beast.
+    // Myth: what is in its hands, what is coming at it, and who it has turned to stone.
     npcMythShards: arena.mythKit.shardsOf('npc'),
-    npcMythTipStunLive: arena.mythKit.tipStunLive('npc'),
-    npcMythTruthWindow: arena.mythKit.truthWindowOpen('npc'),
+    npcMythHammerOut: arena.mythKit.hammerOut('npc'),
     npcMythIndomitable: arena.mythKit.indomitable('npc'),
-    npcMythParrying: arena.mythKit.parrying('npc'),
+    npcMythGuarding: arena.mythKit.guarding('npc'),
     npcMythParryCue: arena.mythKit.is('npc') ? arena.mythKit.parryCue('npc') : false,
-    npcMythBeastLive: arena.mythKit.beastLive('npc'),
+    npcMythGorgonLive: arena.mythKit.gorgonLive('npc'),
+    npcMythStatueUp: arena.mythKit.statueUp('npc'),
     npcMythDestiny: arena.mythKit.destinyLive('npc'),
-    npcMythCheerClose: arena.mythKit.cheerClose('npc'),
     npcMythVulnStacks: arena.mythKit.vulnStacksOn(arena.player),
-    mythFlipPoint: arena.mythKit.flipPoint('npc') ?? undefined,
     npcMythLastStand: arena.mythKit.standLive('npc'),
     mythPortalPoint: arena.mythKit.portalPoint('npc') ?? undefined,
 
@@ -362,15 +361,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcRadiationKeepDose: arena.radiationKit.keepDose('npc'),
     npcRadiationDummyCoverReady: arena.radiationKit.npcDummyCoverReady(),
 
-    // Bind: souls to walk to and chain, what to drink, and how much the ritual would be paid.
-    npcBindEyesOpen: arena.bindKit.npcEyesOpen(),
-    npcBindSiphoning: arena.bindKit.npcSiphoning(),
-    npcBindSouls: arena.bindKit.npcSoulCount(),
-    npcBindOffering: arena.bindKit.npcOffering(),
-    npcBindRevenants: arena.bindKit.npcRevenants(),
-    npcBindSeek: arena.bindKit.npcSoulSeek() ?? undefined,
-    npcBindChainAim: arena.bindKit.npcBindAim() ?? undefined,
-    npcBindSiphonAim: arena.bindKit.npcSiphonAim() ?? undefined,
     // Slime: the bot's whole decision surface is what its one hand is currently able to do.
   };
 }

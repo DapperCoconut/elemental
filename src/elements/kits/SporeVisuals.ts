@@ -37,11 +37,15 @@ export const SP = {
   stemC: 0xb89a7a,
   capA: 0x7a3ea4,
   capB: 0x9a5cc8,
-  capC: 0xb07ae0,
-  capD: 0xc0587a,
-  capE: 0x8a5a3a,
-  capF: 0x4e2a6a,
-  capG: 0xd8b088,
+  // The three field mushrooms: dim and close together, so anything alive stands out over them.
+  fieldCapA: 0x5c4676,
+  fieldCapB: 0x4c3e68,
+  fieldCapC: 0x6a4c74,
+  fieldStem: 0x62586f,
+  // Mines
+  mine: 0xff8a1e,
+  mineLit: 0xffd27a,
+  mineDeep: 0x9a3c08,
   // Spores, clouds, healing
   spore: 0xb07ae0,
   sporeLit: 0xe2c8ff,
@@ -55,10 +59,6 @@ export const SP = {
   white: 0xffffff,
   ink: 0x16121e,
 };
-
-/** Cap colours the field (and so every planted drone) is drawn from, weighted by repetition. */
-export const FIELD_CAPS = [SP.capA, SP.capA, SP.capB, SP.capB, SP.capC, SP.capD, SP.capE, SP.capF, SP.capF, SP.capG];
-export const FIELD_STEMS = [SP.stemA, SP.stemA, SP.stemB, SP.stemC];
 
 /** One mushroom's look. Heights are in px: a fighter is ~44 tall; field mushrooms top out near that. */
 export interface MushroomLook {
@@ -87,26 +87,68 @@ export function seeded(seed: number): () => number {
   };
 }
 
-/** Size of field mushrooms (and the drones/decoys that hide among them) over the base roll. */
-export const FIELD_SHROOM_SCALE = 1.75;
+/** The only three mushrooms there are, at the field's size: a spotted dome, a flat cap and a tall cone. */
+const FIELD_LOOKS: MushroomLook[] = [
+  { h: 23, capR: 13, cap: SP.fieldCapA, stem: SP.fieldStem, shape: 0, spots: 2, tilt: 0, sp: 0.6 },
+  { h: 17, capR: 15, cap: SP.fieldCapB, stem: SP.fieldStem, shape: 1, spots: 0, tilt: 0, sp: 0 },
+  { h: 27, capR: 11, cap: SP.fieldCapC, stem: SP.fieldStem, shape: 2, spots: 0, tilt: 0, sp: 0 },
+];
 
 /**
- * The one distribution every field mushroom, planted drone and decoy is rolled from. `size`
- * defaults to the field's; pass 1 for small decorative caps (the Q mound).
+ * The one distribution every field mushroom, planted drone and decoy is rolled from: one of the three,
+ * give or take a tenth. `size` scales it (small caps on the Q mound).
  */
-export function rollLook(rand: () => number, size = FIELD_SHROOM_SCALE): MushroomLook {
-  const big = rand();
-  const h = (6 + big * 9) * size;
-  return {
-    h,
-    capR: (4 + big * 3.4 + rand() * 1.4) * size,
-    cap: FIELD_CAPS[Math.floor(rand() * FIELD_CAPS.length)],
-    stem: FIELD_STEMS[Math.floor(rand() * FIELD_STEMS.length)],
-    shape: Math.floor(rand() * 3),
-    spots: Math.floor(rand() * 4),
-    tilt: (rand() - 0.5) * 0.5,
-    sp: rand() * TAU,
-  };
+export function rollLook(rand: () => number, size = 1): MushroomLook {
+  const l = FIELD_LOOKS[Math.floor(rand() * FIELD_LOOKS.length)];
+  const k = size * (0.9 + rand() * 0.2);
+  return { ...l, h: l.h * k, capR: l.capR * k };
+}
+
+/** A clump of field mushrooms; everything between the clumps is bare ground. */
+export interface Patch { x: number; y: number; rx: number; ry: number }
+
+/**
+ * The field's layout: staggered patches with clearings between. The right half is the left half
+ * mirrored, because online each player sees the arena flipped and both have to see the same field.
+ */
+export function layField(b: Phaser.Geom.Rectangle, seed: number): { patches: Patch[]; shrooms: { x: number; y: number; look: MushroomLook }[] } {
+  const rand = seeded(seed);
+  // A room much bigger than the duel's spreads its patches out rather than growing more without end.
+  const big = Math.max(1, Math.sqrt((b.width * b.height) / (180 * 200 * 70)));
+  const cols = Math.max(3, Math.round(b.width / (180 * big)) | 1);
+  const rows = Math.max(2, Math.round(b.height / (200 * big)));
+  const cw = b.width / cols, ch = b.height / rows;
+  const patches: Patch[] = [];
+  const shrooms: { x: number; y: number; look: MushroomLook }[] = [];
+  const mid = (cols - 1) / 2;
+  const flip = (x: number): number => b.left + b.right - x;
+  for (let c = 0; c <= mid; c++) {
+    for (let r = 0; r < rows; r++) {
+      const centre = c === mid;
+      const size = 0.85 + rand() * 0.3;
+      const p: Patch = {
+        x: b.left + (c + 0.5) * cw + (centre ? 0 : (rand() - 0.5) * 36),
+        y: b.top + (r + (c % 2 ? 0.62 : 0.42)) * ch + (rand() - 0.5) * 24,
+        rx: 60 * size, ry: 48 * size,
+      };
+      patches.push(p);
+      if (!centre) patches.push({ ...p, x: flip(p.x) });
+      const mine: { x: number; y: number }[] = [];
+      for (let i = 0; i < 90 && mine.length < 17; i++) {
+        const a = rand() * TAU, d = Math.sqrt(rand());
+        const x = p.x + Math.cos(a) * d * p.rx, y = p.y + Math.sin(a) * d * p.ry;
+        const look = rollLook(rand);
+        // The middle column mirrors itself: only its left half is rolled, clear of the line.
+        if (centre && x > p.x - 9) continue;
+        if (y < b.top + 22 || y > b.bottom - 6 || x < b.left + 14) continue;
+        if (mine.some((m) => Math.hypot(m.x - x, (m.y - y) * 1.25) < 20)) continue;
+        mine.push({ x, y });
+        shrooms.push({ x, y, look }, { x: flip(x), y, look });
+      }
+    }
+  }
+  shrooms.sort((m, n) => m.y - n.y);
+  return { patches, shrooms };
 }
 
 /** Total height of a mushroom above its base point. */
@@ -114,11 +156,12 @@ export function lookTop(l: MushroomLook): number { return l.h + l.capR * (l.shap
 
 /**
  * A mushroom standing at base point (x, y). `breathe` 0…1 swells the cap (the real drone's tell);
- * `scale` grows it out of the ground (planting).
+ * `scale` grows it out of the ground (planting). One of the field's own drawn again over something hidden
+ * behind it must pass `shadow` false: a second shadow is darker, and would point at what is hiding.
  */
 export function drawMushroom(
   g: Phaser.GameObjects.Graphics, col: SporeColorFn, x: number, y: number, l: MushroomLook, alpha: number,
-  breathe = 0, scale = 1,
+  breathe = 0, scale = 1, shadow = true,
 ): void {
   if (scale <= 0.02 || alpha <= 0.01) return;
   const s = scale;
@@ -128,8 +171,10 @@ export function drawMushroom(
   const cx = x + lean;
   const cy = y - h;
   // Ground shadow.
-  g.fillStyle(col(SP.shadow), 0.32 * alpha);
-  g.fillEllipse(x + 1, y + 1, cr * 1.9, cr * 0.7);
+  if (shadow) {
+    g.fillStyle(col(SP.shadow), 0.32 * alpha);
+    g.fillEllipse(x + 1, y + 1, cr * 1.9, cr * 0.7);
+  }
   // Stem: a tapered quad, lit on its left.
   const sw = Math.max(1.2, cr * 0.36);
   g.fillStyle(col(shadeDark(l.stem, 0.32)), alpha);
@@ -164,7 +209,7 @@ export function drawMushroom(
   }
   // Spots, then a highlight.
   if (l.spots > 0 && cr >= 4) {
-    g.fillStyle(col(SP.spot), 0.9 * alpha);
+    g.fillStyle(col(shadeLight(capCol, 0.4)), 0.8 * alpha);
     for (let i = 0; i < l.spots; i++) {
       const a = l.sp + i * 2.1;
       const rx = Math.cos(a) * cr * 0.5;
@@ -172,24 +217,39 @@ export function drawMushroom(
       g.fillCircle(cx + rx, cy + ry, Math.max(0.7, cr * 0.13));
     }
   }
-  g.fillStyle(col(shadeLight(capCol, 0.45)), 0.55 * alpha);
+  g.fillStyle(col(shadeLight(capCol, 0.3)), 0.4 * alpha);
   g.fillEllipse(cx - cr * 0.38, cy - cr * (l.shape === 2 ? 0.55 : 0.5), cr * 0.55, cr * 0.22);
 }
 
-/** A tiny buried mine: a button cap barely clearing the field floor. */
+/**
+ * A spore mine: a squat glowing orange cap, 10 px tall. Under a mushroom (`covered`) the enemy sees only
+ * light spilling out round the stem; its owner always sees the cap.
+ */
 export function drawMine(
-  g: Phaser.GameObjects.Graphics, col: SporeColorFn, x: number, y: number, cap: number, alpha: number, ownerView: boolean, t: number,
+  g: Phaser.GameObjects.Graphics, col: SporeColorFn, x: number, y: number, alpha: number, ownerView: boolean, covered: boolean, t: number,
 ): void {
-  g.fillStyle(col(SP.shadow), 0.3 * alpha);
-  g.fillEllipse(x, y + 0.6, 6.4, 2.4);
-  g.fillStyle(col(shadeDark(cap, 0.3)), alpha);
-  g.fillEllipse(x, y - 1.2, 6, 3.4);
-  g.fillStyle(col(cap), alpha);
-  g.fillEllipse(x - 0.4, y - 1.6, 4.6, 2.2);
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3.2 + x);
+  const hide = covered && !ownerView;
+  g.fillStyle(col(SP.mine), (hide ? 0.13 + 0.05 * pulse : 0.16 + 0.1 * pulse) * alpha);
+  g.fillEllipse(x, y, hide ? 24 : 30, hide ? 9 : 15);
+  if (hide) return;
+  g.fillStyle(col(SP.shadow), 0.4 * alpha);
+  g.fillEllipse(x, y + 1, 17, 5);
+  g.fillStyle(col(SP.stemA), alpha);
+  g.fillRect(x - 2.5, y - 4, 5, 5);
+  g.fillStyle(col(SP.mineDeep), alpha);
+  g.fillEllipse(x, y - 4, 17, 6);
+  g.slice(x, y - 4, 8.5, Math.PI, TAU, false);
+  g.fillPath();
+  g.fillStyle(col(SP.mine), alpha);
+  g.slice(x, y - 4.4, 7.2, Math.PI, TAU, false);
+  g.fillPath();
+  g.fillStyle(col(SP.mineLit), (0.7 + 0.3 * pulse) * alpha);
+  g.fillCircle(x - 3, y - 7, 1.7);
+  g.fillCircle(x + 2.6, y - 6.4, 1.3);
   if (ownerView) {
-    // Only you can see where your own mines are.
-    g.lineStyle(1, col(SP.sporeLit), 0.35 * alpha * (0.7 + 0.3 * Math.sin(t * 3)));
-    g.strokeCircle(x, y - 1, 7);
+    g.lineStyle(1.2, col(SP.mineLit), 0.55 * alpha);
+    g.strokeEllipse(x, y - 2, 24, 14);
   }
 }
 
@@ -250,7 +310,7 @@ export function drawSporeCloud(
   const fade = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
   const a = alpha * fade;
   if (a <= 0.01) return;
-  const lobes = Math.max(4, Math.min(9, Math.round(r / 7)));
+  const lobes = Math.max(3, Math.min(5, Math.round(r / 12)));
   g.fillStyle(col(SP.sporeDeep), 0.22 * a);
   g.fillCircle(x, y, r * grow);
   for (let i = 0; i < lobes; i++) {
@@ -262,7 +322,7 @@ export function drawSporeCloud(
   }
   g.fillStyle(col(SP.sporeLit), 0.2 * a);
   g.fillCircle(x - r * 0.15, y - r * 0.18, r * 0.42 * grow);
-  const motes = Math.max(3, Math.round(r / 5));
+  const motes = Math.max(2, Math.round(r / 10));
   for (let i = 0; i < motes; i++) {
     const ang = seed * 7 + i * 2.39996;
     const d = r * grow * (0.25 + ((i * 0.618) % 1) * 0.7);
@@ -286,7 +346,7 @@ export function drawBurstLine(
   g.lineStyle(3 * a + 1, col(SP.sporeLit), 0.75 * a);
   g.lineBetween(x0, y0, x1, y1);
   // Spores blown outward off the line.
-  const n = Math.round(len / 14);
+  const n = Math.round(len / 34);
   for (let i = 0; i < n; i++) {
     const u = (i + 0.5) / n;
     const off = Math.sin(seed + i * 1.7) * (4 + 14 * k);
@@ -325,17 +385,22 @@ export function drawHypnoEyes(g: Phaser.GameObjects.Graphics, col: SporeColorFn,
   }
 }
 
-/** Purple fog over the sporefield: the Shroomed fighter's own view only. */
-export function drawShroomFog(g: Phaser.GameObjects.Graphics, col: SporeColorFn, b: Phaser.Geom.Rectangle, t: number, k: number): void {
+/** Purple fog lying over the mushroom patches: the Shroomed fighter's own view only. The clearings stay readable. */
+export function drawShroomFog(
+  g: Phaser.GameObjects.Graphics, col: SporeColorFn, b: Phaser.Geom.Rectangle, patches: Patch[], t: number, k: number,
+): void {
   if (k <= 0.01) return;
-  g.fillStyle(col(SP.fog), 0.62 * k);
+  g.fillStyle(col(SP.fog), 0.28 * k);
   g.fillRect(b.left, b.top, b.width, b.height);
-  for (let i = 0; i < 16; i++) {
-    const px = b.left + (((i * 0.618 + t * 0.012 * (1 + (i % 3))) % 1) * b.width);
-    const py = b.top + (((i * 0.382 + Math.sin(t * 0.3 + i) * 0.05) % 1 + 1) % 1) * b.height;
-    g.fillStyle(col(i % 2 ? SP.fogLit : SP.sporeDeep), 0.22 * k);
-    g.fillCircle(px, py, 70 + (i % 4) * 22);
-  }
+  patches.forEach((p, i) => {
+    const dx = Math.sin(t * 0.5 + i) * 5;
+    g.fillStyle(col(SP.fog), 0.5 * k);
+    g.fillEllipse(p.x + dx, p.y - 10, p.rx * 2.6, p.ry * 2.8);
+    g.fillStyle(col(SP.fog), 0.75 * k);
+    g.fillEllipse(p.x - dx, p.y - 12, p.rx * 2.2, p.ry * 2.4);
+    g.fillStyle(col(SP.fogLit), 0.2 * k);
+    g.fillEllipse(p.x - dx * 2, p.y - 20, p.rx * 1.5, p.ry * 1.3);
+  });
 }
 
 /** The thick choking cloud at the very edges of the victim's screen. Never over the middle. */
@@ -347,7 +412,7 @@ export function drawChokeVignette(g: Phaser.GameObjects.Graphics, col: SporeColo
   g.fillRect(0, h - band * 0.6, w, band * 0.6);
   g.fillRect(0, 0, band * 0.6, h);
   g.fillRect(w - band * 0.6, 0, band * 0.6, h);
-  const n = 30;
+  const n = 22;
   for (let i = 0; i < n; i++) {
     const u = (i / n + t * 0.02) % 1;
     const per = 2 * (w + h);
@@ -362,8 +427,8 @@ export function drawChokeVignette(g: Phaser.GameObjects.Graphics, col: SporeColo
 
 /** Spores coiling round a choking victim (everyone sees this). */
 export function drawChokeSwirl(g: Phaser.GameObjects.Graphics, col: SporeColorFn, x: number, y: number, t: number, power: number): void {
-  for (let i = 0; i < 7; i++) {
-    const a = t * 2.2 + i * (TAU / 7);
+  for (let i = 0; i < 5; i++) {
+    const a = t * 2.2 + i * (TAU / 5);
     const rr = 24 + 4 * Math.sin(t * 3 + i);
     g.fillStyle(col(i % 2 ? SP.spore : SP.sporeDeep), 0.3 + 0.2 * power);
     g.fillCircle(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.7, 6 + 3 * power);
@@ -407,12 +472,10 @@ export function drawThread(
     const wob = Math.sin(u * 9 + seed + t * 1.5) * 5 * Math.sin(u * Math.PI);
     pts.push({ x: x0 + (x1 - x0) * u + nx * wob, y: y0 + (y1 - y0) * u + ny * wob });
   }
-  g.lineStyle(2.4, col(SP.heal), 0.18);
-  g.strokePoints(pts, false);
   g.lineStyle(1, col(SP.thread), 0.45);
   g.strokePoints(pts, false);
-  for (let m = 0; m < 3; m++) {
-    const u = 1 - ((t * 0.5 + m / 3 + seed * 0.1) % 1);
+  for (let m = 0; m < 2; m++) {
+    const u = 1 - ((t * 0.5 + m / 2 + seed * 0.1) % 1);
     const i = Math.min(n, Math.floor(u * n));
     const p = pts[i];
     g.fillStyle(col(SP.healLit), 0.75);
@@ -444,21 +507,16 @@ export function drawFungalMound(
   }
 }
 
-/** The owner's own marker on their real drone: a faint dashed ring and a sliver of health. */
+/** Owner's eyes only: a small pointer over the real drone, a fainter one over a decoy, and a sliver of health. */
 export function drawOwnerMark(g: Phaser.GameObjects.Graphics, col: SporeColorFn, x: number, y: number, t: number, hpK: number, decoy: boolean): void {
-  const r = 13;
-  const segs = 10;
-  g.lineStyle(1, col(decoy ? SP.spot : SP.sporeLit), decoy ? 0.18 : 0.38);
-  for (let i = 0; i < segs; i += 2) {
-    const a0 = t * 0.8 + (i / segs) * TAU;
-    g.beginPath();
-    g.arc(x, y - 6, r, a0, a0 + TAU / segs);
-    g.strokePath();
-  }
+  const top = y - 48 + Math.sin(t * 3) * 1.5;
+  const w = decoy ? 4 : 6;
+  g.fillStyle(col(decoy ? SP.spot : SP.sporeLit), decoy ? 0.4 : 0.95);
+  g.fillTriangle(x - w, top - w, x + w, top - w, x, top + 2);
   if (!decoy && hpK < 0.999) {
-    g.lineStyle(2, col(SP.heal), 0.6);
+    g.lineStyle(2, col(SP.heal), 0.8);
     g.beginPath();
-    g.arc(x, y - 6, r + 3, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, hpK));
+    g.arc(x, y - 6, 16, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, hpK));
     g.strokePath();
   }
 }

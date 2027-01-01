@@ -38,7 +38,7 @@ export interface KitArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get wKey(): Phaser.Input.Keyboard.Key;
   get aKey(): Phaser.Input.Keyboard.Key;
   get sKey(): Phaser.Input.Keyboard.Key;
@@ -59,7 +59,7 @@ export interface KitArenaApi {
   get npcSlack(): number;
   /** Bot difficulty level, 0–4 (3 when unknown). */
   get npcLevel(): number;
-  get abilityBars(): Array<{ abilityId: string; lbl?: Phaser.GameObjects.Text; desc?: Phaser.GameObjects.Text }>;
+  get abilityBars(): Array<{ abilityId: string; lbl?: Phaser.GameObjects.Text; desc?: Phaser.GameObjects.Text; drain?: number; fill?: Phaser.GameObjects.Rectangle; maxWidth?: number }>;
   isTargetable(f: Fighter): boolean;
   /** A duellist's movement multiplier this frame, every slow and haste included (1 for anyone else). */
   speedMultOf(f: Fighter): number;
@@ -153,6 +153,11 @@ export interface KitModule {
   npcObjective?(): KitObjective | null;
   /** Any AoE anywhere — for destructible field objects. */
   notifyAoeDamage?(x: number, y: number, radius: number, attacker: Owner, damage: number): void;
+  /**
+   * A blast dealt straight through a cast context, which `notifyAoeDamage` never hears of. Only for something that
+   * stands in a blast's way (Wood's root wall): destructible field objects have always gone by the other hook.
+   */
+  noteBlast?(x: number, y: number, radius: number, attacker: Owner, damage: number): void;
   /**
    * A shared-group projectile is touching a body. Return true if a kit barrier (Authority's riot
    * shield) stopped it first — the kit deals with the shot; the hit is skipped. Runs inside the
@@ -259,6 +264,10 @@ export class KitRegistry {
 
   notifyAoeDamage(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
     for (const k of this.all) k.notifyAoeDamage?.(x, y, radius, attacker, damage);
+  }
+
+  noteBlast(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
+    for (const k of this.all) k.noteBlast?.(x, y, radius, attacker, damage);
   }
 
   replayNet(id: string): boolean { return this.all.some((k) => k.replayNet?.(id) ?? false); }

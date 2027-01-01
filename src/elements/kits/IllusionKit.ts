@@ -353,7 +353,7 @@ export interface IllusionArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -629,7 +629,7 @@ export class IllusionKit {
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     const clicked = pointer.isDown && !this.api.pointerWasDown;
 
-    if (this.hasMask('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryMasquerade('player', time);
+    if (this.hasMask('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryMasquerade('player', time);
 
     if (clicked) p.castAbility('illusion-crack-shot', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('illusion-veil', ctx);

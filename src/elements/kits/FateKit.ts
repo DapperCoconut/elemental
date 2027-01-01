@@ -373,7 +373,7 @@ export interface FateArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get nukeChanneling(): boolean;
   get rightPointerWasDown(): boolean;
   get isPlayerFate(): boolean;
@@ -1322,9 +1322,9 @@ export class FateKit {
     return (owner === 'player' ? this.arena.masteryBindFor('shift') : this.arena.npcMasteryBindFor('shift')) === 'fateweaver';
   }
 
-  /** SHIFT puts the hood up, and takes it back down. */
+  /** C puts the hood up, and takes it back down. */
   private handleFormKey(): boolean {
-    if (!Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) return false;
+    if (!Phaser.Input.Keyboard.JustDown(this.arena.masteryKey)) return false;
     if (this.weaver.isActive('player')) { this.weaver.leave('player'); return true; }
     if (!this.weaver.canEnter('player') || this.playerAllIn) return false;
     this.allInSelecting = false;

@@ -3,9 +3,10 @@ import { mulberry32 } from '../campaign/town/TownLayout';
 import { drawProp } from '../campaign/town/TownProps';
 import { getTownTheme } from '../campaign/town/TownTheme';
 import { FONT_DISPLAY, mix } from '../ui';
-import { BENCHES, CAVE, EXIT, FOUNTAIN, GARDEN, isBotPlot, LAMPS, NORTH, PIT, PLAZA, PLOT_AT, POND, POOL, Pt, SHRINE, STALL_W, TREES, WORLD } from './HubMap';
+import { BENCHES, CAVE, EXIT, FOUNTAIN, GARDEN, isBotPlot, LAMPS, NEXUS, NORTH, PIT, PLAZA, PLOT_AT, POND, POOL, Pt, SHRINE, STALL_W, TREES, WORLD } from './HubMap';
 import { buildPitchProps, drawPitchGround } from '../football/HubPitch';
 import { buildAuction } from './AuctionStage';
+import { animateNexus, drawNexus, drawNexusGround } from './NexusArt';
 import { buildGardenProps, drawGardenGround } from './GardenArt';
 import { drawGoods } from './HubGoods';
 import type { Stall } from './HubTypes';
@@ -123,6 +124,8 @@ export function bakeGround(scene: Phaser.Scene): void {
   // Its own dice, so the rest of the ground falls as it always has.
   road(g, [{ x: 1642, y: 650 }, { x: 1655, y: 820 }, { x: 1800, y: 1040 }, { x: 1870, y: 1230 }, { x: GARDEN.l + 10, y: GARDEN.gate }], 58, mulberry32(77));
   road(g, [{ x: 1060, y: 1104 }, { x: 1240, y: 1138 }, { x: 1330, y: 1262 }, { x: 1490, y: 1284 }, { x: 1660, y: 1262 }, { x: 1790, y: 1216 }, { x: 1866, y: 1226 }], 60, mulberry32(78));
+  road(g, [{ x: 1752, y: 1004 }, { x: 1862, y: 1010 }], 50, mulberry32(79));
+  drawNexusGround(g);
   drawGardenGround(g);
   pool(g, r);
   paveRings(g, PLAZA.x, PLAZA.y, PLAZA.rx, PLAZA.ry, r);
@@ -192,6 +195,8 @@ export function buildProps(scene: Phaser.Scene): { caveSign: Phaser.GameObjects.
   sign(scene, 1604, 540, 'FOOTBALL  ►', 0x62b556);
   sign(scene, 1735, 850, 'GARDEN  ▼', 0x6ac46a);
   sign(scene, 2340, GARDEN.t + 2, 'THE GARDEN', 0x6ac46a);
+  drawNexus(at(NEXUS.y));
+  sign(scene, NEXUS.x + 150, NEXUS.y + 34, 'THE NEXUS', 0xffd34a);
   buildGardenProps(at);
   buildAuction(at);
   buildPitchProps(scene, at);
@@ -253,6 +258,7 @@ export function animate(ground: G, air: G, t: number, view: Phaser.Geom.Rectangl
     for (let i = 0; i < 5; i++) { air.fillStyle(mix(0x6f4fd8, 0xe6dcff, i / 5), 0.2); air.fillEllipse(x, y - 42, 64 - i * 11 + Math.sin(s * 2 + i) * 4, 84 - i * 15); }
     for (let i = 0; i < 8; i++) { const k = (s * 0.4 + i / 8) % 1; air.fillStyle(0xd9ccff, 1 - k); air.fillCircle(x + Math.sin(i * 2.4 + s) * 27, y - k * 84, 2); }
   }
+  if (near(NEXUS.x, NEXUS.y, 220)) animateNexus(air, s);
   if (near(CAVE.x, CAVE.y, 260)) {
     const cols = [0x4fc3ff, 0xc77dff, 0xff6b8a, 0x5fe0a0, 0xffc44d];
     for (let i = 0; i < 16; i++) { const k = (s * 0.17 + i * 0.137) % 1, a = i * 2.39; air.fillStyle(cols[i % 5], Math.sin(k * Math.PI) * 0.85); air.fillCircle(PIT.x + Math.cos(a) * 118 * (1 - k * 0.2), PIT.y + 34 + Math.sin(a) * 26 - k * 110, 1.4 + (i % 3) * 0.7); }

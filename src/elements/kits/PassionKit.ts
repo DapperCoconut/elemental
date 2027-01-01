@@ -186,7 +186,7 @@ const BLESS_HEAL = 50;
 const BLESS_RAY_FAITH = 35;
 const ANSWERS = ['armour', 'heal', 'ray'] as const;
 type Answer = typeof ANSWERS[number];
-/** Ark of the Covenant (SHIFT). */
+/** Ark of the Covenant (C). */
 export const ARK_ID = 'ark-of-the-covenant';
 const ARK_COOLDOWN_MS = 18000;
 const ARK_MS = 12000;
@@ -403,7 +403,7 @@ export interface PassionArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -735,7 +735,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
 
     const p = this.api.player;
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
-    if (this.hasArk('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryArk('player', mouseX, mouseY);
+    if (this.hasArk('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryArk('player', mouseX, mouseY);
 
     // F+ Pocket Crucifix: with the cross in hand, the click brandishes it instead of preaching.
     const held = this.crucifixes.find((c) => c.owner === 'player' && c.held);
@@ -2035,7 +2035,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   }
 
   /**
-   * Ark of the Covenant, from SHIFT, the bot, or an online peer's replay. It never goes
+   * Ark of the Covenant, from C, the bot, or an online peer's replay. It never goes
    * through `castAbility` (the enhancement is not in the element's ability list), so the refusals
    * that gate every other key are repeated here. A replica's Ark is trusted: their sim checked.
    */

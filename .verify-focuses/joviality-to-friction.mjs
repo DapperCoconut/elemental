@@ -32,14 +32,14 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     await sc((sc) => sc.npc.setPosition(520, 320)); const far = await lash(520);
     await K((sc, k) => { k.side('player').whipHits.clear(); k.doWhip('player', 520, 320); }); await step(8); await shot('leather-bullwhip-lash'); await step(24);
     await sc((sc) => sc.npc.setPosition(385, 320)); const near = await lash(700);
-    check('cracks at 220 for 36, 6 with the rest of it', far === 36 && near === 6, [far, near]);
+    check('cracks at 220 for 26, 4 with the rest of it', far === 26 && near === 4, [far, near]);
     await begin('leather', 'leather-gunslinger');
     const vol = async () => { const a = await hp(); await K((sc, k) => k.doBarrel('player', 500, 320)); await step(142); return a - await hp(); };
     const load = () => K((sc, k) => { const s = k.side('player'); if (!s.reload) return false; s.reload.start = sc.time.now - 1100 * 0.53; k.tryQuickReload('player'); return s.heat; });
     const v = [await vol(), await load(), await vol(), await load(), await vol(), await load()];
     await K((sc, k) => k.doBarrel('player', 500, 320)); await step(70); await shot('leather-gunslinger-volley'); await step(72);
     const miss = await K((sc, k) => { k.tryQuickReload('player'); return k.side('player').heat; });
-    check('eight rounds at 7, 9, 11, unbranded; a miss resets', v.join() === '56,1,72,2,88,2' && miss === 0, [v, miss]);
+    check('eight rounds at 5, 7, 9, unbranded; a miss resets', v.join() === '40,1,56,2,72,2' && miss === 0, [v, miss]);
     await begin('leather', 'leather-wrangler');
     await sc((sc) => sc.npc.setPosition(790, 320)); await K((sc, k) => k.doLasso('player', 790, 320)); await step(65);
     const l = await K((sc, k) => { const q = k.side('player').lasso; if (!q) return null; return [k.isBranded(sc.npc)]; }); await shot('leather-wrangler-rope');

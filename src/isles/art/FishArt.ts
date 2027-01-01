@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { FishDef, RodDef } from '../IslesTypes';
+import type { FishDef, FisheryDef, RodDef } from '../IslesTypes';
 import { dim, lit } from './IsleArt';
 
 type G = Phaser.GameObjects.Graphics;
@@ -63,6 +63,24 @@ export function drawFish(g: G, f: FishDef, x: number, y: number, r: number, t = 
   }
 }
 
+/** The same fish from above, as a dark shape under the water swimming along `ang`. Its size and outline are all there is to go by; `glint` is a flash of something rare. */
+export function drawShadow(g: G, f: FishDef, x: number, y: number, ang: number, t: number, a: number, ink: number, glint: boolean): void {
+  const len = 13 + Math.min(34, Math.sqrt(f.size[1]) * 2.1), wide = { slim: 0.16, plain: 0.24, round: 0.36, long: 0.15, eel: 0.09, ray: 0.62, crab: 0.55, sword: 0.17, lure: 0.38, axolotl: 0.24, comet: 0.18 }[f.shape], n = 9, ca = Math.cos(ang), sa = Math.sin(ang);
+  const at = (k: number, side = 0): [number, number] => {
+    const along = (0.5 - k) * len * 2, sway = Math.sin(t * (f.shape === 'eel' ? 7 : 5) - k * (f.shape === 'eel' ? 7 : 3)) * len * (f.shape === 'eel' ? 0.2 : 0.13) * k, off = side + sway;
+    return [x + ca * along - sa * off, y + (sa * along + ca * off) * 0.8];
+  };
+  for (const [grow, alpha] of [[1.35, 0.16], [1, 0.42]]) {
+    g.fillStyle(ink, alpha * a);
+    for (let i = 0; i <= n; i++) { const k = i / n, [px, py] = at(k), r = len * wide * grow * (f.shape === 'eel' ? 1.3 - k * 0.7 : Math.sin(Math.PI * Math.min(1, k * 0.86 + 0.14)) + 0.12); g.fillEllipse(px, py, Math.max(3, r * 2), Math.max(3, r * 1.7)); }
+    // Tail, and what tells the odd ones apart from above.
+    const [tx, ty] = at(1), [u, v] = at(1.22, len * 0.24), [w, z] = at(1.22, -len * 0.24); g.fillTriangle(tx, ty, u, v, w, z);
+    if (f.shape === 'sword') { const [p, q] = at(-0.4), [l, m] = at(0.05, len * 0.08), [o, r] = at(0.05, -len * 0.08); g.fillTriangle(p, q, l, m, o, r); }
+    if (f.shape !== 'eel' && f.shape !== 'ray') for (const s of [-1, 1]) { const [p, q] = at(0.36, s * len * wide * 0.7), [l, m] = at(0.56, s * len * (wide + 0.24)), [o, r] = at(0.6, s * len * wide * 0.6); g.fillTriangle(p, q, l, m, o, r); }
+  }
+  if (glint && Math.sin(t * 2.3 + f.id.length) > 0.75) { const [p, q] = at(0.4); g.fillStyle(0xffffff, 0.85 * a); g.fillTriangle(p - 7, q, p + 7, q, p, q - 2.5); g.fillTriangle(p - 7, q, p + 7, q, p, q + 2.5); g.fillTriangle(p, q - 7, p, q + 7, p + 2.5, q); g.fillTriangle(p, q - 7, p, q + 7, p - 2.5, q); }
+}
+
 /** A rod leaning across its square, with its reel and a hook on the line. */
 export function drawRod(g: G, rod: RodDef, x: number, y: number, r: number): void {
   const x0 = x - r * 0.75, y0 = y + r * 0.8, x1 = x + r * 0.6, y1 = y - r * 0.85, w = Math.max(2, r * 0.13);
@@ -85,3 +103,14 @@ export function drawRod(g: G, rod: RodDef, x: number, y: number, r: number): voi
   g.lineStyle(Math.max(1, r * 0.04), 0xf0f0f0, 0.8); g.lineBetween(x1, y1, x1 + r * 0.12, y + r * 0.2);
   g.lineStyle(Math.max(1.5, r * 0.07), 0xd0d8e0, 1); g.beginPath(); g.arc(x1 + r * 0.03, y + r * 0.26, r * 0.12, -0.3, 2.6); g.strokePath();
 }
+
+export const WATER_TINT: Record<FisheryDef['kind'], number> = {
+  sea: 0x6ac8ff, lava: 0xff7a2f, pond: 0x7ad8c8, wax: 0xffe2a8, steam: 0xd8e8f0, oil: 0x6a5a3a,
+  ice: 0xc8f0ff, ink: 0x2a2a3a, abyss: 0x3a6ab8, bog: 0x6a7a3a, syrup: 0xd88a3a,
+  cloud: 0xf4f8ff, aurora: 0x8ae8d8, sand: 0xe0c080, cavern: 0x2a4a5a,
+  charged: 0x8ad8ff, coolant: 0x7aff8a, quantum: 0xc8a8ff,
+  venom: 0x9ae04a, blackwater: 0x1a1a24,
+  gilded: 0xffd24a, lethe: 0xd8dce8,
+  resonant: 0x7ab8e8, still: 0xb8c4d0,
+  sunpool: 0xfff2b8, mana: 0x9ad8ff,
+};

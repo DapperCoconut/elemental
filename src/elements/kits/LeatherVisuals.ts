@@ -55,19 +55,19 @@ const LEATHER_AVATAR: AvatarSpec = {
 };
 
 /** Deterministic 0..1 noise from a seed and an index. */
-function rnd(seed: number, i: number): number {
+export function rnd(seed: number, i: number): number {
   const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
   return v - Math.floor(v);
 }
 
 /** A local frame: (forward, side) offsets from (x, y) along `ang`, back to world. */
-function frame(x: number, y: number, ang: number): (f: number, s: number) => { x: number; y: number } {
+export function frame(x: number, y: number, ang: number): (f: number, s: number) => { x: number; y: number } {
   const c = Math.cos(ang);
   const s = Math.sin(ang);
   return (fw, sd) => ({ x: x + c * fw - s * sd, y: y + s * fw + c * sd });
 }
 
-function poly(g: Phaser.GameObjects.Graphics, pts: { x: number; y: number }[]): void {
+export function poly(g: Phaser.GameObjects.Graphics, pts: { x: number; y: number }[]): void {
   g.beginPath();
   g.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
@@ -75,7 +75,7 @@ function poly(g: Phaser.GameObjects.Graphics, pts: { x: number; y: number }[]): 
   g.fillPath();
 }
 
-function star(g: Phaser.GameObjects.Graphics, x: number, y: number, ro: number, ri: number, rot: number, n = 5): void {
+export function star(g: Phaser.GameObjects.Graphics, x: number, y: number, ro: number, ri: number, rot: number, n = 5): void {
   g.beginPath();
   for (let i = 0; i < n * 2; i++) {
     const r = i % 2 === 0 ? ro : ri;
@@ -288,7 +288,7 @@ function drawRifleHeld(
   g.fillStyle(col(LEATHER.hot), 0.8 * alpha);
   g.fillCircle(lens.x, lens.y, 1.1);
   // Rounds left.
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < Math.max(3, ammo); i++) {
     const p = P(-9 - back + i * 4, 4.5);
     g.fillStyle(col(i < ammo ? LEATHER.brass : LEATHER.hideDeep), alpha * (i < ammo ? 1 : 0.6));
     g.fillCircle(p.x, p.y, 1.5);
@@ -478,39 +478,65 @@ export function drawMuzzle(g: Phaser.GameObjects.Graphics, col: LeatherColorFn, 
   g.fillCircle(s.x, s.y, 3 + k * 5);
 }
 
+/** One band of the reload dial, as fractions of the sweep; `hot` is the flaming stretch in the middle of it (Hot Loads). */
+export interface DialZone { from: number; to: number; hot: [number, number] | null }
+
 /**
- * The quick-reload dial over a branded fight: a ring with a red-hot band and a hand sweeping
- * round. A cylinder sits in the middle and glows as it heats; a fumbled reload goes dark and red.
+ * The quick-reload dial: a ring with a red-hot band (two under Brand Whip) and a hand sweeping round. The
+ * flaming middle of a band burns white with tongues of fire standing off it. A cylinder sits in the middle and
+ * heats as the hand nears a band; a section already landed turns gold; a fumbled reload goes dark and red.
  */
 export function drawReloadDial(
   g: Phaser.GameObjects.Graphics, col: LeatherColorFn, x: number, y: number, progress: number,
-  zone: [number, number], failed: boolean, t: number,
+  zones: DialZone[], hits: (null | 'ok' | 'hot')[], failed: boolean, t: number, rifle: boolean,
 ): void {
-  const r = 15;
+  const fancy = zones.length > 1 || zones.some((z) => z.hot);
+  const r = fancy ? 20 : 15;
   const start = -Math.PI / 2;
-  g.fillStyle(col(LEATHER.hideDeep), 0.75);
-  g.fillCircle(x, y, r + 3);
+  const arc = (from: number, to: number, w: number, color: number, a: number): void => {
+    g.lineStyle(w, col(color), a);
+    g.beginPath();
+    g.arc(x, y, r, start + from * TAU, start + to * TAU, false);
+    g.strokePath();
+  };
+  g.fillStyle(col(LEATHER.hideDeep), 0.8);
+  g.fillCircle(x, y, r + 4);
   g.lineStyle(2, col(failed ? LEATHER.bandana : LEATHER.hideLight), 0.9);
   g.strokeCircle(x, y, r);
+  let near = 0;
   if (!failed) {
-    g.lineStyle(4, col(LEATHER.ember), 0.95);
-    g.beginPath();
-    g.arc(x, y, r, start + zone[0] * TAU, start + zone[1] * TAU, false);
-    g.strokePath();
+    zones.forEach((z, i) => {
+      if (hits[i]) { arc(z.from, z.to, 6, LEATHER.gold, 1); arc(z.from, z.to, 2, hits[i] === 'hot' ? LEATHER.hot : LEATHER.white, 1); return; }
+      near = Math.max(near, Phaser.Math.Clamp(1 - Math.abs(progress - (z.from + z.to) / 2) * 5, 0, 1));
+      arc(z.from, z.to, 5, LEATHER.ember, 0.95);
+      if (!z.hot) return;
+      const mid = start + ((z.hot[0] + z.hot[1]) / 2) * TAU;
+      const half = ((z.hot[1] - z.hot[0]) / 2) * TAU;
+      for (let j = -2; j <= 2; j++) {
+        const F = frame(x + Math.cos(mid + (j / 2) * half) * r, y + Math.sin(mid + (j / 2) * half) * r, mid + (j / 2) * half);
+        const L = 9 - Math.abs(j) * 2 + Math.sin(t * 16 + j * 2 + i) * 2.4;
+        g.fillStyle(col(LEATHER.flame), 0.95);
+        poly(g, [F(0, -2.6), F(L, Math.sin(t * 11 + j)), F(0, 2.6)]);
+      }
+      arc(z.hot[0], z.hot[1], 8, LEATHER.hot, 1);
+      arc(z.hot[0], z.hot[1], 3.5, LEATHER.white, 1);
+    });
   }
-  // The cylinder, heating as the hand nears the band.
-  const near = failed ? 0 : Phaser.Math.Clamp(1 - Math.abs(progress - (zone[0] + zone[1]) / 2) * 5, 0, 1);
+  // The cylinder (or, on the horse, the rifle's brass), heating as the hand nears the band.
   g.fillStyle(col(near > 0.5 ? LEATHER.ember : LEATHER.steelDark), 1);
-  g.fillCircle(x, y, 6.5);
-  g.fillStyle(col(near > 0.5 ? LEATHER.hot : LEATHER.steel), 1);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + t * 2;
-    g.fillCircle(x + Math.cos(a) * 3.8, y + Math.sin(a) * 3.8, 1.2);
+  g.fillCircle(x, y, rifle ? 7.5 : 6.5);
+  g.fillStyle(col(near > 0.5 ? LEATHER.hot : rifle ? LEATHER.brass : LEATHER.steel), 1);
+  if (rifle) for (let i = -1; i <= 1; i++) g.fillRoundedRect(x + i * 4 - 1.3, y - 4.5, 2.6, 9, 1.2);
+  else {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + t * 2;
+      g.fillCircle(x + Math.cos(a) * 3.8, y + Math.sin(a) * 3.8, 1.2);
+    }
   }
   // The hand.
   const ha = start + progress * TAU;
   g.lineStyle(2, col(failed ? LEATHER.bandana : LEATHER.white), 1);
-  g.lineBetween(x, y, x + Math.cos(ha) * (r + 2), y + Math.sin(ha) * (r + 2));
+  g.lineBetween(x, y, x + Math.cos(ha) * (r + 3), y + Math.sin(ha) * (r + 3));
 }
 
 // ── Lasso (R) ────────────────────────────────────────────────────────────────
@@ -631,43 +657,129 @@ export function drawBrandIron(
   const r0 = P(8, 0);
   const r1 = P(reach - 6, 0);
   g.lineBetween(r0.x, r0.y, r1.x, r1.y);
-  // The red-hot glyph: a horseshoe with a bar.
+  // The head: the longhorn itself, cast in gold and white-hot, facing whoever it is about to meet.
   const head = P(reach, 0);
   g.fillStyle(col(LEATHER.ember), 0.35);
-  g.fillCircle(head.x, head.y, 11 + Math.sin(t * 20) * 1.5);
-  g.lineStyle(3, col(LEATHER.hot), 1);
-  g.beginPath();
-  g.arc(head.x, head.y, 6, ang + 0.6, ang + TAU - 0.6, false);
-  g.strokePath();
-  g.lineStyle(2, col(LEATHER.flame), 1);
-  const b1 = P(reach - 6, 0);
-  const b2 = P(reach + 4, 0);
-  g.lineBetween(b1.x, b1.y, b2.x, b2.y);
+  g.fillCircle(head.x, head.y, 18 + Math.sin(t * 20) * 2);
+  drawCowBrand(g, col, head.x, head.y, 0.8, ang + Math.PI / 2, 1, 1);
 }
 
-/** The mark on a branded fighter: a glowing horseshoe glyph that pulses over their head. */
-export function drawBrandMark(g: Phaser.GameObjects.Graphics, col: LeatherColorFn, x: number, y: number, t: number, a: number, left: number): void {
+/** The longhorn's head, half of it, in brand units (about 21 across the horns, y down). Mirrored for the other side. */
+const COW_HEAD = [[0, -9.5], [6.5, -9], [8, -3], [5, 5], [4.6, 10], [2.4, 12.5], [0, 13]];
+const COW_HORN = [[4.5, -8.5], [10, -8], [15, -10], [18.5, -14.5], [19.5, -21], [22.5, -14], [20, -7], [14, -3.5], [7.5, -4]];
+const COW_EAR = [[7.5, -3], [14.5, -1.5], [12, 2], [6.8, 0.8]];
+
+/**
+ * The brand: a golden longhorn's head, seared black at the edges. `heat` 0…1 runs it from cooled gold to
+ * white-hot. Everything that carries the brand (the iron, the mark, the steed's flank) is this one shape.
+ */
+export function drawCowBrand(
+  g: Phaser.GameObjects.Graphics, col: LeatherColorFn, x: number, y: number, scale: number, rot: number, alpha: number, heat: number,
+): void {
+  const E = frame(x, y, rot);
+  const at = (pts: number[][], side: number, grow: number, mx: number, my: number) =>
+    pts.map(([u, v]) => E((mx + (u - mx) * grow) * side * scale, (my + (v - my) * grow) * scale));
+  const layer = (color: number, grow: number, a: number): void => {
+    g.fillStyle(col(color), a);
+    for (const side of [-1, 1]) {
+      poly(g, at(COW_HORN, side, grow, 14, -8));
+      poly(g, at(COW_EAR, side, grow, 10, -0.5));
+    }
+    poly(g, [...at(COW_HEAD, 1, grow, 0, 1), ...at(COW_HEAD, -1, grow, 0, 1).reverse()]);
+  };
+  layer(LEATHER.char, 1.32, 0.95 * alpha);
+  layer(LEATHER.ember, 1.12, (0.55 + 0.45 * heat) * alpha);
+  layer(LEATHER.gold, 0.92, alpha);
+  // Light on the horns and down the brow.
+  g.lineStyle(1.3 * scale, col(LEATHER.hot), (0.55 + 0.45 * heat) * alpha);
+  for (const side of [-1, 1]) {
+    const h = [[8 * side, -6.5], [15 * side, -7.5], [19.5 * side, -12.5], [20 * side, -17]].map(([u, v]) => E(u * scale, v * scale));
+    for (let i = 1; i < h.length; i++) g.lineBetween(h[i - 1].x, h[i - 1].y, h[i].x, h[i].y);
+  }
+  g.fillStyle(col(heat > 0.5 ? LEATHER.white : LEATHER.hot), (0.5 + 0.5 * heat) * alpha);
+  poly(g, [E(0, -7 * scale), E(2.4 * scale, -3 * scale), E(0, 3.5 * scale), E(-2.4 * scale, -3 * scale)]);
+  // Eyes and nostrils, burnt through.
+  g.fillStyle(col(LEATHER.char), alpha);
+  for (const side of [-1, 1]) {
+    poly(g, [E(3 * side * scale, -2.6 * scale), E(6 * side * scale, -4 * scale), E(5.2 * side * scale, -0.6 * scale)]);
+    const n = E(1.9 * side * scale, 9.6 * scale);
+    g.fillCircle(n.x, n.y, 1.05 * scale);
+  }
+}
+
+/**
+ * A branded fighter: the golden longhorn over their head in a ring of its own, the same mark smoking on
+ * their chest, and a gold ring round their feet. `dual`: two brands, so a second ring, a crown of flame
+ * and the mark white-hot.
+ */
+export function drawBrandMark(
+  g: Phaser.GameObjects.Graphics, col: LeatherColorFn, x: number, y: number, r: number, t: number, a: number, left: number, dual: boolean,
+): void {
   const pulse = 0.75 + Math.sin(t * 5) * 0.25;
-  const cy = y - 34;
   // Blinking as it runs out.
-  const blink = left < 2000 ? (Math.sin(t * 18) > 0 ? 1 : 0.35) : 1;
-  g.fillStyle(col(LEATHER.ember), 0.25 * a * pulse * blink);
-  g.fillCircle(x, cy, 11);
-  g.lineStyle(3, col(LEATHER.flame), a * blink);
-  g.beginPath();
-  g.arc(x, cy, 6.5, Math.PI / 2 + 0.6, Math.PI / 2 + TAU - 0.6, false);
-  g.strokePath();
-  g.lineStyle(1.4, col(LEATHER.hot), a * pulse * blink);
-  g.beginPath();
-  g.arc(x, cy, 6.5, Math.PI / 2 + 0.6, Math.PI / 2 + TAU - 0.6, false);
-  g.strokePath();
-  g.lineStyle(2, col(LEATHER.flame), a * blink);
-  g.lineBetween(x - 4, cy, x + 4, cy);
-  // A sear on the body too.
-  g.fillStyle(col(LEATHER.char), 0.45 * a);
-  g.fillEllipse(x + 7, y + 2, 7, 5);
-  g.fillStyle(col(LEATHER.ember), 0.6 * a * pulse);
-  g.fillEllipse(x + 7, y + 2, 4, 2.5);
+  const al = a * (left < 2000 ? (Math.sin(t * 18) > 0 ? 1 : 0.4) : 1);
+  const cy = y - r - 42 + Math.sin(t * 2.6) * 2;
+  const s = dual ? 1.05 : 0.88;
+
+  // Round their feet: a hot gold ring with ticks that turn.
+  g.lineStyle(dual ? 3.4 : 2.4, col(LEATHER.ember), 0.45 * al);
+  g.strokeEllipse(x, y + r * 0.7, r * 2.7, r * 1.05);
+  g.lineStyle(1.4, col(LEATHER.gold), 0.9 * al * pulse);
+  g.strokeEllipse(x, y + r * 0.7, r * 2.7, r * 1.05);
+
+  // On the chest.
+  g.fillStyle(col(LEATHER.char), 0.5 * al);
+  g.fillEllipse(x, y + 6, 26 * s, 19 * s);
+  drawCowBrand(g, col, x, y + 7, 0.5 * s, 0, 0.95 * al, pulse * (dual ? 1 : 0.6));
+
+  // Overhead: glow, ring, longhorn.
+  g.fillStyle(col(LEATHER.ember), 0.16 * al * pulse);
+  g.fillCircle(x, cy, 34 * s);
+  g.fillStyle(col(LEATHER.flame), 0.2 * al * pulse);
+  g.fillCircle(x, cy, 24 * s);
+  if (dual) {
+    for (let i = 0; i < 9; i++) {
+      const ang = -Math.PI * (0.08 + (i / 8) * 0.84);
+      const L = 7 + Math.sin(t * 13 + i * 1.9) * 3;
+      const F = frame(x + Math.cos(ang) * 26 * s, cy + Math.sin(ang) * 26 * s, ang);
+      g.fillStyle(col(LEATHER.ember), 0.85 * al);
+      poly(g, [F(-1, -4), F(L + 3, 0), F(-1, 4)]);
+      g.fillStyle(col(LEATHER.hot), 0.9 * al);
+      poly(g, [F(-1, -2), F(L * 0.55, 0), F(-1, 2)]);
+    }
+  }
+  for (const [rad, w] of dual ? [[27, 2.4], [22.5, 1.4]] : [[25, 2]]) {
+    g.lineStyle(w + 2, col(LEATHER.char), 0.7 * al);
+    g.strokeCircle(x, cy, rad * s);
+    g.lineStyle(w, col(LEATHER.gold), al);
+    g.strokeCircle(x, cy, rad * s);
+  }
+  drawCowBrand(g, col, x, cy + 2 * s, s, Math.sin(t * 2.6) * 0.06, al, dual ? 1 : 0.35 + pulse * 0.4);
+
+  // Embers coming off it.
+  for (let i = 0; i < (dual ? 7 : 4); i++) {
+    const k = (t * 0.9 + i * 0.37) % 1;
+    g.fillStyle(col(k < 0.5 ? LEATHER.hot : LEATHER.ember), 0.9 * al * (1 - k));
+    g.fillCircle(x + Math.sin(i * 2.4 + t * 1.6) * 20 * s, cy + 8 - k * 38, 1.9 * (1 - k) + 0.5);
+  }
+}
+
+/** The moment of branding: the longhorn slams down from twice its size in a flash of gold and hide smoke. */
+export function drawBrandStamp(g: Phaser.GameObjects.Graphics, col: LeatherColorFn, x: number, y: number, k: number, seed: number): void {
+  const a = 1 - k;
+  const land = Phaser.Math.Clamp(k / 0.3, 0, 1);
+  if (k > 0.25) {
+    const q = (k - 0.25) / 0.75;
+    g.lineStyle(5 * (1 - q) + 1, col(LEATHER.gold), 1 - q);
+    g.strokeCircle(x, y, 18 + q * 46);
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * TAU + seed;
+      const d = 14 + q * (26 + rnd(seed, i) * 18);
+      g.fillStyle(col(LEATHER.smoke), 0.4 * (1 - q));
+      g.fillCircle(x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.7 - q * 14, 4 + q * 7);
+    }
+  }
+  drawCowBrand(g, col, x, y, 2.9 - 1.3 * land, 0, Math.min(1, a * 1.5), 1);
 }
 
 /** Brand fire: tongues of flame licking up round a burning fighter. */

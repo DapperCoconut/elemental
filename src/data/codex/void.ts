@@ -1,88 +1,127 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Void — a being of dark energy behind a hovering shadow crystal, hollowing enemies out from the inside.
+ * Void — a tower defence of dark fish round a crystal.
  *
- * Numbers come from the constants at the top of `kits/VoidKit.ts`. No upgrades, mastery or perks yet.
+ * Verified against `src/elements/void.ts`, `kits/VoidKit.ts`, `kits/VoidShoal.ts` and `data/VoidSigils.ts` (every fish's
+ * numbers); the rest are constants at the top of the kit. No mastery yet.
  */
 const voidCodex: ElementCodex = {
   identity:
-    'A being of dark energy that cannot be hurt by normal means. A shadow crystal hovers over the arena and takes '
-    + 'every blow meant for them. Hollow the enemy out, then collapse what is left.',
+    'Nothing can hurt the Void itself: its health is in a shadow crystal on its own side of the arena. Kill enemy shots to '
+    + 'earn remnant, spend it on fish that guard the crystal, then flood the arena and send them all at the enemy.',
 
   passives: [
     {
-      emoji: '🔮',
       name: 'Dark Domain',
+      emoji: '🔮',
       basics:
-        'A shadow crystal hovers at the top-middle of the arena. You cannot be hurt at all: enemies must hit the crystal '
-        + 'instead, and its HP is your HP. A large shadow field around it drags at everything the enemy owns.',
+        'Your body cannot be hurt, and enemy shots pass through it. Everything that hits your crystal hurts you instead. '
+        + 'The crystal stands in a pool of goop that slows enemies and their shots.',
       effects: [
-        { tag: 'shield', label: 'Crystal', detail: 'You take no damage; hits on the crystal come off your HP.' },
-        { tag: 'control', label: 'Shadow field', detail: 'Radius 221. Enemies inside it are slowed 75%, enemy shots 90%.' },
+        { tag: 'utility', label: 'Crystal', detail: 'Takes full damage from shots, blasts and brawlers. On your side wall, half way up.' },
+        { tag: 'control', label: 'Goop', detail: '221 round the crystal. Enemies move at 25% speed in it, their shots at 10%.' },
+        { tag: 'utility', label: 'Against husks', detail: 'In Invasion and the mine your body can be hurt, and the crystal, goop and fish travel with you.' },
+      ],
+    },
+    {
+      name: 'Void-Bound',
+      emoji: '🐟',
+      basics:
+        'Pick four sigils in Customize. Each is a void fish you can call with Awaken: Snapper, Barracuda, Eel, Pufferfish, '
+        + 'Jellyfish or Thrasher, and seven more from the void shop (E+).',
+      effects: [
+        { tag: 'summon', label: 'Prices', detail: 'Snapper 8, Pufferfish 12, Barracuda 14, Eel 20, Jellyfish 20, Thrasher 60 remnant.' },
+        { tag: 'summon', label: 'Void shop', detail: 'Piranha 4, Icefish 14, Lionfish 16, Frog 18, Porpoise 26, Nurse Shark 30, Whale 80 remnant.' },
+      ],
+    },
+    {
+      name: 'Remnant',
+      emoji: '🟣',
+      basics: 'Killing an enemy shot gives remnant, more for a stronger shot. Fish and Age of Destruction spend it.',
+      effects: [
+        { tag: 'utility', label: 'Bar', detail: 'Holds 100. You start with 35.' },
+        { tag: 'utility', label: 'Pay', detail: '2 to 9 a shot, by its damage. Abyss Slash gives 1.5 for each enemy it hits. Husks pay 4 to 10 when they die.' },
       ],
     },
   ],
 
   abilities: {
-    'void-shard': {
-      basics:
-        'Fire fast black shards. A hit does not hurt straight away: it hollows out part of the enemy\'s health bar '
-        + '(shown in purple). Hollow drains into real damage on its own, but not while the enemy stands in the '
-        + 'crystal\'s shadow field, and hits there hollow more. Hollow cannot be healed or shielded. Right-click to '
-        + 'Collapse: cash in all the hollow at once, harder. Shards passing through your own Voided Kin heal them.',
-      cast: 'Click to fire. Right-click to Collapse (4s cooldown).',
+    'void-slash': {
+      basics: 'Swing a dark sickle in front of you. It cuts enemies and the shots in its way.',
+      cast: 'Click (hold to keep swinging). 0.38s cooldown.',
       effects: [
-        { tag: 'debuff', label: 'Hollow', detail: '7 per shard. Drains 40% of the stack a second (at least 3/s); paused in the shadow field, where hits hollow ×1.5.' },
-        { tag: 'damage', label: 'Collapse', detail: 'All hollow at once, +40%. If the hollow is at least their remaining HP, the bar cracks and they die.' },
-        { tag: 'heal', label: 'Kin', detail: 'Shards heal each Voided Kin creature they pass through by 3.' },
+        { tag: 'damage', label: 'Slash', detail: '6 damage, reaching 105. Takes 6 off every shot it touches.' },
       ],
+      upgrade: {
+        basics: 'Inner Decay: stand inside an enemy and decay fills. The more you have, the harder and faster you swing.',
+        effects: [
+          { tag: 'buff', label: 'Decay', detail: 'Full in 4s inside an enemy, gone in 2s outside.' },
+          { tag: 'damage', label: 'At full', detail: '+80% slash damage and 40% less cooldown.' },
+        ],
+      },
     },
-    'void-horn': {
-      basics:
-        'Hold E to open a ring of four ancient void creatures and pick one. They do not attack the enemy: they hunt '
-        + 'enemy projectiles. A voided shot loses damage (a purple bar shows on it) until it deals none and vanishes.',
-      cast: 'Hold E, pick a creature, release. Tap E for your last pick. Up to 2 at once, 18s each.',
+    'void-awaken': {
+      basics: 'Call your picked sigil\'s fish where you stand. It guards that spot and attacks enemy shots. Only works inside your goop.',
+      cast: 'E. Right-click changes sigil; hold E and let go over one to pick and call it. No cooldown, costs the sigil\'s remnant.',
       effects: [
-        { tag: 'summon', label: 'Squid', detail: 'Homing ink bullets: strip 4 damage every 0.55s, range 230.' },
-        { tag: 'summon', label: 'Cluster', detail: '6 orange shots in a cone every 1.3s, 3 each, range 140.' },
-        { tag: 'summon', label: 'Wanderer', detail: 'Charges 1.6s, then a hitscan blast strips 18, range 540.' },
-        { tag: 'summon', label: 'Legion', detail: 'Minigun spins up over 1.5s, then 1.5 every 0.08s, range 250.' },
+        { tag: 'summon', label: 'Fish', detail: 'Nothing can hurt them while they guard. Each has its own attack. Hover one in Customize to read it.' },
+        { tag: 'utility', label: 'Room', detail: 'Room for 10 around the crystal; big fish take more. A new one pushes out the oldest.' },
       ],
+      upgrade: {
+        basics: 'Void Market: opens the void shop in Customize, with seven more fish. Winning a fight as Void corrupts its crate, and void crystals come out.',
+        effects: [
+          { tag: 'utility', label: 'Crystals', detail: '3-5 from a common crate, 5-8 rare, 9-13 epic, 18-26 legendary.' },
+          { tag: 'summon', label: 'Prices', detail: 'Piranha 10, Icefish 20, Lionfish 25, Nurse Shark 30, Frog 30, Porpoise 40, Whale 60 crystals.' },
+        ],
+      },
     },
-    'void-saw': {
-      basics:
-        'A black buzzsaw follows you, rapidly cutting any enemy it touches and adding a little hollow. You move a bit '
-        + 'faster while it runs, and your Voided Kin creatures it passes near speed up.',
-      cast: 'R.',
+    'void-cloak': {
+      basics: 'Move faster and drag a trail of shadow behind you. The trail slows and hurts enemies and wears down their shots.',
+      cast: 'R. 11s cooldown.',
       effects: [
-        { tag: 'damage', label: 'Saw', detail: 'Lasts 6s. 2 damage + 1 hollow every 0.12s on touch (radius 14).' },
-        { tag: 'buff', label: 'Speed', detail: '+15% move speed for you; +25% for Voided Kin within 80 of it.' },
+        { tag: 'utility', label: 'Speed', detail: '+40% for 4s.' },
+        { tag: 'control', label: 'Trail', detail: 'Lasts 2.5s. Enemies in it are 35% slower and take 3 every 0.5s.' },
+        { tag: 'utility', label: 'Shots', detail: 'Go at 40% speed in it and lose 4 damage a second.' },
       ],
+      upgrade: {
+        basics: 'Vacuum Fill: press R again to end the cloak and pull enemies into you. They cannot move away until it lets go.',
+        effects: [
+          { tag: 'control', label: 'Pull', detail: 'Everyone within 320, held for 2.5s.' },
+        ],
+      },
     },
-    'void-repulse': {
-      basics:
-        'A blast of dark energy bursts from the crystal. It throws every enemy far away from it and blasts their '
-        + 'projectiles away too.',
-      cast: 'F.',
+    'void-age': {
+      basics: 'Your mouth bursts into tentacles and sprays a stream of remnant for as long as you hold it and can pay for it.',
+      cast: 'Hold F. 0.7s cooldown. Burns 14 remnant a second, and needs 6 to start.',
       effects: [
-        { tag: 'control', label: 'Repulse', detail: 'Enemies within 360 of the crystal take 6 and are thrown up to 320 away.' },
-        { tag: 'utility', label: 'Deflect', detail: 'Enemy shots within 320 are turned straight away from it at 1.2× speed.' },
+        { tag: 'damage', label: 'Stream', detail: '4 damage every 0.11s, reaching 330.' },
+        { tag: 'utility', label: 'Shots', detail: 'Takes 3 off every shot in it each time. These pay half remnant.' },
       ],
+      upgrade: {
+        basics: 'Grasping Maw: the tentacles grab enemies you spray and keep them right in front of you.',
+        effects: [
+          { tag: 'control', label: 'Grab', detail: 'Within 210, three at most, for as long as you spray.' },
+          { tag: 'cost', label: 'Snapping', detail: 'They break after 45 damage: shots that hit them, or anything that hits your body. No new grab on that enemy for 1.6s.' },
+        ],
+      },
     },
-    'void-kin': {
+    'void-sea': {
       basics:
-        'The crystal awakens and sends out a giant void blast that knocks the enemy\'s soul out: a white crystal at the '
-        + 'bottom of the arena. Your crystal becomes a portal and void creatures pour out, walking to the soul. The '
-        + 'enemy must kill them before they reach it; creatures at the soul attack it, damaging the enemy.',
-      cast: 'Q. Charged ultimate.',
+        'A wave of void goo crosses the arena and carries the enemy to the far wall. In the sea your fish leave their posts '
+        + 'and swim at the enemy to blow themselves up on them. The enemy has to kill them first.',
+      cast: 'Q. Ultimate.',
       effects: [
-        { tag: 'buff', label: 'Awakened', detail: 'The crystal can\'t be hurt for 6s. The blast deals 10.' },
-        { tag: 'summon', label: 'Walkers', detail: '5 of them: 40 HP, medium speed, hit the soul for 4.' },
-        { tag: 'summon', label: 'Flyers', detail: '4 of them: 18 HP, fast, hit the soul for 2.' },
-        { tag: 'summon', label: 'Titan', detail: '1: 160 HP, slow, hits the soul for 9.' },
-        { tag: 'damage', label: 'Soul', detail: 'Creatures at the soul attack every 0.8s. Hollow drains at half speed while the soul is out. Ends when all are dead or after 22s.' },
+        { tag: 'damage', label: 'Wave', detail: '8 damage.' },
+        { tag: 'control', label: 'Sea', detail: '18s. Enemies move at 20% speed. It drains early once no fish are left.' },
+        { tag: 'summon', label: 'Shoal', detail: 'Each fish has its own health, speed and bite. Survivors swim home after.' },
       ],
+      upgrade: {
+        basics: 'Return to Void: in the sea every fish turns into a dark form that is harder to stop.',
+        effects: [
+          { tag: 'summon', label: 'Dark forms', detail: 'One per kind, listed with each fish in Customize.' },
+        ],
+      },
     },
   },
 };

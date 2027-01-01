@@ -226,7 +226,7 @@ const chalk: ElementCodex = {
         + 'own HUD bars, black on your opponent\'s, whose tray appears at the top of the screen. A fully '
         + 'white bar recharges twice as fast; a fully black one at half speed — partly painted, partly. '
         + 'Each dab flakes off 30s after it was laid. 40s cooldown.',
-      cast: 'SHIFT. A 3.5s window; hold the mouse over the bars.',
+      cast: 'C. A 3.5s window; hold the mouse over the bars.',
       effects: [
         { tag: 'buff', label: 'White', detail: 'A painted bar of yours recharges (1 + coverage)× as fast — up to twice as fast when fully covered.' },
         { tag: 'debuff', label: 'Black', detail: 'A painted bar of theirs recharges (1 − 0.5 × coverage)× as fast — down to half speed.' },

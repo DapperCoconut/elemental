@@ -164,7 +164,7 @@ export const miracleToImmortality: FocusSet = {
       ],
       costs: [
         'Distorted Fractal takes 40% longer to come back',
-        'House of Mirrors lasts 7 seconds instead of 10',
+        'Biggest Flattery costs as much as their ultimate does, with no discount',
       ],
       stats: {},
     },
@@ -174,8 +174,8 @@ export const miracleToImmortality: FocusSet = {
       showcase: 'mir-swap',
       gains: [
         'You can hold four Mirror Alterations at once instead of three',
-        'You start every fight with Quicksilver already on',
-        'You can add another every 9 seconds instead of 15',
+        'You start every fight with Twin Pane already on',
+        'You can add another every 6 seconds instead of 10',
       ],
       costs: [
         'Distorted Fractal takes 40% longer to come back',

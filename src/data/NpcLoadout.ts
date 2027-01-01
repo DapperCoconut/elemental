@@ -14,7 +14,7 @@ export interface NpcLoadout {
 }
 
 /**
- * The elements whose mastery ability a Nightmare bot can play. It is on SHIFT, so the bot keeps its
+ * The elements whose mastery ability a Nightmare bot can play. It is on C, so the bot keeps its
  * whole base kit too. The kit decides when to cast it. The rest run passive-only: Growth's Plague
  * Pal has no bot code, a bot cannot drive Subterfuge's Hijack, and Soul's Grave Mistake wakes a
  * hostile Alpha the AI would have to out-fight.
@@ -29,7 +29,8 @@ const NPC_MASTERY_ELEMENTS = new Set([
   'electricity', 'sand', 'slime', 'fate', 'metal', 'rubber', 'light', 'echo',
   'plasma', 'hunt', 'illusion', 'bind', 'death', 'chalk', 'psychic', 'clay',
   'marrow', 'tempest', 'dream', 'myth', 'fortune', 'magnet', 'sound', 'passion',
-  'radiation', 'sugar', 'gunpowder', 'magic', 'silence',
+  'radiation', 'sugar', 'gunpowder', 'magic', 'silence', 'justice', 'magma',
+  'gluttony', 'obsidian', 'mute', 'copper', 'snow', 'dune',
 ]);
 
 /** Upgrade slots granted per difficulty level. Below Hard a bot fights bare. */

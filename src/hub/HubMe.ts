@@ -1,7 +1,7 @@
 import { drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
 import { crestCharms, charmState, ownedCount } from '../data/charms/CharmSave';
-import { isMasteryComplete, masteryBinds } from '../data/Mastery';
+import { isMasteryLive, masteryBinds } from '../data/Mastery';
 import { getQuantumLoadout, loadoutElements, upgradesFor } from '../data/QuantumLoadout';
 import { getProfile } from '../data/RankedData';
 import type { NetPartySel } from '../network/NetworkManager';
@@ -25,9 +25,6 @@ export function myCard(): HubCard {
   };
 }
 
-/** Elements whose old saves may carry a retired mastery's switch; the arena wants the new one finished, so this does too. */
-const REDONE = new Set(['fortune', 'gluttony', 'psychic', 'magnet', 'radiation', 'passion', 'sound', 'dream']);
-
 /** Everything the other machine needs to stand my fighter up in a duel (as the online lobby sends it). */
 export function mySelection(): NetPartySel {
   const el = hubElement();
@@ -35,7 +32,7 @@ export function mySelection(): NetPartySel {
     const lo = getQuantumLoadout(), forms = loadoutElements(lo);
     return { elementId: forms[0], focusId: PlayerData.getEquippedFocus('quantum'), upgrades: upgradesFor(lo, forms[0]), masteryBinds: {}, masteryOn: lo.passive === forms[0], skin: PlayerData.getEquippedSkin(forms[0]), bond: forms, potions: drunkKeys() };
   }
-  const masteryOn = PlayerData.isMasteryEnabled(el) && (!REDONE.has(el) || isMasteryComplete(el));
+  const masteryOn = isMasteryLive(el);
   return {
     elementId: el, focusId: PlayerData.getEquippedFocus(el), upgrades: PlayerData.getActiveUpgrades(el),
     masteryOn, masteryBinds: masteryOn ? masteryBinds(el) : {}, skin: PlayerData.getEquippedSkin(el), bond: null, potions: drunkKeys(),

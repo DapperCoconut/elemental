@@ -528,7 +528,7 @@ export interface PaintArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get rightPointerWasDown(): boolean;
   get elementId(): string;
@@ -818,7 +818,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     }
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    if (this.hasYinYang('player') && jd(this.api.shiftKey)) this.tryCastYinYang('player');
+    if (this.hasYinYang('player') && jd(this.api.masteryKey)) this.tryCastYinYang('player');
 
     if (clicked) p.castAbility('paint-splotch', ctx);
     if (jd(this.api.eKey)) p.castAbility('paint-orange', ctx);

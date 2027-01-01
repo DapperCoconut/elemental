@@ -347,7 +347,7 @@ export interface MagnetArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly width: number;
   readonly height: number;
   readonly elementId: string;
@@ -665,7 +665,7 @@ export class MagnetKit {
 
     if (Phaser.Input.Keyboard.JustDown(eKey)) player.castAbility('magnet-repulse', ctx());
 
-    if (this.hasMagLev('player') && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryMagLev('player', mouseX, mouseY);
+    if (this.hasMagLev('player') && Phaser.Input.Keyboard.JustDown(this.arena.masteryKey)) this.tryMagLev('player', mouseX, mouseY);
 
     if (Phaser.Input.Keyboard.JustDown(rKey)) {
       if (this.nails.some((n) => n.owner === 'player' && n.state === 'stuck')) {
@@ -1909,7 +1909,7 @@ export class MagnetKit {
   }
 
   /**
-   * Mag-Lev, from SHIFT, the bot, or an online peer's replay. It never goes through
+   * Mag-Lev, from C, the bot, or an online peer's replay. It never goes through
    * `castAbility` (the enhancement is not in the element's ability list), so the refusals that
    * gate every other key are repeated here. A replica's track is laid by its relayed steps.
    */
@@ -2066,7 +2066,7 @@ export class MagnetKit {
 
   /**
    * The bot's half of Mag-Lev, fired here rather than from `NpcOpponent` (the rotation only has to
-   * leave SHIFT alone). The synergy it is cast for: a target the bot has already
+   * leave C alone). The synergy it is cast for: a target the bot has already
    * magnetised or nailed — the track is laid at them (its aim is the target), and on it they crawl
    * at half speed while the bot rides it in at +50%. Hurt and cornered, it lays one to kick off
    * (see {@link npcRepulseAt}).

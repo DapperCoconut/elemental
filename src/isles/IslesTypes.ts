@@ -200,7 +200,9 @@ export type QuestObjective =
   /** Walk to a place. */
   | { kind: 'visit'; area: string; at: Pt; r: number; label: string }
   /** Have an angler brew this potion (any size). */
-  | { kind: 'brew'; potion: string };
+  | { kind: 'brew'; potion: string }
+  /** Do something of a court's trade `count` times: `what` is one of the names in `trades/Deeds.ts`. */
+  | { kind: 'trade'; what: string; count: number };
 
 export interface QuestStage {
   objective: QuestObjective;
@@ -273,7 +275,9 @@ export type Poi =
    */
   | { kind: 'meteor'; at: Pt }
   /** Something of a secret boss's: what it is and does is under this id in `world/SecretSpots.ts`. */
-  | { kind: 'secret'; id: string; at: Pt };
+  | { kind: 'secret'; id: string; at: Pt }
+  /** A court's trade: a garden bed, a hive, a mine, a notice board. Placed by `trades/Places.ts`, never by an area's own file. */
+  | { kind: 'trade'; id: string; at: Pt };
 
 /**
  * Dungeon dangers in the walkable world. There is no health out here: a hazard that catches
@@ -611,9 +615,13 @@ export interface RecipeDef {
 export interface FishDef {
   id: string;
   name: string;
-  /** `any` water, off a port (`ocean`), or one isle's waters only. */
-  home: 'any' | 'ocean' | 'isle' | 'rare';
+  /** `any` water, off a port (`ocean`), one isle's waters (`isle`, `rare`), or one court's water and nowhere else (`court`). */
+  home: 'any' | 'ocean' | 'isle' | 'rare' | 'court';
   isle?: string;
+  /** `court` fish: the fishery they live in. */
+  water?: string;
+  /** How likely a landed one is to leap out and fight for it. Default by `fight`. */
+  wild?: number;
   /** Relative weight in the waters it lives in. */
   weight: number;
   /** 1 (lazy) – 5 (thrashing): how hard the reel is. */
@@ -634,6 +642,8 @@ export interface FisheryDef {
   isle: string;
   /** The sea off a port: ocean fish bite here too. */
   ocean: boolean;
+  /** What this water does to the reel: `heat` burns a line held too long, `surge` sends discharges up it. */
+  twist?: 'heat' | 'surge';
   /** Water look for the bobber splash. */
   kind: 'sea' | 'lava' | 'pond' | 'wax' | 'steam' | 'oil' | 'ice' | 'ink' | 'abyss' | 'bog' | 'syrup'
     /** Fishing off a cliff edge down into the cloud sea; `aurora` a pool of cooling starlight.  */
@@ -663,6 +673,10 @@ export interface RodDef {
   isle?: string;
   /** Never sold or made: Depths pays it for a quest. */
   quest?: true;
+  /** Sold or made at a court's notice board (`trades/Goods.ts`), never by an angler. */
+  court?: true;
+  /** Its line lives through lava. Above 1 it also takes longer to heat. */
+  heatproof?: number;
   /** How likely a crate or a potion is to come up with the fish, and whether they are the good ones. */
   haul?: { chance: number; rich?: true };
   color: number;
@@ -786,11 +800,13 @@ export interface IsleDef {
 export interface IslesFightPayload {
   slot: number;
   /** `unrest`: a revolt's agitator, an insurgent or a ringleader — an encounter written by `systems/Unrest`. */
-  kind: 'encounter' | 'prince' | 'monarch' | 'warden' | 'councilor' | 'voyage' | 'unrest';
+  kind: 'encounter' | 'prince' | 'monarch' | 'warden' | 'councilor' | 'voyage' | 'unrest' | 'trade';
   /** Encounter id, prince id or monarch id (a voyage: its destination). */
   id: string;
   /** `kind: 'voyage'` — where the boat is bound: an isle id, `'pinnacle'`, `'wastes'`, or `'sin:<id>'` for the worm under a rune stone. Fought from the deck (SeaVoyageKit). */
   voyage?: { dest: string };
+  /** `kind: 'trade'`: a fish that leapt out, a mine's guardian, or the queen of a hive (`trades/TradeFights.ts`). */
+  trade?: { what: 'fish'; fish: string; size: number; isle: string; water: string } | { what: 'dig'; site: string; floor: number } | { what: 'hive'; hive: string; combs: number };
   court?: string;
   /** Where to put the player back. */
   area: string;

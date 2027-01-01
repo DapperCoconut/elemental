@@ -155,7 +155,7 @@ const silence: ElementCodex = {
       basics:
         'Stand still for 3s, then wail in a cone of ghostly blue. It frightens them badly and tears their soul out for 7s: a second '
         + 'thing to hit. After that the body snaps back to the soul.',
-      cast: 'SHIFT. 16s cooldown. The cone follows your cursor while you charge.',
+      cast: 'C. 16s cooldown. The cone follows your cursor while you charge.',
       effects: [
         { tag: 'damage', label: 'Wail', detail: '30 damage and +50 fear, 400px long and about 63 degrees wide.' },
         { tag: 'debuff', label: 'Soul', detail: 'Lands 120px behind them. Hits on it deal half damage to them.' },

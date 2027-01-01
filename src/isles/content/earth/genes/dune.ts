@@ -4,16 +4,10 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
 /**
  * Erg — Sand's gene tree (element id `dune`; `sand` is Time).
  *
- * Sand fights from height: Sand Striker (a reloading flintlock hitscan, 30 flat, +10 off a
- * platform, +5 in the air), Sandstone Ruins (a short course with a golden orb that halves the
- * reload for 8s), Cursed Pyramid (a long, poisoned course with a laser idol at the end), Sandwalk
- * (a running-sand bridge to the next platform, 6s, everything 25% faster on it) and Final Trail
- * (both of you thrown up rival pyramids over rising lava; second to the crown takes 70). The tree
- * has three dunes: **Powder** (the flintlock and the idol), **Caravan** (the courses and the
- * bridge — feet that keep moving) and **Sandstone** (a hide that takes the falls).
- *
- * Sand Striker is hitscan and the kit only lets it stamp once the barrel is loaded, so a 0.9s
- * window always covers its own shot and can never overlap the next.
+ * Sand fights from height: Sand Striker (a reloading flintlock hitscan, 30, +10 on its course, +5 in the air),
+ * Adventure (a parkour course with gold on it), Sellout (gold into soul sand), Smuggle (soul sand into wares) and
+ * Scarab Scry (a swarm that hits harder from higher up). The tree has three dunes: **Powder** (the flintlock),
+ * **Caravan** (the course and the goods) and **Sandstone** (a hide that takes the falls).
  */
 export const DUNE_GENE_TREE: GeneTree = {
   element: 'dune',
@@ -35,12 +29,12 @@ export const DUNE_GENE_TREE: GeneTree = {
     /** Identity root: a course raised from the floor, and every other plan is closer. */
     gene({
       id: 'gene-dune-masons-mark', name: 'Mason\'s Mark', tier: 0, col: 1,
-      text: 'Sandstone Ruins casts shave 300ms off every other cooldown',
+      text: 'Adventure casts shave 300ms off every other cooldown',
       maxLevel: 4, cost: linear(7, 2),
       grant: cast('e', (lv) => ({ refundOthers: flat(300)(lv) })),
       mastery: {
         name: 'Hidden Chamber', cost: 16,
-        text: 'Sandstone Ruins casts have a 15% chance to come straight back — there was another ruin under it',
+        text: 'Adventure casts have a 15% chance to come straight back — there was another path under it',
         grant: onCast('e', { refundSelfChance: 0.15 }),
       },
     }),
@@ -61,31 +55,31 @@ export const DUNE_GENE_TREE: GeneTree = {
     /** Pharaoh's Due: the pyramid rises, and the foe is already paying for it. */
     gene({
       id: 'gene-dune-pharaohs-due', name: 'Pharaoh\'s Due', tier: 1, col: 0, needs: ['gene-dune-packed-charge'],
-      text: 'Cursed Pyramid casts make the foe take +3% damage for the 10s you spend climbing',
+      text: 'Sellout casts make the foe take +3% damage for 10s — the djinn has their name too',
       maxLevel: 4, cost: linear(8, 3),
       grant: cast('r', (lv) => ({ damageMult: gain(0.03)(lv), ms: 10000 })),
       mastery: {
         name: 'Scarab Swarm', cost: 20,
-        text: 'Cursed Pyramid casts loose the scarabs under it: 16 to everything within 120px of you',
+        text: 'Sellout casts flood the ground with black light: 16 to everything within 120px of you',
         grant: onCast('r', { burst: { damage: 16, radius: 120 } }),
       },
     }),
     /** Running Sand: the bridge keeps carrying you after you step off it. */
     gene({
       id: 'gene-dune-running-sand', name: 'Running Sand', tier: 1, col: 1, needs: ['gene-dune-masons-mark'],
-      text: 'Sandwalk casts give +5% move speed for the bridge\'s 6s',
+      text: 'Smuggle casts give +5% move speed for 6s — run with the goods',
       maxLevel: 4, cost: linear(8, 3),
       grant: cast('f', (lv) => ({ speedMult: gain(0.05)(lv), ms: 6000 })),
       mastery: {
         name: 'Long Caravan', cost: 20,
-        text: 'Sandwalk casts shave 1s off every other cooldown',
+        text: 'Smuggle casts shave 1s off every other cooldown',
         grant: onCast('f', { refundOthers: 1000 }),
       },
     }),
     /** Caravan Awning: you raise the ruins, and some of the shade comes with you. */
     gene({
       id: 'gene-dune-caravan-awning', name: 'Caravan Awning', tier: 1, col: 2, needs: ['gene-dune-sunbaked-hide'],
-      text: 'Sandstone Ruins casts give you 4 shield HP — a cushion for the fall off the course',
+      text: 'Adventure casts give you 4 shield HP — a cushion for the fall off the course',
       maxLevel: 4, cost: linear(8, 3),
       grant: cast('e', (lv) => ({ shield: flat(4)(lv) })),
       mastery: {
@@ -137,12 +131,12 @@ export const DUNE_GENE_TREE: GeneTree = {
     /** Crown's Weight: the race up the pyramid is on offer again sooner. */
     gene({
       id: 'gene-dune-crowns-weight', name: 'Crown\'s Weight', tier: 3, col: 0, needs: ['gene-dune-rifling'],
-      text: '−5% Final Trail (ultimate) cooldown',
+      text: '−5% Scarab Scry (ultimate) cooldown',
       maxLevel: 3, cost: linear(15, 4),
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'First to the Crown', cost: 30,
-        text: 'Final Trail casts give +15% move speed for 8s — you were always going to win that race',
+        text: 'Scarab Scry casts give +15% move speed for 8s — follow the swarm in',
         grant: onCast('q', { speedMult: 1.15, ms: 8000 }),
       },
     }),
@@ -150,7 +144,7 @@ export const DUNE_GENE_TREE: GeneTree = {
     gene({
       id: 'gene-dune-oasis', name: 'Oasis', tier: 3, col: 1,
       needs: ['gene-dune-slipface', 'gene-dune-rifling'],
-      text: 'Sandwalk casts heal 2 HP',
+      text: 'Smuggle casts heal 2 HP',
       maxLevel: 4, cost: linear(12, 4),
       grant: cast('f', (lv) => ({ heal: flat(2)(lv) })),
       mastery: {
@@ -162,7 +156,7 @@ export const DUNE_GENE_TREE: GeneTree = {
     /** Sun Shrine: you climb toward the crown wrapped in the pyramid's old blessing. */
     gene({
       id: 'gene-dune-sun-shrine', name: 'Sun Shrine', tier: 3, col: 2, needs: ['gene-dune-sandstone'],
-      text: 'Final Trail casts give you 8 shield HP before the race begins',
+      text: 'Scarab Scry casts give you 8 shield HP as the swarm goes out',
       maxLevel: 3, cost: linear(15, 4),
       grant: cast('q', (lv) => ({ shield: flat(8)(lv) })),
       mastery: {

@@ -299,7 +299,7 @@ export interface IceArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly spaceKey: Phaser.Input.Keyboard.Key;
   readonly pointerWasDown: boolean;
   readonly nukeChanneling: boolean;
@@ -773,7 +773,7 @@ export class IceKit {
     this.aimY = mouseY;
     // Space drops off a piton (the dodge roll stands aside while mounted — see claimsSpace).
     if (this.sides.player.mount && Phaser.Input.Keyboard.JustDown(spaceKey)) this.dismount('player', true);
-    if (this.hasCurlingBomb() && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryCastCurlingBomb(time);
+    if (this.hasCurlingBomb() && Phaser.Input.Keyboard.JustDown(this.arena.masteryKey)) this.tryCastCurlingBomb(time);
     if (Phaser.Input.Keyboard.JustDown(fKey)) {
       player.castAbility('piton', playerCtx);
     }

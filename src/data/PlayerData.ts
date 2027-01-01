@@ -40,7 +40,7 @@ interface SaveData {
   infinityBestFightHard: number;     // furthest fight reached in Infinity (hard)
   masteryProgress: Record<string, Record<string, number>>; // elementId -> statKey -> count
   masteryEnabled: Record<string, boolean>;                 // elementId -> enabled
-  masteryBinds: Record<string, Record<string, string>>;    // retired: mastery abilities are always on SHIFT; old saves keep their binds unread
+  masteryBinds: Record<string, Record<string, string>>;    // retired: mastery abilities are always on C; old saves keep their binds unread
   achievements: string[];                                  // unlocked achievement ids
   equippedSkins: Record<string, string>;                   // elementId -> equipped skin id
   divineNuclei: number;                // Divine Nucleus count — fuel for the Disgraced Lab
@@ -68,6 +68,8 @@ interface SaveData {
   restoredMagmaChalk: boolean;
   /** Set once `retireMagicKit` has run — see that function. Fresh saves are born stamped. */
   retiredMagicKit: boolean;
+  /** The `REWORK_REFUNDS` rows already paid out on this save. Fresh saves are born with all of them. */
+  refundedReworks: string[];
   /** True once the screwdriver has been picked up off a shop page. */
   screwdriverFound: boolean;
   /**
@@ -260,6 +262,44 @@ function retireMagicKit(d: SaveData): void {
 }
 
 /**
+ * Upgrades that were replaced by a rework. Whoever bought the old ones gets back what they paid and
+ * starts without the new ones: the rule for every rework that gives an element different upgrades.
+ *
+ * A new rework adds a row at the end with a key never used before, and the **old** prices. Each row
+ * runs once per save (`refundedReworks`): the element ids are live, so a second pass would take
+ * the new purchases. Never edit or reuse a row that has shipped.
+ */
+const REWORK_REFUNDS: { key: string; elementId: string; currency: 'shards' | 'corruptShards'; prices: Record<string, number>;
+  /** Only the slots priced here were replaced; the rest are kept. */ partial?: boolean }[] = [
+  // Conquest became Emotion (2026-11-25), whose own five came on 2026-12-29.
+  { key: 'conquest-emotion', elementId: 'conquest', currency: 'corruptShards', prices: { click: 100, e: 200, r: 350, f: 500, q: 750 } },
+  // Myth's parry and beast went on 2026-12-29, and Outskilled and Beyonders with them. The other three carried over.
+  { key: 'myth-legends', elementId: 'myth', currency: 'corruptShards', prices: { r: 350, f: 500 }, partial: true },
+  // Wood's scarecrow-era five went on 2026-12-18 with nothing put in their place; the healer's own came on 2026-12-30.
+  { key: 'gluttony-healer', elementId: 'gluttony', currency: 'corruptShards', prices: { click: 100, e: 200, r: 350, f: 500, q: 750 } },
+  // Bind's soul-drinking five went on 2026-12-31, when it became the element of links.
+  { key: 'bind-links', elementId: 'bind', currency: 'corruptShards', prices: { click: 100, e: 200, r: 350, f: 500, q: 750 } },
+  // Sand's ruins, pyramid and trail went on 2026-12-31, and the five that changed them.
+  { key: 'dune-adventure', elementId: 'dune', currency: 'corruptShards', prices: { click: 100, e: 200, r: 350, f: 500, q: 750 } },
+];
+
+function refundReworks(d: SaveData): void {
+  for (const row of REWORK_REFUNDS) {
+    if (d.refundedReworks.includes(row.key)) continue;
+    d.refundedReworks.push(row.key);
+    // A cheat save paid for nothing and is meant to own everything.
+    if (isCheatMode()) continue;
+    for (const slot of new Set(d.owned[row.elementId] ?? [])) d[row.currency] += row.prices[slot] ?? 0;
+    if (row.partial) {
+      for (const list of [d.owned, d.active]) if (list[row.elementId]) list[row.elementId] = list[row.elementId].filter((slot) => !(slot in row.prices));
+      continue;
+    }
+    delete d.owned[row.elementId];
+    delete d.active[row.elementId];
+  }
+}
+
+/**
  * Quantum research used to unlock *pairs* ("fire+water"); it now unlocks single elements.
  * Any old pair key counts as both of its halves researched — nobody loses an element they had
  * already earned a bond for. Idempotent: element ids never contain '+'.
@@ -322,6 +362,7 @@ function load(): SaveData {
         migratedSubterfugeId: parsed.migratedSubterfugeId ?? false,
         restoredMagmaChalk: parsed.restoredMagmaChalk ?? false,
         retiredMagicKit: parsed.retiredMagicKit ?? false,
+        refundedReworks: parsed.refundedReworks ?? [],
         screwdriverFound: parsed.screwdriverFound ?? false,
         screwdriverPage: parsed.screwdriverPage ?? -1,
         screwsRemoved: parsed.screwsRemoved ?? {},
@@ -358,6 +399,11 @@ function load(): SaveData {
         // its own), so an unstamped save would refund Math's purchases on every load.
         save(d);
       }
+      if (REWORK_REFUNDS.some((row) => !d.refundedReworks.includes(row.key))) {
+        refundReworks(d);
+        // Same rule again: the stamp goes to disk inside load().
+        save(d);
+      }
       // Sanity: clear equipped perk if no longer unlocked. A two-slot element stores both ids
       // joined (see PERK_SEP), so each half is checked; a half that lapsed is dropped alone.
       for (const el of Object.keys(d.equippedPerks)) {
@@ -371,7 +417,7 @@ function load(): SaveData {
     // corrupted save — start fresh
   }
   // A save that never existed has nothing to migrate — born already stamped.
-  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, unlockedFocuses: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
+  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, unlockedFocuses: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, refundedReworks: REWORK_REFUNDS.map((row) => row.key), screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
 }
 
 function save(data: SaveData): void {
@@ -836,6 +882,8 @@ export function getMasteryStat(elementId: string, key: string): number {
   const have = load().masteryProgress[elementId]?.[key] ?? 0;
   // Heist replaced Dark Treachery: what was done toward its "steal 10 ultimates" still counts.
   if (elementId === 'subterfuge' && key === 'heistCash') return Math.max(have, 4 * (load().masteryProgress.subterfuge?.stolenElements ?? 0));
+  // Evidence replaced Justice's executions: ten of those were forty exhibits' worth of work.
+  if (elementId === 'justice' && key === 'evidence') return Math.max(have, 4 * (load().masteryProgress.justice?.executions ?? 0));
   return have;
 }
 
@@ -845,7 +893,12 @@ function quicker(n: number): number {
   return m === 1 || !Number.isInteger(n) ? x : Math.floor(x + Math.random());
 }
 
+/** Elements the player is only borrowing right now (the Mirror's copies): what they do teaches nothing. */
+let borrowedElements: ReadonlySet<string> = new Set();
+export function setBorrowedElements(ids: Iterable<string>): void { borrowedElements = new Set(ids); }
+
 export function addMasteryStat(elementId: string, key: string, amount: number): void {
+  if (borrowedElements.has(elementId)) return;
   // Practice fights teach you the element; they do not grind it. See ProgressLock.
   if (isProgressLocked()) return;
   const data = load();
@@ -856,6 +909,7 @@ export function addMasteryStat(elementId: string, key: string, amount: number): 
 }
 
 export function recordMasteryBest(elementId: string, key: string, value: number): void {
+  if (borrowedElements.has(elementId)) return;
   if (isProgressLocked()) return;
   const data = load();
   const el = { ...(data.masteryProgress[elementId] ?? {}) };

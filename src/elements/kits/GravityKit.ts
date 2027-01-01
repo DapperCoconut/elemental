@@ -1618,7 +1618,7 @@ export class GravityKit implements KitModule {
     this.sfx(owner, 'black-hole', this.fighter(owner).x, 0.8, 0.5);
   }
 
-  /** SHIFT: set the pattern, send it, or call it again. */
+  /** C: set the pattern, send it, or call it again. */
   private pressApocalypse(): boolean {
     const s = this.side('player'), p = this.api.player;
     if (s.placing) { this.skyGo('player'); return true; }
@@ -1849,7 +1849,7 @@ export class GravityKit implements KitModule {
     const mode = has ? (s.placing ? 'Apocalypse: drop' : s.pattern ? 'Apocalypse' : 'Apocalypse: plan') : '';
     if (mode === this.barsMode) return;
     this.barsMode = mode;
-    if (has) for (const bar of this.api.abilityBars) if (bar.abilityId === APOCALYPSE_ID) bar.lbl?.setText(`SHIFT  ${mode}`);
+    if (has) for (const bar of this.api.abilityBars) if (bar.abilityId === APOCALYPSE_ID) bar.lbl?.setText(`C  ${mode}`);
   }
 
   // ── Drawing ────────────────────────────────────────────────────────────────
@@ -2022,7 +2022,7 @@ export class GravityKit implements KitModule {
       else if (slot === 'q') { if (s.jet || !cast(GRAVITY_ID.q)) denied(); }
       else if (!cast(GRAVITY_ID.r)) denied();
     }
-    if (bound && just(this.api.shiftKey) && !this.pressApocalypse()) denied();
+    if (bound && just(this.api.masteryKey) && !this.pressApocalypse()) denied();
     this.tickSlamArm();
   }
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { crateForWin } from '../potions/Crates';
+import { corruptWin } from '../potions/VoidCrate';
 import { giveCrate } from '../potions/PotionSave';
 import { SHARD_REWARDS } from '../data/Upgrades';
 import type { Element } from '../elements/Element';
@@ -103,6 +104,7 @@ export class HubArenaKit {
     const shards = won && hub.bot && hub.build ? SHARD_REWARDS[hub.build.difficulty - 1] : 0;
     const crate = shards ? crateForWin(shards) : undefined;
     if (crate) giveCrate(crate);
+    corruptWin(this.api.element.id, crate);
     return { from: 'duel', won, name: hub.name, crate };
   }
 }

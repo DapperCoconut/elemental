@@ -332,7 +332,7 @@ export class EarthKit implements KitModule {
     return this.isEarth(owner) && (owner === 'player' ? this.api.masteryOn() : this.api.npcMasteryOn());
   }
 
-  /** This side has Tectonic Shift, the mastery ability on SHIFT. */
+  /** This side has Tectonic Shift, the mastery ability on C. */
   hasTectonic(owner: Owner): boolean {
     if (!this.masteryFor(owner)) return false;
     return (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === TECTONIC_SHIFT_ID;
@@ -1789,7 +1789,7 @@ export class EarthKit implements KitModule {
     if (just(rKey) && !p.castAbility(EARTH_ID.r, ctx())) denied();
     if (just(fKey) && !s.rush && !p.castAbility(EARTH_ID.f, ctx())) denied();
     if (just(qKey) && !p.castAbility(EARTH_ID.q, ctx())) denied();
-    if (this.hasTectonic('player') && just(this.api.shiftKey)) this.toggleShift('player');
+    if (this.hasTectonic('player') && just(this.api.masteryKey)) this.toggleShift('player');
   }
 
   getPlayerSpeedMult(): number {

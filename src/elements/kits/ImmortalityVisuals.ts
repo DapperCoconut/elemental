@@ -1,3 +1,5 @@
+import { type Champion, dyeColor } from '../../highlab/Champion';
+import { paintAura, paintBody, paintGear, paintHead } from '../../highlab/LabLook';
 import Phaser from 'phaser';
 import {
   AvatarSpec, BaseAvatar, ColorFn, TAU, drawCritterBall, drawCritterEyes, drawCritterGlint, drawCritterOrb,
@@ -65,6 +67,8 @@ export interface ChampLook {
   spin: number;
   /** The Abyss next-champion blessing. */
   blessed: boolean;
+  /** One of the High Lab's own: drawn from what it was made of, and `host` and `mods` mean nothing. */
+  lab?: { champ: Champion; size: number } | null;
 }
 
 export function blankLook(host: HostId = 'sword'): ChampLook {
@@ -525,6 +529,7 @@ export function paintChampionStatic(g: Phaser.GameObjects.Graphics, x: number, y
 }
 
 export function sizeOfLook(look: ChampLook): number {
+  if (look.lab) return look.lab.size;
   const m = look.mods;
   if (look.host === 'jugg') return 1.3;
   if (look.host === 'gun' && m.has('commando')) return 1.2;
@@ -547,15 +552,28 @@ export class ChampionAvatar extends BaseAvatar {
   protected applyMastery(_on: boolean): void {}
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    if (this.look.lab) { paintAura(g, x, y, 17, this.look.lab.champ, this.t, alpha, this.tint); return; }
     inGold(this.tint, () => paintChampionAura(g, x, y, 17, this.look, this.t, alpha));
   }
 
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    if (this.look.lab) { paintBody(g, x, y, 17, this.look.lab.champ, alpha); return; }
     inGold(this.tint, () => paintChampionBody(g, x, y, 17, this.look, this.t, alpha));
   }
 
   protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    if (this.look.lab) { this.drawLab(g, x, y, alpha, this.look.lab.champ, this.look.lab.size); return; }
     inGold(this.tint, () => this.drawKit(g, x, y, alpha));
+  }
+
+  /** Hair or helmet, its own weapon, and hands the color of its skin over the golden ones. */
+  private drawLab(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number, c: Champion, size: number): void {
+    paintHead(g, x, y, 17, c, this.t, alpha, this.facing);
+    // This layer is scaled about the body, and the hands are already where they should be.
+    const hand = (i: number): [number, number] => [x + (this.armX[i] - x) / size, y + (this.armY[i] - y) / size], w = c.weapon, twin = !!w && (w.t === 'gauntlets' || (w.t === 'dagger' && !!w.gun)), fists = !!w && w.t === 'gauntlets' && !w.gun;
+    if (!fists) for (const i of [0, 1]) drawCritterBall(g, ...hand(i), 7.4, dyeColor(c, 'skin'), alpha);
+    if (w) for (const i of twin ? [0, 1] : [w.t === 'bow' && !w.gun ? 0 : 1]) paintGear(g, w, ...hand(i), this.facing + this.look.swing, 1, this.t, alpha);
+    paintChampionBright(g, x, y, 17, this.look.bright, this.t);
   }
 
   /** Helmet, weapon and shine. */

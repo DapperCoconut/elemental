@@ -30,6 +30,8 @@ export interface TrayCard {
   face?: AbilityCardFace;
   /** Stored charges, on an ability that has them: the card is cut into one cell each. */
   charges?: AbilityCharges | null;
+  /** 0–1: the colour bled out of the card (Silence's Oppression). */
+  drain?: number;
 }
 
 // ── Tray band ─────────────────────────────────────────────────────────
@@ -174,7 +176,7 @@ function drawTagIcon(g: Phaser.GameObjects.Graphics, tag: AbilityTag, cx: number
   }
 }
 
-const KEY_LABEL = /^\s*\[?(Click|Space|SHIFT|[A-Z0-9])\]?\s+([\s\S]+)$/;
+const KEY_LABEL = /^\s*\[?(Click|Space|[A-Z0-9])\]?\s+([\s\S]+)$/;
 const KEYCAP = 22;
 const NAME_X = 35;
 
@@ -226,7 +228,7 @@ export class AbilityCardFace {
     this.cy = y0 + h / 2;
     const NAME_X = this.NAME_X;
     this.key = scene.add.graphics().setDepth(depth);
-    this.keyText = scene.add.text(x0 + 7 + this.capW / 2, this.cy - 1, '', {
+    this.keyText = scene.add.text(x0 + 7 + this.KEYCAP / 2, this.cy - 1, '', {
       fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.bright,
     }).setOrigin(0.5).setDepth(depth);
     this.name = scene.add.text(x0 + NAME_X, this.cy, '', {
@@ -310,8 +312,8 @@ export class AbilityCardFace {
     if (this.shownTags.includes('recast')) {
       const color = lighten(TAG_STYLE.recast.color, 0.1);
       const pad = this.compact ? 2 : 3;
-      const cx = this.x0 + 7 + this.capW / 2;
-      const rx = this.capW / 2 + pad;
+      const cx = this.x0 + 7 + this.KEYCAP / 2;
+      const rx = this.KEYCAP / 2 + pad;
       const ry = this.KEYCAP / 2 + pad;
       const turn = ready ? time * 0.0014 : 0;
       const at = (a: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(cx + Math.cos(a) * rx, this.cy + Math.sin(a) * ry);
@@ -336,9 +338,7 @@ export class AbilityCardFace {
   }
 
   private get KEYCAP(): number { return this.compact ? 15 : KEYCAP; }
-  /** SHIFT, the mastery ability's key, is a word: its cap is wider and the name moves over. */
-  private get capW(): number { return this.KEYCAP + (this.fallbackKey === 'SHIFT' ? 14 : 0); }
-  private get NAME_X(): number { return (this.compact ? 26 : NAME_X) + this.capW - this.KEYCAP; }
+  private get NAME_X(): number { return this.compact ? 26 : NAME_X; }
 
   /** Room a compact card keeps at its right end for the one readout beside the name. */
   private get tailW(): number {
@@ -364,21 +364,21 @@ export class AbilityCardFace {
   }
 
   private drawKeycap(): void {
-    const KEYCAP = this.KEYCAP, capW = this.capW;
+    const KEYCAP = this.KEYCAP;
     const g = this.key;
     g.clear();
     const kx = this.x0 + 7;
     const ky = this.cy - KEYCAP / 2;
     const ready = this.ultReady;
     const rim = this.isUlt ? C.gold : lighten(this.accent, 0.25);
-    fillNotched(g, kx, ky + 2, capW, KEYCAP, 0x000000, 0.5, 5);
-    if (ready) drawGlow(g, kx, ky, capW, KEYCAP, C.gold, 0.5, 3, 2, 5);
-    fillNotchedGradient(g, kx, ky, capW, KEYCAP,
+    fillNotched(g, kx, ky + 2, KEYCAP, KEYCAP, 0x000000, 0.5, 5);
+    if (ready) drawGlow(g, kx, ky, KEYCAP, KEYCAP, C.gold, 0.5, 3, 2, 5);
+    fillNotchedGradient(g, kx, ky, KEYCAP, KEYCAP,
       mix(tintPlate(this.isUlt ? C.gold : this.accent, 0.32), 0xffffff, 0.1),
       darken(tintPlate(this.isUlt ? C.gold : this.accent, 0.14), 0.45), 1, 5, ALL_CORNERS, 6);
     // The dished face of the key.
-    fillNotched(g, kx + 3, ky + 2, capW - 6, KEYCAP - 7, 0xffffff, 0.06, 3);
-    strokeNotched(g, kx, ky, capW, KEYCAP, rim, ready ? 1 : 0.7, 1.25, 5);
+    fillNotched(g, kx + 3, ky + 2, KEYCAP - 6, KEYCAP - 7, 0xffffff, 0.06, 3);
+    strokeNotched(g, kx, ky, KEYCAP, KEYCAP, rim, ready ? 1 : 0.7, 1.25, 5);
 
     if (this.keyId === 'Click') {
       // A little mouse with its left button lit, rather than a word that will not fit.
@@ -400,7 +400,7 @@ export class AbilityCardFace {
       this.keyText.setFontSize(this.keyId.length > 1 ? 8 : this.compact ? 10 : 12);
       this.keyText.setColor(this.isUlt ? T.gold : T.bright);
     }
-    if (this.bound) fillStar(g, kx + capW - 1, ky + 1, 3.5, C.gold, 1);
+    if (this.bound) fillStar(g, kx + KEYCAP - 1, ky + 1, 3.5, C.gold, 1);
   }
 
   /** Charges and the ult pill (if any) lead, then the control tags, all on one row under the name. */
@@ -599,6 +599,20 @@ export class AbilityTrayFx {
     g.fillRect(x0 + cut, top + 2, w - cut * 2, h * 0.26);
     g.fillStyle(0x000000, 0.12);
     g.fillRect(x0 + 2, bot - h * 0.2, w - 4, h * 0.2 - 1);
+
+    if (c.drain) {
+      // White runs down the card from the top, and black cracks follow it.
+      const d = c.drain, y = top + h * d;
+      g.fillStyle(0xe6e6ea, 0.35 + 0.45 * d);
+      g.fillRect(x0, top, w, h * d);
+      g.fillStyle(0x3a3a40, 0.5 * d);
+      g.fillRect(x0, y, w, bot - y);
+      g.lineStyle(1.2, 0x111114, 0.4 + 0.6 * d);
+      for (const [u, lean] of [[0.12, 9], [0.34, -7], [0.71, 8], [0.92, -9]]) {
+        const cx = x0 + w * u;
+        g.beginPath(); g.moveTo(cx, top); g.lineTo(cx + lean, top + h * 0.45 * d); g.lineTo(cx + lean * 0.3, y); g.strokePath();
+      }
+    }
 
     // Mask the fill rectangle's square corners back to the card's cut silhouette.
     g.fillStyle(this.cornerTop, 1);

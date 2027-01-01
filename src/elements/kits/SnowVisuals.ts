@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import { BLACK_ICE, icicle } from './SnowUpgradeVisuals';
 
 /**
  * Snow's art: the bundled-up snowman rig, and everything its kit puts on the floor — drifting
@@ -57,7 +58,8 @@ const SNOW_AVATAR: AvatarSpec = {
 /**
  * The snowman. The white orb is the body; on it sit a knitted beanie (the one accessory) and a
  * scarf whose loose end streams away from where he is going, plus a carrot nose that points at the
- * aim. Mastered: a gold-trimmed beanie with a star pompom and snowflakes circling him.
+ * aim. Mastered: the cheer is gone. A body of cracked black ice, slanted glowing eyes, a jagged frown, an
+ * icicle where the carrot was, a crushed black top hat with icicles off its brim and a torn black scarf.
  */
 export class SnowAvatar extends BaseAvatar {
   private lastX = NaN;
@@ -83,8 +85,66 @@ export class SnowAvatar extends BaseAvatar {
   }
 
   protected applyMastery(on: boolean): void {
-    const c = on ? SNOW.gold : SNOW.knit;
-    this.forEachHandLayer(0, (arc) => arc.setFillStyle(this.tint(c), 0.95));
+    const layers = on ? [BLACK_ICE.edge, BLACK_ICE.body, BLACK_ICE.sheen] : [SNOW.knit, SNOW.mitten, 0xff7a80];
+    layers.forEach((c, i) => this.forEachHandLayer(i, (arc) => arc.setFillStyle(this.tint(c), [0.95, 1, 0.6][i])));
+    this.setEyeWhite(on ? BLACK_ICE.eye : SNOW.coal);
+  }
+
+  /** Mastered: a boulder of black ice over the white orb. */
+  protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    if (!this.mastered) return;
+    const col = this.tint, R = 21;
+    const pt = (i: number, d: number): Phaser.Math.Vector2 => { const a = (i / 11) * TAU - 0.4; return new Phaser.Math.Vector2(x + Math.cos(a) * R * d, y + Math.sin(a) * R * d); };
+    const rim = Array.from({ length: 11 }, (_, i) => pt(i, i % 2 ? 1.05 : 0.98));
+    g.fillStyle(col(BLACK_ICE.body), alpha);
+    g.fillPoints(rim, true);
+    // Facets catch what light there is, upper left.
+    for (const [i, shade] of [[6, BLACK_ICE.facet], [7, BLACK_ICE.sheen], [8, BLACK_ICE.facet], [2, 0x182034], [4, 0x1c263c]] as const) {
+      g.fillStyle(col(shade), (shade === BLACK_ICE.sheen ? 0.55 : 0.9) * alpha);
+      g.fillPoints([rim[i], rim[(i + 1) % 11], pt(i + 0.5, 0.55)], true);
+    }
+    g.lineStyle(1.5, col(BLACK_ICE.edge), 0.8 * alpha);
+    g.strokePoints(rim, true);
+    // Cracks with cold light in them.
+    g.lineStyle(1.3, col(BLACK_ICE.eye), (0.45 + 0.25 * Math.sin(this.t * 3)) * alpha);
+    for (const i of [1.2, 4.6, 9.4]) { const a = pt(i, 1), b = pt(i + 0.35, 0.7), c = pt(i - 0.2, 0.48); g.lineBetween(a.x, a.y, b.x, b.y); g.lineBetween(b.x, b.y, c.x, c.y); }
+  }
+
+  /** The mastered face, scarf and hat. */
+  private drawEvil(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const t = this.t, col = this.tint, look = this.facing, bob = Math.sin(t * 2.6) * 1.1;
+    const lx = Math.cos(look), ly = Math.sin(look);
+    // A torn scarf: a dark band, and two ragged tails blown behind.
+    g.fillStyle(col(BLACK_ICE.cloth), alpha); g.fillEllipse(x, y + 10, 35, 9);
+    g.fillStyle(col(BLACK_ICE.clothLit), alpha); g.fillEllipse(x, y + 8.6, 32, 5);
+    const tail = this.speed > 22 ? this.velAng + Math.PI : 0.6;
+    for (const k of [0, 1]) {
+      const a = tail + k * 0.4 - 0.2 + Math.sin(t * 6 + k * 2) * 0.2, bx = x + 8 - k * 4, by = y + 10, len = 23 - k * 6;
+      const at = (f: number, o: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(bx + Math.cos(a) * f - Math.sin(a) * o, by + Math.sin(a) * f + Math.cos(a) * o);
+      g.fillStyle(col(k ? BLACK_ICE.cloth : BLACK_ICE.clothLit), alpha);
+      g.fillPoints([at(0, -4), at(len, -5), at(len - 6, -2), at(len + 1, 0), at(len - 5, 2), at(len - 1, 5), at(0, 4)], true);
+    }
+    // Brows slammed down over the eyes.
+    g.lineStyle(3.4, col(BLACK_ICE.cloth), alpha);
+    for (const s of [-1, 1]) g.lineBetween(x + s * 13 + lx * 2.4, y - 10.5 + ly * 2 + bob, x + s * 3 + lx * 2.4, y - 5.5 + ly * 2 + bob);
+    // A jagged frown.
+    const mx = x + lx * 2, my = y + 6 + ly * 1.4;
+    g.lineStyle(1.8, col(BLACK_ICE.eye), 0.95 * alpha);
+    const teeth = [[-9, 3.6], [-6, -0.6], [-3.4, 2], [0, -1.6], [3.4, 2], [6, -0.6], [9, 3.6]];
+    for (let i = 1; i < teeth.length; i++) g.lineBetween(mx + teeth[i - 1][0], my + teeth[i - 1][1], mx + teeth[i][0], my + teeth[i][1]);
+    // The carrot froze off long ago.
+    icicle(g, col, x + lx * 4, y - 0.5 + ly * 3, look, 13, 2.8, alpha);
+    // A crushed top hat, leaning, icicles off the brim.
+    const hy = y - 16 + bob, lean = 3.5;
+    const P = (dx: number, dy: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(x + dx, hy + dy);
+    g.fillStyle(col(BLACK_ICE.cloth), alpha); g.fillEllipse(x, hy, 38, 9);
+    g.fillPoints([P(-12, 0), P(-13 + lean, -11), P(-9 + lean, -20), P(-1 + lean, -16), P(6 + lean, -21), P(13 + lean, -17), P(12, 0)], true);
+    g.fillStyle(col(BLACK_ICE.clothLit), alpha); g.fillPoints([P(-9, -5), P(-10 + lean, -11), P(-7 + lean, -17), P(-4 + lean, -15), P(-5, -5)], true);
+    g.fillStyle(col(SNOW.fang), alpha); g.fillPoints([P(-12, -1), P(-12.4, -6), P(13, -6), P(12, -1)], true);
+    g.lineStyle(1.2, col(BLACK_ICE.edge), 0.7 * alpha); g.strokeEllipse(x, hy, 38, 9);
+    for (const [dx, l] of [[-15, 8], [-10, 5], [11, 6], [16, 9]] as const) icicle(g, col, x + dx, hy + 2, Math.PI / 2, l, 1.9, alpha);
+    // Black snow circling him.
+    for (let i = 0; i < 6; i++) { const a = this.orbit * 2 + (i / 6) * TAU; flake(g, x + Math.cos(a) * 31, y + Math.sin(a) * 23, 3.6, a * 2, col(i % 2 ? BLACK_ICE.body : BLACK_ICE.sheen), 0.95 * alpha); }
   }
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
@@ -101,6 +161,7 @@ export class SnowAvatar extends BaseAvatar {
     const t = this.t;
     const col = this.tint;
     const look = this.facing;
+    if (this.mastered) { this.drawEvil(g, x, y, alpha); return; }
 
     // ── Scarf: a band round the neck (the bottom of the face) and a tail streaming away. ──
     const ny = y + 6;
@@ -184,66 +245,34 @@ export class SnowAvatar extends BaseAvatar {
     // ── Beanie at the crown. ──
     const by = y - 15;
     const bob = Math.sin(t * 2.6) * 1.1;
-    const hatCol = this.mastered ? SNOW.machine : SNOW.beanie;
-    const hatDark = this.mastered ? SNOW.machineDark : SNOW.beanieDark;
-    g.fillStyle(col(hatDark), alpha);
+    g.fillStyle(col(SNOW.beanieDark), alpha);
     g.fillEllipse(x, by + bob - 3, 30, 18);
-    g.fillStyle(col(hatCol), alpha);
+    g.fillStyle(col(SNOW.beanie), alpha);
     g.fillEllipse(x, by + bob - 4.5, 28, 16);
     // Knit stripe.
     g.fillStyle(col(SNOW.white), 0.85 * alpha);
     g.fillRect(x - 12, by + bob - 6, 24, 2.4);
     // Folded cuff.
-    const cuff = this.mastered ? SNOW.gold : SNOW.knit;
-    g.fillStyle(col(cuff), alpha);
+    g.fillStyle(col(SNOW.knit), alpha);
     g.fillRoundedRect(x - 15, by + bob + 1, 30, 6, 3);
     g.lineStyle(1, col(SNOW.shade), 0.8 * alpha);
     for (let i = -6; i <= 6; i++) g.lineBetween(x + i * 2.2, by + bob + 2, x + i * 2.2, by + bob + 6);
-    // Pompom (a star when mastered), swaying.
+    // Pompom, swaying.
     const px = x + Math.sin(t * 3.1) * 1.6;
     const py = by + bob - 13;
-    if (this.mastered) {
-      g.fillStyle(col(SNOW.gold), alpha);
-      star(g, px, py, 6.5, 2.8, t * 0.8);
-      g.fillStyle(col(SNOW.white), 0.9 * alpha);
-      g.fillCircle(px - 1, py - 1, 1.4);
-    } else {
-      g.fillStyle(col(SNOW.knit), alpha);
-      g.fillCircle(px, py, 5);
-      g.fillStyle(col(SNOW.white), alpha);
-      g.fillCircle(px - 1.2, py - 1.2, 2.4);
-    }
-
-    // Mastered: snowflakes circling him.
-    if (this.mastered) {
-      for (let i = 0; i < 5; i++) {
-        const ang = this.orbit * 1.4 + (i / 5) * TAU;
-        const fx = x + Math.cos(ang) * 30;
-        const fy = y + Math.sin(ang) * 22;
-        flake(g, fx, fy, 3.4, ang * 2, col(SNOW.white), 0.85 * alpha);
-      }
-    }
+    g.fillStyle(col(SNOW.knit), alpha);
+    g.fillCircle(px, py, 5);
+    g.fillStyle(col(SNOW.white), alpha);
+    g.fillCircle(px - 1.2, py - 1.2, 2.4);
   }
 
   protected emitTrail(x: number, y: number): void {
-    const s = this.scene.add.circle(x, y, 2.2, this.tint(SNOW.white), 0.8).setDepth(5.5);
+    const s = this.scene.add.circle(x, y, 2.2, this.tint(this.mastered ? BLACK_ICE.body : SNOW.white), 0.8).setDepth(5.5);
     this.scene.tweens.add({ targets: s, y: y + 10, alpha: 0, duration: 420, onComplete: () => s.destroy() });
   }
 }
 
 // ── Small shapes ─────────────────────────────────────────────────────────────
-
-function star(g: Phaser.GameObjects.Graphics, x: number, y: number, ro: number, ri: number, rot: number): void {
-  g.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? ro : ri;
-    const a = rot + (i / 10) * TAU - Math.PI / 2;
-    if (i === 0) g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-    else g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-  }
-  g.closePath();
-  g.fillPath();
-}
 
 /** A six-armed snowflake. */
 export function flake(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, rot: number, color: number, alpha: number): void {
@@ -264,7 +293,7 @@ export function flake(g: Phaser.GameObjects.Graphics, x: number, y: number, r: n
 }
 
 /** Deterministic 0..1 noise from a seed and an index. */
-function rnd(seed: number, i: number): number {
+export function rnd(seed: number, i: number): number {
   const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
   return v - Math.floor(v);
 }

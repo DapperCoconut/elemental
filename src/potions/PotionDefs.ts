@@ -87,8 +87,14 @@ const list: PotionDef[] = [
   // Thrown. (New potions go at the end: a cheat profile is stocked from where it left off.)
   { id: 'blast', name: 'Splash Blast Potion', color: 0xff5a3a, emblem: 'burst', use: 'splash', worth: 60, oneSize: true, text: 'Throw it in the mine: 650 damage to every rock and crystal it splashes.', xText: 'Throw it in the mine: 2,400 damage to every rock and crystal on the floor.' },
   { id: 'weaken', name: 'Splash Weakening Potion', color: 0x9a7ae0, emblem: 'wilt', use: 'splash', worth: 220, oneSize: true, text: 'Throw it at a campaign foe before you fight: they do 20% less damage in that fight.' },
-  { id: 'grow', name: 'Splash Growth Potion', color: 0x6fdc4a, emblem: 'leaf', use: 'splash', worth: 70, oneSize: true, text: 'Throw it in the Hub\'s garden: every plant it splashes grows 3 hours at once.', xText: 'Throw it in the Hub\'s garden: every plant it splashes grows 12 hours at once.' },
-  { id: 'pollen', name: 'Splash Pollination Potion', color: 0xffcf3a, emblem: 'bee', use: 'splash', worth: 260, oneSize: true, text: 'Throw it at one growing plant in the Hub\'s garden: bees pollinate it. It bears double and may hold a Wax Shard.' },
+  { id: 'grow', name: 'Splash Growth Potion', color: 0x6fdc4a, emblem: 'leaf', use: 'splash', worth: 70, oneSize: true, text: 'Throw it in a garden: every plant it splashes grows 3 hours at once.', xText: 'Throw it in a garden: every plant it splashes grows 12 hours at once.' },
+  { id: 'pollen', name: 'Splash Pollination Potion', color: 0xffcf3a, emblem: 'bee', use: 'splash', worth: 260, oneSize: true, text: 'Throw it at one growing plant: bees pollinate it and it bears double. In the Hub\'s garden it may hold a Wax Shard.' },
+
+  // Brewed at one court's notice board, out of what only that court has.
+  { id: 'magmaskin', name: 'Magmaskin Potion', color: 0xc8401a, emblem: 'flame', use: 'fight', worth: 90, text: '8% less damage taken, and 15% of it is thrown back.', xText: '18% less damage taken, and 35% of it is thrown back.', effect: { stats: { armor: 8, reflect: 15 } }, xEffect: { stats: { armor: 18, reflect: 35 } } },
+  { id: 'cinderjaw', name: 'Cinderjaw Potion', color: 0x8a1a10, emblem: 'fang', use: 'fight', worth: 110, text: '+10% critical chance, and crits hit 30% harder.', xText: '+22% critical chance, and crits hit 70% harder.', effect: { stats: { crit: 10, critDmg: 30 } }, xEffect: { stats: { crit: 22, critDmg: 70 } } },
+  { id: 'sunspill', name: 'Sunspill Potion', color: 0xffd86a, emblem: 'bolt', use: 'fight', worth: 100, text: 'Your ultimate needs 12% less charge and starts 15% full.', xText: 'Your ultimate needs 25% less charge and starts 40% full.', effect: { stats: { ultCost: 12, ultStart: 15 } }, xEffect: { stats: { ultCost: 25, ultStart: 40 } } },
+  { id: 'mead', name: 'Candle Mead', color: 0xe8a83a, emblem: 'mug', use: 'fight', worth: 90, text: '+20 max HP, and every heal is 12% stronger.', xText: '+45 max HP, and every heal is 30% stronger.', effect: { stats: { maxHp: 20, heal: 12 } }, xEffect: { stats: { maxHp: 45, heal: 30 } } },
 ];
 export const POTIONS: readonly PotionDef[] = list;
 const byId = new Map(list.map((p) => [p.id, p]));
@@ -104,6 +110,8 @@ export const WEAKENED = 0.8;
 
 /** From event seeds only: nothing else may roll them. */
 export const SEASONAL = ['pumpkin', 'witch', 'cocoa', 'frost'];
+/** From one court's trade only: nothing else may roll them. */
+export const COURT_BREWS = ['magmaskin', 'cinderjaw', 'sunspill', 'mead'];
 export const COMMON = ['damage', 'heal', 'speed', 'clock'];
 export const ISLE_POTION: Record<string, string> = Object.fromEntries(list.filter((p) => p.isle).map((p) => [p.isle!, p.id]));
 /** Fight potions the Lab will mix with each other, and that a Gamble can turn into. */
@@ -170,10 +178,11 @@ export function bottleText(key: string): string[] {
 export const typeOf = (key: string): string => key.split(/[@:]/)[0];
 export const bottleTypeName = (type: string): string => (type.includes('+') ? type.split('+').map(short).join('-') : (byId.get(type)?.name ?? type).replace(/ Potion$/, ''));
 
-export type CatalogueId = 'stats' | 'isles' | 'rates' | 'mixed' | 'garden' | 'splash' | 'rare';
+export type CatalogueId = 'stats' | 'isles' | 'courts' | 'rates' | 'mixed' | 'garden' | 'splash' | 'rare';
 export const CATALOGUES: readonly { id: CatalogueId; name: string; color: number }[] = [
   { id: 'stats', name: 'BASIC BUFFS', color: 0xe2374a },
   { id: 'isles', name: 'ISLE BREWS', color: 0x2aa8c8 },
+  { id: 'courts', name: 'COURT BREWS', color: 0xc8401a },
   { id: 'rates', name: 'TIMED RATES', color: 0xf0c030 },
   { id: 'mixed', name: 'MIXED IN THE LAB', color: 0xd24ae0 },
   { id: 'garden', name: 'GARDEN BREWS', color: 0x7ac943 },
@@ -184,7 +193,7 @@ export function catalogueOf(key: string): CatalogueId {
   const parts = typeOf(key).split('+'), d = byId.get(parts[0]);
   if (parts.length > 1) return 'mixed';
   if (COMMON.includes(parts[0])) return 'stats';
-  return d?.use === 'splash' ? 'splash' : d?.isle ? 'isles' : d?.use === 'timed' ? 'rates' : SEASONAL.includes(parts[0]) ? 'garden' : 'rare';
+  return d?.use === 'splash' ? 'splash' : COURT_BREWS.includes(parts[0]) ? 'courts' : d?.isle ? 'isles' : d?.use === 'timed' ? 'rates' : SEASONAL.includes(parts[0]) ? 'garden' : 'rare';
 }
 
 /** Recommended price in shards. */

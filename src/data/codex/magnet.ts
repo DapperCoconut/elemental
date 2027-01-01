@@ -286,7 +286,7 @@ const magnet: ElementCodex = {
         + 'its peak and hangs there until the ground goes dead. And Repulse the track — let the cone '
         + 'touch it — and it throws you backward, away from where you aimed. '
         + '14s cooldown.',
-      cast: 'SHIFT. Steer the track with the cursor while it lays.',
+      cast: 'C. Steer the track with the cursor while it lays.',
       effects: [
         { tag: 'area', label: 'Maglev ground', detail: '16 patches of 30px, steered by the cursor; 10s.' },
         { tag: 'buff', label: 'Float', detail: 'On your track: +50% speed, and floor hazards skip you.' },

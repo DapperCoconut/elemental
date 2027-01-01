@@ -320,7 +320,7 @@ const death: ElementCodex = {
         + 'be charging. 26s cooldown, refused while it is already running, while '
         + 'the handshake or the amputating dash owns the body, and — like every other key — while you are '
         + 'disarmed, silenced or a chicken.',
-      cast: 'SHIFT, tapped. 8 second window, 26 second cooldown counted from the cast. Refused while it is already running, while the handshake or the amputating dash owns the body, and — like every other key in the game — while you are disarmed, silenced or a chicken.',
+      cast: 'C, tapped. 8 second window, 26 second cooldown counted from the cast. Refused while it is already running, while the handshake or the amputating dash owns the body, and — like every other key in the game — while you are disarmed, silenced or a chicken.',
       effects: [
         { tag: 'cost', label: 'The clock goes backwards', detail: '+8 seconds onto your own countdown to midnight, immediately. The tolls re-arm, so 30/10/5/4/3/2/1 will all announce themselves again.' },
         { tag: 'shield', label: 'Half damage', detail: '×0.5 damage taken for the 8 seconds, worn on the same field the Styx brand and the missing arms already ride — so a full brand and the window together are ×0.55 × ×0.5 = 72% off.' },

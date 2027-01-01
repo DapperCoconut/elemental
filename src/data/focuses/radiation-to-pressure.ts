@@ -64,40 +64,40 @@ export const radiationToPressure: FocusSet = {
         'A stuck dagger spits five fragments at a time instead of three',
       ],
       costs: [
-        'Siphon gives up to 25% more damage instead of 50%',
-        'Blackened Eyes takes 30% longer to come back',
+        'Soul Link heals you half as fast',
+        'Chain Claw takes 30% longer to come back',
       ],
-      stats: { cooldowns: { 'bind-eyes': 1.3 } },
+      stats: { cooldowns: { 'bind-claw': 1.3 } },
     },
     {
       id: 'bind-choke', elementId: 'bind', name: 'Choke Chain', emoji: '🐕', tint: 0x38b8d8,
       description: 'Walk away. The chain would like them to heel.',
-      showcase: 'bind-chain',
+      showcase: 'bind-flog',
       gains: [
-        'A bound enemy can get 110px away from you instead of 150',
-        'At the end of the chain they take 3 damage every 0.4 seconds',
-        'Their cooldowns are 40% longer while bound instead of 20%',
+        'Positional Bind holds them for 6 seconds instead of 4',
+        'They take 4 damage every half second while bound',
+        'The curse you share with them is 50% stronger on them',
       ],
       costs: [
         'Chainbound Daggers deal 8 instead of 11',
-        'Ritual costs 25% more to charge',
+        'Final Bind costs 25% more to charge',
       ],
-      stats: { cooldowns: { 'bind-ritual': 1.25 } },
+      stats: { cooldowns: { 'bind-final': 1.25 } },
     },
     {
       id: 'bind-hatred', elementId: 'bind', name: 'Hatred', emoji: '😡', tint: 0x9848e8,
-      description: 'Drink them dry. Keep walking.',
-      showcase: 'bind-siphon',
+      description: 'Bleed on them. They will do the rest.',
+      showcase: 'bind-final',
       gains: [
-        'A soul runs dry in 3 seconds instead of 6, and builds your damage twice as fast',
-        'Five revenants can follow you instead of three',
-        'They wait 2 seconds between charges instead of 3.2',
+        'Final Bind lasts 8 seconds instead of 6',
+        'What it sends back hits for 25% more',
+        'A linked soul that dies lashes the nearest enemy for 15',
       ],
       costs: [
-        'A revenant that catches you deals 18 instead of 12',
-        'Bind takes 50% longer to come back',
+        'Linked souls take twice the damage you share with them',
+        'Positional Bind takes 40% longer to come back',
       ],
-      stats: { cooldowns: { 'bind-chain': 1.5 } },
+      stats: { cooldowns: { 'bind-flog': 1.4 } },
     },
 
     // ── Savor (id `gum`) ────────────────────────────────────────────────────────
@@ -155,10 +155,12 @@ export const radiationToPressure: FocusSet = {
       gains: [
         'A full Oakbrew cooks in 1.8 seconds instead of 3',
         'Every brew is served with the next one on the menu, at half strength',
+        'Getting hurt no longer spills the brew: you keep cooking',
+        'With Mandrake: a full brew raises two, one for each cup',
       ],
       costs: [
         'You start with 100 Sap HP instead of 150',
-        'Mend heals 8 instead of 12',
+        'Mend heals a third less, in every form',
       ],
       stats: {},
     },
@@ -167,8 +169,10 @@ export const radiationToPressure: FocusSet = {
       description: 'A healer, mostly.',
       showcase: 'wood-mend',
       gains: [
-        'A Mend thorn deals 10 to every enemy it passes through',
+        'A Mend thorn deals 10 to enemies it passes through (Snipe 20, Barrage 5, Shotgun 4)',
         'It flies on through allies and heals each one, instead of stopping at the first',
+        'With Mandrake, your mandrakes fight, clawing enemies for 6. Brews make them stronger',
+        'A thorn that hits a mandrake makes it attack twice as fast for 3 seconds',
       ],
       costs: [
         'Mend leaves allies regenerating for 1.5 seconds instead of 3',

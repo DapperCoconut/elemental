@@ -8,10 +8,13 @@ import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import {
-  MushroomLook, SP, SporeAvatar, SporeColorFn, drawBurstLine, drawChokeSwirl, drawChokeVignette, drawDecomposeAura,
+  MushroomLook, Patch, SP, SporeAvatar, SporeColorFn, drawBurstLine, drawChokeSwirl, drawChokeVignette, drawDecomposeAura,
   drawDrone, drawFungalMound, drawHypnoEyes, drawMine, drawMushroom, drawOwnerMark, drawShroomFog, drawSporeCloud,
-  drawThread, lookTop, rollLook, seeded,
+  drawThread, layField, lookTop, rollLook, seeded,
 } from './SporeVisuals';
+import { drawBank, reddened } from './SporeUpgradeVisuals';
+import type { RemainsKind } from './SporeUpgradeVisuals';
+import { SporeRemains } from './SporeRemains';
 
 const BOTH: Owner[] = ['player', 'npc'];
 /** The field, and anything hiding in it, is never recoloured by a skin: it has to match. */
@@ -29,9 +32,6 @@ export const SPORE_ID = {
 // ── Passive: Sporefield ───────────────────────────────────────────────────────
 /** Fixed, so the field is the same every match and on both online sims: learn it and you can read it. */
 const FIELD_SEED = 0x5bd1e995;
-/** Grid spacing of the field (each cell gets one mushroom, jittered). */
-const FIELD_STEP = 26;
-const FIELD_PAD = 10;
 const BUCKET = 32;
 
 // ── Passive: the spore drone ──────────────────────────────────────────────────
@@ -55,8 +55,8 @@ const MV_RELAY_MS = 110;
 const BURST_RANGE = 560;
 const BURST_DMG = 9;
 const BURST_SHROOM_MS = 2500;
-const TRAIL_STEP = 40;
-const TRAIL_MS = 1400;
+const TRAIL_STEP = 62;
+const TRAIL_MS = 700;
 const HIT_CLOUD_R = 46;
 const HIT_CLOUD_MS = 2200;
 /** Standing in a lingering cloud keeps you Shroomed this much longer, every frame. */
@@ -89,6 +89,20 @@ const CHOKE_DPS_RAMP = 0.5;
 const CHOKE_DPS_MAX = 12;
 const CHOKE_TICK_MS = 500;
 
+// ── Upgrades ──────────────────────────────────────────────────────────────────
+/** Click+ Spore Piercer: a blast through your own hidden drone. */
+const PIERCE_HEAL = 8;
+const PIERCE_DMG = 6;
+const PIERCE_PAD = 6;
+/** R+ Red Herring: how fast a held mine creeps, and how near the press must be. */
+const HERRING_SPEED = 60;
+const HERRING_GRAB = 26;
+/** F+ Consumption: health a planted drone puts by each second, and the most it holds. */
+const BANK_PER_S = 1;
+const BANK_MAX = 40;
+/** Q+ Spore Break: the choke while the drone is on its feet. */
+const BREAK_MULT = 1.6;
+
 // ── Focuses ───────────────────────────────────────────────────────────────────
 /** Minefield: more mines, and one sets off the next. */
 const FIELD_MINES = 6;
@@ -112,6 +126,14 @@ const PHANTOMS = [7, 6, 5, 4, 3];
 const TELL_MS = [Infinity, Infinity, Infinity, 5500, 3000];
 
 interface FieldShroom { x: number; y: number; look: MushroomLook }
+
+/** What the kit needs beyond the shared adapter: teammates, whose bodies Consumption can eat. */
+export interface SporeArenaApi extends KitArenaApi {
+  coopTeammates(): { fighter: Fighter }[];
+  coopDowned(): { fighter: Fighter }[];
+  companions(): Fighter[];
+  npcCompanions(): Fighter[];
+}
 
 interface Drone {
   owner: Owner;
@@ -137,20 +159,22 @@ interface Drone {
   born: number;
   breathBase: number;
   /** Field mushrooms standing in front of the planted spot — redrawn over it so it sits in the field. */
-  front: FieldShroom[];
+  frontFx: FieldShroom[];
   /** Splice's Graft took this decoy from the other side: it outlives its old owner's kit. */
   grafted?: boolean;
 }
 
-interface Mine { id: number; owner: Owner; x: number; y: number; armAt: number; cap: number; grafted?: boolean }
+interface Mine { id: number; owner: Owner; x: number; y: number; armAt: number; covered: boolean; frontFx: FieldShroom[]; grafted?: boolean }
 
 interface Cloud {
   owner: Owner; x: number; y: number; r: number; born: number; ms: number; seed: number;
   /** Shroom refresh for non-owners standing inside (0 = just for show). */
   linger: boolean;
+  /** Left by a Spore Piercer blast. */
+  red?: boolean;
 }
 
-interface Fx { owner: Owner; kind: 'line'; x0: number; y0: number; x1: number; y1: number; born: number; ms: number; seed: number }
+interface Fx { owner: Owner; kind: 'line'; x0: number; y0: number; x1: number; y1: number; born: number; ms: number; seed: number; red: boolean }
 
 interface Side {
   respawnAt: number;
@@ -166,6 +190,17 @@ interface Side {
   lastMvAt: number;
   setInvincible: boolean;
   moundLooks: MushroomLook[];
+  /** E+: this Shell Game's one swap is still to be had. */
+  swapReady: boolean;
+  /** F+: health the drone has put by. */
+  bank: number;
+  /** R+: the mine being dragged (its id), or 0. */
+  grab: number;
+  lastMmAt: number;
+  /** Q+: 0…1, how red the smog is. */
+  smog: number;
+  /** Bot, Q+: when it next runs its drone for the damage. */
+  runAt: number;
   /** Bot: a cast queued right after Shell Game (`decompose` / `field`), and until when it holds. */
   combo: string | null;
   comboUntil: number;
@@ -173,7 +208,8 @@ interface Side {
 
 const makeSide = (): Side => ({
   respawnAt: 0, decompose: false, decomposeAt: 0, healAcc: 0, threadTickAt: new Map(), field: false, fieldAt: 0, chokeAt: 0, mineSeq: 0,
-  hurtAt: -1e9, lastMvAt: 0, setInvincible: false, moundLooks: [], combo: null, comboUntil: 0,
+  hurtAt: -1e9, lastMvAt: 0, setInvincible: false, moundLooks: [],
+  swapReady: false, bank: 0, grab: 0, lastMmAt: 0, smog: 0, runAt: 0, combo: null, comboUntil: 0,
 });
 
 /** A bot's suspicion: somewhere it thinks the drone might be. `ref` is what is really there, if anything. */
@@ -194,8 +230,8 @@ const makeHunter = (): Hunter => ({ suspects: [], pick: null, pickUntil: 0, next
 /**
  * Spore — a living mushroom warrior. See `src/elements/spore.ts`.
  *
- * - **Sporefield** — a field of big mushrooms (a fixed layout, baked once into a
- *   RenderTexture) covers the arena while anyone plays Spore.
+ * - **Sporefield** — patches of mushrooms with clearings between (`layField`, a fixed layout baked
+ *   once into a RenderTexture) while anyone plays Spore.
  * - **Spore drone** — a spider-legged mushroom (50 HP). Right-click and drag to walk it; standing
  *   still it plants as a random field mushroom. Projectiles, AoE and enemies standing on it hurt
  *   it; dead, a new one walks out 12s later. Only the real drone breathes.
@@ -206,17 +242,22 @@ const makeHunter = (): Hunter => ({ suspects: [], pick: null, pickUntil: 0, next
  * - **Shroom in a Sporefield** — rooted, invulnerable, no attacks; a ramping choke on the enemy;
  *   ends only when the drone dies.
  *
+ * Upgrades: Spore Piercer (`pierces`), Switcheroo (`doSwap`), Red Herring (`dragMine`), Consumption
+ * (`SporeRemains`), Spore Break (`breaking`).
+ *
  * Shroomed is `Fighter.shroomedUntil` (mirrored online as `shroomed`). Hits on drones are decided
  * by the attacker's sim (attacker-authoritative). Online relays, all `spr-`: about the sender's own
- * drone — `mv:x:y`, `pl:x:y:seed`, `hp:n`, `dd`, `dr:x:y`, `e:…` (decoys), `mx:id` (mine went off);
- * about the receiver's drone — `dh:dmg`, `dp:idx` (decoy popped).
+ * drone — `mv:x:y`, `pl:x:y:seed`, `hp:n`, `dd`, `dr:x:y`, `e:…` (decoys), `sw:idx` (Switcheroo), `mx:id` (mine went off),
+ * `mm:id:x:y` (mine dragged), `cg:x:y:kind` (picked a body up);
+ * about the receiver's drone — `dh:dmg`, `dk` (killed), `dp:idx` (decoy popped). The other machine shows the
+ * arena flipped, so every x goes through `mirrorX` on arrival.
  *
  * Enemy bots never read the real drone's position: they keep suspects (what they saw scuttle,
  * what they stumbled close to, and phantom spots) and guess, weighted by difficulty — see `tickHunter`.
  */
 export class SporeKit implements KitModule {
   readonly id = SPORE_ELEMENT_ID;
-  private api: KitArenaApi;
+  private api: SporeArenaApi;
   private readonly pcol: SporeColorFn;
   private readonly ncol: SporeColorFn;
   private playerAvatar: BaseAvatar | null = null;
@@ -244,8 +285,29 @@ export class SporeKit implements KitModule {
   private chokeShown = 0;
   private t = 0;
 
-  constructor(api: KitArenaApi) {
+  private readonly larder: SporeRemains;
+  /** Named `Fx` so Blast Infuse passes over it: a layout, not a thing in the arena. */
+  private patchesFx: Patch[] = [];
+  private rmbWas = false;
+
+  constructor(api: SporeArenaApi) {
     this.api = api;
+    const kit = this;
+    this.larder = new SporeRemains({
+      now: () => kit.now,
+      fighter: (o) => kit.fighter(o),
+      alive: (f) => kit.alive(f),
+      owns: (o) => kit.isSpore(o) && kit.up(o, 'f'),
+      simulates: (o) => kit.simulates(o),
+      mortals: () => [
+        ...kit.api.enemies.filter((f) => !kit.api.companions().includes(f)).map((f) => ({ f, side: 'npc' as Owner })),
+        ...kit.api.npcCompanions().map((f) => ({ f, side: 'npc' as Owner })),
+        ...[...kit.api.companions(), ...[...kit.api.coopTeammates(), ...kit.api.coopDowned()].map((t) => t.fighter)].map((f) => ({ f, side: 'player' as Owner })),
+      ],
+      col: (o) => kit.col(o),
+      tell: (id) => kit.send(id),
+      sound: (o, name, x) => kit.sfx(o, name, x, 0.9, 0.5),
+    });
     this.pcol = (base) => api.color('player', base);
     this.ncol = (base) => api.color('npc', base);
   }
@@ -261,6 +323,9 @@ export class SporeKit implements KitModule {
   private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+
+  private up(owner: Owner, slot: 'click' | 'e' | 'r' | 'f' | 'q'): boolean { return this.api.hasUpgrade(owner, slot); }
+  private mirrorX(x: number): number { return this.api.width - x; }
 
   private focus(owner: Owner, name: 'minefield' | 'shellshock' | 'mycelium'): boolean {
     return this.api.hasFocus(owner, `spore-${name}`);
@@ -356,8 +421,8 @@ export class SporeKit implements KitModule {
 
   private isShroomed(f: Fighter | null | undefined): boolean { return !!f && Date.now() < f.shroomedUntil; }
 
-  private cloud(owner: Owner, x: number, y: number, r: number, ms: number, linger: boolean): void {
-    this.clouds.push({ owner, x, y, r, born: this.now, ms, seed: Math.random() * 10, linger });
+  private cloud(owner: Owner, x: number, y: number, r: number, ms: number, linger: boolean, red = false): void {
+    this.clouds.push({ owner, x, y, r, born: this.now, ms, seed: Math.random() * 10, linger, red });
   }
 
   // ── Public reads (also the bot synergy reads) ──────────────────────────────
@@ -385,18 +450,8 @@ export class SporeKit implements KitModule {
     this.fieldRt?.destroy();
     this.fieldRt = null;
     this.fieldKey = key;
-    const rand = seeded(FIELD_SEED);
-    const list: FieldShroom[] = [];
-    // A room much bigger than the duel arena gets a sparser grid, so the bake stays bounded.
-    const step = FIELD_STEP * Math.max(1, Math.sqrt((b.width * b.height) / (900 * 600)));
-    for (let y = b.top + FIELD_PAD; y < b.bottom - 2; y += step) {
-      for (let x = b.left + FIELD_PAD; x < b.right - FIELD_PAD; x += step) {
-        const jx = x + (rand() - 0.5) * step * 0.95;
-        const jy = y + (rand() - 0.5) * step * 0.95;
-        list.push({ x: jx, y: jy, look: rollLook(rand) });
-      }
-    }
-    list.sort((a, c) => a.y - c.y);
+    const { patches, shrooms: list } = layField(b, FIELD_SEED);
+    this.patchesFx = patches;
     this.field = list;
     this.buckets.clear();
     for (const m of list) {
@@ -414,10 +469,12 @@ export class SporeKit implements KitModule {
     g.setPosition(-b.left * res, -b.top * res);
     g.fillStyle(SP.soil, 1);
     g.fillRect(b.left, b.top, b.width, b.height);
-    const r2 = seeded(FIELD_SEED ^ 0x9e37);
-    for (let i = 0; i < 70; i++) {
-      g.fillStyle(i % 3 ? SP.soilLit : SP.moss, 0.5);
-      g.fillEllipse(b.left + r2() * b.width, b.top + r2() * b.height, 40 + r2() * 90, 20 + r2() * 50);
+    // Mossy ground under each patch, so it reads as one place; the clearings are plain.
+    for (const p of patches) {
+      g.fillStyle(SP.soilLit, 0.7);
+      g.fillEllipse(p.x, p.y - 2, p.rx * 2.5, p.ry * 2.5);
+      g.fillStyle(SP.moss, 0.55);
+      g.fillEllipse(p.x, p.y, p.rx * 2.1, p.ry * 2.1);
     }
     for (const m of list) drawMushroom(g, FIELD_COL, m.x, m.y, m.look, 1);
     const rt = scene.add.renderTexture(b.left, b.top, Math.ceil(b.width * res), Math.ceil(b.height * res))
@@ -449,6 +506,33 @@ export class SporeKit implements KitModule {
     return out;
   }
 
+  /** Whether a mine at (x, y) sits under a field mushroom's cap. */
+  private coverAt(x: number, y: number): boolean {
+    const bx = Math.floor(x / BUCKET), by = Math.floor(y / BUCKET);
+    for (let i = bx - 1; i <= bx + 1; i++) {
+      for (let j = by - 1; j <= by + 1; j++) {
+        for (const m of this.buckets.get(i * 1000 + j) ?? []) {
+          if (Math.abs(m.x - x) <= m.look.capR * 0.95 && y >= m.y - m.look.h && y <= m.y + 5) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** A spot among the mushrooms, at most `far` from (x, y) if any patch is that near. */
+  private patchSpot(x: number, y: number, near = 0, far = Infinity, ang?: number): { x: number; y: number } {
+    if (!this.patchesFx.length) return this.clampToArena(x, y, 30);
+    let best = this.patchesFx[0], bs = Infinity;
+    for (const p of this.patchesFx) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      const off = ang === undefined ? Math.random() : Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(p.y - y, p.x - x) - ang)) + Math.random() * 0.4;
+      const score = off + Math.max(0, near - d) / 40 + Math.max(0, d - far) / 60;
+      if (score < bs) { bs = score; best = p; }
+    }
+    const a = Math.random() * Math.PI * 2, k = Math.sqrt(Math.random()) * 0.8;
+    return this.clampToArena(best.x + Math.cos(a) * best.rx * k, best.y + Math.sin(a) * best.ry * k, 24);
+  }
+
   // ── The drones ─────────────────────────────────────────────────────────────
 
   private makeDrone(owner: Owner, idx: number, x: number, y: number): Drone {
@@ -456,7 +540,7 @@ export class SporeKit implements KitModule {
     return {
       owner, idx, decoy: idx > 0, x, y, tx: x, ty: y, ang: 0, walk: Math.random(), pop: 0, planting: false, stillMs: 0,
       look: rollLook(Math.random), pendingSeed: null, hp: idx > 0 ? 1 : this.droneHp(owner), flash: 0, scatter: false, until: 0,
-      born: now, breathBase: now + Math.random() * BREATH_PERIOD_MS, front: [],
+      born: now, breathBase: now + Math.random() * BREATH_PERIOD_MS, frontFx: [],
     };
   }
 
@@ -464,10 +548,11 @@ export class SporeKit implements KitModule {
     this.drones = this.drones.filter((d) => !(d.owner === owner && !d.decoy));
     const p = this.clampToArena(x, y);
     const d = this.makeDrone(owner, 0, p.x, p.y);
-    const to = walkTo ?? this.clampToArena(p.x + (Math.random() - 0.5) * 180, p.y + (Math.random() - 0.5) * 180);
+    const to = walkTo ?? this.patchSpot(p.x, p.y, 0, 150);
     this.setTarget(d, to.x, to.y);
     this.drones.push(d);
     this.side(owner).respawnAt = 0;
+    this.side(owner).bank = 0;
     return d;
   }
 
@@ -514,12 +599,11 @@ export class SporeKit implements KitModule {
 
   /** A spot in the field far from `owner`'s enemy, for the bot to hide its drone. */
   private hideSpot(owner: Owner): { x: number; y: number } {
-    const b = this.api.bounds;
     const foe = this.nearestTarget(owner, this.fighter(owner).x, this.fighter(owner).y);
-    let best = { x: b.centerX, y: b.centerY };
+    let best = this.patchSpot(this.fighter(owner).x, this.fighter(owner).y);
     let bd = -1;
     for (let i = 0; i < 12; i++) {
-      const p = { x: b.left + 40 + Math.random() * (b.width - 80), y: b.top + 40 + Math.random() * (b.height - 80) };
+      const p = this.patchSpot(best.x, best.y);
       const d = foe ? Math.hypot(p.x - foe.x, p.y - foe.y) : Math.random();
       if (d > bd) { bd = d; best = p; }
     }
@@ -554,7 +638,11 @@ export class SporeKit implements KitModule {
         continue;
       }
       d.scatter = false;
-      if (d.pop >= 1) continue;
+      if (d.pop >= 1) {
+        const s = this.side(d.owner);
+        if (!d.decoy && this.up(d.owner, 'f')) s.bank = Math.min(BANK_MAX, s.bank + BANK_PER_S * dt);
+        continue;
+      }
       d.stillMs += dt * 1000;
       // A drone the other sim owns waits for its owner's planting (and the look it rolled).
       const remote = !this.simulates(d.owner) && !d.decoy;
@@ -570,7 +658,7 @@ export class SporeKit implements KitModule {
     const seed = d.pendingSeed ?? Math.floor(Math.random() * 1e9);
     d.pendingSeed = null;
     d.look = rollLook(seeded(seed));
-    d.front = this.frontOf(d.x, d.y, d.look);
+    d.frontFx = this.frontOf(d.x, d.y, d.look);
     d.planting = true;
     d.breathBase = this.now + 400 + Math.random() * BREATH_PERIOD_MS;
     if (d.owner === 'player' && !d.decoy) {
@@ -603,7 +691,7 @@ export class SporeKit implements KitModule {
     d.flash = 1;
     this.side(d.owner).hurtAt = this.now;
     Sfx.playAt('hit-light', d.x, { rate: 1.4, volume: 0.3 });
-    if (!relayed && d.owner === 'npc') this.send(`spr-dh:${Math.max(1, Math.round(dmg))}`);
+    if (!relayed && d.owner === 'npc') this.send(d.hp <= 0 ? 'spr-dk' : `spr-dh:${Math.max(1, Math.round(dmg))}`);
     if (d.owner === 'player') this.send(`spr-hp:${Math.max(0, Math.round(d.hp))}`);
     if (d.hp <= 0) this.killDrone(d);
   }
@@ -612,6 +700,9 @@ export class SporeKit implements KitModule {
     this.drones = this.drones.filter((x) => x !== d);
     const s = this.side(d.owner);
     s.respawnAt = this.now + this.respawnMs(d.owner);
+    this.larder.dropDrone(d.owner, d.x, d.y, s.bank);
+    s.bank = 0;
+    s.swapReady = false;
     this.cloud(d.owner, d.x, d.y - 4, 30, 900, false);
     Sfx.playAt('slime-splat', d.x, { rate: 1.2, volume: 0.45 });
     if (s.decompose) this.endDecompose(d.owner);
@@ -732,22 +823,37 @@ export class SporeKit implements KitModule {
       hitF = null;
     }
     const x1 = x0 + c * len, y1 = y0 + s * len;
-    this.fx.push({ owner, kind: 'line', x0, y0, x1, y1, born: this.now, ms: 260, seed: Math.random() * 10 });
+    const red = this.pierces(owner, x0, y0, x1, y1);
+    if (red && this.simulates(owner)) {
+      const mine = this.realDrone(owner)!;
+      mine.hp = Math.min(this.droneHp(owner), mine.hp + PIERCE_HEAL);
+      if (owner === 'player') this.send(`spr-hp:${Math.round(mine.hp)}`);
+    }
+    const dmg = this.burstDmg(owner) + (red ? PIERCE_DMG : 0);
+    // Red from end to end: it says the drone is somewhere on this line, and nothing about where.
+    this.fx.push({ owner, kind: 'line', x0, y0, x1, y1, born: this.now, ms: 260, seed: Math.random() * 10, red });
     for (let dd = TRAIL_STEP * 0.6; dd < len; dd += TRAIL_STEP) {
-      this.cloud(owner, x0 + c * dd, y0 + s * dd, 12 + Math.random() * 5, TRAIL_MS, false);
+      this.cloud(owner, x0 + c * dd, y0 + s * dd, 9 + Math.random() * 3, TRAIL_MS, false, red);
     }
     if (hitF) {
-      this.cloud(owner, x1, y1, splashOf(this.fighter(owner), HIT_CLOUD_R), HIT_CLOUD_MS, true);
-      this.hurt(owner, hitF, this.burstDmg(owner), x0, y0);
+      this.cloud(owner, x1, y1, splashOf(this.fighter(owner), HIT_CLOUD_R), HIT_CLOUD_MS, true, red);
+      this.hurt(owner, hitF, dmg, x0, y0);
       if (this.simulates(owner)) this.shroom(hitF, BURST_SHROOM_MS);
       this.sfx(owner, 'spore', x1, 0.9, 0.5);
     } else if (hitD) {
       this.cloud(owner, x1, y1, 22, 900, false);
-      if (this.simulates(owner)) this.hitDrone(hitD, this.burstDmg(owner), f);
+      if (this.simulates(owner)) this.hitDrone(hitD, dmg, f);
     }
     this.sfx(owner, 'spore', f.x, 1.35, 0.45);
     this.avatar(owner)?.play('punch', ang, 260);
     this.flare(owner);
+  }
+
+  /** Click+: whether a blast along this line goes through `owner`'s own drone while it hides. Side-effect free. */
+  pierces(owner: Owner, x0: number, y0: number, x1: number, y1: number): boolean {
+    if (!this.up(owner, 'click')) return false;
+    const d = this.realDrone(owner);
+    return !!d && this.planted(d) && this.segDist(d.x, d.y - 6, x0, y0, x1, y1) <= DRONE_R + PIERCE_PAD;
   }
 
   // ── E: Shell Game ──────────────────────────────────────────────────────────
@@ -763,10 +869,7 @@ export class SporeKit implements KitModule {
     for (let i = 0; i < DECOYS + 1; i++) dirs.push(base + i * (Math.PI * 2 / (DECOYS + 1)) + (Math.random() - 0.5) * 0.6);
     // Shuffle which heading the real drone takes.
     Phaser.Utils.Array.Shuffle(dirs);
-    const spot = (a: number) => {
-      const r = SCATTER_MIN + Math.random() * (SCATTER_MAX - SCATTER_MIN);
-      return this.clampToArena(d.x + Math.cos(a) * r, d.y + Math.sin(a) * r, 30);
-    };
+    const spot = (a: number) => this.patchSpot(d.x, d.y, SCATTER_MIN, SCATTER_MAX, a);
     const parts: string[] = [String(Math.round(d.x)), String(Math.round(d.y))];
     for (let i = 1; i <= DECOYS; i++) {
       const p = spot(dirs[i]);
@@ -778,11 +881,52 @@ export class SporeKit implements KitModule {
     const realTo = owner === 'npc' ? this.farFrom(owner, d) : spot(dirs[0]);
     this.setTarget(d, realTo.x, realTo.y);
     d.scatter = true;
+    this.side(owner).swapReady = this.up(owner, 'e');
     if (owner === 'player') this.send(`spr-e:${parts.join(':')}`);
     this.avatar(owner)?.play('clap', this.aimOf(owner), 380);
     this.flare(owner);
     this.sfx(owner, 'card-shuffle', d.x, 0.8, owner === 'player' ? 0.45 : 0.3);
     this.sfx(owner, 'spore', d.x, 0.75, 0.3);
+  }
+
+  /** E+: this Shell Game can still be swapped. Side-effect free. */
+  canSwap(owner: Owner): boolean {
+    return this.side(owner).swapReady && !!this.realDrone(owner) && this.swappable(owner).length > 0;
+  }
+
+  private swappable(owner: Owner): Drone[] {
+    return this.decoysOf(owner).filter((d) => !d.grafted && this.now < d.until);
+  }
+
+  /** Switcheroo: the real drone and a random decoy trade places, mushroom for mushroom. Nothing shows. */
+  doSwap(owner: Owner): boolean {
+    if (!this.canSwap(owner)) return false;
+    const dc = Phaser.Utils.Array.GetRandom(this.swappable(owner));
+    this.side(owner).swapReady = false;
+    this.swapWith(owner, dc);
+    if (owner === 'player') {
+      this.send(`spr-sw:${dc.idx}`);
+      Sfx.play('card-shuffle', { rate: 1.4, volume: 0.3 });
+    }
+    return true;
+  }
+
+  private swapWith(owner: Owner, dc: Drone): void {
+    const d = this.realDrone(owner);
+    if (!d) return;
+    const place = (v: Drone) => ({
+      x: v.x, y: v.y, tx: v.tx, ty: v.ty, ang: v.ang, walk: v.walk, pop: v.pop, planting: v.planting, stillMs: v.stillMs,
+      look: v.look, pendingSeed: v.pendingSeed, scatter: v.scatter, frontFx: v.frontFx, flash: v.flash,
+    });
+    const a = place(d), b = place(dc);
+    Object.assign(d, b);
+    Object.assign(dc, a);
+    // It starts breathing afresh, so a swell cut short does not give the trade away.
+    d.breathBase = this.now + 600 + Math.random() * BREATH_PERIOD_MS;
+    // A drone steered while it swaps stays where it now is.
+    if (this.planted(d)) { d.tx = d.x; d.ty = d.y; }
+    // Whoever plants next on the other machine is told by the usual relay; one already down has nothing to send.
+    if (owner === 'npc') this.side('npc').hurtAt = -1e9;
   }
 
   private addDecoy(owner: Owner, idx: number, x: number, y: number, tx: number, ty: number, seed: number): void {
@@ -801,9 +945,7 @@ export class SporeKit implements KitModule {
     let best = { x: d.x, y: d.y };
     let bd = -1;
     for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const r = SCATTER_MIN + Math.random() * (SCATTER_MAX - SCATTER_MIN) * 1.3;
-      const p = this.clampToArena(d.x + Math.cos(a) * r, d.y + Math.sin(a) * r, 30);
+      const p = this.patchSpot(d.x, d.y, SCATTER_MIN, SCATTER_MAX * 1.2, (i / 10) * Math.PI * 2);
       const dist = Math.hypot(p.x - foe.x, p.y - foe.y);
       if (dist > bd) { bd = dist; best = p; }
     }
@@ -822,12 +964,43 @@ export class SporeKit implements KitModule {
     if (!this.alive(f)) return;
     const s = this.side(owner);
     s.mineSeq++;
-    const mine: Mine = { id: s.mineSeq, owner, x: f.x, y: f.y + this.bodyR(f) * 0.6, armAt: this.now + MINE_ARM_MS, cap: rollLook(Math.random).cap };
+    const mine: Mine = { id: s.mineSeq, owner, x: f.x, y: f.y + this.bodyR(f) * 0.6, armAt: this.now + MINE_ARM_MS, covered: false, frontFx: [] };
+    this.settleMine(mine);
     this.mines.push(mine);
     const mineList = this.mines.filter((m) => m.owner === owner && !m.grafted);
     if (mineList.length > this.mineMax(owner)) this.mines = this.mines.filter((m) => m !== mineList[0]);
     // No animation, no sound: only the owner hears a faint click.
     if (owner === 'player') Sfx.playAt('trap-set', f.x, { rate: 1.8, volume: 0.12 });
+  }
+
+  /** Whether it is under a cap here, and which mushrooms stand in front of it. */
+  private settleMine(m: Mine): void {
+    m.covered = this.coverAt(m.x, m.y);
+    m.frontFx = this.frontOf(m.x, m.y, { h: 6, capR: 8, cap: 0, stem: 0, shape: 0, spots: 0, tilt: 0, sp: 0 });
+  }
+
+  /** Red Herring: creep a mine toward a point. It stays armed. */
+  private dragMine(m: Mine, x: number, y: number, dt: number): void {
+    const p = this.clampToArena(x, y, 14);
+    const d = Math.hypot(p.x - m.x, p.y - m.y);
+    if (d < 1) return;
+    const step = Math.min(d, HERRING_SPEED * dt);
+    m.x += ((p.x - m.x) / d) * step;
+    m.y += ((p.y - m.y) / d) * step;
+    this.settleMine(m);
+    const s = this.side(m.owner);
+    if (m.owner === 'player' && this.now - s.lastMmAt >= MV_RELAY_MS) {
+      s.lastMmAt = this.now;
+      this.send(`spr-mm:${m.id}:${Math.round(m.x)}:${Math.round(m.y)}`);
+    }
+  }
+
+  private updateHerring(dt: number): void {
+    const s = this.side('player');
+    if (!s.grab) return;
+    const m = this.mines.find((v) => v.owner === 'player' && v.id === s.grab);
+    if (!m || !this.isSpore('player')) { s.grab = 0; return; }
+    this.dragMine(m, this.api.pointer.worldX, this.api.pointer.worldY, dt);
   }
 
   private updateMines(): void {
@@ -925,7 +1098,7 @@ export class SporeKit implements KitModule {
     s.fieldAt = this.now;
     s.chokeAt = this.now + CHOKE_TICK_MS;
     const r = seeded(Math.floor(Math.random() * 1e9));
-    s.moundLooks = Array.from({ length: 9 }, () => rollLook(r, 1));
+    s.moundLooks = Array.from({ length: 9 }, () => rollLook(r, 0.6));
     const f = this.fighter(owner);
     (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
     this.avatar(owner)?.play('raise', -Math.PI / 2, 600);
@@ -951,8 +1124,15 @@ export class SporeKit implements KitModule {
     return Math.min(CHOKE_DPS_MAX, CHOKE_DPS0 + CHOKE_DPS_RAMP * sec);
   }
 
+  /** Q+: the smog runs red while the real drone is up and walking. Side-effect free. */
+  breaking(owner: Owner): boolean {
+    const d = this.realDrone(owner);
+    return this.side(owner).field && this.up(owner, 'q') && !!d && d.pop <= 0 && d.stillMs < 60;
+  }
+
   private tickField(owner: Owner): void {
     const s = this.side(owner);
+    s.smog += ((this.breaking(owner) ? 1 : 0) - s.smog) * 0.12;
     if (!s.field) return;
     const f = this.fighter(owner);
     if (!this.alive(f)) { this.endField(owner); return; }
@@ -964,7 +1144,7 @@ export class SporeKit implements KitModule {
     const now = this.now;
     while (now >= s.chokeAt) {
       s.chokeAt += CHOKE_TICK_MS;
-      const dmg = this.chokeDps(owner) * (CHOKE_TICK_MS / 1000);
+      const dmg = this.chokeDps(owner) * (this.breaking(owner) ? BREAK_MULT : 1) * (CHOKE_TICK_MS / 1000);
       for (const t of this.targetsOf(owner)) this.hurt(owner, t, dmg, f.x, f.y, true);
     }
   }
@@ -1040,9 +1220,9 @@ export class SporeKit implements KitModule {
     // Phantom guesses to fill out the list.
     const want = PHANTOMS[lvl];
     const phantoms = h.suspects.filter((s) => !s.ref).length;
-    const b = this.api.bounds;
     for (let i = phantoms; i < want; i++) {
-      h.suspects.push({ x: b.left + 40 + Math.random() * (b.width - 80), y: b.top + 40 + Math.random() * (b.height - 80), ref: null, w: 0.5, plantedSeenMs: 0 });
+      const p = this.patchSpot(npc.x, npc.y);
+      h.suspects.push({ ...p, ref: null, w: 0.5, plantedSeenMs: 0 });
     }
     // Reached the pick: a phantom (or a stale guess) is crossed off; a real drone gets stamped on.
     if (h.pick) {
@@ -1109,6 +1289,9 @@ export class SporeKit implements KitModule {
     this.clouds = [];
     this.fx = [];
     this.hunter = makeHunter();
+    this.larder.reset();
+    this.rmbWas = false;
+    this.trayOff();
     this.fogShown = 0;
     this.chokeShown = 0;
     this.t = 0;
@@ -1121,6 +1304,7 @@ export class SporeKit implements KitModule {
     this.fieldRt?.destroy();
     this.fieldRt = null;
     this.field = [];
+    this.patchesFx = [];
     this.buckets.clear();
     for (const g of [this.droneGfx, this.fogGfx, this.threadGfx, this.groundGfx, this.moundGfx, this.airGfx, this.hudGfx]) g?.destroy();
     this.droneGfx = this.fogGfx = this.threadGfx = this.groundGfx = this.moundGfx = this.airGfx = this.hudGfx = null;
@@ -1170,22 +1354,25 @@ export class SporeKit implements KitModule {
 
   update(_time: number, delta: number): void {
     if (this.idle()) {
-      if (this.droneGfx || this.fieldRt) this.destroyLayers();
+      if (this.droneGfx || this.fieldRt) { this.destroyLayers(); this.trayOff(); }
       return;
     }
     const dt = Math.min(0.05, delta / 1000);
     this.t += dt;
     this.ensureLayers();
     if (this.wantField()) this.bakeField();
-    else if (this.fieldRt) { this.fieldRt.destroy(); this.fieldRt = null; this.field = []; this.buckets.clear(); }
+    else if (this.fieldRt) { this.fieldRt.destroy(); this.fieldRt = null; this.field = []; this.patchesFx = []; this.buckets.clear(); }
     this.ensureAvatars();
     this.ensureDrones();
     this.tickNpcDroneBrain();
+    this.tickNpcHerring(dt);
     this.updateDrones(dt);
     this.expireDecoys();
     this.sweepProjectiles();
     this.trample(dt);
+    this.updateHerring(dt);
     this.updateMines();
+    this.larder.update(dt);
     for (const owner of BOTH) {
       this.tickDecompose(owner, dt);
       this.tickField(owner);
@@ -1194,6 +1381,27 @@ export class SporeKit implements KitModule {
     this.tickHunter(dt);
     this.draw(dt);
     this.updateAvatars(delta);
+    this.updateTray();
+  }
+
+  private trayOff(): void {
+    this.api.setStatusIndicator('spore-bank', null);
+    this.api.setStatusIndicator('spore-eat', null);
+  }
+
+  /** Consumption, in the player's own tray. */
+  private updateTray(): void {
+    const on = this.isSpore('player') && this.up('player', 'f');
+    const bank = Math.floor(this.side('player').bank);
+    this.api.setStatusIndicator('spore-bank', on && bank > 0 ? {
+      name: 'Banked', emoji: '🍄', color: SP.gold, count: bank,
+      description: 'Health your drone has put by while hiding. If it dies, walk over its body to eat it.',
+    } : null);
+    const c = this.larder.carry.player;
+    this.api.setStatusIndicator('spore-eat', on && c ? {
+      name: 'Consuming', emoji: '🍽️', color: SP.heal, count: c.heal - c.fed, until: c.from + 10000,
+      description: 'Eating the body on your back: the health left in it.',
+    } : null);
   }
 
   // ── The bot's own drone ────────────────────────────────────────────────────
@@ -1208,10 +1416,37 @@ export class SporeKit implements KitModule {
     const hurt = this.now - this.side('npc').hurtAt < 300;
     const npc = this.api.npc;
     const eReady = npc.getCooldownRatio(SPORE_ID.shell) >= 1;
+    const near = Math.hypot(foe.x - d.x, foe.y - d.y);
+    // Shell Game → Switcheroo: found, or about to be stepped on.
+    if ((hurt || near < 75) && this.canSwap('npc')) { this.doSwap('npc'); return; }
+    // Spore Break: up and running for the damage while the enemy is far off, into another patch.
+    const s = this.side('npc');
+    if (s.field && this.up('npc', 'q') && this.planted(d) && near > 240 && d.hp > this.droneHp('npc') * 0.5 && this.now >= s.runAt) {
+      const to = this.farFrom('npc', d);
+      s.runAt = this.now + 2600 + this.api.npcSlack * 4000;
+      this.setTarget(d, to.x, to.y);
+      return;
+    }
     if (hurt && !eReady && this.planted(d) && Math.hypot(foe.x - d.x, foe.y - d.y) < 120) {
       const to = this.farFrom('npc', d);
       this.setTarget(d, to.x, to.y);
     }
+  }
+
+  /** Offline npc Spore, Red Herring: creep its nearest mine at the player. */
+  private tickNpcHerring(dt: number): void {
+    if (!this.simulates('npc') || !this.isSpore('npc') || !this.up('npc', 'r')) return;
+    const foe = this.api.player;
+    if (!this.alive(foe) || !this.alive(this.api.npc)) return;
+    let best: Mine | null = null;
+    let bd = 190;
+    for (const m of this.mines) {
+      if (m.owner !== 'npc') continue;
+      const d = Math.hypot(m.x - foe.x, m.y - foe.y);
+      if (d < bd) { bd = d; best = m; }
+    }
+    // A fogged enemy cannot see it come; anyone else gets it only once it is close.
+    if (best && (this.isShroomed(foe) || bd < 110)) this.dragMine(best, foe.x, foe.y, dt);
   }
 
   // ── Drawing ────────────────────────────────────────────────────────────────
@@ -1228,8 +1463,13 @@ export class SporeKit implements KitModule {
     const now = this.now;
     const t = this.t;
 
-    // Mines: tiny caps barely clearing the field.
-    for (const m of this.mines) drawMine(dg, FIELD_COL, m.x, m.y, m.cap, 1, m.owner === 'player', t);
+    // Mines: glowing in the open, tucked behind and under whatever stands in front of them.
+    for (const m of this.mines) {
+      const mine = m.owner === 'player';
+      drawMine(dg, FIELD_COL, m.x, m.y, 1, mine, m.covered, t);
+      if (!(mine && m.covered)) for (const f of m.frontFx) drawMushroom(dg, FIELD_COL, f.x, f.y, f.look, 1, 0, 1, false);
+    }
+    this.larder.draw(gg, ag, t);
 
     // Drones, back to front.
     const order = [...this.drones].sort((a, c) => a.y - c.y);
@@ -1253,10 +1493,11 @@ export class SporeKit implements KitModule {
           // Fading back into ordinary spores.
           drawSporeCloud(dg, col, d.x, d.y - 6, 12, (now - d.until) / DECOY_FADE_MS, d.idx, 0.6);
         }
-        for (const m of d.front) drawMushroom(dg, FIELD_COL, m.x, m.y, m.look, 1);
+        for (const m of d.frontFx) drawMushroom(dg, FIELD_COL, m.x, m.y, m.look, 1, 0, 1, false);
       }
       if (d.owner === 'player' && this.isSpore('player')) {
         drawOwnerMark(dg, col, d.x, d.y, t, d.hp / this.droneHp(d.owner), d.decoy);
+        if (!d.decoy) drawBank(dg, col, d.x, d.y, this.side('player').bank / BANK_MAX);
       }
     }
 
@@ -1281,6 +1522,7 @@ export class SporeKit implements KitModule {
 
     // Shroom in a Sporefield: the mound, and the choke on the victims.
     let chokeOnMe = false;
+    let smogOnMe = 0;
     for (const owner of BOTH) {
       const s = this.side(owner);
       const f = this.fighter(owner);
@@ -1290,16 +1532,16 @@ export class SporeKit implements KitModule {
       drawFungalMound(mg, col, f.x, f.y, t, s.moundLooks, grow);
       const power = (this.chokeDps(owner) - CHOKE_DPS0) / (CHOKE_DPS_MAX - CHOKE_DPS0);
       for (const v of this.targetsOf(owner)) {
-        drawChokeSwirl(gg, col, v.x, v.y, t, power);
-        if (v === this.api.player) chokeOnMe = true;
+        drawChokeSwirl(gg, reddened(col, s.smog), v.x, v.y, t, power);
+        if (v === this.api.player) { chokeOnMe = true; smogOnMe = s.smog; }
       }
     }
 
     // Clouds and the burst lines.
     for (const c of this.clouds) {
-      drawSporeCloud(gg, this.col(c.owner), c.x, c.y, c.r, (now - c.born) / c.ms, c.seed, c.linger ? 1 : 0.8);
+      drawSporeCloud(gg, c.red ? reddened(this.col(c.owner), 1) : this.col(c.owner), c.x, c.y, c.r, (now - c.born) / c.ms, c.seed, c.linger ? 1 : 0.6);
     }
-    for (const e of this.fx) drawBurstLine(ag, this.col(e.owner), e.x0, e.y0, e.x1, e.y1, (now - e.born) / e.ms, e.seed);
+    for (const e of this.fx) drawBurstLine(ag, e.red ? reddened(this.col(e.owner), 1) : this.col(e.owner), e.x0, e.y0, e.x1, e.y1, (now - e.born) / e.ms, e.seed);
 
     // Hypno eyes on every Shroomed fighter, for everyone to see.
     for (const f of this.shroomedFighters()) {
@@ -1312,9 +1554,9 @@ export class SporeKit implements KitModule {
     const me = this.api.player;
     const fogTo = this.isShroomed(me) ? 1 : 0;
     this.fogShown += (fogTo - this.fogShown) * Math.min(1, dt * 5);
-    drawShroomFog(fg, this.pcol, this.api.bounds, t, this.fogShown);
+    drawShroomFog(fg, this.pcol, this.api.bounds, this.patchesFx, t, this.fogShown);
     this.chokeShown += ((chokeOnMe ? 1 : 0) - this.chokeShown) * Math.min(1, dt * 3);
-    drawChokeVignette(hg, this.pcol, this.api.width, this.api.height, t, this.chokeShown);
+    drawChokeVignette(hg, reddened(this.pcol, smogOnMe), this.api.width, this.api.height, t, this.chokeShown);
   }
 
   private updateAvatars(delta: number): void {
@@ -1343,21 +1585,41 @@ export class SporeKit implements KitModule {
     const p = this.api.player;
     if (!this.alive(p)) return;
     // Right-click and drag: walk the drone (this still works while you are part of the field).
+    // With Red Herring, a press on one of your mines takes hold of that instead.
     const d = this.realDrone('player');
-    if (d && pointer.rightButtonDown()) this.setTarget(d, mouseX, mouseY);
-    if (this.side('player').field) return;
+    const s = this.side('player');
+    const rmb = pointer.rightButtonDown();
+    if (rmb && !this.rmbWas && this.up('player', 'r')) s.grab = this.mineAt('player', mouseX, mouseY)?.id ?? 0;
+    if (!rmb) s.grab = 0;
+    this.rmbWas = rmb;
+    if (d && rmb && !s.grab) this.setTarget(d, mouseX, mouseY);
+    // Switcheroo works from inside the field too: it is the drone that moves.
+    const ePress = Phaser.Input.Keyboard.JustDown(this.api.eKey);
+    if (ePress && this.doSwap('player')) return;
+    if (s.field) return;
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
-    const { eKey, rKey, fKey, qKey } = this.api;
+    const { rKey, fKey, qKey } = this.api;
     if (pointer.leftButtonDown()) p.castAbility(SPORE_ID.burst, ctx());
     const needDrone = (id: string): void => {
       if (this.hasDrone('player')) p.castAbility(id, ctx());
       else Sfx.play('ui-denied', { volume: 0.3 });
     };
-    if (just(eKey)) needDrone(SPORE_ID.shell);
+    if (ePress) needDrone(SPORE_ID.shell);
     if (just(rKey)) p.castAbility(SPORE_ID.mine, ctx());
     if (just(fKey) && !this.side('player').decompose) needDrone(SPORE_ID.decompose);
     if (just(qKey)) needDrone(SPORE_ID.field);
+  }
+
+  private mineAt(owner: Owner, x: number, y: number): Mine | null {
+    let best: Mine | null = null;
+    let bd = HERRING_GRAB;
+    for (const m of this.mines) {
+      if (m.owner !== owner) continue;
+      const d = Math.hypot(m.x - x, m.y - 4 - y);
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
   }
 
   playerVelocity(): { vx: number; vy: number } | null {
@@ -1371,6 +1633,7 @@ export class SporeKit implements KitModule {
   getBarRatio(abilityId: string, time: number): number | null {
     if (!this.isSpore('player')) return null;
     if (abilityId !== SPORE_ID.shell && abilityId !== SPORE_ID.decompose && abilityId !== SPORE_ID.field) return null;
+    if (abilityId === SPORE_ID.shell && this.canSwap('player')) return 1;
     if (this.hasDrone('player')) return null;
     const s = this.side('player');
     const k = s.respawnAt > 0 ? Phaser.Math.Clamp(1 - (s.respawnAt - time) / this.respawnMs('player'), 0, 0.99) : 0;
@@ -1432,13 +1695,14 @@ export class SporeKit implements KitModule {
     const npcDrone = this.realDrone('npc');
     switch (head) {
       case 'spr-mv':
-        if (npcDrone && Number.isFinite(n[0]) && Number.isFinite(n[1])) this.setTarget(npcDrone, n[0], n[1]);
+        if (npcDrone && Number.isFinite(n[0]) && Number.isFinite(n[1])) this.setTarget(npcDrone, this.mirrorX(n[0]), n[1]);
         break;
       case 'spr-pl':
         if (npcDrone && n.length >= 3 && n.every(Number.isFinite)) {
-          this.setTarget(npcDrone, n[0], n[1]);
+          const x = this.mirrorX(n[0]);
+          this.setTarget(npcDrone, x, n[1]);
           npcDrone.pendingSeed = n[2];
-          if (Math.hypot(npcDrone.x - n[0], npcDrone.y - n[1]) > 40) { npcDrone.x = n[0]; npcDrone.y = n[1]; }
+          if (Math.hypot(npcDrone.x - x, npcDrone.y - n[1]) > 40) { npcDrone.x = x; npcDrone.y = n[1]; }
         }
         break;
       case 'spr-hp':
@@ -1454,7 +1718,7 @@ export class SporeKit implements KitModule {
       case 'spr-dr':
         if (Number.isFinite(n[0]) && Number.isFinite(n[1])) {
           const f = this.api.npc;
-          this.spawnDrone('npc', f.x, f.y, { x: n[0], y: n[1] });
+          this.spawnDrone('npc', f.x, f.y, { x: this.mirrorX(n[0]), y: n[1] });
         }
         break;
       case 'spr-e': {
@@ -1462,9 +1726,27 @@ export class SporeKit implements KitModule {
         this.drones = this.drones.filter((x) => !(x.owner === 'npc' && x.decoy && !x.grafted));
         for (let i = 0; i < DECOYS; i++) {
           const o = 2 + i * 3;
-          this.addDecoy('npc', i + 1, n[0], n[1], n[o], n[o + 1], n[o + 2]);
+          this.addDecoy('npc', i + 1, this.mirrorX(n[0]), n[1], this.mirrorX(n[o]), n[o + 1], n[o + 2]);
         }
         if (npcDrone) npcDrone.scatter = true;
+        break;
+      }
+      case 'spr-sw': {
+        const dc = this.drones.find((x) => x.owner === 'npc' && x.decoy && x.idx === n[0]);
+        if (dc) this.swapWith('npc', dc);
+        break;
+      }
+      case 'spr-mm': {
+        const m = this.mines.find((x) => x.owner === 'npc' && x.id === n[0]);
+        if (m && Number.isFinite(n[1]) && Number.isFinite(n[2])) { m.x = this.mirrorX(n[1]); m.y = n[2]; this.settleMine(m); }
+        break;
+      }
+      case 'spr-cg':
+        if (Number.isFinite(n[0]) && Number.isFinite(n[1])) this.larder.netTake(this.mirrorX(n[0]), n[1], parts[3] as RemainsKind);
+        break;
+      case 'spr-dk': {
+        const d = this.realDrone('player');
+        if (d) this.killDrone(d);
         break;
       }
       case 'spr-mx': {
@@ -1496,6 +1778,10 @@ export class SporeKit implements KitModule {
   //     when it can (`combo`), and casts F / Q only while the drone is hidden (`droneHidden`).
   //   Loaded Spore → the chase: the mine goes down under the bot's feet when the enemy is
   //     closing on it (`mineSpot`), so the chaser walks onto it.
+  //   Drone → Spore Piercer: with the drone hidden near the line to the enemy, the bot steps to where
+  //     its blast goes through it (`pierceSpot`).
+  //   Shell Game → Switcheroo, Q → Spore Break, mine → Red Herring: `tickNpcDroneBrain`, `tickNpcHerring`.
+  //   Bodies → Consumption: hurt, it walks over the nearest one (`SporeRemains.wanted`).
   //   Spore Burst → Shroomed: a Shroomed enemy hunts the drone badly, so the burst keeps coming.
 
   /** True when `owner`'s drone needs decoys now: it is being hurt, or an enemy is close to it. Side-effect free. */
@@ -1531,6 +1817,19 @@ export class SporeKit implements KitModule {
     if (closing < 50) return null;
     if (this.mines.some((m) => m.owner === owner && Math.hypot(m.x - f.x, m.y - f.y) < 70)) return null;
     return { x: f.x, y: f.y };
+  }
+
+  /** Click+: where to stand so the blast at `t` passes through `owner`'s hidden drone, if that is near. Side-effect free. */
+  pierceSpot(owner: Owner, t: Fighter): { x: number; y: number } | null {
+    const d = this.realDrone(owner);
+    if (!d || !this.up(owner, 'click') || !this.planted(d)) return null;
+    const f = this.fighter(owner);
+    const away = Math.atan2(d.y - 6 - t.y, d.x - t.x);
+    const gap = Math.hypot(d.x - t.x, d.y - t.y);
+    if (gap < 110 || gap > BURST_RANGE - 160) return null;
+    const p = this.clampToArena(d.x + Math.cos(away) * 90, d.y - 6 + Math.sin(away) * 90, 40);
+    if (this.segDist(d.x, d.y - 6, p.x, p.y, t.x, t.y) > DRONE_R + PIERCE_PAD) return null;
+    return Math.hypot(p.x - f.x, p.y - f.y) < 260 ? p : null;
   }
 
   bot(b: KitBot): string | null {
@@ -1575,6 +1874,12 @@ export class SporeKit implements KitModule {
     }
 
     const shot = b.dist < BURST_RANGE - 20 ? cast(SPORE_ID.burst, b.aimX, b.aimY) : null;
+
+    // A body to eat, then a line through its own drone (in spells: standing on it for good would point at it).
+    const food = b.hpRatio < 0.85 ? this.larder.wanted('npc', 380) : null;
+    const line = now % 7000 < 4000 ? this.pierceSpot('npc', t) : null;
+    if (food) { b.moveToward(food.x, food.y); return shot; }
+    if (line) { b.moveToward(line.x, line.y, 6); return shot; }
 
     // A spore-slinger's distance.
     const want = 260;

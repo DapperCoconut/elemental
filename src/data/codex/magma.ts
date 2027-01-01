@@ -4,7 +4,7 @@ import { ElementCodex } from '../AbilityCodex';
  * Magma — a pirate made of the melt, and everything he carries is loaded.
  *
  * Verified against `src/elements/magma.ts` and `kits/MagmaKit.ts`. Every number below is a
- * constant at the top of the kit. No upgrades, element perks or mastery.
+ * constant at the top of the kit or of `kits/MagmaCrew.ts`.
  */
 const magma: ElementCodex = {
   identity:
@@ -71,6 +71,21 @@ const magma: ElementCodex = {
         { tag: 'utility', label: 'One button, three jobs', detail: 'In this order: a cannon under the cursor within 44px is lit; a drawn flintlock is fired; otherwise the blunderbuss goes off. Only the last costs 1 charge.' },
         { tag: 'utility', label: 'The anchor', detail: 'A pellet that passes within 26px of your ship\'s anchor is spent knocking it loose instead of flying on.' },
       ],
+      upgrade: {
+        basics:
+          'Pump-Charge. Right-click racks the gun, up to 3 times, and the pumps wait in it for your next '
+          + 'blast. Each one adds pellets, damage, knockback and recoil: 10 pellets for 5, then 12 for 5, then '
+          + '14 for 6. A 4th pump is one too many: the next blast explodes in your hands for 100 to every '
+          + 'enemy within 150px and 40 to you.',
+        effects: [
+          { tag: 'utility', label: 'Pumping', requiresUpgrade: 'click', detail: 'Right-click, once every 0.26s. Costs nothing, works while the gun reloads, and stays in until you fire. Not while pistols or cutlasses are out.' },
+          { tag: 'damage', label: 'The pumped blast', requiresUpgrade: 'click', detail: '10 pellets × 5, 12 × 5, 14 × 6: 50, 60 or 84 if every one lands, for 1 charge.' },
+          { tag: 'control', label: 'Knockback', requiresUpgrade: 'click', detail: '70px, 120px or 180px instead of 16px.' },
+          { tag: 'movement', label: 'Harder recoil', requiresUpgrade: 'click', detail: 'Out of a dodge, each pump throws you 60px further: 420px at 3.' },
+          { tag: 'area', label: 'One too many', requiresUpgrade: 'click', detail: 'With 4 pumps no pellets fly. It explodes for 100 to every enemy within 150px and throws them 240px.' },
+          { tag: 'cost', label: 'Your share', requiresUpgrade: 'click', detail: '40 damage to you. Anything that takes hits for you takes this one: Numbness banks it, and on deck the hull pays.' },
+        ],
+      },
       notes: [
         'The spread is a pattern with holes in it. At arm\'s length all 8 land on one body; at the end of its range two or three do.',
         'It cannot be fired during the 0.48s you are melting into the floor for Limoncello.',
@@ -90,6 +105,19 @@ const magma: ElementCodex = {
         { tag: 'control', label: 'Shove', detail: 'The enemy hit is knocked 30px along the shot.' },
         { tag: 'utility', label: 'The blunderbuss waits', detail: 'A flintlock shot costs 0 Blunderblast charges, and charges keep reloading while the pistols are out.' },
       ],
+      upgrade: {
+        basics:
+          'Quickdraw. A gold ring closes on you for half a second as you draw. A shot fired before it shuts '
+          + 'deals 46 instead of 26 with twice the knockback, and opens the ring again for the next. The '
+          + 'cutlasses from Harpoon Line can do it too. Landing both pistol shots gives back 3 seconds of Hotshot.',
+        effects: [
+          { tag: 'buff', label: 'The ring', requiresUpgrade: 'e', detail: '0.5s from the draw. After a Quickdraw it opens again for 0.65s, which is 0.35s from when the next click can go off.' },
+          { tag: 'damage', label: 'In time', requiresUpgrade: 'e', detail: '75% more: 46 a pistol shot, 25 a cutlass cut.' },
+          { tag: 'control', label: 'Shove', requiresUpgrade: 'e', detail: 'A pistol Quickdraw knocks its target 60px instead of 30px.' },
+          { tag: 'utility', label: 'Both land', requiresUpgrade: 'e', detail: '3s off Hotshot\'s cooldown, whether or not they were quick.' },
+          { tag: 'cost', label: 'Miss the ring', requiresUpgrade: 'e', detail: 'The shot is an ordinary one, and the ring does not come back until your next draw.' },
+        ],
+      },
       notes: [
         'It hits one enemy only: somebody standing behind the first body on the line is safe.',
         'A flintlock never kicks you, even straight out of a dodge.',
@@ -110,6 +138,17 @@ const magma: ElementCodex = {
         { tag: 'cost', label: 'Nothing blocks it', detail: 'The hangover goes straight to health over its 4s: no shield, armour or second drink stops any of it.' },
         { tag: 'utility', label: 'The tell', detail: 'A cool blue ring with a clock that burns away over the 5s; a red arc creeps round it as the total grows, full at 120.' },
       ],
+      upgrade: {
+        basics:
+          'Blackout. When the drink runs out you black out and come round in the spot where you drank it, '
+          + 'wherever you have got to in the 5 seconds since. A ghostly bottle marks the place for both of '
+          + 'you. The hangover still follows.',
+        effects: [
+          { tag: 'movement', label: 'Coming round', requiresUpgrade: 'r', detail: 'At the end of the 5s you are moved to where you drank, from any distance, and any knockback or recoil you were in stops.' },
+          { tag: 'utility', label: 'The bottle', requiresUpgrade: 'r', detail: 'It stands there from the drink until you return, in a ring that empties over the same 5s. Enemies can see it.' },
+          { tag: 'cost', label: 'No choice in it', requiresUpgrade: 'r', detail: 'It cannot be cancelled, and it takes you off the ship. Only the 0.48s of melting into the floor for Limoncello prevents it.' },
+        ],
+      },
       notes: [
         'It buys time, not health: one fifth of the damage is gone for good and the rest arrives when you can better afford it — or cannot.',
         'If the hangover finds you still burning off an earlier one, the two are added together and the 4 seconds start again.',
@@ -134,6 +173,20 @@ const magma: ElementCodex = {
         { tag: 'damage', label: 'Thrown rock', detail: 'A rock every 0.24s in a turning spray: 9 damage to the first enemy it touches (within 22px), flying at 230px a second for 2.2s. Rocks pass through the host.' },
         { tag: 'damage', label: 'The blast', detail: '45 damage to the host and to every enemy within 130px of them, who are also thrown 110px away. Leaves a 26px pool for 5s.' },
       ],
+      upgrade: {
+        basics:
+          'Harpoon Line. The core is chained to you, and whoever wears it cannot get more than 240px away. '
+          + 'Press F again to haul them in to arm\'s length. That uses up the core, and puts 4 magma '
+          + 'cutlasses in your hands: your next 4 clicks are close slashes for 14 each.',
+        effects: [
+          { tag: 'control', label: 'The line', requiresUpgrade: 'f', detail: '240px. Past it they are dragged after you at up to 340px a second, for as long as the core is on them, erupting or not.' },
+          { tag: 'control', label: 'Hauling in', requiresUpgrade: 'f', detail: 'F again, at any time while the core is on: they are pulled to 44px from you in 0.28s.' },
+          { tag: 'cost', label: 'It costs the core', requiresUpgrade: 'f', detail: 'The core is gone at once: no eruption, or no more of it, and no blast. The 14s cooldown still counts from when you clamped it on.' },
+          { tag: 'damage', label: 'Four cutlasses', requiresUpgrade: 'f', detail: '14 a cut to every enemy within 92px and about 66° either side of your aim, one blade per click. 56 for all 4, or 100 if every one is a Quickdraw.' },
+          { tag: 'movement', label: 'Stepping in', requiresUpgrade: 'f', detail: 'If nobody is within 44px, each cut carries you 28px along your aim.' },
+          { tag: 'utility', label: 'Use them', requiresUpgrade: 'f', detail: 'They crumble after 4.5s without a cut, or when you draw your pistols.' },
+        ],
+      },
       notes: [
         'The core does no damage until its shell is gone, so it is only worth what you follow it with. Both Blunderblast charges landed whole are 64 and both Hotshots are 52: 116 against its 100.',
         'It counts health actually lost. Damage a shield soaks up does not crack the core.',
@@ -164,6 +217,19 @@ const magma: ElementCodex = {
         { tag: 'damage', label: 'Tetherball', detail: '24 damage and a 130px shove to any enemy within 32px while it is moving at 170px a second or more, at most once every 0.6s each.' },
         { tag: 'utility', label: 'Hauled home', detail: 'The anchor flies for 2.6s, bouncing off walls at 75% speed and swinging round at the end of its chain, then is reeled back in to be blasted again.' },
       ],
+      upgrade: {
+        basics:
+          'All Hands. Flaming pirates climb out of the ship\'s hold: 3 when she comes up, then another every '
+          + '6.5 seconds, 5 at most. Swords rush in, pistols keep their distance and blunderbusses blast up '
+          + 'close. They can be killed. When the ship sinks, whoever is left fights on for 8 seconds.',
+        effects: [
+          { tag: 'summon', label: 'The crew', requiresUpgrade: 'q', detail: 'One of each to begin with, then sword, pistol, blunderbuss in turn every 6.5s while fewer than 5 are alive.' },
+          { tag: 'damage', label: 'Sword pirate', requiresUpgrade: 'q', detail: '24 HP, the fastest. Slashes for 7 about once a second within 52px.' },
+          { tag: 'damage', label: 'Pistol pirate', requiresUpgrade: 'q', detail: '18 HP. Stays around 230px away and fires a shot for 9 every 2.2s, after a 0.45s wind-up you can see.' },
+          { tag: 'damage', label: 'Blunderbuss pirate', requiresUpgrade: 'q', detail: '34 HP, the slowest. Every 2.6s, 5 pellets for 3 each that reach 160px and shove 60px.' },
+          { tag: 'utility', label: 'Left behind', requiresUpgrade: 'q', detail: 'When the ship sinks the survivors have 8s before they burn out. A new ship under them stops that clock.' },
+        ],
+      },
       notes: [
         'The cannonball comes down where its target was standing when the gun fired, not where they are 0.85s later.',
         'A click on a cannon is never a Blunderblast into your own deck: a gun that is still reloading simply does nothing.',
@@ -171,6 +237,47 @@ const magma: ElementCodex = {
         'Off the deck you take your own hits again. The ship stays afloat, still stopping shots and still burning down.',
         'A ship that sinks just goes under: no blast, no lava.',
         'Ruin\'s Spikes of Ruin razes the ship like any other summon.',
+      ],
+    },
+  },
+
+  mastery: {
+    'magma-shell': {
+      basics:
+        'Taking damage hardens your magma, turning it black and crusty. For every point of damage you '
+        + 'took in the last 4 seconds you take 0.4% less, up to 40% less at 100 damage. As the damage falls '
+        + 'behind you, the crust melts off again.',
+      effects: [
+        { tag: 'shield', label: 'The crust', requiresMastery: true, detail: '0.4% damage resistance per point of health lost in the last 4s: 25 damage is 10%, 50 is 20%, and 100 or more is the full 40%.' },
+        { tag: 'utility', label: 'Each hit counts on its own', requiresMastery: true, detail: 'Every hit counts for 4s from when it landed, so the resistance steps down piece by piece.' },
+        { tag: 'utility', label: 'The tell', requiresMastery: true, detail: 'Black plates lock over your body and hands, one after another. At 40% there is no bare magma left.' },
+      ],
+      notes: [
+        'The hit that hardens you is not itself reduced. The next one is.',
+        'Any lost health counts, your own included: the hangover from Nice Hot Drink and a gun that bursts in your hands both build it.',
+        'Damage that never reached your health does not count: hits swallowed while Numb, taken by the ship\'s hull or stopped by a shield.',
+      ],
+    },
+    'magma-hand-cannon': {
+      basics:
+        'Hold C to charge a cannon in your arms, and let go to fire it at your cursor. The ball '
+        + 'bursts on the first enemy it touches. Everyone in the burst is hurt and takes more damage for a '
+        + 'while, and it leaves a pool of magma that burns and slows. All of it grows with the charge, and '
+        + 'the ball goes from dull iron to glaring red hot.',
+      cast: 'Hold C, let go to fire. Full charge at 1.8s, held as long as you like. 10s cooldown from the shot.',
+      effects: [
+        { tag: 'damage', label: 'The burst', requiresMastery: true, detail: '20 damage for a tap up to 90 at full charge, to every enemy within 46px up to 90px.' },
+        { tag: 'debuff', label: 'Softened', requiresMastery: true, detail: 'Everyone hit takes 10% more damage from everything for 3s, up to 30% more for 6s at full charge.' },
+        { tag: 'dot', label: 'The pool', requiresMastery: true, detail: '20 damage a second up to 36, in a pool of 36px up to 76px that lasts 3.5s up to 7s. Paid every quarter second.' },
+        { tag: 'control', label: 'Slow', requiresMastery: true, detail: 'Enemies standing in that pool move at 75% speed, down to 45% at full charge.' },
+        { tag: 'area', label: 'Flight', requiresMastery: true, detail: '480px a second up to 780. It bursts at the end of 680px, or on a wall, if it meets nobody.' },
+        { tag: 'cost', label: 'Both arms full', requiresMastery: true, detail: 'While charging you cannot click, pump the gun or haul in the harpoon line. You move at full speed.' },
+      ],
+      notes: [
+        'The ball does not get the bonus from its own softening. The pool it leaves does.',
+        'Being stunned, frozen or disarmed, or melting into the floor for Limoncello, puts the cannon down unfired and costs no cooldown.',
+        'Its pool and your other lava do not add up: an enemy in both burns at the higher rate.',
+        'A full shot takes 90 of the 100 off an Unstable Core on the same body, and everything after it cracks the rest faster.',
       ],
     },
   },

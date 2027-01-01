@@ -1,4 +1,5 @@
 import { mutationCapstones, mutationLevel } from '../../data/MutationTree';
+import { feedBlood } from '../../isles/trades/Works';
 import { note } from '../../quests/Quests';
 import type { ArenaScene } from '../ArenaScene';
 
@@ -8,6 +9,7 @@ import type { ArenaScene } from '../ArenaScene';
  */
 export function noteFoeBeaten(arena: ArenaScene): void {
   if (arena.isInvasion || (arena.isOnline && !arena.isles)) return;
+  feedBlood();
   const ids = arena.mutationsLive ? [...arena.mutations] : [];
   const anomaly = arena.anomalyKit?.active;
   if (anomaly) note({ on: 'anomaly', kind: anomaly });

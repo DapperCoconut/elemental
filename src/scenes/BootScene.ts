@@ -2269,43 +2269,18 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('elem-venom-beast', 48, 48);
     gfx.clear();
 
-    // Justice — a set of scales cast in gold on dark marble. JusticeKit paints the
-    // character rig over the top of this per-frame, so the sprite only has to read as
-    // "Justice" on the element cards and at a glance in the arena.
-    gfx.fillStyle(0x241a08, 1);
-    gfx.fillCircle(24, 24, 21);
-    gfx.lineStyle(3, 0xc9a13a, 1);
-    gfx.strokeCircle(24, 24, 21);
-    // Stand + beam.
-    gfx.fillStyle(0x7d5f22, 1);
-    gfx.fillRect(22, 14, 4, 24);
-    gfx.fillEllipse(24, 39, 20, 5);
-    gfx.lineStyle(2.5, 0xf0d68a, 1);
-    gfx.lineBetween(9, 17, 39, 17);
-    // Two pans on short chains.
-    gfx.lineStyle(1.2, 0xc9a13a, 1);
-    gfx.lineBetween(11, 17, 11, 24);
-    gfx.lineBetween(37, 17, 37, 24);
-    gfx.fillStyle(0xf0d68a, 1);
-    gfx.fillEllipse(11, 25, 14, 5);
-    gfx.fillEllipse(37, 25, 14, 5);
-    // Finial.
-    gfx.fillStyle(0xfff3cf, 1);
-    gfx.fillCircle(24, 12, 3.2);
+    // Justice — a plain gilded orb. JusticeKit draws the wreath, the spear and the rest over it.
+    bakeOrb(gfx, { rim: 0x3a2a0e, shell: 0x8a6a28, body: 0xc9a13a, mid: 0xe3c264, core: 0xf6e3a6, light: 0xfff3cf, glint: 0xffffff });
     gfx.generateTexture('elem-justice', 48, 48);
     gfx.clear();
 
-    // Justice's thrown spear — the head-on shape of the ground click's projectile,
-    // drawn nose-right so the kit can just rotate it to the aim.
-    gfx.fillStyle(0x7d5f22, 1);
-    gfx.fillRect(2, 7, 16, 3);
-    gfx.fillStyle(0xf0d68a, 1);
-    gfx.fillRect(2, 7, 16, 1.2);
-    gfx.fillStyle(0xc9a13a, 1);
-    gfx.fillTriangle(16, 4, 16, 13, 20, 8.5);   // crossguard flare
-    gfx.fillTriangle(18, 5.5, 18, 11.5, 30, 8.5); // leaf head
-    gfx.lineStyle(1, 0xfff3cf, 1);
-    gfx.lineBetween(18, 8.5, 30, 8.5);
+    // The ground thrust's flying spear. JusticeKit draws the spear itself over this one, so all
+    // the body needs is a slim bolt of light, nose right.
+    gfx.fillStyle(0xf0d68a, 0.85);
+    gfx.fillTriangle(0, 8.5, 22, 5.5, 22, 11.5);
+    gfx.fillStyle(0xfff3cf, 1);
+    gfx.fillTriangle(12, 8.5, 22, 6.5, 31, 8.5);
+    gfx.fillTriangle(12, 8.5, 22, 10.5, 31, 8.5);
     gfx.generateTexture('proj-justice-spear', 32, 17);
     gfx.clear();
 
@@ -2522,9 +2497,8 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('elem-gum', 48, 48);
     gfx.clear();
 
-    // Wood (id `gluttony`) — a plain orb of birch bark (WOOD.birch): pale, papery, cool-white.
-    // The black bark marks, the eye scars, the twig crown and the scythe are the rig's.
-    bakeOrb(gfx, { rim: 0x5c574d, shell: 0x8f897a, body: 0xb5ae9d, mid: 0xcdc6b4, core: 0xddd7c7, light: 0xefeadc, glint: 0xffffff });
+    // Wood (id `gluttony`) — a plain orb of warm heartwood. The grain, the leaf mane and the antlers are the rig's.
+    bakeOrb(gfx, { rim: 0x3a2412, shell: 0x744a26, body: 0x9c6835, mid: 0xb98244, core: 0xcf9a58, light: 0xe8bd7e, glint: 0xfff4dc });
     gfx.generateTexture('elem-gluttony', 48, 48);
     gfx.clear();
 

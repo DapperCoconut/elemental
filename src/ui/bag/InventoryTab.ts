@@ -113,7 +113,7 @@ function ask(h: BagHost, top: number): void {
   const key = asking!.key, sea = key.startsWith('sea'), x = h.box.x + 16, w = h.box.w - 32, bottom = h.box.y + h.box.h - 14;
   bagText(h, x + 4, top + 2, sea ? 'WHICH FISH SHOULD COME?' : 'WHICH CHARM SHOULD IT HOLD?', 15, T.bright, { display: true });
   bagButton(h, x + w - 50, top + 10, 96, 'BACK', C.steel, () => { asking = null; h.render(); }, { h: 28, size: 11 });
-  const list = sea ? FISH.map((f) => ({ id: f.id, name: f.name, sub: f.home === 'rare' ? 'rare' : f.home === 'isle' ? 'isle' : f.home === 'ocean' ? 'ocean' : '', draw: (cx: number, cy: number) => drawFish(h.g, f, cx, cy, 15) }))
+  const list = sea ? FISH.map((f) => ({ id: f.id, name: f.name, sub: f.home === 'rare' ? 'rare' : f.home === 'isle' ? 'isle' : f.home === 'ocean' ? 'ocean' : f.home === 'court' ? 'court' : '', draw: (cx: number, cy: number) => drawFish(h.g, f, cx, cy, 15) }))
     : CHARMS.filter((c) => ownsCharm(c.id)).map((c) => ({ id: c.id, name: c.name, sub: describeCharm(c.base)[0] ?? '', draw: (cx: number, cy: number) => drawRune(h.g, c, cx, cy, 14) }));
   if (!list.length) { bagText(h, x + w / 2, (top + bottom) / 2, 'You own no charms yet.', 14, T.dim, { ox: 0.5, oy: 0.5 }); return; }
   const cols = 3, cw = w / cols, rh = 44, rows = Math.floor((bottom - top - 34) / rh);

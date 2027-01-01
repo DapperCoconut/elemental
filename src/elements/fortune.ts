@@ -16,7 +16,7 @@ import { Ability, CastContext } from './Ability';
 const fray: Ability = {
   id: 'fortune-fray',
   name: 'Fray',
-  description: 'Throw a clump of 7 grass blades forward; your other hand turns them to gold in the air. Then they fall toward the bottom of the screen as if the arena had gravity. 2 damage a blade — small alone, a lot when the whole clump lands. Hold to keep throwing.',
+  description: 'Throw a clump of 7 grass blades forward; your other hand turns them to gold in the air. Then they fall toward the bottom of the screen as if the arena had gravity. 3 damage a blade — small alone, a lot when the whole clump lands. Hold to keep throwing.',
   displayKey: 'Click',
   cooldown: 520,
   cast(ctx: CastContext) { ctx.fortuneFray(ctx.targetX, ctx.targetY); },

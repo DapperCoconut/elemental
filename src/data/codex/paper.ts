@@ -320,7 +320,7 @@ const paper: ElementCodex = {
         + 'it draining while you are still in pieces — and it never takes your last point. 2.3 seconds of '
         + 'scatter then one shard turning round every 0.185s, about 4.9 seconds all told. '
         + '32s cooldown.',
-      cast: 'SHIFT, tapped. 32s cooldown.',
+      cast: 'C, tapped. 32s cooldown.',
       effects: [
         { tag: 'damage', label: 'The shards', detail: '14 pieces, 5 damage each, 13px reach against a normal body, launched in an even ring at 470–840 px/s and bouncing off the arena walls without losing speed.' },
         { tag: 'debuff', label: 'The bleed', detail: 'Every cut opens the pinwheel\'s bleed for 2 seconds: 2% of what the victim has left, every second. It refreshes rather than stacking.' },

@@ -241,12 +241,6 @@ export interface CastContext {
   ruinSkewer: (tx: number, ty: number) => void;
   ruinSpikes: () => void;
   ruinDecay: () => void;
-  // Sand — element id `dune` (test element: cheat mode only for now)
-  duneStriker: (tx: number, ty: number) => void;
-  duneRuins: () => void;
-  dunePyramid: () => void;
-  duneSandwalk: (tx: number, ty: number) => void;
-  duneFinalTrail: () => void;
   // Devotion (id `passion`)
   passionSermon: (tx: number, ty: number) => void;
   passionHolyWater: (tx: number, ty: number) => void;
@@ -291,10 +285,10 @@ export interface CastContext {
   tempestUpdraft: () => void;
   tempestForecast: (tx: number, ty: number) => void;
   // Myth (test element)
-  mythWhip: (tx: number, ty: number) => void;
-  mythTruth: (tx: number, ty: number) => void;
-  mythDetermination: () => void;
-  mythBeast: (tx: number, ty: number) => void;
+  mythMjolnir: (tx: number, ty: number) => void;
+  mythExcalibur: (tx: number, ty: number) => void;
+  mythGorgon: (tx: number, ty: number) => void;
+  mythHorus: () => void;
   mythDestiny: (tx: number, ty: number) => void;
   mythPistol: (tx: number, ty: number) => void;
   mythShotgun: (tx: number, ty: number) => void;
@@ -327,12 +321,6 @@ export interface CastContext {
   radiationBunker: () => void;
   radiationBaton: (tx: number, ty: number) => void;
   radiationExtermination: () => void;
-  // Bind (test element: cheat mode only for now)
-  bindDaggers: (tx: number, ty: number) => void;
-  bindChain: (tx: number, ty: number) => void;
-  bindEyes: () => void;
-  bindSiphon: (tx: number, ty: number) => void;
-  bindRitual: () => void;
 
   // Wood (element id `gluttony`, test element: cheat mode only for now).
   // Pressure (test element: cheat mode only for now). Each one resolves at the pressure the

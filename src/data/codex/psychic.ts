@@ -236,7 +236,7 @@ const psychic: ElementCodex = {
         + 'started and every cast of it for 8 seconds. A movement key (Space included) slows them 30% '
         + 'for 3 seconds. Only fresh presses count: a key already held when you call it does not. '
         + 'Choose within 4 seconds or it lapses. 14s cooldown.',
-      cast: 'SHIFT, then any key to make the call.',
+      cast: 'C, then any key to make the call.',
       effects: [
         { tag: 'damage', label: 'Burst', detail: '25 damage to whoever pressed the called key.' },
         { tag: 'control', label: 'Stun', detail: '0.6 seconds: no moving, no casting.' },

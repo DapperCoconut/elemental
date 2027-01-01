@@ -457,7 +457,7 @@ export interface LifeArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   isPlayerLife(): boolean;
   isNpcLife(): boolean;
   /** True only when the player is life AND Life Mastery is switched on. */
@@ -1688,7 +1688,7 @@ export class LifeKit {
     this.lastMouseY = mouseY;
 
     // Reap (mastery).
-    if (this.api.masteryActive && this.hasReap() && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) {
+    if (this.api.masteryActive && this.hasReap() && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) {
       this.tryCastReap(this.api.scene.time.now, mouseX, mouseY);
     }
   }

@@ -240,7 +240,7 @@ const radiation: ElementCodex = {
         + 'hits on you (so they go into the dummy too). It stands for 12 seconds if nobody breaks it. '
         + 'Like the Fallout Bunker, it also takes your own airdrop\'s 200 for you — and breaks doing it. '
         + '16s cooldown.',
-      cast: 'SHIFT. It is thrown toward the cursor.',
+      cast: 'C. It is thrown toward the cursor.',
       effects: [
         { tag: 'summon', label: 'The dummy', detail: '25 HP, thrown up to 230px; stands for 12 seconds.' },
         { tag: 'shield', label: 'The link', detail: 'While it stands, every hit on you goes into the dummy instead.' },

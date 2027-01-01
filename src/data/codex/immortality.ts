@@ -39,6 +39,20 @@ const immortality: ElementCodex = {
       ],
     },
     {
+      emoji: '🏛️',
+      name: 'The High Lab',
+      basics:
+        'Instead of upgrades and a mastery, Immortality has the High Lab: open it from CUSTOMIZE for 5 divine nuclei, '
+        + 'once. In it you build champions of your own: a base from the altar, a weapon and armor forged from ores and '
+        + 'wood, four trained abilities with two mods each, potions and dyes. Save them, and pick up to four to stand '
+        + 'beside the usual hosts on the Creation screen. Everything on a champion adds to its price in power.',
+      effects: [
+        { tag: 'summon', label: 'Lab champions', detail: '40 to 400 power each. Up to 24 saved, 4 taken to fights. Not in Ranked.' },
+        { tag: 'utility', label: 'Q', detail: 'A trained Q does not end the champion and is paid for with ultimate charge. Untrained, it is Martyrdom.' },
+        { tag: 'utility', label: 'The Nexus', detail: 'A computer in the Hub: post a champion, or take a copy of somebody else\'s.' },
+      ],
+    },
+    {
       emoji: '⚔️',
       name: 'Swordsman (75)',
       basics:

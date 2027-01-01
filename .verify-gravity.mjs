@@ -308,7 +308,7 @@ const SECTIONS = {
     });
     await startMatch('gravity', 'fire'); await step(10); await dummy(); await step(5);
     const w = await sc((sc, k) => ({ done: window.__done, m: k.mastered('player'), bind: k.hasApocalypse('player'), ups: ['click', 'e', 'r', 'f', 'q'].filter((x) => k.up('player', x)).length, bars: k.api.abilityBars.map((b) => b.abilityId) }));
-    check('save: mastery on, Apocalypse on SHIFT, five upgrades', w.done && w.m && w.bind && w.ups === 5 && w.bars.includes('apocalypse'), JSON.stringify(w));
+    check('save: mastery on, Apocalypse on C, five upgrades', w.done && w.m && w.bind && w.ups === 5 && w.bars.includes('apocalypse'), JSON.stringify(w));
     await place(300, 320, 640, 320);
     await sc((sc, k) => { k.sides.player.recatchAt = Infinity; });
     const press = async (key) => { await page.keyboard.down(key); await step(2); await page.keyboard.up(key); await step(2); };
@@ -318,7 +318,7 @@ const SECTIONS = {
     await page.mouse.down(); await step(80); await page.mouse.up(); await step(2);
     const x = await sc((sc) => sc.player.x);
     check('holding Click walks it along', x > 380, `x ${x.toFixed(0)}`);
-    await press("Shift");
+    await press("c");
     check('F opens the plan', await sc((sc, k) => k.sides.player.placing));
     const t0 = await sc((sc, k) => k.sides.player.tier);
     await page.mouse.wheel({ deltaY: -100 }); await step(2);
@@ -327,12 +327,12 @@ const SECTIONS = {
     await page.mouse.down(); await step(2); await page.mouse.up(); await step(2);
     await shot('50-plan');
     const n = await sc((sc, k) => k.meteors.filter((m) => m.held).length);
-    await press("Shift"); await step(5);
+    await press("c"); await step(5);
     check('Click places, F drops', n >= 1 && await sc((sc, k) => !k.sides.player.placing && k.sides.player.pattern?.length > 0), `${n} placed`);
     await sc((sc, k) => { k.sides.player.skyReadyAt = 0; });
     await page.mouse.down({ button: 'right' }); await step(2); await page.mouse.up({ button: 'right' }); await step(2);
     check('right-click plans again', await sc((sc, k) => k.sides.player.placing));
-    await press("Shift"); await step(5);
+    await press("c"); await step(5);
     await press('r'); await step(3);
     check('R reaps', (await sc((sc) => sc.player.getCooldownRatio('grav-reap'))) < 1);
     await sc((sc) => { sc.player.ultCharge = 9999; });

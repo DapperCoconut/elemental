@@ -264,7 +264,7 @@ const fate: ElementCodex = {
         + '3 random cards (with Stacked Decks, one of four starter decks) and add to them as you fight. '
         + 'Each card has one use, then goes back round. The luck bar becomes a karma bar: strong plays '
         + 'fill it and taking damage drains it.',
-      cast: 'SHIFT to put the hood up, and SHIFT again to leave. 20s cooldown after leaving.',
+      cast: 'C to put the hood up, and C again to leave. 20s cooldown after leaving.',
       effects: [
         { tag: 'utility', label: 'Click: Tarot', detail: 'Play the card you are holding. A free card comes every 3.75 seconds up to 3 in hand; right-click draws one now for 6 karma, up to 5.' },
         { tag: 'movement', label: 'E: Draw', detail: 'Dash back, then take one of three cards for your deck. A second costs 15 karma. With Card Cutter, press E again to throw all three at the enemy instead.' },

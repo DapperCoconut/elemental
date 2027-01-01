@@ -217,7 +217,7 @@ export interface SlimeArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly pointerWasDown: boolean;
   /** The player's shop upgrade, or the opponent's (online handshake / Hard+ bot loadout). */
   hasUpgrade(owner: Owner, slot: string): boolean;
@@ -1953,7 +1953,7 @@ export class SlimeKit {
     if (stab) this.doSelfInject('player');
 
     // Venom Mastery — Test Subject.
-    if (this.hasTestSubject('player') && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryShed('player', mouseX, mouseY);
+    if (this.hasTestSubject('player') && Phaser.Input.Keyboard.JustDown(this.arena.masteryKey)) this.tryShed('player', mouseX, mouseY);
 
     // Click: hold to keep firing. The burst has to start on a fresh press.
     const lmb = pointer.leftButtonDown();

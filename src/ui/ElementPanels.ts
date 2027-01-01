@@ -1,3 +1,4 @@
+import { focusSource } from '../data/FocusSources';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import { getElementUpgrades } from '../data/Upgrades';
@@ -12,6 +13,8 @@ import { getSkinsForElement, isSkinUnlocked, skinUnlockHint } from '../data/Skin
 import { AbilityVariantSet, getAbilityVariants } from '../data/AbilityVariants';
 import { CreationJournalPanel } from './CreationJournal';
 import { CrewBook } from './CrewBook';
+import { addSigilPicker } from './SigilPicker';
+import { VoidShop } from './VoidShop';
 import {
   getMasteryDef, isMasteryComplete, MasteryRequirement,
   getBindableEnhancements, getEnhancement, MasteryEnhancement,
@@ -29,6 +32,7 @@ import {
 } from '../data/JusticeCombos';
 import { C, hex, mix, FONT_DISPLAY, FONT_UI } from './Theme';
 import { addButton } from './Button';
+import { addLabSection } from './HighLabSection';
 import { addCardPlate, addRowPlate } from './Panel';
 import { fillDiamond } from './Shapes';
 import { Sfx } from '../audio';
@@ -445,7 +449,7 @@ export class ElementPanels {
       const on = PlayerData.isMasteryEnabled(elementId);
       for (const enh of enhancements) {
         card({
-          badge: enh.bindable ? 'SHIFT' : '∞',
+          badge: enh.bindable ? 'C' : '∞',
           badgeColor: on ? '#ffd479' : '#5a5a70',
           title: enh.name,
           sub: enh.bindable ? 'mastery ability' : 'always on',
@@ -502,7 +506,7 @@ export class ElementPanels {
       : passive ? 'always on — not bound to a key'
       : focus ? this.focusState(focus, 'choose it on the customize screen')
       : enh ? (PlayerData.isMasteryEnabled(elementId)
-        ? (enh.bindable ? 'mastery active — press SHIFT' : 'mastery active — passive')
+        ? (enh.bindable ? 'mastery active — press C' : 'mastery active — passive')
         : '🔒 mastery switched off for this element')
       : '';
     if (subtitle) {
@@ -952,8 +956,7 @@ export class ElementPanels {
     }
 
     const beyond = this.scene.add.text(colX + 14, y + 6,
-      `▸ At ${STYLE_RANKS[BEYOND_JUSTICE_RANK].letter} and above, Judgement Day stops weighing `
-      + 'anybody: no tally, no tier, DAMNED every time — with I AM BEYOND JUSTICE across the screen.', {
+      `▸ At ${STYLE_RANKS[BEYOND_JUSTICE_RANK].letter} and above the jury never acquits: one piece of evidence convicts.`, {
         fontSize: '9px', fontFamily: FONT_UI, color: '#ff9aae',
         wordWrap: { width: colW - 28 }, lineSpacing: 2,
       });
@@ -1113,7 +1116,7 @@ export class ElementPanels {
       const rowH = 24 + descText.height + 12;
       const rowBg = this.overlayRow(cx, innerY + rowH / 2, COL_W, rowH - 6, C.ember).g;
       const title = enh.bindable
-        ? `${enh.name}  [SHIFT]`
+        ? `${enh.name}  [C]`
         : `${enh.name}  [Passive]`;
       const nameText = this.scene.add.text(COL_X + 14, innerY + 13, title, {
         fontSize: '12px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffaa66',
@@ -1224,7 +1227,7 @@ export class ElementPanels {
     }).setOrigin(0.5).setDepth(51);
     this.infoOverlayObjects.push(header);
 
-    const subHdr = this.scene.add.text(cx, 62, '— mastery · focus · upgrades · skin —', {
+    const subHdr = this.scene.add.text(cx, 62, elementId === 'immortality' ? '— the High Lab · focus · skin —' : '— mastery · focus · upgrades · skin —', {
       fontSize: '11px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#555577',
     }).setOrigin(0.5).setDepth(51);
     this.infoOverlayObjects.push(subHdr);
@@ -1288,6 +1291,16 @@ export class ElementPanels {
     };
 
     // ── EVOLUTION (Time only: pick the era you start in) ─────────────
+    if (elementId === 'void') {
+      sectionHdr('— SIGILS —', '#b06cff');
+      innerY = addSigilPicker(this.scene, scrollContainer, {
+        cx, colX: COL_X, colW: COL_W, y: innerY, inView, rebuild,
+        openShop: () => {
+          const shop = new VoidShop(this.scene, width, height, 60, () => { shop.destroy(); rebuild(); });
+          this.infoOverlayObjects.push(shop.container);
+        },
+      });
+    }
     if (elementId === 'sand') {
       sectionHdr('— EVOLUTION —', '#f0c060');
       const ev = PlayerData.getTimeEvolution();
@@ -1355,12 +1368,17 @@ export class ElementPanels {
       innerY += 12;
     }
 
-    // ── MASTERY ─────────────────────────────────────────────────────
-    sectionHdr('— MASTERY —', '#ffcc00');
-    innerY = this.renderMasterySection({
-      container: scrollContainer, elementId, cx, colX: COL_X, colW: COL_W, innerY, width, height, inView, rebuild,
-    });
-    innerY += 12;
+    // ── MASTERY, or Immortality's High Lab, which stands for its upgrades too ──
+    if (elementId === 'immortality') {
+      sectionHdr('— THE HIGH LAB —', '#ffc84a');
+      innerY = addLabSection(this.scene, scrollContainer, { cx, colX: COL_X, colW: COL_W, y: innerY, inView, rebuild });
+    } else {
+      sectionHdr('— MASTERY —', '#ffcc00');
+      innerY = this.renderMasterySection({
+        container: scrollContainer, elementId, cx, colX: COL_X, colW: COL_W, innerY, width, height, inView, rebuild,
+      });
+      innerY += 12;
+    }
     // ── ULTIMATE (alternate Q — only once it is unlocked) ─────────────
     const altUlt = ALT_ULTS[elementId];
     if (altUlt && PlayerData.isAltUltUnlocked(elementId)) {
@@ -1402,9 +1420,10 @@ export class ElementPanels {
     innerY = this.renderFocusSection(scrollContainer, elementId, cx, COL_X, COL_W, innerY, sectionHdr, inView, rebuild);
 
     // ── UPGRADES ────────────────────────────────────────────────────
-    sectionHdr('— UPGRADES —', '#66ccff');
     const upgrades = getElementUpgrades(elementId);
-    if (upgrades.length === 0) {
+    if (elementId !== 'immortality') sectionHdr('— UPGRADES —', '#66ccff');
+    if (elementId === 'immortality') innerY += 8;
+    else if (upgrades.length === 0) {
       const noUpg = this.scene.add.text(cx, innerY + 8, 'This element has no shop upgrades.', {
         fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#555577',
       }).setOrigin(0.5);
@@ -1859,7 +1878,7 @@ export class ElementPanels {
     if (PlayerData.getEquippedFocus(f.elementId) === f.id) return '✓ chosen';
     if (PlayerData.getUsableFocuses(f.elementId).includes(f)) return usable;
     const made = mixFor(f.id);
-    if (!made) return '🔒 not in the labs';
+    if (!made) return `🔒 ${focusSource(f.id) ?? 'not in the labs'}`;
     // The Disgraced Lab is a secret until Venom's trapdoor fight is won.
     if (made.lab === 'disgraced' && !PlayerData.isVenomDefeated()) return '🔒 ???';
     const name = ELEMENT_DATA_MAP[made.made]?.name ?? made.made;

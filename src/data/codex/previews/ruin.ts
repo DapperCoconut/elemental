@@ -4,7 +4,7 @@ import { BaseAvatar } from '../../../elements/kits/ElementVisuals';
 import { HealthBar } from '../../../combat/HealthBar';
 import {
   RUI, RuinAvatar, RuinFx, chainRun, crackWeb, decayCoat, padlock, rubyJewel,
-  ruinCluster, ruinRing, rustySpike, shredWedge, shrapnelShard,
+  ruinCircle, ruinCluster, ruinFissure, ruinRing, ruinSkewer, shredWedge, shrapnelShard,
 } from '../../../elements/kits/RuinVisuals';
 
 /**
@@ -39,6 +39,7 @@ const RING_R = 160;
 const RING_FUSE_MS = 2000;
 
 const CRYSTAL_R = 15;
+const CRYSTAL_ART_R = 30;
 const CHAIN_DELAY_MS = 110;
 const BLAST_R = 150;
 const SPIKE_COUNT = 12;
@@ -118,11 +119,13 @@ function crystalField(ctx: PreviewCtx, list: Crystal[]): void {
       const fuse = c.blowAt > 0
         ? Phaser.Math.Clamp(1 - (c.blowAt - elapsed) / CHAIN_DELAY_MS, 0, 1)
         : 0.25 + Math.sin(t * 2 + c.seed) * 0.06;
-      ruinCluster(g, ctx.tint, c.x, c.y, CRYSTAL_R * (0.6 + grow * 0.4), fuse, t, 0.7, c.seed);
+      if (c.charged) {
+        g.fillStyle(ctx.tint(RUI.ancient), 0.22 + Math.sin(t * 6 + c.seed) * 0.08);
+        g.fillCircle(c.x, c.y - 10, CRYSTAL_ART_R * 1.35);
+      }
+      ruinCluster(g, ctx.tint, c.x, c.y, CRYSTAL_ART_R * (0.4 + grow * 0.6), fuse, t, 0.95, c.seed);
       if (!c.charged) continue;
-      rubyJewel(g, ctx.tint, c.x, c.y - 4, CRYSTAL_R * 0.36, t, 0.85, c.seed);
-      g.fillStyle(ctx.tint(RUI.ancient), 0.16 + Math.sin(t * 6 + c.seed) * 0.07);
-      g.fillCircle(c.x, c.y, CRYSTAL_R * 1.7);
+      rubyJewel(g, ctx.tint, c.x, c.y - 4, CRYSTAL_ART_R * 0.2, t, 0.85, c.seed);
     }
   });
 }
@@ -247,9 +250,10 @@ function lockOver(ctx: PreviewCtx, at: Mark, from: () => number): void {
     const born = from();
     if (born < 0) return;
     const snap = Phaser.Math.Clamp((elapsed - born) / 220, 0, 1);
-    const y = at.y - 42;
-    chainRun(g, ctx.tint, at.x - 14, y - 8, at.x + 14, y - 8, 0.7, 4, 19);
-    padlock(g, ctx.tint, at.x, y, 13, 1, snap, (elapsed / 500) + 19);
+    const slack = (1 - snap) * 26;
+    chainRun(g, ctx.tint, at.x - 21 - slack, at.y + 3, at.x + 17 + slack, at.y + 17, 0.85, 3, 19);
+    chainRun(g, ctx.tint, at.x + 21 + slack, at.y + 3, at.x - 17 - slack, at.y + 17, 0.85, 3, 22);
+    padlock(g, ctx.tint, at.x, at.y - 46, 17, 1, snap, (elapsed / 500) + 19);
   });
 }
 
@@ -358,14 +362,7 @@ function skewerLoop(ctx: PreviewCtx, opts: { fed: boolean }): void {
     });
 
     const buttX = sk.x - SKEWER_LEN * 0.5;
-    rustySpike(g, ctx.tint, buttX, sk.y, 0, SKEWER_LEN, SKEWER_HALF_WIDTH, 1,
-      { seed: 23, wear: 0.85, barbs: 4 });
-    if (sk.fed) {
-      g.lineStyle(7, ctx.tint(RUI.ruby), 0.22 + Math.sin(t * 11) * 0.08);
-      g.lineBetween(buttX, sk.y, buttX + SKEWER_LEN, sk.y);
-      g.lineStyle(2.2, ctx.tint(RUI.bright), 0.7 + Math.sin(t * 14) * 0.25);
-      g.lineBetween(buttX, sk.y, buttX + SKEWER_LEN, sk.y);
-    }
+    ruinSkewer(g, ctx.tint, buttX, sk.y, 0, SKEWER_LEN, SKEWER_HALF_WIDTH, t, { seed: 23, fed: sk.fed });
     for (const r of caught) {
       g.fillStyle(ctx.tint(RUI.blood), 0.55);
       g.fillCircle(r.x, r.y, 10 + Math.sin(t * 9) * 1.4);
@@ -476,9 +473,7 @@ function spikesLoop(ctx: PreviewCtx, opts: { chain: boolean }): void {
     for (const c of crystals) {
       if (c.dead || c.blowAt <= 0 || elapsed < c.blowAt) continue;
       c.dead = true;
-      fx.shatter(c.x, c.y, 18, BLAST_R * 0.5, RUI.ruby, 640, 11);
-      fx.ring(c.x, c.y, 16, BLAST_R, RUI.ruby, 560);
-      fx.crack(c.x, c.y, BLAST_R * 0.6);
+      fx.crystalBlast(c.x, c.y, BLAST_R);
       if (Phaser.Math.Distance.Between(c.x, c.y, foe.x, foe.y) <= BLAST_R) {
         tick(ctx, foe.x, foe.y - 30, '25', RUI.ruby);
       }
@@ -559,8 +554,8 @@ export const decay: PreviewScript = {
       ctx.at(500 + i * 1400, () => {
         stacks++;
         av.play('raise');
-        fx.ring(ctx.cx, ctx.cy, 20, Math.max(ctx.w, ctx.h) * 0.75, RUI.decay, 900);
-        fx.rustPuff(foe.x, foe.y, 12, 34, 700, 10);
+        fx.decayPulse(ctx.cx, ctx.cy, Math.max(ctx.w, ctx.h) * 0.75);
+        fx.rotSeize(foe.x, foe.y);
         tick(ctx, foe.x, foe.y - 44, `🦠 DECAY ×${stacks}`, RUI.decay);
         ctx.at(300, () => tick(ctx, foe.x, foe.y - 62,
           `${Math.round(Math.pow(0.9, stacks) * 100)}% speed · ×${Math.pow(1.1, stacks).toFixed(2)} taken`, RUI.decay));
@@ -579,23 +574,13 @@ export const decayUpgraded: PreviewScript = {
     const foe = { x: ctx.w * 0.66, y: ctx.h * 0.55 };
     dummyAt(ctx, foe);
 
-    const cracks: Array<{ x: number; y: number; r: number; seed: number }> = [];
+    const cracks: Array<{ x: number; y: number; r: number; seed: number; born: number }> = [];
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(2));
     ctx.onFrame((_dt, elapsed) => {
       const t = elapsed / 1000;
       g.clear();
       for (const k of cracks) {
-        const pulse = 0.9 + Math.sin(t * 2 + k.seed) * 0.05;
-        g.fillStyle(ctx.tint(RUI.voidDark), 0.55);
-        g.fillEllipse(k.x, k.y, k.r * 2 * pulse, k.r * 1.24 * pulse);
-        g.fillStyle(ctx.tint(RUI.stone), 0.3);
-        g.fillEllipse(k.x, k.y + 2, k.r * 1.5, k.r * 0.86);
-        g.lineStyle(2, ctx.tint(RUI.ancient), 0.35 + Math.sin(t * 3 + k.seed) * 0.12);
-        g.strokeEllipse(k.x, k.y, k.r * 2 * pulse, k.r * 1.24 * pulse);
-        crackWeb(g, ctx.tint, k.x, k.y, k.r * 1.05, k.seed, 0.7, 1,
-          { runs: 9, squash: 0.62, width: 2.2, color: RUI.voidDark });
-        crackWeb(g, ctx.tint, k.x, k.y, k.r * 0.7, k.seed + 4, 0.4, 1,
-          { runs: 5, squash: 0.62, width: 1.2, color: RUI.ancient });
+        ruinFissure(g, ctx.tint, k.x, k.y, k.r, t, 1, k.seed, Phaser.Math.Clamp((elapsed - k.born) / 420, 0, 1));
       }
     });
 
@@ -605,8 +590,8 @@ export const decayUpgraded: PreviewScript = {
     ctx.at(400, () => {
       av.play('raise');
       for (const [x, y] of [[ctx.w * 0.62, ctx.h * 0.55], [ctx.w * 0.36, ctx.h * 0.3]]) {
-        cracks.push({ x, y, r: CRACK_R, seed: x });
-        fx.crack(x, y, CRACK_R * 1.2);
+        cracks.push({ x, y, r: CRACK_R, seed: x, born: 400 });
+        fx.crack(x, y, CRACK_R * 2.1, 900);
         fx.ring(x, y, 6, CRACK_R, RUI.ancient, 620);
       }
       tick(ctx, ctx.cx, ctx.cy - 74, '🕳️ 2 RUIN CRACKS', RUI.ancient);
@@ -757,7 +742,7 @@ export const masteryComboBreaker: PreviewScript = {
 export const masteryScreechingSteel: PreviewScript = {
   duration: 9000,
   scale: 0.9,
-  caption: 'SHIFT — throw everyone within 190px clear, 3s immune to stuns and slows, then 10s of rust that blunts melee by 40%',
+  caption: 'C — throw everyone within 190px clear, 3s immune to stuns and slows, then 10s of rust that blunts melee by 40%',
   run(ctx) {
     const { fx, av } = stage(ctx, { noDummy: true });
     const reach = Math.min(190, ctx.w * 0.34);
@@ -785,13 +770,10 @@ export const masteryScreechingSteel: PreviewScript = {
           air.fillCircle(ctx.cx + Math.cos(a) * 14, ctx.cy - 34 + Math.sin(a) * 4, 2.6);
         }
       }
-      // The rusty aura, with its edge breathing.
+      // The rusty aura: the circular ruin, thrown open by the shriek.
       const rusting = elapsed < rustUntil;
       if (rusting) {
-        g.fillStyle(ctx.tint(RUI.rust), 0.1);
-        g.fillEllipse(ctx.cx, ctx.cy, 300, 186);
-        g.lineStyle(2, ctx.tint(RUI.rust), 0.45 + Math.sin(t * 2) * 0.1);
-        g.strokeEllipse(ctx.cx, ctx.cy, 300, 186);
+        ruinCircle(g, ctx.tint, ctx.cx, ctx.cy, 150, t, 1, Phaser.Math.Clamp((elapsed - castAt) / 380, 0, 1));
       }
       for (const f of foes) {
         // Thrown: the kit's decaying shove. Otherwise walk back in to swinging range.

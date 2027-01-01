@@ -136,7 +136,11 @@ export type HubDirect =
   // Perfect Void (`voidboss/`). Checked by `cleanVoid`.
   | VoidMsg
   // Football (`football/`). Checked by `cleanBall`.
-  | BallMsg;
+  | BallMsg
+  // The Nexus (`Nexus.ts`): the posts I carry, the ones I would like, and them. Checked there.
+  | { k: 'nx-has'; ids: string[] }
+  | { k: 'nx-want'; ids: string[] }
+  | { k: 'nx-post'; p: { c: unknown; at: number }[] };
 
 export type ToHost =
   | { k: 'peek' }

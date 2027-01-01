@@ -9,6 +9,8 @@ import {
   GasAvatar, GasColorFn,
   drawBlast, drawCloud, drawGasBar, drawGasPip, drawGhoul, drawHaze, drawMatch,
 } from './GasVisuals';
+import { GasDoomsday } from './GasDoomsday';
+import { drawDoomsday, drawFissure, fissureSpine } from './GasDoomsdayVisuals';
 
 const BOTH: Owner[] = ['player', 'npc'];
 
@@ -126,6 +128,20 @@ const RELEASE_FLIGHT_MS = 520;
 const RELEASE_NEAR_FOE = 0.35;
 const RELEASE_LID_MS = 2200;
 
+// ── Doomsday (Q upgrade) ──────────────────────────────────────────────────────
+const FISSURE_MS = 12000;
+const FISSURE_OPEN_MS = 400;
+const FISSURE_LEN = 150;
+/** How far in front of the caster its middle opens. */
+const FISSURE_AHEAD = 95;
+/** A match landing this close to the crack falls in. */
+const FISSURE_REACH = 20;
+const DOOMSDAY_R = 230;
+/** Full damage inside the first third of the blast, falling to the edge value at its rim. */
+const DOOMSDAY_DMG = 80;
+const DOOMSDAY_EDGE_DMG = 40;
+const DOOMSDAY_FX_MS = 1100;
+
 const GAS_SYNC_MS = 500;
 
 interface Cloud {
@@ -157,7 +173,10 @@ interface Ghoul {
 
 interface Glob { sx: number; sy: number; tx: number; ty: number; r: number; at: number; seed: number }
 
-interface Fx { kind: 'blast' | 'ember' | 'fizzle'; x: number; y: number; r: number; born: number; seed: number }
+/** The crack a Doomsday release opens. */
+interface Fissure { x: number; y: number; ang: number; seed: number; born: number; until: number; spine: { x: number; y: number }[] }
+
+interface Fx { kind: 'blast' | 'ember' | 'fizzle' | 'doom'; x: number; y: number; r: number; born: number; seed: number }
 
 interface Push { f: Fighter; dx: number; dy: number; born: number; ms: number; done: number }
 
@@ -171,6 +190,7 @@ interface Side {
   matches: Match[];
   ghouls: Ghoul[];
   globs: Glob[];
+  fissure: Fissure | null;
   fx: Fx[];
   /** Enemy body → ms spent in this side's gas. */
   exposure: Map<Fighter, number>;
@@ -184,7 +204,7 @@ interface Side {
 
 const makeSide = (): Side => ({
   gas: GAS_MAX, pushing: false, pushAt: 0, trailAt: 0, hits: [], surgeUntil: 0,
-  matches: [], ghouls: [], globs: [], fx: [], exposure: new Map(), lidUntil: 0, emptyFlash: 0,
+  matches: [], ghouls: [], globs: [], fissure: null, fx: [], exposure: new Map(), lidUntil: 0, emptyFlash: 0,
   hooked: null, onHurt: null, syncAt: 0, syncedGas: -1,
 });
 
@@ -201,7 +221,14 @@ function mulberry32(seed: number): () => number {
 }
 
 /** The extra the kit takes from the arena: where the gas bar sits, under the top health bar. */
-export interface GasExtras { stripTop: () => number }
+export interface GasExtras {
+  stripTop: () => number;
+  /** Doomsday may break this floor: a plain arena, not one with a map or a boss built into it. */
+  floorBreaks: () => boolean;
+  playerDodging: () => boolean;
+  /** Bodies on the floor besides the two duellists and the player's enemies (a 2V2 ally). */
+  others: () => Fighter[];
+}
 
 /**
  * Gas — a body of glass and steel full of gas. See `src/elements/gas.ts` for the keys.
@@ -222,9 +249,11 @@ export interface GasExtras { stripTop: () => number }
  * - **Rapid Release** — the lid comes off and everything held comes out as a barrage of clouds all
  *   over the arena: lots of small clouds (10, plus one per 4 gas), a third of them round the enemy,
  *   spaced so none link up and never merging or drifting. Joining them takes the other abilities.
+ * - **Doomsday** (Q upgrade) — the release also cracks the floor open ahead of the caster. A match in the
+ *   crack blows it up and breaks the arena for the rest of the match (`GasDoomsday.ts`).
  *
- * Online the owner's sim decides every blast, haze and shove. `gsx-q:seed:n` scatters the barrage the
- * same way on the other machine, `gsx-kb:ang:px` shoves the victim (their machine owns their body),
+ * Online the owner's sim decides every blast, haze and shove. `gsx-q:seed:n[:x:y:ang]` scatters the barrage the
+ * same way on the other machine (and opens the fissure), `gsx-d` sets it off, `gsx-kb:ang:px` shoves the victim (their machine owns their body),
  * `gsx-g:n` keeps the other side's gauge honest, `gsx-r:0` turns Full of Gas off when the gas runs out.
  */
 export class GasKit implements KitModule {
@@ -245,11 +274,24 @@ export class GasKit implements KitModule {
   private pushes: Push[] = [];
   private hazeShown = 0;
   private t = 0;
+  private readonly doomsday: GasDoomsday;
 
   constructor(api: KitArenaApi & GasExtras) {
     this.api = api;
     this.pcol = (base) => api.color('player', base);
     this.ncol = (base) => api.color('npc', base);
+    const kit = this;
+    this.doomsday = new GasDoomsday({
+      get scene() { return api.scene; },
+      get now() { return kit.now; },
+      get player() { return api.player; },
+      get dodging() { return api.playerDodging(); },
+      // Stone lives side-on: it stands on the arena's bottom wall, not on the floor.
+      bodies: () => [...new Set([api.player, api.npc, ...api.enemies, ...api.others()])].filter((f) => !!f?.active
+        && !(f === api.player && api.elementId === 'stone') && !(f === api.npc && api.npcElementId === 'stone')),
+      speedMultOf: (f) => api.speedMultOf(f),
+      hopped: (f) => Sfx.playAt('dash', f.x, { rate: 1.2, volume: 0.35 }),
+    }, this.pcol);
   }
 
   // ── Small helpers ──────────────────────────────────────────────────────────
@@ -297,8 +339,11 @@ export class GasKit implements KitModule {
 
   private clampIn(x: number, y: number, pad: number): { x: number; y: number } {
     const b = this.api.bounds;
-    return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
+    return this.doomsday.clamp(Phaser.Math.Clamp(x, b.left + pad, b.right - pad), Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad));
   }
+
+  /** Online each player sees the arena flipped left to right: their x, as we see it. */
+  private mirrorX(x: number): number { return this.api.isInvasion ? x : this.api.width - x; }
 
   private puffAvatar(owner: Owner): void {
     const av = this.avatar(owner);
@@ -463,6 +508,11 @@ export class GasKit implements KitModule {
   private land(m: Match): void {
     const s = this.side(m.owner);
     const chain: Chain = { owner: m.owner, dealt: new Map() };
+    if (this.inFissure(m.owner, m.tx, m.ty)) {
+      // Online theirs goes off when their machine says so.
+      if (this.simulates(m.owner)) { this.relay(m.owner, 'gsx-d'); this.detonate(m.owner); }
+      return;
+    }
     let lit = 0;
     for (const c of this.clouds) {
       if (c.owner !== m.owner || c.fuseAt) continue;
@@ -472,6 +522,59 @@ export class GasKit implements KitModule {
     }
     s.fx.push({ kind: lit ? 'ember' : 'fizzle', x: m.tx, y: m.ty, r: 10, born: this.now, seed: Math.random() * 10 });
     this.sfx(m.owner, lit ? 'flame-burst' : 'sizzle', m.tx, lit ? 1.3 : 1.6, lit ? 0.4 : 0.25);
+  }
+
+  // ── Doomsday ───────────────────────────────────────────────────────────────
+
+  private inFissure(owner: Owner, x: number, y: number): boolean {
+    const f = this.side(owner).fissure;
+    if (!f) return false;
+    return f.spine.slice(1).some((b, i) => {
+      const line = new Phaser.Geom.Line(f.spine[i].x, f.spine[i].y, b.x, b.y);
+      const n = Phaser.Geom.Line.GetNearestPoint(line, new Phaser.Geom.Point(x, y));
+      const on = Phaser.Geom.Intersects.PointToLineSegment(n, line);
+      return (on ? Math.hypot(n.x - x, n.y - y) : Math.min(Math.hypot(line.x1 - x, line.y1 - y), Math.hypot(line.x2 - x, line.y2 - y))) <= FISSURE_REACH;
+    });
+  }
+
+  private openFissure(owner: Owner, x: number, y: number, ang: number, seed: number): void {
+    const now = this.now;
+    this.side(owner).fissure = { x, y, ang, seed, born: now, until: now + FISSURE_MS, spine: fissureSpine(x, y, ang, FISSURE_LEN, seed) };
+    this.sfx(owner, 'rock-throw', x, 0.6, 0.8);
+    this.api.scene.cameras.main.shake(220, 0.005);
+  }
+
+  private doomsdayR(owner: Owner): number { return splashOf(this.fighter(owner), DOOMSDAY_R); }
+
+  /** A match has gone down the fissure: one huge blast, every cloud in it lit, and the floor breaks up. */
+  private detonate(owner: Owner): void {
+    const s = this.side(owner), f = s.fissure;
+    if (!f) return;
+    s.fissure = null;
+    const R = this.doomsdayR(owner), src = this.fighter(owner);
+    s.fx.push({ kind: 'doom', x: f.x, y: f.y, r: R, born: this.now, seed: f.seed });
+    this.sfx(owner, 'explosion-large', f.x, 0.6, 1);
+    this.sfx(owner, 'rock-throw', f.x, 0.45, 1);
+    this.api.scene.cameras.main.shake(700, 0.016);
+    const chain: Chain = { owner, dealt: new Map() };
+    if (this.simulates(owner)) {
+      const mult = this.focus(owner, 'poltergeist') ? POLTER_BLAST : 1;
+      for (const t of this.targetsOf(owner)) {
+        const d = Math.hypot(t.x - f.x, t.y - f.y) - this.bodyR(t);
+        if (d > R) continue;
+        const k = Phaser.Math.Clamp((d / R - 1 / 3) * 1.5, 0, 1);
+        const dmg = Math.round(Phaser.Math.Linear(DOOMSDAY_DMG, DOOMSDAY_EDGE_DMG, k) * mult);
+        // It is the first link of the chain it starts, and counts toward that chain's cap.
+        chain.dealt.set(t, dmg);
+        t.takeDamage(dmg, { source: src, sourceX: f.x, sourceY: f.y, aoe: true });
+      }
+      this.api.notifyAoe(f.x, f.y, R, owner, Math.round(DOOMSDAY_DMG * mult));
+    }
+    for (const c of this.clouds) {
+      if (c.owner === owner && Math.hypot(c.x - f.x, c.y - f.y) < R + this.cloudR(c) * 0.6) this.light(c, chain, 1, LINK_MS);
+    }
+    if (!this.api.floorBreaks()) return;
+    this.doomsday.start(this.clouds);
   }
 
   // ── Casts ──────────────────────────────────────────────────────────────────
@@ -530,7 +633,7 @@ export class GasKit implements KitModule {
   }
 
   /** Q: the lid comes off and everything held comes out at once. */
-  doRelease(owner: Owner): void {
+  doRelease(owner: Owner, tx?: number, ty?: number): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
     s.lidUntil = this.now + RELEASE_LID_MS;
@@ -546,19 +649,28 @@ export class GasKit implements KitModule {
     const seed = Math.floor(Math.random() * 1e9);
     s.gas = 0;
     this.scatter(owner, seed, count);
-    this.relay(owner, `gsx-q:${seed}:${count}`);
+    let crack = '';
+    if (this.api.hasUpgrade(owner, 'q')) {
+      const ang = tx === undefined || ty === undefined ? this.aimOf(owner) : Math.atan2(ty - f.y, tx - f.x);
+      const p = this.clampIn(f.x + Math.cos(ang) * FISSURE_AHEAD, f.y + Math.sin(ang) * FISSURE_AHEAD, 40);
+      this.openFissure(owner, p.x, p.y, ang, seed % 1000);
+      crack = `:${Math.round(p.x)}:${Math.round(p.y)}:${Math.round(ang * 100)}`;
+    }
+    this.relay(owner, `gsx-q:${seed}:${count}${crack}`);
   }
 
   /**
    * Rapid Release's barrage: lots of small globs of gas thrown out of the top, all over the arena,
    * each kept RELEASE_GAP from every other so none of them link up on their own. Placement only
    * spaces against the barrage itself (not clouds already out), so both machines scatter it alike.
+   * An online opponent's is worked out in their view of the arena, then flipped into ours.
    */
   private scatter(owner: Owner, seed: number, count: number): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
     const b = this.api.bounds;
     const rng = mulberry32(seed);
+    const flip = (x: number): number => (this.simulates(owner) ? x : this.mirrorX(x));
     const foes = this.targetsOf(owner);
     const placed: { x: number; y: number }[] = [];
     for (let i = 0; i < count; i++) {
@@ -570,13 +682,13 @@ export class GasKit implements KitModule {
           const foe = foes[Math.floor(rng() * foes.length)];
           const a = rng() * Math.PI * 2;
           const d = 40 + rng() * 170;
-          x = foe.x + Math.cos(a) * d;
+          x = flip(foe.x) + Math.cos(a) * d;
           y = foe.y + Math.sin(a) * d;
         } else {
           x = b.left + 40 + rng() * (b.width - 80);
           y = b.top + 40 + rng() * (b.height - 80);
         }
-        const p = this.clampIn(x, y, 30);
+        const p = this.clampIn(flip(x), y, 30);
         if (placed.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= RELEASE_GAP)) spot = p;
       }
       if (!spot) continue; // the arena is full of gaps already
@@ -697,6 +809,7 @@ export class GasKit implements KitModule {
   reset(): void {
     for (const o of BOTH) this.unhook(o);
     this.sides = { player: makeSide(), npc: makeSide() };
+    this.doomsday.reset();
     this.clouds = [];
     this.pushes = [];
     this.hazeShown = 0;
@@ -737,11 +850,11 @@ export class GasKit implements KitModule {
 
   private idle(): boolean {
     if (this.isGas('player') || this.isGas('npc')) return false;
-    if (this.clouds.length || this.pushes.length || this.playerAvatar || this.npcAvatar) return false;
+    if (this.doomsday.on || this.clouds.length || this.pushes.length || this.playerAvatar || this.npcAvatar) return false;
     if (this.hazed() || this.hazeShown > 0.01) return false;
     return !BOTH.some((o) => {
       const s = this.side(o);
-      return s.matches.length || s.ghouls.length || s.globs.length || s.fx.length;
+      return s.matches.length || s.ghouls.length || s.globs.length || s.fx.length || !!s.fissure;
     });
   }
 
@@ -761,17 +874,19 @@ export class GasKit implements KitModule {
       this.tickGhouls(owner, dt);
       this.tickGlobs(owner);
       const s = this.side(owner);
+      if (s.fissure && this.now >= s.fissure.until) s.fissure = null;
       s.fx = s.fx.filter((e) => this.now - e.born < this.fxMs(e.kind));
     }
     this.tickClouds(dt);
     for (const owner of BOTH) this.tickExposure(owner, dt);
     this.tickPushes();
+    this.doomsday.update(dt, this.t);
     this.draw(dt);
     this.updateAvatars(delta);
   }
 
   private fxMs(kind: Fx['kind']): number {
-    return kind === 'blast' ? BLAST_FX_MS : kind === 'ember' ? EMBER_MS : 300;
+    return kind === 'doom' ? DOOMSDAY_FX_MS : kind === 'blast' ? BLAST_FX_MS : kind === 'ember' ? EMBER_MS : 300;
   }
 
   private tickMatches(owner: Owner): void {
@@ -863,6 +978,12 @@ export class GasKit implements KitModule {
     const now = this.now;
     const t = this.t;
 
+    for (const owner of BOTH) {
+      const f = this.side(owner).fissure;
+      if (!f) continue;
+      const open = Phaser.Math.Easing.Back.Out(Math.min(1, (now - f.born) / FISSURE_OPEN_MS));
+      drawFissure(cg, this.col(owner), f.spine, open, Math.min(1, (f.until - now) / 600), t, f.seed);
+    }
     for (const c of this.clouds) {
       const fuse = c.fuseAt ? Math.min(1, (now - c.litAt) / Math.max(60, c.fuseAt - c.litAt)) : 0;
       drawCloud(cg, this.col(c.owner), c.x, c.y, this.cloudR(c), t, c.seed, c.fuseAt ? 1 : this.cloudFade(c), fuse);
@@ -887,7 +1008,8 @@ export class GasKit implements KitModule {
       }
       for (const e of s.fx) {
         const k = (now - e.born) / this.fxMs(e.kind);
-        if (e.kind === 'blast') drawBlast(ag, col, e.x, e.y, e.r, k, e.seed);
+        if (e.kind === 'doom') drawDoomsday(ag, col, e.x, e.y, e.r, k, e.seed);
+        else if (e.kind === 'blast') drawBlast(ag, col, e.x, e.y, e.r, k, e.seed);
         else if (e.kind === 'ember') drawBlast(ag, col, e.x, e.y, 18, k, e.seed);
         else drawMatch(ag, col, e.x, e.y, 0, 0.3, t, 1 - k);
       }
@@ -997,11 +1119,15 @@ export class GasKit implements KitModule {
       case 'gsx-q':
         s.gas = 0;
         this.scatter('npc', n(1), Math.max(0, Math.min(40, n(2))));
+        if (parts.length > 5) this.openFissure('npc', this.mirrorX(n(3)), n(4), Math.PI - n(5) / 100, n(1) % 1000);
+        break;
+      case 'gsx-d':
+        this.detonate('npc');
         break;
       case 'gsx-kb': {
         // Their ghoul found us: our machine owns our body, so the shove happens here.
         const me = this.api.player;
-        if (this.alive(me)) this.push(me, n(1) / 100, Math.max(0, Math.min(200, n(2))), GHOUL_PUSH_MS);
+        if (this.alive(me)) this.push(me, Math.PI - n(1) / 100, Math.max(0, Math.min(200, n(2))), GHOUL_PUSH_MS);
         break;
       }
       case 'gsx-g':
@@ -1025,6 +1151,8 @@ export class GasKit implements KitModule {
   //     stop before the bar runs dry for the ghouls.
   //   Rapid Release → a field to join up: its small clouds never link on their own, so after it the
   //     ghouls (sent at the target) and the Full of Gas trail fill the gaps before the match.
+  //   Rapid Release → Doomsday: the match goes down its own fissure once the target is inside the
+  //     blast, or before the crack closes if the floor is still whole (`npcFissureShot`).
 
   /** Total gas (sum of cloud areas, in r² units) a chain started at cloud `c` would set off. */
   private chainSize(c: Cloud): { area: number; reaches: (f: Fighter) => boolean } {
@@ -1068,6 +1196,15 @@ export class GasKit implements KitModule {
     return best;
   }
 
+  /** Where to throw the match to set off the bot's own fissure, when that is worth doing now. */
+  npcFissureShot(t: Fighter): { x: number; y: number } | null {
+    const f = this.sides.npc.fissure, n = this.api.npc;
+    if (!f || Math.hypot(f.x - n.x, f.y - n.y) > MATCH_RANGE) return null;
+    const hits = Math.hypot(t.x - f.x, t.y - f.y) < this.doomsdayR('npc') * 0.85;
+    const closing = f.until - this.now < 3000 && !this.doomsday.on && this.api.floorBreaks();
+    return hits || closing ? f.spine[4] : null;
+  }
+
   bot(b: KitBot): string | null {
     const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
     const t = b.target;
@@ -1080,12 +1217,14 @@ export class GasKit implements KitModule {
     const polter = this.focus('npc', 'poltergeist');
     const exhaust = this.focus('npc', 'exhaust');
 
+    const doom = matchOut ? null : this.npcFissureShot(t);
+    if (doom) { const c = cast(GAS_ID.match, doom.x, doom.y); if (c) return c; }
     // Light a chain that reaches them — bigger is better, but don't wait on a lone puff forever.
     if (ignite && !matchOut && ignite.area >= 40 * 40) { const c = cast(GAS_ID.match, ignite.x, ignite.y); if (c) return c; }
 
     if (!b.skipSpecials) {
       // Let it all out with a full dome, then the chain above lights it next tick.
-      if (s.gas >= 70 && b.dist < 520) { const c = cast(GAS_ID.release); if (c) return c; }
+      if (s.gas >= 70 && b.dist < 520) { const c = cast(GAS_ID.release, t.x, t.y); if (c) return c; }
       // Ghouls on them: clouds where they stand, and the fog.
       if (s.gas >= ghoulCost + (s.pushing ? 10 : 0) && b.dist < 420 && (polter || !(ignite && ignite.area > 90 * 90))) {
         const c = cast(GAS_ID.ghouls, t.x, t.y);

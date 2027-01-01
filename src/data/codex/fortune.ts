@@ -5,7 +5,8 @@ import { ElementCodex } from '../AbilityCodex';
  *
  * Verified against `src/elements/fortune.ts`, `kits/FortuneKit.ts`, `kits/FortuneTycoon.ts` and
  * `kits/FortuneBilliards.ts` (the tycoon rework). The five shop upgrades are constants in the kit's
- * "Shop upgrades" block and in the tycoon file, the mastery in the kit's "Mastery" block. No perks.
+ * "Shop upgrades" block and in the tycoon file, the mastery in the kit's "Mastery" block
+ * and `kits/FortunePass.ts`. No perks.
  * Every number below is a named constant in one of those files.
  */
 const fortune: ElementCodex = {
@@ -48,6 +49,27 @@ const fortune: ElementCodex = {
         'Online your opponent sees your tycoon run and every pad you buy.',
       ],
     },
+    {
+      emoji: '💛',
+      name: 'Gilded Augment',
+      basics:
+        'When your health and gold health together fall below 30% of your max HP, the purse starts '
+        + 'paying for it: you gain 24 gold health a second and move 30% faster, automatically, until '
+        + 'health and gold health are back up to 70%. Gold health is spent before your own health, and '
+        + 'every 10 of it an enemy cuts away pays you 1 gold back. It is not free: it starts at about 2 '
+        + 'gold a second and the price climbs the whole time it runs — after 2.5 seconds it costs '
+        + 'double, after 5 seconds triple. When the gold runs out, it stops.',
+      effects: [
+        { tag: 'shield', label: 'Bought back', detail: '24 gold health a second from below 30% until 70%, while you have gold.' },
+        { tag: 'buff', label: 'Running on gold', detail: '+30% movement speed while it runs.' },
+        { tag: 'cost', label: 'Dearer every second', detail: '~2 gold a second at first, +100% more every 2.5 seconds it keeps running.' },
+      ],
+      notes: [
+        'Each stretch starts at the cheap price again — the climb only counts the current one.',
+        'Gold health it buys pays a little back as it is cut away, so the true price is lower than it looks.',
+        'Spend your purse to nothing and there is nothing left to save you with.',
+      ],
+    },
   ],
 
   abilities: {
@@ -56,11 +78,11 @@ const fortune: ElementCodex = {
         'Throws a clump of 7 grass blades out of one hand in a fan (about ±14°) at 430–540px a '
         + 'second. Over the first 0.18 seconds your other hand gilds them from green to solid gold. '
         + 'Then they fall toward the bottom of the screen under gravity (900px/s²), as if the arena had '
-        + 'a floor at the bottom; anything still flying after 1.8 seconds fades. Each blade deals 2 to '
+        + 'a floor at the bottom; anything still flying after 1.8 seconds fades. Each blade deals 3 to '
         + 'the first body it touches and is spent. 0.52s cooldown; holding the button keeps throwing.',
       cast: 'Click, aimed at the cursor; hold to keep throwing. 0.52s cooldown.',
       effects: [
-        { tag: 'damage', label: 'Per blade', detail: '2 damage, one body per blade. 7 blades a throw — 14 if the whole clump lands.' },
+        { tag: 'damage', label: 'Per blade', detail: '3 damage, one body per blade. 7 blades a throw — 21 if the whole clump lands.' },
         { tag: 'area', label: 'The arc', detail: 'Leaves at 430–540px/s and falls at 900px/s². Gone after 1.8s or off the screen.' },
         { tag: 'buff', label: 'Sheaf', detail: 'Each Sheaf pick from Advance adds 2 blades to the clump.' },
       ],
@@ -240,24 +262,31 @@ const fortune: ElementCodex = {
   },
 
   mastery: {
-    'gilded-augment': {
+    'battle-pass': {
       basics:
-        'When your health and gold health together fall below 30% of your max HP, the purse starts '
-        + 'paying for it: you gain 16 gold health a second and move 30% faster, automatically, until '
-        + 'health and gold health are back up to 55%. Gold health is spent before your own health, and '
-        + 'every 10 of it an enemy cuts away pays you 1 gold back. It is not free: it starts at about 2 '
-        + 'gold a second and the price climbs the whole time it runs — after 2.5 seconds it costs '
-        + 'double, after 5 seconds triple. When the gold runs out, it stops.',
-      cast: 'Passive. Always on while Gold Mastery is enabled and Gold is the element being played.',
+        'An endless Battle Pass, on a strip under your tycoon. It shows the next six tiers; only the '
+        + 'first card is for sale, and clicking it buys that tier with gold from your purse. There is no '
+        + 'skipping. Tier 1 costs 8 gold and every tier costs a little more than the last: 11, 13, 16... '
+        + '33 at tier 10, 67 at tier 20, 115 at tier 30, and on without end. Whatever a tier gives lasts '
+        + 'for the match and is never lost to a Rebirth. The pass starts again from tier 1 every match.',
+      cast: 'Passive. Click the first card on the strip under your tycoon.',
       effects: [
-        { tag: 'shield', label: 'Bought back', detail: '16 gold health a second from below 30% until 55%, while you have gold.' },
-        { tag: 'buff', label: 'Running on gold', detail: '+30% movement speed while it runs.' },
-        { tag: 'cost', label: 'Dearer every second', detail: '~2 gold a second at first, +100% more every 2.5 seconds it keeps running.' },
+        { tag: 'buff', label: 'Stat tiers', detail: 'One to three Advance picks of a named stat at once: Might, Vigor, Haste, Greed, Hide, Mend, Stride or Sheaf.' },
+        { tag: 'resource', label: 'Droppers', detail: 'Golden Goose (tier 3): an egg worth 10 every 8s. Golden Meteor (27): ore worth 20 every 14s. Overclock (14): every dropper 12% faster.' },
+        { tag: 'resource', label: 'Belt', detail: 'Jet Belt (1): twice as fast. Tesla Coil (12): +1 to all ore on the belt every 5s. Hired Miner (22): 25% chance to split a piece in two. Second Pass (25): 25% of pieces ride the belt twice.' },
+        { tag: 'resource', label: 'Money', detail: 'Lucky Cat (9): 8% of pieces pay 5 times over. Bank Vault (19): 5% interest on your purse every 10s, up to 12. Coupon Book (7): pads cost 25% less.' },
+        { tag: 'damage', label: 'Refinery Cannon', detail: 'Tier 15: every 8 pieces refined, the tycoon fires a shell at the nearest enemy for 12. Drill grit counts a quarter.' },
+        { tag: 'damage', label: 'Weapons', detail: 'Ingot in the Grass (5): every 4th Fray also throws an ingot for 12. Magic 8-Ball (10): one ball a rack explodes for 18 within 80px of the first enemy it hurts.' },
+        { tag: 'shield', label: 'Staying alive', detail: 'Gold health at once: 40 (tier 6) and 80 (23). Golden Parachute (30): survive one killing blow at 1 HP with 80 gold health.' },
+        { tag: 'buff', label: 'Rebirth', detail: 'Head Start (17): a Rebirth leaves two droppers and an upgrader standing. Rebirth Token (20): one more Rebirth this match.' },
+        { tag: 'buff', label: 'Seasons', detail: 'After tier 30, ten tiers at a time, forever: four stat tiers (3 picks each, one more every season), an Overclock, a Refinery Polish (+20% from the refiner), gold health, two machines or weapons made 50% better, and a Rebirth Token.' },
       ],
       notes: [
-        'Each stretch starts at the cheap price again — the climb only counts the current one.',
-        'Gold health it buys pays a little back as it is cut away, so the true price is lower than it looks.',
-        'A Gold NPC on Nightmare is saved by it the same way.',
+        'Hover any card on the strip to read what it does and what it costs.',
+        'Damage from the cannon, the ingot and the 8-ball counts Might and Rebirth like everything else.',
+        'A piece sent round again by Second Pass meets every upgrader a second time — and the Dragon a second time.',
+        'A Gold NPC on Nightmare buys the pass too; the tier it has reached is written beside its tycoon.',
+        'Online your opponent sees your pass machines, and the cannon\'s shots, but not your stats.',
       ],
     },
     'no-pain-no-gain': {
@@ -268,7 +297,7 @@ const fortune: ElementCodex = {
         + 'second later it sets, from the near end outward, into gold. Standing on your gold pays 1 gold '
         + 'every 2 seconds. The gold stays for the rest of the match, and you can lay more. '
         + '7s cooldown.',
-      cast: 'SHIFT. Aim away from where you want the gold. 7s cooldown.',
+      cast: 'C. Aim away from where you want the gold. 7s cooldown.',
       effects: [
         { tag: 'cost', label: 'The stab', detail: '18 damage to yourself. Never the killing blow.' },
         { tag: 'summon', label: 'Golden blood', detail: '11 blots in a widening spray plus 3 strays, opposite the cursor. Permanent.' },

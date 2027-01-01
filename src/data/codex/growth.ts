@@ -279,7 +279,7 @@ const growth: ElementCodex = {
         + 'cooldown a tier, Assistance +5% speed and −5% cooldowns a tier, Jelly Membrane +4% dodge and +8% '
         + 'double-DNA chance a tier, Big Brain (auto-aim, +40px dash, +15px reach, faster; 2 charges at '
         + 'tier 3), and the ultimate Mitosis (two Pals).',
-      cast: 'SHIFT. Dashes toward the cursor (or the nearest enemy with Big Brain).',
+      cast: 'C. Dashes toward the cursor (or the nearest enemy with Big Brain).',
       effects: [
         { tag: 'damage', label: 'Lash', detail: '18 damage to every enemy within 85px of the Pal at the end of a dash of up to 150px.' },
         { tag: 'utility', label: 'Availability', detail: '7s cooldown; Reflexes −12% a tier, Assistance −5% a tier, Viral Rage +25% recharge speed a tier while enraged. Never below 1.5s.' },

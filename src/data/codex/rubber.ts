@@ -258,7 +258,7 @@ const rubber: ElementCodex = {
         + '— there is no way to continue a chain from outside, so chasing the zones is the ability. The '
         + 'first one you fail to reach ends the run and heals you 10 HP for every zone you did make. 20s '
         + 'cooldown.',
-      cast: 'SHIFT opens the first zone. 20s cooldown.',
+      cast: 'C opens the first zone. 20s cooldown.',
       effects: [
         { tag: 'damage', label: 'The detonation', detail: '25 damage to every enemy inside the zone, 3 seconds after it opens.' },
         { tag: 'area', label: 'The first zone', detail: '70px radius, placed somewhere in the arena rather than at your cursor.' },

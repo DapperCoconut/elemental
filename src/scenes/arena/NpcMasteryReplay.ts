@@ -12,6 +12,11 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     if (arena.npcElement.id === 'myth') arena.mythKit.replayNet(enhId, tx, ty);
     return;
   }
+  // Justice: loaded spears, the docket, the jury's answer, eaten evidence and Testament.
+  if (enhId.startsWith('jus-')) {
+    if (arena.npcElement.id === 'justice') arena.justiceKit.replayNet(enhId, tx, ty);
+    return;
+  }
   // Ice: Crackshot's cracks and misses, and climbing onto / dropping off a piton.
   if (enhId.startsWith('icx-')) {
     if (arena.npcElement.id === 'ice') arena.iceKit.replayNet(enhId);
@@ -93,11 +98,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     if (arena.npcElement.id === 'memory' || enhId.startsWith('memory-ultgive:')) arena.memoryKit.replayNet(enhId);
     return;
   }
-  // Bind: the curse, detonations, chains, souls, revenants, cultists, the ritual and the idol.
-  if (enhId.startsWith('bind-') && !arena.npcElement.abilities.some((a) => a.id === enhId)) {
-    if (arena.npcElement.id === 'bind') arena.bindKit.replayNet(enhId);
-    return;
-  }
   // Cloth: throws, wraps, carries, flings, the jacket's steering, cushion punches and the
   // self-pin — the owner's sim decides them; coordinates ride in the id, already mirrored.
   if (enhId.startsWith('cloth-') && !arena.npcElement.abilities.some((a) => a.id === enhId)) {
@@ -112,6 +112,11 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
   // Marrow Mastery: Brainstem is taken and let go of off the kit's own clock; the cell rides in the id.
   if (enhId.startsWith('marrow-brainstem')) {
     if (arena.npcElement.id === 'marrow') arena.marrowKit.replayNet(enhId);
+    return;
+  }
+  // Magma: pumps, the harpoon line, the crew and the Hand Cannon. `mgm-hit` is about our own crew, so it is not gated on theirs.
+  if (enhId.startsWith('mgm-')) {
+    arena.magmaKit.replayNet(enhId);
     return;
   }
   // Soul: the beam release is a held press, not a cooldown cast — its charge rides in the id.
@@ -245,11 +250,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     case 'magnet-hover-on': case 'magnet-hover-off': case 'magnet-recall': case 'magnet-zip': case 'magnet-spike-land':
     case 'mecha-smash': case 'mecha-rail': case 'mecha-avalanche': case 'mecha-cannon': case 'mecha-destruct': case 'mecha-end':
       if (arena.npcElement.id === 'magnet') arena.magnetKit.replayNet(enhId, tx, ty);
-      break;
-    // Sand: one signal for both edges. Tempered Temptation is a toggle, and the kit's own
-    // handler already reads "am I glass right now?" to decide which way this press goes.
-    case 'tempered-temptation':
-      if (arena.npcElement.id === 'dune') arena.sandKit.doNpcTemperedTemptation();
       break;
     // Time Bomb is three separate signals: throw, arm, detonate (the caster owns the timing).
     case 'time-bomb':

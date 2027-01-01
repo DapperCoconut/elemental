@@ -134,7 +134,7 @@ const metal: ElementCodex = {
       basics:
         'Poke a spear forward. If it hits, it stays out: keep it on them to keep hurting them and spilling blood. They bleed '
         + 'puddles for a while after.',
-      cast: 'SHIFT. 10s cooldown.',
+      cast: 'C. 10s cooldown.',
       effects: [
         { tag: 'damage', label: 'Poke', detail: '18 damage, 165px reach, and a medium puddle.' },
         { tag: 'dot', label: 'Held in', detail: '3 damage every 0.25s and a small puddle every 0.7s, for 3s.' },

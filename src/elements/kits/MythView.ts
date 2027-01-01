@@ -1,20 +1,22 @@
 import Phaser from 'phaser';
 import {
-  GunKind, MYTH, MythColorFn, crosshair, crowdFigure, gun, jitter, muzzleFlash, pinpricks, star,
+  GunKind, MYTH, MythColorFn, crowdFigure, jitter, muzzleFlash, pinpricks, star,
 } from './MythVisuals';
 import { FONT_DISPLAY } from '../../ui/Theme';
-import { DOOM_GUN_NAMES, doomGun } from './skins/DoomFx';
+import { DOOM_GUN_NAMES } from './skins/DoomFx';
+import { paintGun3D } from './MythGuns';
+import { BODY_H, MythWorld3D, ViewBody, ViewProp, WorldCam } from './MythWorld3D';
+
+export type { ViewBody, ViewProp } from './MythWorld3D';
 
 /**
  * Final Destiny's first-person frame.
  *
  * The arena keeps simulating in two dimensions underneath; this is only a *picture* of it, taken
- * from the Myth player's feet, looking along a yaw the kit owns. It is a 1990s raycaster done
- * the cheap way: the arena's four walls are planar, so each is a single perspective quad; the
- * floor is the real 80px grid projected line by line; the sky is a star field that scrolls with
- * the yaw; and everything that moves is a billboard — a vertical sprite that always faces the
- * camera, scaled by one over its distance. Nothing here touches the sim. The kit hands the view
- * the camera and a list of entities every frame and the view draws them, nearest last.
+ * from the Myth player's eyes along a yaw the kit owns. `MythWorld3D` rebuilds the place in 3D from
+ * photographs of the field; this class lays the rest over it: shots and effects as billboards, health
+ * bars, warnings for what is about to hit, the gun, and the HUD. Without WebGL it falls back to the
+ * plain walls, floor and sky at the bottom of the file. Nothing here touches the sim.
  *
  * Depths: the whole frame sits in 19.0–19.9, over every world layer (fighters are 5, kit art
  * tops out around 15) and under the HUD at 20+, so the ability bar, the health bars and the
@@ -40,11 +42,11 @@ export interface ViewSprite {
   /** World px tall and wide — a fighter is 48. */
   height: number;
   width: number;
-  hpRatio?: number;
+  /** Its middle floats this far over the floor; without it, it stands on its feet. */
+  up?: number;
+  rot?: number;
   tint?: number;
   alpha?: number;
-  /** A tag under the sprite (the opponent's name). */
-  label?: string;
 }
 
 export interface ViewDraw {
@@ -57,6 +59,11 @@ export interface ViewDraw {
 }
 
 export type ViewEntity = ViewSprite | ViewDraw;
+
+/** Something hostile in the air. */
+export interface ViewThreat { x: number; y: number; vx: number; vy: number }
+/** A shot of the player's own, from the muzzle to where it went. `k` 0 to 1. */
+export interface ViewTracer { x: number; y: number; k: number; wide: number }
 
 export interface ViewCamera {
   x: number; y: number;
@@ -72,8 +79,15 @@ export interface ViewCamera {
 export interface ViewHud {
   gun: GunKind;
   recoil: number;
-  /** Seconds left in the form. */
+  /** The held gun's cooldown, 0 to 1. */
+  cool: number;
+  /** Seconds left in the form, and how long it lasts. */
   secondsLeft: number;
+  seconds: number;
+  jeering: boolean;
+  /** Where the last hit came from, as a world angle, or null once it has faded. */
+  hurtFrom: number | null;
+  tracers: ViewTracer[];
   /** The crowd's state: 0 seated, 1 jumping; and whether they are jeering. */
   crowdBounce: number;
   crowdArms: number;
@@ -99,9 +113,6 @@ export interface ViewHud {
   toast: { text: string; color: number; a: number } | null;
 }
 
-/** How much bigger than their drawn size the guns sit in the frame. */
-const GUN_SCALE = 1.8;
-
 interface SkyStar { a: number; e: number; r: number; blue: boolean }
 
 export class MythView {
@@ -126,6 +137,10 @@ export class MythView {
   private stars: SkyStar[] = [];
   private t = 0;
   private open = false;
+  /** Undefined until it is first wanted; null where there is no WebGL to draw it. */
+  private world: MythWorld3D | null | undefined;
+  private lastYaw = 0;
+  private lag = 0;
   /** The player's equipped Myth skin: Doom swaps the guns and the labels (visual only). */
   private skin: string | null = null;
 
@@ -143,27 +158,36 @@ export class MythView {
 
   setSkin(id: string | null): void { this.skin = id; }
 
+  /** Compile the 3D world ahead of the first look through it. */
+  prepare(): void {
+    if (this.world !== undefined) return;
+    this.world = MythWorld3D.make(this.scene, this.tint, this.W, this.H);
+    this.world?.setAwake(false);
+  }
+
   /** Build the layers. Idempotent. */
   show(): void {
     if (this.open) return;
     this.open = true;
     const s = this.scene;
+    this.prepare();
+    this.world?.setAwake(true);
     this.scenery = s.add.graphics().setDepth(19.0);
     this.overlay = s.add.graphics().setDepth(19.75);
     this.hud = s.add.graphics().setDepth(19.8);
     this.timerText = s.add.text(this.W / 2, 51, '', {
       fontSize: '13px', fontFamily: FONT_DISPLAY, color: '#fff6d5', stroke: '#05030c', strokeThickness: 3,
     }).setOrigin(0.5).setDepth(19.9);
-    this.gunText = s.add.text(this.W - 24, 96, '', {
+    this.gunText = s.add.text(82, 272, '', {
       fontSize: '12px', fontFamily: FONT_DISPLAY, color: '#b39dff', stroke: '#05030c', strokeThickness: 3,
-    }).setOrigin(1, 0.5).setDepth(19.9);
+    }).setOrigin(0.5).setDepth(19.9);
     this.headText = s.add.text(this.W / 2, this.H / 2 - 70, 'HEADSHOT', {
       fontSize: '26px', fontFamily: FONT_DISPLAY, color: '#ffd166', stroke: '#05030c', strokeThickness: 5,
     }).setOrigin(0.5).setDepth(19.92).setVisible(false);
     this.lockText = s.add.text(this.W / 2, this.H / 2 + 46, 'CLICK TO CAPTURE THE MOUSE', {
       fontSize: '11px', fontFamily: FONT_DISPLAY, color: '#fff6d5', stroke: '#05030c', strokeThickness: 3,
     }).setOrigin(0.5).setDepth(19.9).setVisible(false);
-    this.toastText = s.add.text(this.W / 2, this.H / 2 + 74, '', {
+    this.toastText = s.add.text(this.W / 2, 156, '', {
       fontSize: '15px', fontFamily: FONT_DISPLAY, color: '#fff6d5', stroke: '#05030c', strokeThickness: 4,
     }).setOrigin(0.5).setDepth(19.91).setVisible(false);
   }
@@ -171,6 +195,7 @@ export class MythView {
   hide(): void {
     if (!this.open) return;
     this.open = false;
+    this.world?.setAwake(false);
     this.scenery?.destroy(); this.scenery = null;
     this.overlay?.destroy(); this.overlay = null;
     this.hud?.destroy(); this.hud = null;
@@ -187,7 +212,7 @@ export class MythView {
     this.labels = [];
   }
 
-  destroy(): void { this.hide(); }
+  destroy(): void { this.hide(); this.world?.destroy(); this.world = undefined; }
 
   // ── Projection ─────────────────────────────────────────────────────────────
 
@@ -215,17 +240,121 @@ export class MythView {
 
   // ── Frame ──────────────────────────────────────────────────────────────────
 
-  render(delta: number, cam: ViewCamera, entities: ViewEntity[], hud: ViewHud): void {
+  render(
+    delta: number, cam: ViewCamera, bodies: ViewBody[], props: ViewProp[], entities: ViewEntity[], threats: ViewThreat[],
+    skip: Set<Phaser.GameObjects.GameObject>, hud: ViewHud,
+  ): void {
     if (!this.open || !this.scenery || !this.overlay || !this.hud) return;
     this.t += delta / 1000;
+    const turned = Phaser.Math.Angle.Wrap(cam.yaw - this.lastYaw);
+    this.lastYaw = cam.yaw;
+    this.lag += (Phaser.Math.Clamp(-turned * 9, -1, 1) - this.lag) * Math.min(1, delta / 90);
     const g = this.scenery;
     g.clear();
     const HY = this.horizon(cam);
-    this.paintSky(g, cam, HY);
-    this.paintFloor(g, cam, HY);
-    this.paintWalls(g, cam, HY, hud);
-    this.paintEntities(cam, HY, entities);
+    const wc: WorldCam = { x: cam.x, y: cam.y, yaw: cam.yaw, horizon: HY, bounds: cam.bounds };
+    if (this.world) {
+      this.world.render(delta, wc, bodies, props, skip, {
+        cheer: hud.crowdBounce > 0 ? 1 : 0, boo: hud.jeering ? 1 : 0, frenzy: hud.crowdBounce > 1 ? 1 : 0, hurt: Math.max(hud.hurt, hud.blast),
+      });
+    } else {
+      this.paintSky(g, cam, HY);
+      this.paintFloor(g, cam, HY);
+      this.paintWalls(g, cam, HY, hud);
+      for (const b of bodies) {
+        const s = 48 * (b.f.sizeMult || 1);
+        entities.push({ kind: 'sprite', x: b.f.x, y: b.f.y, texture: b.f.texture.key, height: s, width: s, alpha: Math.max(0.35, b.f.alpha) });
+      }
+    }
+    const spots = bodies.map((b) => ({ b, p: MythWorld3D.project(wc, b.f.x, b.f.y, 0, this.W) }));
+    this.paintEntities(cam, HY, entities, spots.flatMap(({ b, p }) => (p && this.world ? [{ x: p.x, z: p.z, r: 21 * (b.f.sizeMult || 1) * p.k }] : [])));
     this.paintHud(cam, hud);
+    const o = this.hud;
+    let li = 0;
+    let onTarget = false;
+    for (const { b, p } of spots) {
+      if (!p || p.x < -80 || p.x > this.W + 80) continue;
+      const size = b.f.sizeMult || 1, top = p.y - (BODY_H + 34 * size) * p.k, minor = !b.label;
+      const w = minor ? Phaser.Math.Clamp(18 * size * p.k, 14, 44) : Phaser.Math.Clamp(46 * size * p.k, 44, 150);
+      const y = Math.max(minor ? p.y - (BODY_H + 20 * size) * p.k : top, 92);
+      if (Math.abs(p.x - this.W / 2) < 20 * size * p.k) onTarget = true;
+      o.fillStyle(0x05030c, 0.85); o.fillRoundedRect(p.x - w / 2 - 2, y - 2, w + 4, 10, 3);
+      o.fillStyle(b.hpRatio > 0.35 ? 0x58e06a : 0xff4a5e, 1); o.fillRect(p.x - w / 2, y, w * Phaser.Math.Clamp(b.hpRatio, 0, 1), 6);
+      o.fillStyle(0xffffff, 0.35); o.fillRect(p.x - w / 2, y, w * Phaser.Math.Clamp(b.hpRatio, 0, 1), 2);
+      if (b.label && li < 6) this.label(li++).setText(b.label).setPosition(p.x, y - 17).setFontSize(11).setDepth(19.86).setVisible(true);
+    }
+    for (let i = li; i < this.labels.length; i++) this.labels[i].setVisible(false);
+    this.paintThreats(o, wc, threats, hud);
+    this.paintSight(o, hud, onTarget);
+    this.paintRadar(o, cam, bodies, threats);
+  }
+
+  /** Brackets on every hostile shot in view, closing in as it does; an arrow round the sight for each one that is not. */
+  private paintThreats(g: Phaser.GameObjects.Graphics, cam: WorldCam, threats: ViewThreat[], hud: ViewHud): void {
+    const W = this.W, H = this.H, red = this.tint(MYTH.red);
+    const arrow = (ang: number, r: number, a: number, size: number, c: number): void => {
+      const x = W / 2 + Math.cos(ang) * r, y = H / 2 + Math.sin(ang) * r;
+      const p = (d: number, l: number): Phaser.Geom.Point => new Phaser.Geom.Point(x + Math.cos(ang + d) * l, y + Math.sin(ang + d) * l);
+      g.fillStyle(c, a); g.fillPoints([p(0, size), p(2.45, size), p(Math.PI, size * 0.35), p(-2.45, size)], true);
+    };
+    for (const t of threats) {
+      const dx = cam.x - t.x, dy = cam.y - t.y, d = Math.hypot(dx, dy), v = Math.hypot(t.vx, t.vy);
+      const closing = v < 20 ? 0 : (t.vx * dx + t.vy * dy) / (v * Math.max(1, d));
+      if (d > 700 || (v >= 20 && closing < 0.2)) continue;
+      const near = 1 - Phaser.Math.Clamp(d / 520, 0, 1), hot = closing > 0.93 || d < 90;
+      const p = MythWorld3D.project(cam, t.x, t.y, 22, W);
+      if (p && p.x > 6 && p.x < W - 6 && p.y > 0 && p.y < H - 70) {
+        const s = Phaser.Math.Clamp(15 * p.k, 9, 60) + (hot ? 3 * Math.sin(this.t * 22) : 0), l = s * 0.45;
+        g.lineStyle(hot ? 3 : 1.8, hot ? red : this.tint(MYTH.gold), 0.45 + 0.5 * near);
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          g.strokePoints([new Phaser.Geom.Point(p.x + sx * (s - l), p.y + sy * s), new Phaser.Geom.Point(p.x + sx * s, p.y + sy * s), new Phaser.Geom.Point(p.x + sx * s, p.y + sy * (s - l))], false, false);
+        }
+      } else {
+        // Up is ahead, down is behind.
+        arrow(Math.atan2(t.y - cam.y, t.x - cam.x) - cam.yaw - Math.PI / 2, 108 - near * 26, 0.35 + 0.6 * near, 9 + near * 8, hot ? red : this.tint(MYTH.gold));
+      }
+    }
+    if (hud.hurtFrom !== null && hud.hurt > 0.03) {
+      const a = hud.hurtFrom - cam.yaw - Math.PI / 2;
+      for (let i = 0; i < 4; i++) { g.lineStyle(11 - i * 2.4, red, hud.hurt * (0.25 + i * 0.2)); g.beginPath(); g.arc(W / 2, H / 2, 146 + i * 2, a - 0.42 + i * 0.05, a + 0.42 - i * 0.05); g.strokePath(); }
+    }
+  }
+
+  /** The sight: four ticks and a dot, red on a body, thrown open by the shot. */
+  private paintSight(g: Phaser.GameObjects.Graphics, hud: ViewHud, onTarget: boolean): void {
+    const x = this.W / 2, y = this.H / 2, r = (hud.gun === 'shotgun' ? 15 : hud.gun === 'rifle' ? 5 : 8) + hud.recoil * 13;
+    const c = this.tint(hud.headMark > 0.05 ? MYTH.gold : onTarget ? MYTH.red : MYTH.star);
+    for (const [w, k, a] of [[4.5, this.tint(MYTH.void), 0.7], [2.2, c, 1]]) {
+      g.lineStyle(w, k, a);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.lineBetween(x + dx * r, y + dy * r, x + dx * (r + 9), y + dy * (r + 9));
+      if (hud.gun === 'shotgun' || hud.gun === 'launcher') g.strokeCircle(x, y, r + 14);
+    }
+    g.fillStyle(this.tint(MYTH.void), 0.7); g.fillCircle(x, y, 3); g.fillStyle(c, 1); g.fillCircle(x, y, 1.8);
+    if (hud.cool < 1) { g.lineStyle(3, this.tint(MYTH.gold), 0.85); g.beginPath(); g.arc(x, y, 32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hud.cool); g.strokePath(); }
+  }
+
+  /** The arena from above, turned so that up is the way you look. */
+  private paintRadar(g: Phaser.GameObjects.Graphics, cam: ViewCamera, bodies: ViewBody[], threats: ViewThreat[]): void {
+    const X = 82, Y = 196, R = 54, k = R / 420, c = Math.cos(-cam.yaw - Math.PI / 2), s = Math.sin(-cam.yaw - Math.PI / 2);
+    const at = (x: number, y: number): { x: number; y: number; d: number } => {
+      const dx = (x - cam.x) * k, dy = (y - cam.y) * k, u = dx * c - dy * s, v = dx * s + dy * c, d = Math.hypot(u, v), m = d > R - 5 ? (R - 5) / d : 1;
+      return { x: X + u * m, y: Y + v * m, d };
+    };
+    g.fillStyle(this.tint(MYTH.void), 0.82); g.fillCircle(X, Y, R + 4);
+    g.lineStyle(1, this.tint(MYTH.iris), 0.4); g.strokeCircle(X, Y, R * 0.5);
+    g.fillStyle(this.tint(MYTH.star), 0.08); g.slice(X, Y, R, -Math.PI * 0.75, -Math.PI * 0.25); g.fillPath();
+    // The walls, where they come inside the circle.
+    const b = cam.bounds, corners = [[b.x, b.y], [b.right, b.y], [b.right, b.bottom], [b.x, b.bottom]];
+    g.lineStyle(2, this.tint(MYTH.haze), 0.75);
+    corners.forEach(([x0, y0], i) => {
+      const [x1, y1] = corners[(i + 1) % 4];
+      let last: { x: number; y: number; d: number } | null = null;
+      for (let j = 0; j <= 20; j++) { const p = at(x0 + (x1 - x0) * j / 20, y0 + (y1 - y0) * j / 20); if (last && last.d < R - 5 && p.d < R - 5) g.lineBetween(last.x, last.y, p.x, p.y); last = p; }
+    });
+    for (const t of threats) { const p = at(t.x, t.y); if (p.d < R) { g.fillStyle(this.tint(MYTH.gold), 1); g.fillCircle(p.x, p.y, 2.2); } }
+    for (const q of bodies) { const p = at(q.f.x, q.f.y); g.fillStyle(this.tint(MYTH.void), 1); g.fillCircle(p.x, p.y, 5.4); g.fillStyle(this.tint(MYTH.red), 1); g.fillCircle(p.x, p.y, 4); }
+    g.fillStyle(this.tint(MYTH.star), 1); g.fillPoints([new Phaser.Geom.Point(X, Y - 7), new Phaser.Geom.Point(X + 5, Y + 5), new Phaser.Geom.Point(X, Y + 2), new Phaser.Geom.Point(X - 5, Y + 5)], true);
+    g.lineStyle(2, this.tint(MYTH.gold), 0.9); g.strokeCircle(X, Y, R + 4);
   }
 
   private paintSky(g: Phaser.GameObjects.Graphics, cam: ViewCamera, HY: number): void {
@@ -351,7 +480,7 @@ export class MythView {
     }
   }
 
-  private paintEntities(cam: ViewCamera, HY: number, entities: ViewEntity[]): void {
+  private paintEntities(cam: ViewCamera, HY: number, entities: ViewEntity[], covers: { x: number; z: number; r: number }[]): void {
     const W = this.W;
     interface Placed { e: ViewEntity; z: number; sx: number; sy: number; scale: number }
     const placed: Placed[] = [];
@@ -360,12 +489,13 @@ export class MythView {
       if (c.z < NEAR) continue;
       const sx = W / 2 + (c.s / c.z) * FOCAL;
       if (sx < -240 || sx > W + 240) continue;
+      // Behind somebody: the picture underneath cannot hide it, so leave it out.
+      if (covers.some((q) => q.z < c.z - 14 && Math.abs(q.x - sx) < q.r)) continue;
       placed.push({ e, z: c.z, sx, sy: HY + (EYE / c.z) * FOCAL, scale: FOCAL / c.z });
     }
     placed.sort((a, b) => b.z - a.z);
     let imgI = 0;
     let drawI = 0;
-    let labelI = 0;
     for (let i = 0; i < placed.length; i++) {
       const p = placed[i];
       const depth = 19.1 + (i / Math.max(1, placed.length)) * 0.6;
@@ -373,8 +503,8 @@ export class MythView {
         if (imgI >= MAX_IMAGES) continue;
         const im = this.image(imgI++);
         im.setTexture(p.e.texture);
-        im.setPosition(p.sx, p.sy);
-        im.setOrigin(0.5, 1);
+        im.setPosition(p.sx, p.sy - (p.e.up ?? 0) * p.scale);
+        im.setOrigin(0.5, p.e.up === undefined ? 1 : 0.5).setRotation(p.e.rot ?? 0);
         im.setDisplaySize(p.e.width * p.scale, p.e.height * p.scale);
         im.setAlpha(p.e.alpha ?? 1);
         if (p.e.tint !== undefined) im.setTint(p.e.tint); else im.clearTint();
@@ -386,16 +516,6 @@ export class MythView {
           const w = p.e.width * p.scale;
           g.fillStyle(this.tint(MYTH.void), 0.55);
           g.fillEllipse(p.sx, p.sy + 2, w * 0.9, Math.max(3, w * 0.22));
-          if (p.e.hpRatio !== undefined) {
-            const bw = Math.max(26, w * 1.1);
-            const by = p.sy - p.e.height * p.scale - 10 * Math.min(1, p.scale);
-            g.fillStyle(0x000000, 0.7); g.fillRect(p.sx - bw / 2, by - 3, bw, 5);
-            g.fillStyle(p.e.hpRatio > 0.4 ? 0x58e06a : 0xff4a5e, 1); g.fillRect(p.sx - bw / 2, by - 3, bw * Phaser.Math.Clamp(p.e.hpRatio, 0, 1), 5);
-          }
-        }
-        if (p.e.label && labelI < 8) {
-          const lb = this.label(labelI++);
-          lb.setText(p.e.label).setPosition(p.sx, p.sy + 6).setFontSize(Math.round(Phaser.Math.Clamp(8 * p.scale, 8, 16))).setDepth(depth + 0.0002).setVisible(true);
         }
       } else {
         if (drawI >= MAX_DRAWS) continue;
@@ -406,7 +526,6 @@ export class MythView {
     }
     for (let i = imgI; i < this.images.length; i++) this.images[i].setVisible(false);
     for (let i = drawI; i < this.draws.length; i++) this.draws[i].clear();
-    for (let i = labelI; i < this.labels.length; i++) this.labels[i].setVisible(false);
   }
 
   private paintHud(cam: ViewCamera, hud: ViewHud): void {
@@ -416,17 +535,6 @@ export class MythView {
     const g = this.hud!;
     o.clear();
     g.clear();
-    // Vignette: four soft bands. Being hit flushes it red.
-    const vig = 0.42 + Math.max(hud.hurt, hud.blast) * 0.3;
-    const vc = hud.hurt > 0.05 || hud.blast > 0.05 ? this.tint(MYTH.red) : this.tint(MYTH.void);
-    for (let i = 0; i < 5; i++) {
-      const k = i / 5;
-      o.fillStyle(vc, vig * (1 - k) * 0.35);
-      o.fillRect(0, 0, W, 12 + i * 10);
-      o.fillRect(0, H - 12 - i * 10, W, 12 + i * 10);
-      o.fillRect(0, 0, 14 + i * 12, H);
-      o.fillRect(W - 14 - i * 12, 0, 14 + i * 12, H);
-    }
     // The gun, big in the lower right, swaying with the walk and kicking with the shot. A soft
     // halo behind it keeps the dark metal off the dark floor.
     const swayX = Math.sin(cam.bob) * 7;
@@ -434,15 +542,19 @@ export class MythView {
     // The butt slam: a quick arc — the gun lunges toward the crosshair and swings stock-first,
     // then falls back. `swing` rises and falls across the animation.
     const swing = hud.butt > 0 ? Math.sin(Math.PI * (1 - hud.butt)) : 0;
-    const gx = W * 0.71 + swayX - swing * W * 0.17;
-    // Above the ability tray (which sits over the frame at the bottom), not behind it.
-    const gy = H - 74 + swayY - swing * H * 0.16;
-    g.fillStyle(this.tint(MYTH.iris), 0.1);
-    g.fillEllipse(gx - 70, gy - 70, 360, 220);
-    g.fillStyle(this.tint(MYTH.haze), 0.06);
-    g.fillEllipse(gx - 60, gy - 60, 240, 140);
     const doom = this.skin === 'doom';
-    const m = (doom ? doomGun : gun)(g, this.tint, hud.gun, gx, gy, hud.butt > 0 ? 0 : hud.recoil, this.t, GUN_SCALE, swing * 1.5);
+    const m = paintGun3D(g, this.tint, hud.gun, W, H - 64, {
+      recoil: hud.butt > 0 ? 0 : hud.recoil, cool: hud.cool, t: this.t, swayX, swayY, swing, lag: this.lag,
+    }, doom);
+    const wc: WorldCam = { x: cam.x, y: cam.y, yaw: cam.yaw, horizon: this.horizon(cam), bounds: cam.bounds };
+    for (const tr of hud.tracers) {
+      const e = MythWorld3D.project(wc, tr.x, tr.y, 26, W);
+      if (!e) continue;
+      const u = Math.min(1, tr.k * 1.7), a = 1 - tr.k, x0 = m.x + (e.x - m.x) * u * 0.7, y0 = m.y + (e.y - m.y) * u * 0.7;
+      o.lineStyle(tr.wide * 3, this.tint(MYTH.gold), a * 0.25); o.lineBetween(x0, y0, e.x, e.y);
+      o.lineStyle(tr.wide, this.tint(MYTH.star), a); o.lineBetween(x0, y0, e.x, e.y);
+      star(o, e.x, e.y, 10 * a, this.tint(MYTH.gold), a, { points: 6, rot: tr.k * 3 });
+    }
     if (hud.butt > 0 && hud.butt < 0.7) {
       // The connect: speed lines raking in toward the crosshair and a white crack under it.
       const k = 1 - hud.butt / 0.7;
@@ -461,11 +573,9 @@ export class MythView {
       g.fillStyle(this.tint(MYTH.red), hud.blast * hud.blast * 0.28);
       g.fillRect(0, 0, W, H);
     }
-    if (hud.butt <= 0 && hud.recoil > 0.55) muzzleFlash(g, this.tint, m.x, m.y, (16 + hud.recoil * 10) * 1.4, 1 - (hud.recoil - 0.55) / 0.45);
-    // The crosshair never moves: the centre of the screen is where every shot goes.
+    if (hud.butt <= 0 && hud.recoil > 0.55) muzzleFlash(g, this.tint, m.x, m.y, (16 + hud.recoil * 10) * (hud.gun === 'pistol' ? 1.6 : 2.5), 1 - (hud.recoil - 0.55) / 0.45);
     const cx = W / 2;
     const cy = H / 2;
-    crosshair(g, cx, cy, hud.recoil * 6, this.tint(hud.headMark > 0.05 ? MYTH.gold : MYTH.star));
     if (hud.hitMark > 0.02) {
       // The hit marker: four short slashes on the diagonals.
       const a = hud.hitMark;
@@ -501,7 +611,7 @@ export class MythView {
     // The form's clock: a band of night sky in a gold-filigreed void plate, burning down from
     // the right, a star at each end and a comet riding the burning edge.
     const bw = 220;
-    const k = Phaser.Math.Clamp(hud.secondsLeft / 15, 0, 1);
+    const k = Phaser.Math.Clamp(hud.secondsLeft / hud.seconds, 0, 1);
     const L = W / 2 - bw / 2;
     g.fillStyle(this.tint(MYTH.void), 0.8);
     g.fillRoundedRect(L - 14, 40, bw + 28, 34, 10);
@@ -543,30 +653,18 @@ export class MythView {
     const name = doom ? DOOM_GUN_NAMES[hud.gun] : { pistol: 'PISTOL', shotgun: 'SHOTGUN', launcher: 'GRENADE BARRAGE', rifle: 'HUNTER RIFLE', rocket: 'SHADOW ROCKET' }[hud.gun];
     this.gunText?.setText(`${name}${hud.rapid ? '  · RAPID' : ''}${hud.chain ? '  · CHAIN' : ''}`)
       .setColor(`#${this.tint(MYTH.haze).toString(16).padStart(6, '0')}`);
-    // A void plate under the gun's name, edged in violet with a gold star on the leading end.
+    // Under the radar: the gun's name on a void plate, then the shards it can spend.
     if (this.gunText) {
-      const tw = this.gunText.width;
-      const ty = 96;
-      g.fillStyle(this.tint(MYTH.void), 0.7);
-      g.fillRoundedRect(W - 24 - tw - 22, ty - 12, tw + 32, 24, 8);
-      g.lineStyle(1, this.tint(MYTH.iris), 0.7);
-      g.strokeRoundedRect(W - 24 - tw - 22, ty - 12, tw + 32, 24, 8);
-      star(g, W - 24 - tw - 11, ty, 4.5, this.tint(MYTH.gold), 0.95, { points: 4, rot: this.t });
+      const tw = Math.max(110, this.gunText.width + 22);
+      g.fillStyle(this.tint(MYTH.void), 0.72); g.fillRoundedRect(82 - tw / 2, 261, tw, 22, 8);
+      g.lineStyle(1, this.tint(MYTH.gold), 0.7); g.strokeRoundedRect(82 - tw / 2, 261, tw, 22, 8);
     }
-    // The Echo Shards under it, right-aligned: a lit star for each held, a faint socket for each empty.
     for (let i = 0; i < hud.shardMax; i++) {
-      const sx = W - 34 - i * 22;
-      if (i < hud.shards) {
-        g.fillStyle(this.tint(MYTH.shard), 0.18);
-        g.fillCircle(sx, 124, 10);
-        star(g, sx, 124, 7, this.tint(MYTH.shard), 1, { points: 4, rot: this.t * 0.6 + i });
-      } else {
-        star(g, sx, 124, 6, this.tint(MYTH.iris), 0.3, { points: 4 });
-      }
+      const x = 82 + (i - (hud.shardMax - 1) / 2) * 20, on = i < hud.shards;
+      g.fillStyle(this.tint(MYTH.void), 0.6); g.fillCircle(x, 300, 9);
+      star(g, x, 300, on ? 8 : 5, this.tint(on ? MYTH.shard : MYTH.iris), on ? 1 : 0.5, { points: 4, rot: on ? this.t * 1.5 + i : 0 });
     }
   }
-
-  // ── Pools ──────────────────────────────────────────────────────────────────
 
   private image(i: number): Phaser.GameObjects.Image {
     while (this.images.length <= i) this.images.push(this.scene.add.image(0, 0, '__DEFAULT').setDepth(19.2).setVisible(false));

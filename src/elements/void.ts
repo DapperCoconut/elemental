@@ -6,55 +6,55 @@ import { ownerOf } from './kits/KitModule';
 const kit = (ctx: CastContext): VoidKit => ctx.kit<VoidKit>('void');
 
 /**
- * Void — a being of dark energy that cannot be hurt by normal means. Passive: Dark Domain (a shadow
- * crystal at the top of the arena takes every hit meant for the Void user, and its shadow slows
- * enemies by 75% and enemy shots by 90%). Everything lives in `VoidKit`.
+ * Void — a being of dark energy that cannot be hurt. Its crystal stands on its own side of the arena in a pool of
+ * goop and takes every hit meant for it, and it defends that crystal like a tower defence: enemy shots pay remnant
+ * when they are killed, and remnant calls dark fish to stand guard. Everything lives in `VoidKit`.
  */
 
-const shard: Ability = {
-  id: 'void-shard',
-  name: 'Hollow Shards',
-  description: 'Fire fast black shards. A hit hollows out part of the enemy\'s health (the purple slice of their bar) instead of hurting them straight away. Hollow drains into real damage, 40% of it per second, but not while they stand in your crystal\'s shadow, where shards also hollow half again as much. Hollow can\'t be healed or shielded. Right-click to Collapse: all of it lands at once for +40% (4s cooldown). If the hollow is as big as their remaining health, their bar cracks, and Collapse kills. Shards that pass through your Voided Kin heal them a little.',
+const slash: Ability = {
+  id: 'void-slash',
+  name: 'Abyss Slash',
+  description: 'Slash a dark sickle in front of you. It does small damage to enemies and cuts into any shot it touches.',
   displayKey: 'Click',
-  cooldown: 220,
-  cast(ctx: CastContext) { kit(ctx).doShard(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+  cooldown: 380,
+  cast(ctx: CastContext) { kit(ctx).doSlash(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const horn: Ability = {
-  id: 'void-horn',
-  name: 'Void Horn',
-  description: 'Hold E and pick an ancient void creature from the circle. They attack projectiles, not the enemy: every hit strips a shot\'s damage (watch its purple bar) until it has none left and vanishes. Squid: perfect-aim ink bullets, medium range. Cluster: a shotgun cone of flowing orange shots, short range, huge damage. Wanderer: a charged hitscan blast, very long range, slow. Legion: a minigun that has to spin up, medium range. Up to two at once; each stays 18 seconds. Tap E to summon your last pick again.',
+const awaken: Ability = {
+  id: 'void-awaken',
+  name: 'Awaken',
+  description: 'Call the fish of your chosen sigil where you stand. It guards your crystal by killing enemy shots. You must be standing in your crystal\'s goop, and it costs the sigil\'s remnant. Right-click changes sigil; hold E to pick one from a ring. Choose your four sigils on the customize screen.',
   displayKey: 'E',
-  cooldown: 14000,
-  cast(ctx: CastContext) { kit(ctx).doHorn(ownerOf(ctx)); },
+  cooldown: 150,
+  cast(ctx: CastContext) { kit(ctx).doAwaken(ownerOf(ctx)); },
 };
 
-const saw: Ability = {
-  id: 'void-saw',
-  name: 'Shadow Saw',
-  description: 'A black buzzsaw follows you for 6 seconds, cutting enemies it touches many times a second and hollowing them a little. You move a bit faster while it spins, and your Voided Kin creatures it passes near speed up.',
+const cloak: Ability = {
+  id: 'void-cloak',
+  name: 'Void Cloak',
+  description: 'Move 40% faster for 4 seconds, leaving a trail of shadow behind you. The trail slows and lightly hurts enemies, and does the same to their shots.',
   displayKey: 'R',
   cooldown: 11000,
-  cast(ctx: CastContext) { kit(ctx).doSaw(ownerOf(ctx)); },
+  cast(ctx: CastContext) { kit(ctx).doCloak(ownerOf(ctx)); },
 };
 
-const repulse: Ability = {
-  id: 'void-repulse',
-  name: 'Repulse',
-  description: 'A blast of dark energy bursts from your crystal, throwing every enemy near it far away and blasting nearby projectiles back the way they came.',
+const age: Ability = {
+  id: 'void-age',
+  name: 'Age of Destruction',
+  description: 'Hold F: your mouth opens into a mess of black tentacles and sprays a stream of remnant at the cursor. It hits hard and eats shots, but burns 14 remnant a second.',
   displayKey: 'F',
-  cooldown: 12000,
-  cast(ctx: CastContext) { kit(ctx).doRepulse(ownerOf(ctx)); },
+  cooldown: 700,
+  cast(ctx: CastContext) { kit(ctx).doAge(ownerOf(ctx)); },
 };
 
-const kin: Ability = {
-  id: 'void-kin',
-  name: 'Voided Kin',
-  description: 'The crystal awakens: it can\'t be hurt for 6 seconds and sends out a giant void blast that knocks the enemy\'s soul out, to a white crystal at the far end of the arena. The crystal opens into a portal and void creatures march from it to the soul: Walkers (medium health and speed), Flyers (fast, fragile) and one Titan (huge health, slow). The enemy has to kill them first: creatures that reach the soul attack it, and that hurts the enemy. While their soul is out, hollow drains half as fast.',
+const sea: Ability = {
+  id: 'void-sea',
+  name: 'Primordial Sea',
+  description: 'A sea of starry void goo floods the arena. The first wave throws the enemy to the far side from your crystal, and in the sea they can barely move. Every fish you have placed leaves its post and swims for them; one that gets there destroys itself and hits hard. The enemy has to kill them first. Fish still alive when the sea drains go back to their posts.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 40000,
-  cast(ctx: CastContext) { kit(ctx).doKin(ownerOf(ctx)); },
+  cast(ctx: CastContext) { kit(ctx).doSea(ownerOf(ctx)); },
 };
 
 export const voidElement: Element = {
@@ -62,5 +62,5 @@ export const voidElement: Element = {
   name: 'Void',
   color: 0x3a1a5c,
   emoji: '🕳️',
-  abilities: [shard, horn, saw, repulse, kin],
+  abilities: [slash, awaken, cloak, age, sea],
 };

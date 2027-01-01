@@ -1557,7 +1557,7 @@ export class ElectricityKit implements KitModule {
       }
     }
 
-    if (this.hasTheseus('player') && just(this.api.shiftKey) && Date.now() >= Math.max(p.disarmedUntil, p.silencedUntil)
+    if (this.hasTheseus('player') && just(this.api.masteryKey) && Date.now() >= Math.max(p.disarmedUntil, p.silencedUntil)
       && !this.doBinds('player', Math.atan2(mouseY - p.y, mouseX - p.x))) denied();
     for (const [slot, key] of [['r', rKey], ['f', fKey], ['q', qKey]] as const) {
       if (!just(key)) continue;

@@ -18,6 +18,8 @@ export class TroopBody extends Fighter {
   onStruck: ((lost: number, opts?: DamageOpts) => void) | null = null;
   /** Multiplies every hit before anything else sees it. Rewritten by the owning kit each frame. */
   takenMult = 1;
+  /** Something standing between this body and the hit (a forcefield): returns what gets past it. */
+  guard: ((amount: number) => number) | null = null;
 
   constructor(scene: Phaser.Scene, x: number, y: number, name: string, color: number, maxHp: number, radius: number) {
     super(scene, x, y, 'husk', { id: 'troop', name, color, emoji: '', abilities: [] }, maxHp, 0);
@@ -40,6 +42,11 @@ export class TroopBody extends Fighter {
 
   takeDamage(amount: number, opts?: DamageOpts): void {
     if (!this.active || this.hp <= 0) return;
+    // A hit the base class would refuse (online, one that is the other machine's to decide) costs the guard nothing.
+    if (this.guard && amount > 0 && (!this.netAuthoritativeDamage || opts?.netApplied)) {
+      amount = this.guard(amount);
+      if (amount <= 0) return;
+    }
     const before = this.hp;
     super.takeDamage(amount > 0 ? Math.max(1, Math.round(amount * this.takenMult)) : amount, opts);
     const lost = before - this.hp;

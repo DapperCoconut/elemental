@@ -4,11 +4,13 @@ import { Ability, CastContext } from './Ability';
 /**
  * Justice — the element earned by putting corrupt Venom down.
  *
- * A two-stance element. On the ground you are a magistrate with a spear: you fence
+ * A two-stance element. On the ground you are a prosecutor with a spear: you fence
  * off ground with the Coliseum, you burn Willpower for Sheer Will, and you close the
- * match by weighing the enemy on the scales. In the air you are a Valkyrie: you hover
- * over your own walls, tear the arena apart with a grappling chain, and put the enemy
- * in a trance.
+ * match by taking the enemy to court. In the air you are a Valkyrie: you hover over
+ * your own walls, tear the arena apart with a grappling chain, and turn executioner.
+ *
+ * Hurting an enemy shakes evidence out of them (`data/Evidence.ts`). It weakens them
+ * while it hangs over their head, and both ultimates spend it.
  *
  * Willpower is the resource both stances share — Sheer Will drinks it fast, flight
  * drinks it slowly, and running dry drops you out of both.
@@ -24,7 +26,7 @@ import { Ability, CastContext } from './Ability';
 const justiceStab: Ability = {
   id: 'justice-stab',
   name: 'Spear Thrust',
-  description: '20 dmg stab in front of you, plus a 15 dmg spear thrown along the same line.',
+  description: '20 dmg stab in front of you, plus a 15 dmg spear thrown along the same line. Hurting enemies makes them drop evidence.',
   displayKey: 'Click',
   cooldown: 800,
   cast(ctx: CastContext) { ctx.justiceStab(ctx.targetX, ctx.targetY); },
@@ -59,8 +61,8 @@ const justiceFlight: Ability = {
 
 const justiceJudgementDay: Ability = {
   id: 'justice-judgement-day',
-  name: 'Judgement Day',
-  description: 'Weigh the enemy on the scales. The more damage they have done to you, the longer they spend in chains.',
+  name: 'Judge, Jury',
+  description: 'Take whoever has dropped evidence to court. Present up to 3 pieces: the more you show and the more hurt you are, the likelier the jury chains and cripples them.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 30000,
@@ -107,8 +109,8 @@ const justiceDescend: Ability = {
 
 const justiceSeraphim: Ability = {
   id: 'justice-seraphim',
-  name: "Seraphim's Gaze",
-  description: 'Take the centre of the arena and open every eye. The enemy walks toward you, entranced, for 10s.',
+  name: 'Executioner',
+  description: 'Become the red angel of death for 10s. Press Q again to burn evidence, up to 3 pieces: each makes you stronger and lasts 2s longer.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 34000,

@@ -7,7 +7,7 @@ import { QuantumAvatar } from './QuantumAvatar';
 
 type Owner = 'player' | 'npc';
 
-/** Which key the player last routed through: one of the five slots, or `'x6'` for the mastery's sixth key (SHIFT). */
+/** Which key the player last routed through: one of the five slots, or `'x6'` for the mastery's sixth key (C). */
 export type QuantumLiveSlot = QuantumSlot | 'x6';
 
 // ── Instability ──────────────────────────────────────────────────────────────
@@ -299,7 +299,7 @@ export class QuantumKit {
     if (at < 0) return;
     this.slotsUsed.add(via);
     // The slot is reported even when the element does not change — Fire on F and Fire's
-    // mastery ability on SHIFT are the same element reached two ways, and only the slot tells the
+    // mastery ability on C are the same element reached two ways, and only the slot tells the
     // arena which of the two the kit should see.
     this.api.setLiveSlot(via);
     if (want !== SPLICE_ID) this.lastLoadoutEl = want;

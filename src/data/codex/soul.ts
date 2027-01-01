@@ -307,7 +307,7 @@ const soul: ElementCodex = {
         + 'the same key is Soul Drain: a beam that takes hold of whatever is nearest your cursor for 5 '
         + 'seconds, hurting it and healing your Amalgams around it. Drain one of your own summons and its '
         + 'health comes to you. 12s cooldown.',
-      cast: 'SHIFT. The first cast destroys your nearest grave to wake the Alpha. Once the Alpha is killed the same key becomes Soul Drain, cast at the cursor.',
+      cast: 'C. The first cast destroys your nearest grave to wake the Alpha. Once the Alpha is killed the same key becomes Soul Drain, cast at the cursor.',
       effects: [
         { tag: 'summon', label: 'The Alpha', detail: '340 HP, moving at 85 px/s, hostile to you, with a boss bar across the top. It bites for 20.' },
         { tag: 'damage', label: 'Grave Leap', detail: 'Every 7s (4.8s enraged) it crouches for 0.75s over a cracked ring where it will land, then crashes down for 18 in 92px (22 enraged). It cannot be hit mid-air.' },

@@ -55,7 +55,7 @@ const still = () => sc((sc) => {
   sc.__input = sc.fateKit.handleInput.bind(sc.fateKit); sc.fateKit.handleInput = () => {};
 });
 
-/** A fresh match with these upgrades on, and mastery: Fateweaver on SHIFT. */
+/** A fresh match with these upgrades on, and mastery: Fateweaver on C. */
 const begin = async (ups = [], { mastery = false } = {}) => {
   await startMatch('fate', 'fire');
   await sc((sc, ups, mastery) => {
@@ -208,7 +208,7 @@ const PARTS = {
     await begin(['click', 'e', 'r', 'f', 'q'], { mastery: true });
     await K((sc) => { sc.fateKit.handleInput = sc.__input; }); await K((sc) => sc.fateKit.picker?.onPick(4)); await step(3);
     const tap = async (k, frames = 2) => { await page.keyboard.down(k); await step(frames); await page.keyboard.up(k); await step(2); };
-    await tap('Shift'); check('SHIFT puts the hood up', await K((sc) => sc.fateKit.weaver.isActive('player')));
+    await tap('c'); check('C puts the hood up', await K((sc) => sc.fateKit.weaver.isActive('player')));
     await K((sc) => sc.fateKit.weaver.picker?.onPick(0)); await step(5);
     check('the tray is renamed', await K((sc) => sc.abilityBars.filter((b) => ['fate-card-throw', 'fate-side-shuffle', 'fate-dice-of-doom', 'fate-clover-cleave', 'fate-all-in'].includes(b.abilityId)).map((b) => b.lbl.text.split('  ')[1]).join()), await K((sc) => sc.abilityBars.map((b) => b.abilityId + ':' + b.lbl?.text).join(' | ')));
     await tap('e'); check('E opens the draw', await K((sc) => sc.fateKit.weaver.choosing));
@@ -220,8 +220,8 @@ const PARTS = {
     await K((sc) => { for (const c of sc.fateKit.weaver.peek('player').deck) { c.mods = []; c.uses = 1; } });
     const c0 = await K((sc) => sc.fateKit.weaver.peek('player').hand.length); await page.mouse.move(900, 500); await page.mouse.down(); await step(3); await page.mouse.up(); await step(2);
     check('click plays a card', await K((sc) => sc.fateKit.weaver.peek('player').hand.length) < c0 + 1 && await K((sc) => sc.fateKit.weaver.peek('player').discard.length + sc.fateKit.weaver.peek('player').draw.length) > 0);
-    await tap('Shift');
-    check('SHIFT again takes it off', await K((sc) => !sc.fateKit.weaver.isActive('player')));
+    await tap('c');
+    check('C again takes it off', await K((sc) => !sc.fateKit.weaver.isActive('player')));
     await step(SECOND * 8); await tap('r', 60); check('base R loads the die', await K((sc) => sc.fateKit.playerDie?.face >= 1));
   },
   async bot() {

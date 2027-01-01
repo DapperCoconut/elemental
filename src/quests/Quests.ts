@@ -10,7 +10,7 @@ import { RECIPES } from '../data/Recipes';
 import { UNSTABLE_RECIPES } from '../data/UnstableRecipes';
 import { ALL_LINES, counterOf, FORBIDDEN_QUEST, GIVERS, getGiver, HARVEST_LEVEL, linesOf, questAt, SILENCE_WAVE, TRAPDOOR_QUEST } from './QuestData';
 import { harderTask, isCounted, taskGoal, taskText, vileReward } from './QuestText';
-import { bottleKey, POTIONS, SEASONAL } from '../potions/PotionDefs';
+import { bottleKey, COURT_BREWS, POTIONS, SEASONAL } from '../potions/PotionDefs';
 import { giveCrate, givePotion, takePotion } from '../potions/PotionSave';
 import type { ElementFilter, GiverId, JournalId, LineId, Quest, QuestBounty, QuestEvent, QuestReward, QuestTask } from './QuestTypes';
 
@@ -242,7 +242,7 @@ export function turnIn(id: LineId): Quest | null {
 }
 
 /** Any X-Potion but the ones got in one way only. */
-const randomX = (): string => { const all = POTIONS.filter((p) => p.xText && !['slayer', 'respite', 'blast', 'grow', ...SEASONAL].includes(p.id)); return bottleKey([all[Math.floor(Math.random() * all.length)].id], 'x'); };
+const randomX = (): string => { const all = POTIONS.filter((p) => p.xText && !['slayer', 'respite', 'blast', 'grow', ...SEASONAL, ...COURT_BREWS].includes(p.id)); return bottleKey([all[Math.floor(Math.random() * all.length)].id], 'x'); };
 
 function pay(r: QuestReward): void {
   for (const p of r.potions ?? []) givePotion(p);

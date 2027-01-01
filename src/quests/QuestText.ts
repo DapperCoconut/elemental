@@ -19,7 +19,7 @@ const as = (f: ElementFilter): string => (typeof f === 'string' ? AS[f] : list(f
 const modeWord = (d?: string): string => (d ? ` on ${cap(d)}` : '');
 
 const fishName = (id: string): string => FISH.find((x) => x.id === id)?.name ?? id;
-const HOMES: Record<string, string> = { any: 'common', ocean: 'sea', isle: 'isle', rare: 'rare' };
+const HOMES: Record<string, string> = { any: 'common', ocean: 'sea', isle: 'isle', rare: 'rare', court: 'court' };
 export const ANOMALY_NAMES: Record<AnomalyKind, string> = { split: 'Twin Rune', shift: 'Shifting Rune', snake: 'Serpent Rune', arena: 'Living Rune' };
 const ROCKS: Record<RockKind, [string, string]> = { gem: ['crystal', 'crystals'], rock: ['plain rock', 'plain rocks'], mimic: ['mimic', 'mimics'], elder: ['Elder Mimic', 'Elder Mimics'] };
 

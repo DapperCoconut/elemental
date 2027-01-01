@@ -5,16 +5,12 @@ import { PRICE } from './prices';
 /**
  * Chainbred — Bind's gene tree.
  *
- * Bind is cursed and lives off the dead: Chainbound Daggers thrown as fast as Click is held
- * (every 380ms), the Bind chain that leashes a foe or takes a lost soul, Blackened Eyes that show
- * the souls and shrink you to your inner one, Siphon to drink a soul (and wear the curse down),
- * and the Ritual that pays the old god in every soul on your chain. Three lines: **Dagger** (the
- * steel and the god it serves), **Tether** (the chain and the drinking — souls as currency) and
- * **Curse** (the body that carries it, and the eyes that see past it).
- *
- * Bind, Siphon and the Ritual are refused (stamp handed back, nothing paid) when there is nothing
- * to bind, no soul to drink or no soul to offer — so their genes only ever pay out on a real cast.
- * The dagger window is 0.35s, inside its own cooldown.
+ * Bind is cursed and ties everything to everything else: Chainbound Daggers thrown as fast as Click is held
+ * (every 380ms), Soul Link (E) that shares its hits with a soul, Chain Claw (R) to swing from and to trap with,
+ * Positional Bind (F) that drags a foe along with it, and Final Bind (Q) that hands them its wounds. Three lines:
+ * **Dagger** (the steel, the flog and the blood), **Tether** (the links) and **Curse** (the body that carries it,
+ * and the claw it hangs from). Soul Link and Final Bind are refused with nothing in reach, so their genes only pay
+ * out on a real cast. The dagger window is 0.35s, inside its own cooldown.
  */
 export const BIND_GENE_TREE: GeneTree = {
   element: 'bind',
@@ -36,12 +32,12 @@ export const BIND_GENE_TREE: GeneTree = {
     /** Tether root: something on the end of the chain, and your hands free for the rest. */
     gene({
       id: 'gene-bind-long-chain', name: 'Long Chain', tier: 0, col: 1,
-      text: 'Bind casts shave 200ms off every other cooldown',
+      text: 'Soul Link casts shave 200ms off every other cooldown',
       maxLevel: 4, cost: PRICE.root,
       grant: cast('e', (lv) => ({ refundOthers: flat(200)(lv) })),
       mastery: {
         name: 'Second Shackle', cost: PRICE.rootMastery,
-        text: 'Bind casts have a 15% chance to come straight back — a spare cuff on the ring',
+        text: 'Soul Link casts have a 15% chance to come straight back — a spare cuff on the ring',
         grant: onCast('e', { refundSelfChance: 0.15 }),
       },
     }),
@@ -59,22 +55,22 @@ export const BIND_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 1 ────────────────────────────────────────────────────────
-    /** Soul-Fed Steel: what you drink sharpens what you throw. */
+    /** Soul-Fed Steel: what you whip is ready for what you throw. */
     gene({
       id: 'gene-bind-soul-fed-steel', name: 'Soul-Fed Steel', tier: 1, col: 0, needs: ['gene-bind-whetted-links'],
-      text: 'Siphon casts make the foe take +4% damage for 3s',
+      text: 'Positional Bind casts make the foe take +4% damage for 3s',
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('f', (lv) => ({ damageMult: gain(0.04)(lv), ms: 3000 })),
       mastery: {
         name: 'Drink Deep', cost: PRICE.t1Mastery,
-        text: 'Siphon casts heal you 6 — the first swallow is always the sweetest',
+        text: 'Positional Bind casts heal you 6 — the first lash is always the sweetest',
         grant: onCast('f', { heal: 6 }),
       },
     }),
     /** Gaoler's Gait: the gaoler walks; the chained one follows. */
     gene({
       id: 'gene-bind-gaolers-gait', name: "Gaoler's Gait", tier: 1, col: 1, needs: ['gene-bind-long-chain'],
-      text: 'Bind casts make you 4% faster for 2s',
+      text: 'Soul Link casts make you 4% faster for 2s',
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('e', (lv) => ({ speedMult: gain(0.04)(lv), ms: 2000 })),
       mastery: {
@@ -83,15 +79,15 @@ export const BIND_GENE_TREE: GeneTree = {
         grant: behavior({ trigger: 'onHitDealt', chance: 0.1, cooldownSec: 5, action: 'slowEnemy', mult: 0.75, durationMs: 2000 }),
       },
     }),
-    /** Blackened Sight: shrunk to your inner soul, the outer one hardens around it. */
+    /** Blackened Sight: up on the claw, looking down on all of it. */
     gene({
       id: 'gene-bind-blackened-sight', name: 'Blackened Sight', tier: 1, col: 2, needs: ['gene-bind-calloused'],
-      text: 'Blackened Eyes casts give you 6 shield HP',
+      text: 'Chain Claw casts give you 6 shield HP',
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('r', (lv) => ({ shield: flat(6)(lv) })),
       mastery: {
         name: 'Inverted', cost: PRICE.t1Mastery,
-        text: 'Blackened Eyes casts make you 15% faster for its 8s — the world turned over runs downhill',
+        text: 'Chain Claw casts make you 15% faster for its 8s — the world hung upside down runs downhill',
         grant: onCast('r', { speedMult: 1.15, ms: 8000 }),
       },
     }),
@@ -109,10 +105,10 @@ export const BIND_GENE_TREE: GeneTree = {
         grant: effect({ critChance: 0.05 }),
       },
     }),
-    /** Tithe of Souls: every soul drunk pays a little toward everything else. */
+    /** Tithe of Souls: every lash laid pays a little toward everything else. */
     gene({
       id: 'gene-bind-tithe-of-souls', name: 'Tithe of Souls', tier: 2, col: 1, needs: ['gene-bind-gaolers-gait'],
-      text: 'Siphon casts shave 300ms off every other cooldown',
+      text: 'Positional Bind casts shave 300ms off every other cooldown',
       maxLevel: 4, cost: PRICE.t2,
       grant: cast('f', (lv) => ({ refundOthers: flat(300)(lv) })),
       mastery: {
@@ -135,23 +131,23 @@ export const BIND_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 3 ────────────────────────────────────────────────────────
-    /** Greedy God: the old god comes sooner for a regular. */
+    /** Greedy God: the old god lets go sooner for a regular. */
     gene({
       id: 'gene-bind-greedy-god', name: 'Greedy God', tier: 3, col: 0, needs: ['gene-bind-executioners-weight'],
-      text: '−5% Ritual (ultimate) cost',
+      text: '−5% Final Bind (ultimate) cost',
       maxLevel: 3, cost: PRICE.t3,
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Judgement', cost: PRICE.t3Mastery,
-        text: 'Ritual casts crack the runes outward as the god arrives: 26 to everything within 150px',
+        text: 'Final Bind casts crack the floor outward as the blood takes hold: 26 to everything within 150px',
         grant: onCast('q', { burst: { damage: 26, radius: 150 } }),
       },
     }),
-    /** Prophet's Mercy: crosses Dagger and Tether — a soul drunk is a wound closed. */
+    /** Prophet's Mercy: crosses Dagger and Tether — a lash laid is a wound closed. */
     gene({
       id: 'gene-bind-prophets-mercy', name: "Prophet's Mercy", tier: 3, col: 1,
       needs: ['gene-bind-tithe-of-souls', 'gene-bind-executioners-weight'],
-      text: 'Siphon casts heal you 2 HP',
+      text: 'Positional Bind casts heal you 2 HP',
       maxLevel: 4, cost: PRICE.cross,
       grant: cast('f', (lv) => ({ heal: flat(2)(lv) })),
       mastery: {
@@ -163,7 +159,7 @@ export const BIND_GENE_TREE: GeneTree = {
     /** Unbroken: while the god stands over you, nothing else gets close. */
     gene({
       id: 'gene-bind-unbroken', name: 'Unbroken', tier: 3, col: 2, needs: ['gene-bind-curse-worn'],
-      text: 'Ritual casts give you 10 shield HP',
+      text: 'Final Bind casts give you 10 shield HP',
       maxLevel: 3, cost: PRICE.t3,
       grant: cast('q', (lv) => ({ shield: flat(10)(lv) })),
       mastery: {

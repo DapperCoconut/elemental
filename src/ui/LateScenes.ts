@@ -18,7 +18,7 @@ export function gameReady(g: Phaser.Game): Promise<void> {
 
 /** Screens that read the isles' content (`IslesRegistry`). Online play is here so both machines enter a run at the same moment. */
 const ISLES = ['IslesSlotScene', 'IslesJoinScene', 'IsleWorldScene', 'ShipyardScene', 'OblivionScene', 'IslesResultScene', 'IslesGeneScene',
-  'IslesMapScene', 'IslesCutsceneScene', 'HubScene', 'OnlineLobbyScene'];
+  'IslesMapScene', 'IslesCutsceneScene', 'DigScene', 'HubScene', 'OnlineLobbyScene'];
 
 function needsIsles(key: string, data: object | undefined): boolean {
   const d = (data ?? {}) as { mode?: string; isles?: unknown; hub?: unknown; secret?: unknown; bossId?: string };

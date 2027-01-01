@@ -42,7 +42,7 @@ export default ({ step, sc, kit, shot, hp, begin, check }) => ({
   async laser() {
     await begin('laser', 'laser-trickshot');
     const t = await kit('laser', (sc, k) => { const h = sc.npc.hp; k.doRefraction('player', 600, 320); const hit = h - sc.npc.hp; const m = k.muzzle('player', 0.8); const tr = k.trace('player', m.x, m.y, 0.8, 'click'); k.fire('player', 0.8); return [hit, tr.segs.length, k.hitDamage('player', 'click', { f: sc.npc, refl: 5 })]; });
-    await step(3); await shot('laser-trickshot-bank'); check('4 straight, five walls, 40 off the fifth', t.join() === '4,6,40', t);
+    await step(3); await shot('laser-trickshot-bank'); check('4 straight and more on each way back, five walls, 40 off the fifth', t.join() === '92,6,40', t);
     await begin('laser', 'laser-lattice');
     const l0 = await hp(); const n = await kit('laser', (sc, k) => { for (let i = 0; i < 3; i++) k.doField('player', 580 + i * 20, 320); return k.fields.length; }); await step(36); await shot('laser-lattice-fields'); check('two fields, 4 a tick each', n === 2 && l0 - await hp() === 8, [n, l0 - await hp()]);
     await begin('laser', 'laser-dragnet');

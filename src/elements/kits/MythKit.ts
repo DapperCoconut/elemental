@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { Infusable } from '../../combat/Infusables';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { Ability, CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
@@ -7,12 +8,14 @@ import { Sfx } from '../../audio';
 import { FONT_UI } from '../../ui/Theme';
 import { BanterLine, BanterSet, banterFor } from '../../data/MythBanter';
 import {
-  GunKind, MYTH, MythAvatar, MythColorFn, MythFx, beast as paintBeast, beyonder, bubble as paintBubble, cloud as paintCloud,
-  crowdFigure, jitter, pinpricks, portal as paintPortal, redBlast, buttImpact, spentGrenade, stunCrown, rift as paintRift, shard as paintShard, spear, star, starMace, voidDisc,
-  whip as paintWhip, lastStandAura, mythRealm, realmBolt, realmBrute, realmCaptive, realmLancer, realmSpearman, realmStalker,
+  GunKind, MYTH, MythAvatar, MythColorFn, MythFx, bubble as paintBubble, cloud as paintCloud,
+  jitter, pinpricks, redBlast, buttImpact, spentGrenade, stunCrown, rift as paintRift, shard as paintShard, spear, star, voidDisc,
+  lastStandAura, mythRealm, realmBolt, realmBrute, realmCaptive, realmLancer, realmSpearman, realmStalker,
   trapPortal, wormDisc,
 } from './MythVisuals';
-import { MythView, ViewEntity } from './MythView';
+import { MythArms, SHATTER_DMG, STONE_HP, GAZE_R } from './MythArms';
+import { MythCrowd } from './MythCrowd';
+import { MythView, ViewBody, ViewEntity, ViewProp, ViewThreat, ViewTracer } from './MythView';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import { bfgBall, doomBanter, doomLine } from './skins/DoomFx';
 import { getEnhancement } from '../../data/Mastery';
@@ -33,43 +36,15 @@ const CHEER_SLEEP_MS = 5000;
 const BOO_SLEEP_MS = 6000;
 const JEER_MS = 4000;
 
-// ── Cosmic Whip (Click) ──────────────────────────────────────────────────────
-const WHIP_LEN = 180;
-const WHIP_HALF_W = 22;
-const WHIP_DAMAGE = 12;
-const TIP_LEN = 36;
-const TIP_DAMAGE = 24;
-const TIP_STUN_MS = 600;
-const WHIP_ANIM_MS = 280;
-const WHIP_PLUS_MS = 8000;
-const MACE_LIFE_MS = 3000;
-const MACE_ORBIT_R = 26;
-const MACE_DAMAGE = 6;
-const MACE_GATE_MS = 500;
-const MACE_SPIN = 4.5;
-
-// ── Truth Breaker (E) ────────────────────────────────────────────────────────
-const TRUTH_R = 150;
-const TRUTH_HALF = Math.PI / 4;
-const TRUTH_DAMAGE = 22;
-const TRUTH_WINDOW_MS = 3000;
-const TRUTH_DASH = 240;
-const TRUTH_DASH_MS = 220;
-const TRUTH_DASH_DAMAGE = 32;
-const TRUTH_DASH_HIT_R = 46;
-
-// ── Parry (R) ────────────────────────────────────────────────────────────────
-const PARRY_MS = 500;
-const PARRY_STUN_MS = 2000;
-const INDOMITABLE_MS = 8000;
-/** After a parry lands: how long a shard can still buy the riposte. */
-const RIPOSTE_WINDOW_MS = 3000;
-const RIPOSTE_DAMAGE = 35;
-/** R+ Outskilled: after a parry whiffs, how long a shard can still buy a second one. */
-const REPARRY_WINDOW_MS = 1500;
 /** The bot's cue: a foe this close, or a hostile shot this close and closing. */
 const PARRY_CUE_MELEE = 95;
 const PARRY_CUE_SHOT = 120;
+/** A cooldown this fresh cannot be bought back yet, so a double tap never burns a shard. */
+const ECHO_GAP_MS = 400;
+/** A tap of E still holds the blade up this long. */
+const GUARD_TAP_MS = 250;
+/** The three keys a shard can buy back. */
+const ECHO_IDS = ['myth-excalibur', 'myth-gorgon', 'myth-horus'];
 
 // ── Shop upgrades ────────────────────────────────────────────────────────────
 /** Click+ Unquenched: the bigger hand, and the crowd's frenzy. */
@@ -86,17 +61,6 @@ const RIFT_TOUCH = 16;
 const RIFT_BUFF_MS = 3000;
 const RIFT_RECHARGE_MS = 8000;
 const RIFT_SPEED = 1.3;
-/** F+ Beyonders: the rider on the beast, and its barrage after a recall. */
-const SPEAR_GAP_MS = 1200;
-const SPEAR_RANGE = 300;
-const SPEAR_SPEED = 620;
-const SPEAR_DAMAGE = 6;
-const SPEAR_LIFE_MS = 800;
-const BEYONDER_WAIT_MS = 8000;
-const BARRAGE_R = 130;
-const BARRAGE_MS = 3000;
-const BARRAGE_TICK_MS = 250;
-const BARRAGE_TICK_DAMAGE = 3;
 /** Q+ Slayer: the five shard acts inside Final Destiny. */
 const RAPID_MS = 5000;
 const BUTT_R = 78;
@@ -111,6 +75,9 @@ const REAIM_SPEED_MULT = 2;
 const BUTT_ANIM_MS = 420;
 const BUTT_FX_MS = 380;
 const BLAST_FPS_MS = 700;
+/** First person: how long a tracer hangs, and which cooldown each gun waits on. */
+const TRACER_MS = 200;
+const GUN_ABILITY: Record<GunKind, string> = { pistol: 'myth-pistol', shotgun: 'myth-shotgun', launcher: 'myth-grenades', rifle: 'myth-rifle', rocket: 'myth-rocket' };
 /** First-person mouse look: radians of yaw per pixel the mouse travels. */
 const LOOK_SENS = 0.0042;
 /** First-person mouse look: pixels the horizon moves per pixel of vertical mouse travel. */
@@ -121,22 +88,6 @@ const EDGE_K = 0.9;
 const TOAST_MS = 1400;
 /** Unlocked fallback: px/s the horizon moves with the cursor parked at the top or bottom edge. */
 const EDGE_PITCH_RATE = 420;
-
-// ── Beast of Myth (F) ────────────────────────────────────────────────────────
-const BEAST_DELAY_MS = 450;
-const BEAST_SPEED = 260;
-const BEAST_HEAD_R = 30;
-const BEAST_SEGMENTS = 9;
-const BEAST_SEG_GAP = 15;
-const BEAST_GRAB_R = 42;
-const BEAST_TICK_MS = 500;
-const BEAST_TICK_DAMAGE = 8;
-const BEAST_PORTAL_BACK = 70;
-const BEAST_FADE_MS = 420;
-const FLIP_MS = 520;
-const FLIP_SPEED = 1.2;
-const FLIP_SPEED_MS = 4000;
-const FLIP_GATE_MS = 900;
 
 // ── Final Destiny (Q) ────────────────────────────────────────────────────────
 const DESTINY_MS = 15000;
@@ -178,17 +129,6 @@ const CLOUD_MS = 5000;
 const FIGHTER_R = 20;
 
 // Focuses
-/** Morningstar: a mace that lands stays, for free. */
-const MORNINGSTAR_TIP = 30;
-const MORNINGSTAR_MACE_MS = 5000;
-/** Free ones only; a shard's maces are on top. */
-const MORNINGSTAR_MACE_CAP = 3;
-const MORNINGSTAR_TRUTH = 14;
-/** Duelist: a longer guard, a shard for every hit it catches. */
-const DUELIST_PARRY_MS = 800;
-const DUELIST_RIPOSTE = 50;
-const DUELIST_TIP = 16;
-const DUELIST_TIP_STUN_MS = 300;
 /** High Noon: more time behind the guns, and more out of each. */
 const NOON_MS = 22000;
 const NOON_VULN_MAX = 6;
@@ -235,10 +175,9 @@ const REALM_STATS: Record<RealmKind, { hp: number; speed: number; reach: number;
   spearman: { hp: 28, speed: 105, reach: 58, damage: 8, gapMs: 1000, r: 16 },
 };
 
-/** The ids the kit relays for presses that never touch a cooldown (and the parry landing). */
+/** The ids the kit relays for presses that never touch a cooldown. `myth-excal-end` carries its cuts as `:n`. */
 export const MYTH_NET_IDS = [
-  'myth-whip-plus', 'myth-truth-plus', 'myth-beast-recall',
-  'myth-parry-hit', 'myth-riposte', 'myth-reparry', 'myth-barrage',
+  'myth-echo', 'myth-excal-end', 'myth-gorgon-end', 'myth-stone', 'myth-stone-break',
   'myth-rapid', 'myth-butt', 'myth-regrenade', 'myth-rifle-refresh', 'myth-reaim',
 ] as const;
 
@@ -256,7 +195,7 @@ export interface MythArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get wKey(): Phaser.Input.Keyboard.Key;
   get aKey(): Phaser.Input.Keyboard.Key;
   get sKey(): Phaser.Input.Keyboard.Key;
@@ -266,6 +205,8 @@ export interface MythArenaApi {
   get width(): number;
   get height(): number;
   get bounds(): Phaser.Geom.Rectangle;
+  /** The arena's edge is its own plain border, not a place some mode has painted. */
+  get plainEdge(): boolean;
   get isOnline(): boolean;
   get isInvasion(): boolean;
   get playerAbilities(): Ability[];
@@ -289,37 +230,13 @@ export interface MythArenaApi {
   npcMasteryBindFor(slot: string): string | null;
   /** Credits the local player's mastery progress (the adapter only counts it while they are Myth). */
   recordMasteryStat(key: string, amount: number): void;
+  /** Lift every debuff off a body; answers how many there were. */
+  purgeDebuffs(f: Fighter): number;
+  /** Every solid thing on the field that is not a fighter, whoever made it. First person stands them up. */
+  fieldThings(): Infusable[];
 }
 
 interface Tally { at: number; amount: number }
-
-interface WhipSwing { x0: number; y0: number; x1: number; y1: number; start: number; seed: number }
-
-interface Mace {
-  owner: Owner;
-  cx: number; cy: number;
-  born: number; until: number;
-  seed: number;
-  hitAt: Map<Fighter, number>;
-  /** Morningstar: left by a landed mace, not a shard. */
-  free?: boolean;
-}
-
-interface Beast {
-  owner: Owner;
-  portalX: number; portalY: number;
-  ang: number;
-  x: number; y: number;
-  trail: { x: number; y: number }[];
-  born: number;
-  /** Set once the beast has cleared the portal and is on its way. */
-  moving: boolean;
-  returning: boolean;
-  grabbed: Map<Fighter, number>;
-  /** The moment it hit a wall or came home; it fades for `BEAST_FADE_MS` after. */
-  doneAt: number;
-  seed: number;
-}
 
 interface Bullet { owner: Owner; x: number; y: number; vx: number; vy: number; born: number; reg: RegisteredProjectile | null }
 interface Grenade { owner: Owner; x0: number; y0: number; tx: number; ty: number; start: number; until: number; salvo: number }
@@ -329,10 +246,6 @@ interface Cloud { owner: Owner; x: number; y: number; until: number; nextTickAt:
 interface CrowdStar { owner: Owner; x: number; y: number; vx: number; vy: number; born: number; seed: number }
 /** E+: a crack Excalibur left in the floor. */
 interface Rift { owner: Owner; x0: number; y0: number; x1: number; y1: number; readyAt: number; born: number; seed: number }
-/** F+: a spear the beyonder threw. */
-interface Spear { owner: Owner; x: number; y: number; vx: number; vy: number; born: number }
-/** F+: the beyonder's barrage — spears raining on one patch of floor. */
-interface Barrage { owner: Owner; x: number; y: number; born: number; until: number; nextTickAt: number; seed: number }
 /** Q+: a salvo's landing points, still smoking, for the red second blast. */
 interface SpentSalvo { points: { x: number; y: number }[]; until: number }
 
@@ -397,28 +310,10 @@ interface Side {
   lastRawTaken: number;
   cheerSleepUntil: number;
   booSleepUntil: number;
-  whip: WhipSwing | null;
-  whipPlusUntil: number;
-  truthWindowUntil: number;
-  dashUntil: number; dashVx: number; dashVy: number; dashX0: number; dashY0: number; dashHit: Set<Fighter>;
-  /** The parry window: the sword is out until this moment. 0 when it is not. */
-  parryUntil: number;
-  /** The absorber the parry replaced, and the one it installed (so it only restores its own). */
-  parryPrevAbsorber: ((amount: number) => boolean) | null;
-  parryAbsorber: ((amount: number) => boolean) | null;
-  parryRawAt: number;
-  /** A parry landed: the foe it caught, and how long a shard buys the riposte. */
-  parriedFoe: Fighter | null;
-  riposteUntil: number;
-  /** R+: a parry whiffed; a shard buys another until this moment. */
-  reparryUntil: number;
-  /** Immune to stuns and slows (the parry's 8s, a rift's 3s). `unstoppable` saved and restored. */
+  /** Immune to stuns and slows (a rift's 3s). `unstoppable` saved and restored. */
   indomitableUntil: number;
   indomLive: boolean;
   indomHadUnstoppable: boolean;
-  flipUntil: number;
-  flipSpeedUntil: number;
-  flipGateUntil: number;
   /** Who this side stunned, held still until the clock runs out. */
   stunHeld: Map<Fighter, number>;
   destinyUntil: number;
@@ -429,6 +324,8 @@ interface Side {
   bob: number;
   hurt: number;
   salvo: number;
+  /** The last time each key was pressed for real, so an echo cannot follow on its heels. */
+  castAt: Record<string, number>;
   /** Bot only: the next moment it may spend a shard. */
   nextRecastAt: number;
   // Click+ Unquenched
@@ -437,10 +334,6 @@ interface Side {
   nextThrowAt: number;
   // E+ World Shatter
   riftSpeedUntil: number;
-  // F+ Beyonders
-  nextSpearAt: number;
-  /** A recalled beast came home: its rider waits at the portal until `until` for a shard. */
-  beyonder: { x: number; y: number; until: number } | null;
   // Q+ Slayer
   rapidUntil: number;
   spent: SpentSalvo | null;
@@ -468,24 +361,17 @@ function makeSide(): Side {
   return {
     aimX: 0, aimY: 0, shards: 0, dealt: [], taken: [], lastRawTaken: NaN,
     cheerSleepUntil: 0, booSleepUntil: 0,
-    whip: null, whipPlusUntil: 0,
-    truthWindowUntil: 0, dashUntil: 0, dashVx: 0, dashVy: 0, dashX0: 0, dashY0: 0, dashHit: new Set(),
-    parryUntil: 0, parryPrevAbsorber: null, parryAbsorber: null, parryRawAt: 0,
-    parriedFoe: null, riposteUntil: 0, reparryUntil: 0,
     indomitableUntil: 0, indomLive: false, indomHadUnstoppable: false,
-    flipUntil: 0, flipSpeedUntil: 0, flipGateUntil: 0,
     stunHeld: new Map(),
     destinyUntil: 0, destinyLive: false, yaw: 0, gun: 'pistol', gunRecoil: 0, bob: 0, hurt: 0, salvo: 0,
-    nextRecastAt: 0,
+    castAt: {}, nextRecastAt: 0,
     lastCheerAt: -Infinity, frenzyUntil: 0, nextThrowAt: 0,
     riftSpeedUntil: 0,
-    nextSpearAt: 0, beyonder: null,
     rapidUntil: 0, spent: null, rifleChain: false, hitMark: 0, headMark: 0, pitch: 0, buttAt: -Infinity, blastAt: -Infinity,
     stand: 'armed', standUntil: 0, standDealt: 0, floored: false, wormLastAt: -Infinity,
   };
 }
 
-interface Spectator { x: number; y: number; s: number; seed: number; lit: boolean }
 
 interface Bubble { who: 'myth' | 'foe'; text: string; until: number }
 
@@ -498,45 +384,34 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
 }
 
 /**
- * Myth — the ultimate element. A test element, reachable only from a cheat-mode save for now.
+ * Myth: an amalgam of the world's legends. A test element, reachable only from a cheat-mode save for now.
  *
- * The kit is built around one resource and one rule. The resource is the **Echo Shard**: the
- * crowd ringing the arena throws one whenever a Myth deals 45 inside four seconds (and jeers
- * them, 10% more damage taken for 4s, when they *take* 50 inside four). The rule is that every
- * ability has a second act that costs a shard: the whip's phantom maces (right-click), Truth
- * Breaker's true-damage dash (E again), the Parry's riposte (R again, after a parry lands) and the
- * beast's recall (F again) — each as many times as there are shards to spend. The ultimate is
- * Final Destiny: fifteen seconds in first person with five guns on the five keys, drawn by
- * `MythView` while the arena carries on in two dimensions underneath; the mouse is captured and
- * turns the camera, the crosshair pinned to the centre.
+ * Four of the five keys are legends carried in the hand (`MythArms`): Mjolnir on a boomerang loop,
+ * Excalibur held out as a wall and swung with what it blocked, the Gorgon's head, and the Eye of
+ * Horus. The fifth is Final Destiny: fifteen seconds in first person with five guns on the five keys,
+ * drawn by `MythView` while the arena carries on in two dimensions underneath.
  *
- * The five shop upgrades (2026-10-17) each add more to spend shards on: Unquenched (a hand of
- * five and a crowd that throws stars in a frenzy), World Shatter (rifts in the floor that grant
- * speed and Indomitable, mended by any shard), Outskilled (a shard re-parries a whiff), Beyonders
- * (a spear-throwing rider on the beast, and a barrage after a recall) and Slayer (a second act on
- * each of the five guns).
+ * Round it all is the **crowd**: deal 45 inside four seconds and it throws an **Echo Shard** (take 50
+ * and it jeers, 10% more damage taken for 4s). A shard buys back whichever of E, R and F is pressed
+ * while still on cooldown, and with Slayer it buys each gun's second act in first person.
  *
- * Both sides are mirrored — the bot has a crowd, shards and guns too, and spends its shards
- * itself (`updateBotRecasts`), since a recast is a press that never touches a cooldown and so
- * never reaches `castAbility`. Every `cast` in `myth.ts` is a one-line delegate into the `do*`
- * methods here; every opportunity the bot acts on is published through the readers at the bottom.
+ * Both sides are mirrored. A press that never touches a cooldown (an echo, putting the Gorgon's head away,
+ * letting go of Excalibur) never reaches `castAbility`, so `updateBotRecasts` makes those for the bot, and
+ * `replayNet` for an online opponent.
  *
  * Myth also talks: three exchanges a match, written per opponent in `MythBanter.ts`, as speech
  * bubbles over the two heads.
  */
 export class MythKit {
-  private api: MythArenaApi;
+  readonly api: MythArenaApi;
+  private readonly arms = new MythArms(this);
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
-  private maces: Mace[] = [];
-  private beasts: Beast[] = [];
   private bullets: Bullet[] = [];
   private grenades: Grenade[] = [];
   private rockets: Rocket[] = [];
   private clouds: Cloud[] = [];
   private crowdStars: CrowdStar[] = [];
   private rifts: Rift[] = [];
-  private spears: Spear[] = [];
-  private barrages: Barrage[] = [];
   /** Mastery: wormholes in flight or standing red, and the captives they hold. */
   private worms: Worm[] = [];
   private traps: Trap[] = [];
@@ -553,6 +428,25 @@ export class MythKit {
   private fpsBursts: { kind: 'butt' | 'blast'; x: number; y: number; at: number; t: Fighter | null; r?: number }[] = [];
   /** First person: the last thing the kit said to the player, shown in the frame (world text is under it). */
   private fpsToast: { text: string; color: number; at: number } | null = null;
+  /** First person: the player's own muzzle and tracer art, which the frame redraws from the gun and so leaves out of its picture. */
+  private ownShotsFx = new Set<Phaser.GameObjects.GameObject>();
+  private gunFx: MythFx;
+  private tracers: { x: number; y: number; at: number; wide: number }[] = [];
+  private shotTrail = new Map<RegisteredProjectile, { x: number; y: number }>();
+  private hurtFrom = 0;
+  /**
+   * The things on the field, looked up again every few frames; where they are is read live. Kept in a
+   * closure on purpose: the search walks every kit's fields, and would find its own last answer here.
+   */
+  private things = ((): (() => Infusable[]) => {
+    let list: Infusable[] = [], wait = 0;
+    return () => {
+      if (--wait > 0) return list;
+      wait = 6;
+      list = this.api.fieldThings().filter((q) => !q.flat && q.r < 60 && !/^(projectile|shield|myth\.(bullets|grenades|rockets|crowdStars))$/.test(q.name));
+      return list;
+    };
+  })();
   private lookListener: ((e: MouseEvent) => void) | null = null;
   private pointerWasDown = false;
   private rightWasDown = false;
@@ -560,7 +454,6 @@ export class MythKit {
   private matchT = 0;
   private cheerUntil = 0;
   private booUntil = 0;
-  private spectators: Spectator[] = [];
 
   private pcol: MythColorFn;
   private ncol: MythColorFn;
@@ -568,7 +461,8 @@ export class MythKit {
   private nfx: MythFx;
   private playerAvatar: MythAvatar | null = null;
   private npcAvatar: MythAvatar | null = null;
-  private crowdGfx: Phaser.GameObjects.Graphics | null = null;
+  /** Named as an effect so Blast Infuse and first person do not count the audience as things on the field. */
+  private crowdFx: MythCrowd | null = null;
   private groundGfx: Phaser.GameObjects.Graphics | null = null;
   private airGfx: Phaser.GameObjects.Graphics | null = null;
   private headGfx: Phaser.GameObjects.Graphics | null = null;
@@ -589,6 +483,8 @@ export class MythKit {
     this.ncol = (base) => api.mythColor('npc', base);
     this.pfx = new MythFx(api.scene, this.pcol);
     this.nfx = new MythFx(api.scene, this.ncol);
+    this.gunFx = new MythFx(api.scene, this.pcol).setSink((o) => { this.ownShotsFx.add(o); o.once('destroy', () => this.ownShotsFx.delete(o)); });
+    this.arms.hook();
     // A match can end mid-Destiny; the cursor must never stay captured on the next screen.
     api.scene.events.on('shutdown', () => this.stopLook());
   }
@@ -636,33 +532,33 @@ export class MythKit {
 
   // ── Small helpers ──────────────────────────────────────────────────────────
 
-  private get now(): number { return this.api.scene.time.now; }
-  private side(owner: Owner): Side { return this.sides[owner]; }
-  private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
-  private fx(owner: Owner): MythFx { return owner === 'player' ? this.pfx : this.nfx; }
-  private col(owner: Owner): MythColorFn { return owner === 'player' ? this.pcol : this.ncol; }
-  private avatar(owner: Owner): MythAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
+  get now(): number { return this.api.scene.time.now; }
+  side(owner: Owner): Side { return this.sides[owner]; }
+  fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
+  fx(owner: Owner): MythFx { return owner === 'player' ? this.pfx : this.nfx; }
+  col(owner: Owner): MythColorFn { return owner === 'player' ? this.pcol : this.ncol; }
+  avatar(owner: Owner): MythAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   is(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === 'myth' : this.api.npcElementId === 'myth';
   }
-  private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
+  alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
   private hex(color: number): string { return `#${color.toString(16).padStart(6, '0')}`; }
-  private body(f: Fighter): Phaser.Physics.Arcade.Body { return f.body as Phaser.Physics.Arcade.Body; }
+  body(f: Fighter): Phaser.Physics.Arcade.Body { return f.body as Phaser.Physics.Arcade.Body; }
   /** Online: the npc is the opponent's replica. Its control effects on us arrive by relay, not from here. */
-  private isReplica(owner: Owner): boolean { return owner === 'npc' && this.api.isOnline; }
+  isReplica(owner: Owner): boolean { return owner === 'npc' && this.api.isOnline; }
 
-  private foes(owner: Owner): Fighter[] {
+  foes(owner: Owner): Fighter[] {
     const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
     return list.filter((f) => this.alive(f));
   }
 
-  private ownerOf(f: Fighter): Owner | null {
+  ownerOf(f: Fighter): Owner | null {
     if (f === this.api.player) return 'player';
     if (f === this.api.npc) return 'npc';
     return null;
   }
 
-  private refund(f: Fighter | null, abilityId: string): void {
+  refund(f: Fighter | null, abilityId: string): void {
     if (f?.active) f.resetCooldown(abilityId);
   }
 
@@ -690,26 +586,30 @@ export class MythKit {
 
   private doom(owner: Owner): boolean { return this.api.skinId(owner) === 'doom'; }
 
+  /** Where a hit just came from: the shot that is touching, or the nearest foe. */
+  private noteHurt(): void {
+    const p = this.api.player, q = this.nearestShot('player', 70) ?? this.nearestFoe('player', p.x, p.y);
+    if (q) this.hurtFrom = Math.atan2(q.y - p.y, q.x - p.x);
+  }
+
+  /** The player is looking through their own eyes: what the frame draws itself stays off the field. */
+  inView(): boolean { return !!this.view?.isOpen(); }
+
   /** First person covers the world, so what the kit says to the player is printed in the frame. */
   private toast(t: string, color: number): void {
     if (this.sides.player.destinyLive) this.fpsToast = { text: t, color, at: this.now };
   }
 
-  private shake(ms: number, k: number): void { this.api.scene.cameras.main.shake(ms, k); }
+  shake(ms: number, k: number): void { this.api.scene.cameras.main.shake(ms, k); }
 
   /** A shop upgrade, only while that side really is Myth. */
-  private up(owner: Owner, slot: string): boolean {
+  up(owner: Owner, slot: string): boolean {
     return this.is(owner) && this.api.hasUpgrade(owner, slot);
   }
 
-  private focus(owner: Owner, name: 'morningstar' | 'duelist' | 'highnoon'): boolean {
+  focus(owner: Owner, name: 'morningstar' | 'duelist' | 'highnoon'): boolean {
     return this.is(owner) && this.api.hasFocus(owner, `myth-${name}`);
   }
-  private tipDamage(owner: Owner): number {
-    return this.focus(owner, 'morningstar') ? MORNINGSTAR_TIP : this.focus(owner, 'duelist') ? DUELIST_TIP : TIP_DAMAGE;
-  }
-  private parryMs(owner: Owner): number { return this.focus(owner, 'duelist') ? DUELIST_PARRY_MS : PARRY_MS; }
-  private riposteDamage(owner: Owner): number { return this.focus(owner, 'duelist') ? DUELIST_RIPOSTE : RIPOSTE_DAMAGE; }
   private headshotMult(owner: Owner): number { return this.focus(owner, 'highnoon') ? NOON_HEADSHOT : HEADSHOT_MULT; }
 
   /** Click+ Unquenched holds five. */
@@ -721,7 +621,7 @@ export class MythKit {
    * The one place this kit lands damage. Tallies it for the crowd — except the crowd's own
    * stars (`noTally`), which would otherwise feed the frenzy that throws them.
    */
-  private hit(owner: Owner, t: Fighter, dmg: number, o: { trueDamage?: boolean; aoe?: boolean; noTally?: boolean; dot?: boolean } = {}): void {
+  hit(owner: Owner, t: Fighter, dmg: number, o: { trueDamage?: boolean; aoe?: boolean; noTally?: boolean; dot?: boolean } = {}): void {
     if (!this.alive(t) || dmg <= 0) return;
     t.takeDamage(Math.round(dmg), { pierce: o.trueDamage, trueDamage: o.trueDamage, aoe: o.aoe, dot: o.dot });
     if (!o.noTally) this.tally(owner, dmg);
@@ -737,7 +637,7 @@ export class MythKit {
   }
 
   /** A stun this kit owns. Skipped for a replica's effects on us — the relay carries them. */
-  private stun(owner: Owner, t: Fighter, ms: number): void {
+  stun(owner: Owner, t: Fighter, ms: number): void {
     if (!this.alive(t) || t.unstoppable) return;
     if (this.isReplica(owner) && t === this.api.player) return;
     const wall = Date.now() + ms;
@@ -767,7 +667,7 @@ export class MythKit {
   }
 
   /** The nearest living foe to a point, or null. */
-  private nearestFoe(owner: Owner, x: number, y: number, maxD = Infinity): Fighter | null {
+  nearestFoe(owner: Owner, x: number, y: number, maxD = Infinity): Fighter | null {
     let best: Fighter | null = null;
     let bestD = maxD;
     for (const t of this.foes(owner)) {
@@ -777,8 +677,49 @@ export class MythKit {
     return best;
   }
 
-  private relay(owner: Owner, id: string): void {
+  relay(owner: Owner, id: string): void {
     if (owner === 'player') this.api.broadcastMasteryCast(id);
+  }
+
+  aimAt(owner: Owner, tx: number, ty: number): void { const s = this.side(owner); s.aimX = tx; s.aimY = ty; }
+
+  /** Which way that side faces: the cursor, an online opponent's own facing, or a bot's target. */
+  aimAngle(owner: Owner): number {
+    const s = this.side(owner), f = this.fighter(owner);
+    if (s.destinyLive) return s.yaw;
+    if (owner === 'npc') {
+      if (this.api.isOnline) return f.facingAngle;
+      const t = this.foes('npc')[0];
+      if (t) return Math.atan2(t.y - f.y, t.x - f.x);
+    }
+    return Math.atan2(s.aimY - f.y, s.aimX - f.x);
+  }
+
+  /** The nearest shot aimed against this side within `r` of it: the shared group, then other kits' own. */
+  nearestShot(owner: Owner, r: number): { x: number; y: number } | null {
+    const f = this.fighter(owner);
+    let best: { x: number; y: number } | null = null, bestD = r;
+    for (const child of this.api.projectiles.getChildren()) {
+      const pr = child as Phaser.Physics.Arcade.Image & { isFromPlayer?: boolean };
+      if (!pr.active || (owner === 'npc' ? !pr.isFromPlayer : pr.isFromPlayer)) continue;
+      const d = Math.hypot(pr.x - f.x, pr.y - f.y);
+      if (d < bestD) { best = pr; bestD = d; }
+    }
+    const reg = this.api.projectileRegistry.nearest(owner === 'player' ? 'npc' : 'player', f.x, f.y, bestD);
+    return reg ? { x: reg.getX(), y: reg.getY() } : best;
+  }
+
+  giveShard(owner: Owner): void { const s = this.side(owner); s.shards = Math.min(this.shardMax(owner), s.shards + 1); }
+
+  /** A shard for a key still on cooldown: it is ready again at once. False when there is nothing to buy back. */
+  private echo(owner: Owner, id: string): boolean {
+    const f = this.fighter(owner), s = this.side(owner);
+    if (s.shards <= 0 || f.getCooldownRatio(id) >= 1 || this.now - (s.castAt[id] ?? -Infinity) < ECHO_GAP_MS) return false;
+    if (!this.spend(owner)) return false;
+    this.relay(owner, 'myth-echo');
+    f.resetCooldown(id);
+    this.fx(owner).ring(f.x, f.y, 10, 40, 320, MYTH.shard, 2.5, 10);
+    return true;
   }
 
   /** The target's vulnerability from pistol stacks, 0–0.2. */
@@ -795,9 +736,10 @@ export class MythKit {
     this.stopLook();
     for (const b of this.bullets) if (b.reg) this.api.projectileRegistry.remove(b.reg);
     for (const r of this.rockets) if (r.reg) this.api.projectileRegistry.remove(r.reg);
-    this.maces = []; this.beasts = []; this.bullets = []; this.grenades = []; this.rockets = []; this.clouds = [];
-    this.crowdStars = []; this.rifts = []; this.spears = []; this.barrages = []; this.frenzyUntil = 0;
-    this.fpsBursts = [];
+    this.arms.reset();
+    this.bullets = []; this.grenades = []; this.rockets = []; this.clouds = [];
+    this.crowdStars = []; this.rifts = []; this.frenzyUntil = 0;
+    this.fpsBursts = []; this.tracers = []; this.shotTrail.clear(); this.ownShotsFx.clear();
     // Captives belong to bodies rebuilt per match: forget them, never write back onto them.
     this.worms = []; this.traps = [];
     this.realmGfx?.destroy(); this.realmGfx = null;
@@ -806,10 +748,9 @@ export class MythKit {
     this.rageGfx?.destroy(); this.rageGfx = null;
     this.pointerWasDown = false; this.rightWasDown = false;
     this.vizT = 0; this.matchT = 0; this.cheerUntil = 0; this.booUntil = 0;
-    this.spectators = [];
     this.playerAvatar?.destroy(); this.playerAvatar = null;
     this.npcAvatar?.destroy(); this.npcAvatar = null;
-    this.crowdGfx?.destroy(); this.crowdGfx = null;
+    this.crowdFx?.destroy(); this.crowdFx = null;
     this.groundGfx?.destroy(); this.groundGfx = null;
     this.airGfx?.destroy(); this.airGfx = null;
     this.headGfx?.destroy(); this.headGfx = null;
@@ -868,28 +809,23 @@ export class MythKit {
     s.aimX = mouseX;
     s.aimY = mouseY;
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    // Held: the whip lashes every time it is off cooldown.
-    if (down) p.castAbility('myth-whip', ctx);
-    if (rightClicked) this.doWhipPlus('player');
-    if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) {
-      // A press inside the window with a shard is the dash; otherwise the slash (or nothing).
-      if (this.now < s.truthWindowUntil && s.shards > 0) this.doTruthPlus('player', mouseX, mouseY);
-      else p.castAbility('myth-truth', ctx);
+    // Mastery: C throws the portal.
+    if (this.hasWormhole('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.doWormhole('player', mouseX, mouseY);
+    /** Ready, it casts; on cooldown with a shard in hand, it is bought back and cast again. */
+    const press = (id: string): void => {
+      if (p.getCooldownRatio(id) < 1) this.echo('player', id);
+      if (p.castAbility(id, ctx)) s.castAt[id] = this.now;
+    };
+    if (Phaser.Input.Keyboard.JustDown(this.api.eKey) && !this.arms.guarding('player')) press('myth-excalibur');
+    if (this.arms.guarding('player')) {
+      if (!this.api.eKey.isDown && this.arms.guardAge('player') >= GUARD_TAP_MS) this.arms.release('player');
+      // Both hands are on the blade.
+      return;
     }
-    // Mastery: SHIFT throws the portal.
-    if (this.hasWormhole('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.doWormhole('player', mouseX, mouseY);
-    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
-      // After a parry lands: the riposte. After one whiffs (R+): another parry. Else the parry.
-      if (this.riposteReady('player') && s.shards > 0) this.doRiposte('player');
-      else if (this.reparryReady('player') && s.shards > 0) this.doReparry('player');
-      else p.castAbility('myth-determination', ctx);
-    }
-    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
-      const b = this.beastOf('player');
-      if (b && !b.returning && s.shards > 0) this.doBeastRecall('player');
-      else if (this.beyonderReady('player') && s.shards > 0) this.doBarrage('player', mouseX, mouseY);
-      else p.castAbility('myth-beast', ctx);
-    }
+    // Held: thrown again each time it is back in the hand.
+    if (down && !this.arms.hammerOut('player')) p.castAbility('myth-mjolnir', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey) && !this.arms.lower('player')) press('myth-gorgon');
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) press('myth-horus');
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('myth-destiny', ctx);
   }
 
@@ -924,107 +860,15 @@ export class MythKit {
     return { vx: (ca * fwd - sa * strafe) * speed, vy: (sa * fwd + ca * strafe) * speed };
   }
 
-  // ── Click — Cosmic Whip ────────────────────────────────────────────────────
+  // ── The four legends (`MythArms`) ──────────────────────────────────────────
 
-  doWhip(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) { this.refund(f, 'myth-whip'); return; }
-    const s = this.side(owner);
-    if (s.destinyLive) { this.refund(f, 'myth-whip'); return; }
-    s.aimX = tx; s.aimY = ty;
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    const x0 = f.x + Math.cos(ang) * 14;
-    const y0 = f.y + Math.sin(ang) * 14;
-    const x1 = x0 + Math.cos(ang) * WHIP_LEN;
-    const y1 = y0 + Math.sin(ang) * WHIP_LEN;
-    s.whip = { x0, y0, x1, y1, start: this.now, seed: Math.random() * 999 };
-    this.avatar(owner)?.play('sweep', ang, WHIP_ANIM_MS);
-
-    let tipLanded = false;
-    for (const t of this.foes(owner)) {
-      const r = FIGHTER_R * (t.sizeMult || 1);
-      const { d } = segDist(t.x, t.y, x0, y0, x1, y1);
-      if (d > WHIP_HALF_W + r) continue;
-      const tipD = Math.hypot(t.x - x1, t.y - y1);
-      if (tipD <= TIP_LEN / 2 + r) {
-        this.hit(owner, t, this.tipDamage(owner));
-        this.stun(owner, t, this.focus(owner, 'duelist') ? DUELIST_TIP_STUN_MS : TIP_STUN_MS);
-        this.fx(owner).tipHit(t.x, t.y);
-        this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.mace));
-        this.text(owner, t.x, t.y - 40, 'STAR MACE', MYTH.gold);
-        tipLanded = true;
-      } else {
-        this.hit(owner, t, WHIP_DAMAGE);
-        this.fx(owner).graze(t.x, t.y);
-      }
-    }
-    if (tipLanded) { Sfx.playAt('hit-heavy', x1, { rate: 1.2, volume: 0.6 }); this.shake(90, 0.003); }
-    const morningstar = this.focus(owner, 'morningstar');
-    const paid = this.now < s.whipPlusUntil;
-    if (paid || (morningstar && tipLanded)) {
-      if (!paid) {
-        const free = this.maces.filter((m) => m.owner === owner && m.free);
-        if (free.length >= MORNINGSTAR_MACE_CAP) this.maces.splice(this.maces.indexOf(free[0]), 1);
-      }
-      this.maces.push({
-        owner, cx: x1, cy: y1, born: this.now, until: this.now + (morningstar ? MORNINGSTAR_MACE_MS : MACE_LIFE_MS),
-        seed: Math.random() * 999, hitAt: new Map(), free: !paid,
-      });
-    }
-  }
-
-  /** Right-click: a shard for eight seconds of phantom maces. */
-  doWhipPlus(owner: Owner): void {
-    const f = this.fighter(owner);
-    const s = this.side(owner);
-    if (!this.alive(f) || s.destinyLive) return;
-    if (this.now < s.whipPlusUntil) { this.deny(owner, null, 'ALREADY ENHANCED'); return; }
-    if (!this.spend(owner)) return;
-    s.whipPlusUntil = this.now + WHIP_PLUS_MS;
-    this.relay(owner, 'myth-whip-plus');
-    this.fx(owner).ring(f.x, f.y, 10, 44, 420, MYTH.mace, 2.5, 10);
-    this.text(owner, f.x, f.y - 50, 'PHANTOM MACES', MYTH.mace);
-    Sfx.playAt('sparkle', f.x, { rate: 0.9, volume: 0.6 });
-  }
-
-  // ── E — Truth Breaker ──────────────────────────────────────────────────────
-
-  doTruth(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) { this.refund(f, 'myth-truth'); return; }
-    const s = this.side(owner);
-    if (s.destinyLive) { this.refund(f, 'myth-truth'); return; }
-    s.aimX = tx; s.aimY = ty;
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    const av = this.avatar(owner);
-    av?.setBlade(true);
-    av?.setEye(true);
-    av?.play('sweep', ang, 320);
-    this.api.scene.time.delayedCall(700, () => { if (this.now >= this.side(owner).dashUntil) { av?.setBlade(false); av?.setEye(this.masteryOn(owner)); } });
-    this.fx(owner).slash(f.x, f.y, ang, TRUTH_R, TRUTH_HALF);
-    this.shake(80, 0.0025);
-    let any = false;
-    for (const t of this.foes(owner)) {
-      const r = FIGHTER_R * (t.sizeMult || 1);
-      const d = Math.hypot(t.x - f.x, t.y - f.y);
-      if (d > TRUTH_R + r) continue;
-      const da = Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang);
-      if (Math.abs(da) > TRUTH_HALF + (r / Math.max(1, d))) continue;
-      this.hit(owner, t, this.focus(owner, 'morningstar') ? MORNINGSTAR_TRUTH : TRUTH_DAMAGE, { trueDamage: true });
-      this.excaliburStat(owner);
-      this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.gold));
-      if (!any) this.text(owner, t.x, t.y - 44, 'TRUE', MYTH.gold);
-      any = true;
-    }
-    s.truthWindowUntil = this.now + TRUTH_WINDOW_MS;
-    // E+ World Shatter: the cut goes on into the floor, straight down the middle of the arc.
-    if (this.up(owner, 'e')) {
-      this.addRift(owner, f.x + Math.cos(ang) * 36, f.y + Math.sin(ang) * 36, f.x + Math.cos(ang) * TRUTH_R, f.y + Math.sin(ang) * TRUTH_R);
-    }
-  }
+  doMjolnir(owner: Owner, tx: number, ty: number): void { this.arms.throwHammer(owner, tx, ty); }
+  doExcalibur(owner: Owner, tx: number, ty: number): void { this.arms.raise(owner, tx, ty); }
+  doGorgon(owner: Owner, tx: number, ty: number): void { this.arms.unveil(owner, tx, ty); }
+  doHorus(owner: Owner): void { this.arms.openEye(owner); }
 
   /** E+: a new rift, ready at once; the oldest of that side's goes when there are too many. */
-  private addRift(owner: Owner, x0: number, y0: number, x1: number, y1: number): void {
+  addRift(owner: Owner, x0: number, y0: number, x1: number, y1: number): void {
     const b = this.api.bounds;
     const cx = (v: number) => Phaser.Math.Clamp(v, b.x + 8, b.right - 8);
     const cy = (v: number) => Phaser.Math.Clamp(v, b.y + 8, b.bottom - 8);
@@ -1035,182 +879,12 @@ export class MythKit {
     Sfx.playAt('hit-heavy', (x0 + x1) / 2, { rate: 0.6, volume: 0.5 });
   }
 
-  /** E again inside the window: a shard for a true-damage dash. */
-  doTruthPlus(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    const s = this.side(owner);
-    if (!this.alive(f) || s.destinyLive) return;
-    if (this.now >= s.truthWindowUntil) return;
-    if (!this.spend(owner)) return;
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    s.dashUntil = this.now + TRUTH_DASH_MS;
-    s.dashVx = Math.cos(ang) * (TRUTH_DASH / (TRUTH_DASH_MS / 1000));
-    s.dashVy = Math.sin(ang) * (TRUTH_DASH / (TRUTH_DASH_MS / 1000));
-    s.dashX0 = f.x; s.dashY0 = f.y;
-    s.dashHit = new Set();
-    // The window stays open past the dash: a second shard is a second dash.
-    s.truthWindowUntil = this.now + TRUTH_DASH_MS + TRUTH_WINDOW_MS;
-    this.relay(owner, 'myth-truth-plus');
-    const av = this.avatar(owner);
-    av?.setBlade(true);
-    av?.setEye(true);
-    av?.play('dash', ang, TRUTH_DASH_MS + 100);
-    Sfx.playAt('slash', f.x, { rate: 0.8, volume: 0.8 });
-  }
-
-  // ── R — Parry ──────────────────────────────────────────────────────────────
-
-  doParry(owner: Owner): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) { this.refund(f, 'myth-determination'); return; }
-    const s = this.side(owner);
-    if (s.destinyLive) { this.refund(f, 'myth-determination'); return; }
-    this.openParry(owner);
-    this.text(owner, f.x, f.y - 50, 'PARRY', MYTH.gold);
-    Sfx.playAt('slash', f.x, { rate: 1.5, volume: 0.45 });
-  }
-
-  /**
-   * Hold the sword out for half a second. Anything that lands on the body in that time is
-   * turned aside (a `damageAbsorber` layered over whatever was there) and the parry resolves;
-   * a piercing hit skips absorbers, so the raw-damage tally catches that one instead.
-   * A replica never resolves its own parry — the parrier's machine does, and relays it.
-   */
-  private openParry(owner: Owner): void {
-    const f = this.fighter(owner);
-    const s = this.side(owner);
-    this.closeParry(owner);
-    s.parryUntil = this.now + this.parryMs(owner);
-    s.parriedFoe = null;
-    s.riposteUntil = 0;
-    s.reparryUntil = 0;
-    s.parryRawAt = f.rawDamageTaken;
-    if (!this.isReplica(owner)) {
-      s.parryPrevAbsorber = f.damageAbsorber;
-      const prev = s.parryPrevAbsorber;
-      const mine = (amount: number): boolean => {
-        if (this.now < s.parryUntil) { this.landParry(owner); return true; }
-        return prev ? prev(amount) : false;
-      };
-      s.parryAbsorber = mine;
-      f.damageAbsorber = mine;
-    }
-    const av = this.avatar(owner);
-    av?.setBlade(true);
-    av?.setEye(true);
-    av?.setHold('brace');
-    av?.play('sweep', Math.atan2(s.aimY - f.y, s.aimX - f.x), 200);
-  }
-
-  /** Take the parry's absorber back off, if it is still the one on the body. */
-  private closeParry(owner: Owner): void {
-    const s = this.side(owner);
-    const f = this.fighter(owner);
-    if (s.parryAbsorber && f && f.damageAbsorber === s.parryAbsorber) f.damageAbsorber = s.parryPrevAbsorber;
-    s.parryAbsorber = null;
-    s.parryPrevAbsorber = null;
-    s.parryUntil = 0;
-    if (!s.destinyLive) {
-      const av = this.avatar(owner);
-      av?.setHold(null);
-      if (this.now >= s.dashUntil) { av?.setBlade(false); av?.setEye(this.masteryOn(owner)); }
-    }
-  }
-
-  /**
-   * The parry caught something. There is no attacker on a hit, so the foe it turns on is the
-   * nearest one — in a duel that is always the opponent. Stunned 2s; 8s Indomitable for us.
-   */
-  private landParry(owner: Owner, foe?: Fighter | null): void {
-    const s = this.side(owner);
-    const f = this.fighter(owner);
-    if (s.parryUntil <= 0 || !this.alive(f)) return;
-    this.closeParry(owner);
-    const t = foe !== undefined ? foe : this.nearestFoe(owner, f.x, f.y);
-    if (t) this.stun(owner, t, PARRY_STUN_MS);
-    s.parriedFoe = t;
-    s.riposteUntil = this.now + RIPOSTE_WINDOW_MS;
-    s.indomitableUntil = Math.max(s.indomitableUntil, this.now + INDOMITABLE_MS);
-    if (this.focus(owner, 'duelist')) s.shards = Math.min(this.shardMax(owner), s.shards + 1);
-    this.relay(owner, 'myth-parry-hit');
-    if (owner === 'player') this.api.recordMasteryStat('parries', 1);
-    const fx = this.fx(owner);
-    fx.ring(f.x, f.y, 10, 64, 420, MYTH.gold, 4, 10);
-    fx.starSpray(f.x, f.y, 12, 52, 520, 10, MYTH.gold);
-    fx.tipHit(f.x + Math.cos(Math.atan2(s.aimY - f.y, s.aimX - f.x)) * 24, f.y + Math.sin(Math.atan2(s.aimY - f.y, s.aimX - f.x)) * 24);
-    if (t) {
-      fx.ring(t.x, t.y, 8, 40, 380, MYTH.red, 3, 10);
-      this.text(owner, t.x, t.y - 44, 'STUNNED', MYTH.red);
-    }
-    this.text(owner, f.x, f.y - 56, 'PARRIED!  INDOMITABLE', MYTH.gold);
-    this.avatar(owner)?.play('flex', undefined, 500);
-    Sfx.playAt('shield-block', f.x, { rate: 0.8, volume: 1 });
-    Sfx.playAt('hit-heavy', f.x, { rate: 1.4, volume: 0.6 });
-    this.shake(140, 0.005);
-  }
-
-  private riposteReady(owner: Owner): boolean {
-    const s = this.side(owner);
-    return this.now < s.riposteUntil && this.alive(s.parriedFoe);
-  }
-
-  private reparryReady(owner: Owner): boolean {
-    return this.up(owner, 'r') && this.now < this.side(owner).reparryUntil;
-  }
-
-  /** R again after a parry lands: a shard for one cut, 35 true, straight onto the foe it caught. */
-  doRiposte(owner: Owner): void {
-    const f = this.fighter(owner);
-    const s = this.side(owner);
-    const t = s.parriedFoe;
-    if (!this.alive(f) || !this.riposteReady(owner) || !this.alive(t)) return;
-    if (!this.spend(owner)) return;
-    s.riposteUntil = 0;
-    s.parriedFoe = null;
-    this.relay(owner, 'myth-riposte');
-    const ang = Math.atan2(t.y - f.y, t.x - f.x);
-    this.hit(owner, t, this.riposteDamage(owner), { trueDamage: true });
-    this.excaliburStat(owner);
-    const fx = this.fx(owner);
-    fx.dashTrail(f.x, f.y, t.x, t.y);
-    fx.slash(t.x, t.y, ang, 70, Math.PI / 3, 10);
-    this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.gold));
-    this.text(owner, t.x, t.y - 46, `RIPOSTE ${this.riposteDamage(owner)} TRUE`, MYTH.gold);
-    const av = this.avatar(owner);
-    av?.setBlade(true);
-    av?.play('sweep', ang, 300);
-    this.api.scene.time.delayedCall(500, () => { if (this.side(owner).parryUntil <= 0 && this.now >= this.side(owner).dashUntil) av?.setBlade(false); });
-    Sfx.playAt('slash', t.x, { rate: 0.7, volume: 1 });
-    this.shake(120, 0.005);
-  }
-
-  /** R+ Outskilled: R again after a whiff — a shard for another half second with the sword out. */
-  doReparry(owner: Owner): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f) || !this.reparryReady(owner) || this.side(owner).destinyLive) return;
-    if (!this.spend(owner)) return;
-    this.relay(owner, 'myth-reparry');
-    this.openParry(owner);
-    this.fx(owner).ring(f.x, f.y, 8, 40, 300, MYTH.haze, 2.5, 10);
-    this.text(owner, f.x, f.y - 50, 'OUTSKILLED — PARRY AGAIN', MYTH.haze);
-    Sfx.playAt('slash', f.x, { rate: 1.7, volume: 0.45 });
-  }
-
   /** Indomitable: `unstoppable` for as long as the clock runs, then whatever it was before. */
-  private updateParry(): void {
+  private updateIndomitable(): void {
     for (const owner of BOTH) {
       const s = this.side(owner);
       const f = this.fighter(owner);
       if (!f || !f.active) continue;
-      if (s.parryUntil > 0) {
-        // A pierce never asks an absorber; the raw tally still saw it.
-        if (!this.isReplica(owner) && f.rawDamageTaken > s.parryRawAt && this.now < s.parryUntil) this.landParry(owner);
-        else if (this.now >= s.parryUntil) {
-          this.closeParry(owner);
-          if (this.up(owner, 'r')) s.reparryUntil = this.now + REPARRY_WINDOW_MS;
-          if (this.alive(f)) this.text(owner, f.x, f.y - 50, this.up(owner, 'r') && s.shards > 0 ? 'MISSED — R + SHARD TO RE-PARRY' : 'MISSED', MYTH.haze);
-        }
-      }
       const want = this.now < s.indomitableUntil && this.alive(f);
       if (want && !s.indomLive) {
         s.indomLive = true;
@@ -1227,77 +901,6 @@ export class MythKit {
         f.unstoppable = true;
       }
     }
-  }
-
-  // ── F — Beast of Myth ──────────────────────────────────────────────────────
-
-  private beastOf(owner: Owner): Beast | null {
-    return this.beasts.find((b) => b.owner === owner && b.doneAt === 0) ?? null;
-  }
-
-  doBeast(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) { this.refund(f, 'myth-beast'); return; }
-    const s = this.side(owner);
-    if (s.destinyLive) { this.refund(f, 'myth-beast'); return; }
-    if (this.beastOf(owner)) { this.deny(owner, 'myth-beast', 'BEAST ALREADY LOOSE'); return; }
-    s.aimX = tx; s.aimY = ty;
-    s.beyonder = null;
-    s.nextSpearAt = this.now + BEAST_DELAY_MS + SPEAR_GAP_MS * 0.5;
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    const b = this.api.bounds;
-    const px = Phaser.Math.Clamp(f.x - Math.cos(ang) * BEAST_PORTAL_BACK, b.x + 20, b.right - 20);
-    const py = Phaser.Math.Clamp(f.y - Math.sin(ang) * BEAST_PORTAL_BACK, b.y + 20, b.bottom - 20);
-    this.beasts.push({
-      owner, portalX: px, portalY: py, ang, x: px, y: py, trail: [], born: this.now,
-      moving: false, returning: false, grabbed: new Map(), doneAt: 0, seed: Math.random() * 999,
-    });
-    this.avatar(owner)?.play('raise', ang + Math.PI, 500);
-    this.fx(owner).ring(px, py, 6, 50, 500, MYTH.iris, 3, 9);
-    this.fx(owner).starSpray(px, py, 10, 40, 600, 9, MYTH.starBlue);
-    Sfx.playAt('portal', px, { rate: 0.8, volume: 0.9 });
-    this.shake(300, 0.003);
-  }
-
-  /** F again while the beast is loose: a shard to call it home, catch and all. */
-  doBeastRecall(owner: Owner): void {
-    const f = this.fighter(owner);
-    const bst = this.beastOf(owner);
-    if (!this.alive(f) || !bst || bst.returning) return;
-    if (!this.spend(owner)) return;
-    bst.returning = true;
-    bst.moving = true;
-    bst.ang = Math.atan2(bst.portalY - bst.y, bst.portalX - bst.x);
-    this.relay(owner, 'myth-beast-recall');
-    this.fx(owner).ring(bst.x, bst.y, 10, 60, 420, MYTH.haze, 2.5, 10);
-    this.text(owner, bst.x, bst.y - 50, 'COME HOME', MYTH.haze);
-    Sfx.playAt('roar', bst.x, { rate: 0.75, volume: 0.9 });
-  }
-
-  private beyonderReady(owner: Owner): boolean {
-    const b = this.side(owner).beyonder;
-    return !!b && this.now < b.until && this.up(owner, 'f');
-  }
-
-  /**
-   * F+ Beyonders: F again once a recalled beast is home — a shard, and its rider looses a rain
-   * of spears on the foe nearest the aim: a 130px patch, 3 to everyone in it every 0.25s for 3s.
-   */
-  doBarrage(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    const s = this.side(owner);
-    const by = s.beyonder;
-    if (!this.alive(f) || !by || !this.beyonderReady(owner)) return;
-    if (!this.spend(owner)) return;
-    s.beyonder = null;
-    const t = this.nearestFoe(owner, tx, ty, 260) ?? this.nearestFoe(owner, f.x, f.y);
-    const x = t ? t.x : tx;
-    const y = t ? t.y : ty;
-    this.barrages.push({ owner, x, y, born: this.now, until: this.now + BARRAGE_MS, nextTickAt: this.now + 200, seed: Math.random() * 999 });
-    this.relay(owner, 'myth-barrage');
-    this.fx(owner).ring(by.x, by.y, 10, 50, 400, MYTH.red, 3, 10);
-    this.text(owner, x, y - 60, 'BARRAGE', MYTH.red);
-    Sfx.playAt('roar', by.x, { rate: 1.3, volume: 0.6 });
   }
 
   // ── Q — Final Destiny ──────────────────────────────────────────────────────
@@ -1321,11 +924,8 @@ export class MythKit {
     s.hitMark = 0;
     s.headMark = 0;
     s.pitch = 0;
-    // The beast, the window, the parry and the blade all step aside: five guns are the whole kit now.
-    s.truthWindowUntil = 0;
-    s.riposteUntil = 0;
-    s.reparryUntil = 0;
-    if (s.parryUntil > 0) this.closeParry(owner);
+    // Everything in the hands steps aside: five guns are the whole kit now.
+    this.arms.sheathe(owner);
     const av = this.avatar(owner);
     av?.setGun('pistol');
     av?.setHold('brace');
@@ -1362,6 +962,12 @@ export class MythKit {
     }
   }
 
+  private gunArt(owner: Owner): MythFx { return owner === 'player' ? this.gunFx : this.nfx; }
+  private trace(owner: Owner, wide: number, x0: number, y0: number, x1: number, y1: number): void {
+    this.gunArt(owner).tracer(x0, y0, x1, y1);
+    if (owner === 'player') this.tracers.push({ x: x1, y: y1, at: this.now, wide });
+  }
+
   private gunReady(owner: Owner, kind: GunKind, abilityId: string): Fighter | null {
     const f = this.fighter(owner);
     const s = this.side(owner);
@@ -1395,7 +1001,7 @@ export class MythKit {
     b.reg = reg;
     this.api.projectileRegistry.add(reg);
     this.bullets.push(b);
-    this.fx(owner).muzzle(f.x, f.y, ang, 8);
+    this.gunArt(owner).muzzle(f.x, f.y, ang, 8);
   }
 
   doShotgun(owner: Owner, tx: number, ty: number): void {
@@ -1417,7 +1023,7 @@ export class MythKit {
       }
       const ex = best ? f.x + (x1 - f.x) * bestK : x1;
       const ey = best ? f.y + (y1 - f.y) * bestK : y1;
-      fx.tracer(f.x + Math.cos(a) * 20, f.y + Math.sin(a) * 20, ex, ey);
+      this.trace(owner, 1.6, f.x + Math.cos(a) * 20, f.y + Math.sin(a) * 20, ex, ey);
       if (best) totals.set(best, (totals.get(best) ?? 0) + SHOT_DAMAGE * (1 + 2 * this.vulnOf(best)));
     }
     for (const [t, dmg] of totals) {
@@ -1426,7 +1032,7 @@ export class MythKit {
       this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.star));
       if (this.vulnOf(t) > 0) this.text(owner, t.x, t.y - 44, `VULNERABLE ×${(1 + 2 * this.vulnOf(t)).toFixed(2)}`, MYTH.red);
     }
-    fx.muzzle(f.x, f.y, ang, 16);
+    this.gunArt(owner).muzzle(f.x, f.y, ang, 16);
     this.shake(120, 0.004);
     Sfx.playAt('shotgun', f.x, { volume: 1 });
   }
@@ -1448,7 +1054,7 @@ export class MythKit {
     }
     // Q+ Slayer: where they will lie, smoking, for the red second blast.
     s.spent = { points, until: this.now + (GREN_COUNT - 1) * 60 + GREN_FLIGHT_MS + REGREN_WINDOW_MS };
-    this.fx(owner).muzzle(f.x, f.y, ang, 10);
+    this.gunArt(owner).muzzle(f.x, f.y, ang, 10);
     Sfx.playAt('grenade-throw', f.x, { volume: 0.9 });
   }
 
@@ -1488,8 +1094,8 @@ export class MythKit {
         s.rifleChain = false;
       }
     }
-    this.fx(owner).tracer(f.x + Math.cos(ang) * 24, f.y + Math.sin(ang) * 24, x1, y1);
-    this.fx(owner).muzzle(f.x, f.y, ang, 12);
+    this.trace(owner, 3.4, f.x + Math.cos(ang) * 24, f.y + Math.sin(ang) * 24, x1, y1);
+    this.gunArt(owner).muzzle(f.x, f.y, ang, 12);
     this.shake(100, 0.003);
     Sfx.playAt('air-snipe', f.x, { rate: 0.8, volume: 1 });
   }
@@ -1509,7 +1115,7 @@ export class MythKit {
     r.reg = reg;
     this.api.projectileRegistry.add(reg);
     this.rockets.push(r);
-    this.fx(owner).muzzle(f.x, f.y, ang, 18);
+    this.gunArt(owner).muzzle(f.x, f.y, ang, 18);
     this.shake(160, 0.004);
     Sfx.playAt('mortar-launch', f.x, { rate: 0.7, volume: 1 });
   }
@@ -1559,7 +1165,7 @@ export class MythKit {
     s.buttAt = this.now;
     this.relay(owner, 'myth-butt');
     const fx = this.fx(owner);
-    fx.slash(f.x, f.y, ang, BUTT_R, BUTT_HALF, 10);
+    fx.cut(f.x, f.y, ang, BUTT_R, 1, 0);
     let any = false;
     for (const t of this.foes(owner)) {
       const r = FIGHTER_R * (t.sizeMult || 1);
@@ -1659,7 +1265,7 @@ export class MythKit {
 
   // ── Mastery ────────────────────────────────────────────────────────────────
 
-  private excaliburStat(owner: Owner): void {
+  excaliburStat(owner: Owner): void {
     if (owner === 'player') this.api.recordMasteryStat('excaliburSlashes', 1);
   }
 
@@ -2346,31 +1952,13 @@ export class MythKit {
     // The replica's shards are its own tally and may lag; a relayed press is the truth.
     const s = this.sides.npc;
     if (this.replayMastery(id, tx, ty)) return;
-    if (id === 'myth-parry-hit') {
-      // The parry landed on their machine: the replica turns Indomitable. The stun on us
-      // arrives through the status mirror.
-      if (s.parryUntil <= 0) s.parryUntil = this.now + 1;
-      this.landParry('npc', this.api.player);
-      return;
-    }
+    if (id.startsWith('myth-excal-end')) { this.arms.release('npc', Math.max(1, Number(id.split(':')[1]) || 1)); return; }
+    if (id === 'myth-gorgon-end') { this.arms.lower('npc'); return; }
+    if (id === 'myth-stone') { this.arms.petrify('npc', this.api.player, true); return; }
+    if (id === 'myth-stone-break') { this.arms.shatterAll('npc'); return; }
     if (s.shards <= 0) s.shards = 1;
     switch (id) {
-      case 'myth-whip-plus': this.doWhipPlus('npc'); break;
-      case 'myth-truth-plus': s.truthWindowUntil = Math.max(s.truthWindowUntil, this.now + 1); this.doTruthPlus('npc', tx, ty); break;
-      case 'myth-beast-recall': this.doBeastRecall('npc'); break;
-      case 'myth-riposte':
-        if (!this.alive(s.parriedFoe)) s.parriedFoe = this.api.player;
-        s.riposteUntil = Math.max(s.riposteUntil, this.now + 1);
-        this.doRiposte('npc');
-        break;
-      case 'myth-reparry': s.reparryUntil = Math.max(s.reparryUntil, this.now + 1); this.doReparry('npc'); break;
-      case 'myth-barrage': {
-        const f = this.api.npc;
-        if (!s.beyonder && f) s.beyonder = { x: f.x, y: f.y, until: this.now + 1 };
-        else if (s.beyonder) s.beyonder.until = Math.max(s.beyonder.until, this.now + 1);
-        this.doBarrage('npc', tx, ty);
-        break;
-      }
+      case 'myth-echo': this.spend('npc'); break;
       case 'myth-rapid': this.doRapid('npc'); break;
       case 'myth-butt': s.aimX = tx; s.aimY = ty; this.doButt('npc'); break;
       case 'myth-regrenade': this.doRegrenade('npc'); break;
@@ -2392,16 +1980,10 @@ export class MythKit {
     this.ensureLayers();
 
     this.updateCrowd(delta);
-    this.updateWhips();
-    this.updateMaces(delta);
-    this.updateDashes(delta);
-    this.updateParry();
+    this.updateIndomitable();
     this.updateRifts();
-    this.updateBeasts(delta);
-    this.updateSpears(delta);
-    this.updateBarrages();
+    this.arms.update(delta);
     this.updateCrowdStars(delta);
-    this.updateFlips();
     this.updateStuns();
     this.updateBullets(delta);
     this.updateGrenades();
@@ -2416,7 +1998,7 @@ export class MythKit {
     this.updateAvatars(delta, playerIs, npcIs);
     this.updateBanter(delta, playerIs, npcIs);
 
-    this.paintCrowd();
+    this.paintCrowd(delta);
     this.paintGround();
     this.paintAir();
     this.paintMastery();
@@ -2427,19 +2009,18 @@ export class MythKit {
   }
 
   private hasLiveState(): boolean {
-    return this.maces.length > 0 || this.beasts.length > 0 || this.bullets.length > 0 || this.grenades.length > 0
+    return this.arms.live() || this.bullets.length > 0 || this.grenades.length > 0
       || this.rockets.length > 0 || this.clouds.length > 0 || this.bubble !== null
-      || this.crowdStars.length > 0 || this.rifts.length > 0 || this.spears.length > 0 || this.barrages.length > 0
+      || this.crowdStars.length > 0 || this.rifts.length > 0
       || this.worms.length > 0 || this.traps.length > 0
       || BOTH.some((o) => this.sides[o].stand === 'live' || this.sides[o].floored)
-      || BOTH.some((o) => this.sides[o].indomLive || this.sides[o].parryUntil > 0 || this.sides[o].destinyLive || this.sides[o].stunHeld.size > 0);
+      || BOTH.some((o) => this.sides[o].indomLive || this.sides[o].destinyLive || this.sides[o].stunHeld.size > 0);
   }
 
   private ensureLayers(): void {
     const { scene } = this.api;
     // The crowd sits on the border under everything; fighters are depth 5; beasts and maces
     // ride just over them; shards and bubbles over the heads.
-    if (!this.crowdGfx) this.crowdGfx = scene.add.graphics().setDepth(2);
     if (!this.groundGfx) this.groundGfx = scene.add.graphics().setDepth(4);
     if (!this.airGfx) this.airGfx = scene.add.graphics().setDepth(9);
     if (!this.headGfx) this.headGfx = scene.add.graphics().setDepth(12);
@@ -2450,7 +2031,7 @@ export class MythKit {
     return this.view;
   }
 
-  private masteryOn(owner: Owner): boolean {
+  masteryOn(owner: Owner): boolean {
     return owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive;
   }
 
@@ -2470,7 +2051,7 @@ export class MythKit {
       s.lastRawTaken = f.rawDamageTaken;
       // Memory's Rebirth: a sealed Myth has no crowd — nothing is remembered to cheer or boo.
       if (f.passivesSealed()) { s.dealt = []; s.taken = []; continue; }
-      if (dTaken > 0) { s.taken.push({ at: now, amount: dTaken }); s.hurt = 1; }
+      if (dTaken > 0) { s.taken.push({ at: now, amount: dTaken }); s.hurt = 1; if (owner === 'player') this.noteHurt(); }
       s.dealt = s.dealt.filter((t) => now - t.at <= CROWD_WINDOW_MS);
       s.taken = s.taken.filter((t) => now - t.at <= CROWD_WINDOW_MS);
       const dealt = s.dealt.reduce((a, t) => a + t.amount, 0);
@@ -2509,252 +2090,24 @@ export class MythKit {
     }
   }
 
-  private ensureSpectators(): void {
-    if (this.spectators.length > 0) return;
-    const b = this.api.bounds;
-    const W = this.api.width;
-    const H = this.api.height;
-    const seat = (x: number, y: number, i: number, s: number): void => {
-      this.spectators.push({ x, y, s, seed: i, lit: jitter(17, i) > 0.55 });
-    };
-    let i = 0;
-    // Two rows a side: an inner row of bigger figures and an outer row of smaller ones peering over.
-    for (let x = b.x + 10; x < b.right - 6; x += 21) { seat(x + jitter(1, i) * 4, b.y - 9, i++, 7); seat(x + 10, b.y - 20, i++, 5.5); }
-    for (let x = b.x + 10; x < b.right - 6; x += 21) { seat(x + jitter(2, i) * 4, b.bottom + 16, i++, 7); seat(x + 10, b.bottom + 26, i++, 5.5); }
-    for (let y = b.y + 12; y < b.bottom - 8; y += 21) { seat(b.x - 12, y + jitter(3, i) * 4, i++, 6.5); seat(b.x - 24, y + 10, i++, 5); }
-    for (let y = b.y + 12; y < b.bottom - 8; y += 21) { seat(b.right + 12, y + jitter(4, i) * 4, i++, 6.5); seat(b.right + 24, y + 10, i++, 5); }
-    void W; void H;
+  /** The stands round the arena as it is now. */
+  private ensureCrowd(): MythCrowd {
+    const b = this.api.bounds, at = { x: b.x, y: b.y, right: b.right, bottom: b.bottom, stands: this.api.plainEdge, signs: [180, this.api.width - 180] };
+    if (this.crowdFx && !this.crowdFx.fits(at)) { this.crowdFx.destroy(); this.crowdFx = null; }
+    return (this.crowdFx ??= new MythCrowd(this.api.scene, this.is('player') ? this.pcol : this.ncol, at));
   }
 
-  private paintCrowd(): void {
-    const g = this.crowdGfx;
-    if (!g) return;
-    g.clear();
-    if (!this.is('player') && !this.is('npc')) return;
-    this.ensureSpectators();
-    const frenzy = this.now < this.frenzyUntil;
-    const cheer = this.now < this.cheerUntil || frenzy;
-    const boo = this.now < this.booUntil && !frenzy;
-    const t = this.vizT;
-    for (const sp of this.spectators) {
-      const j = jitter(23, sp.seed);
-      let bounce = 0.08 + 0.06 * Math.sin(t * 1.3 + j * 6);
-      let arms = 0;
-      let x = sp.x;
-      let color = sp.lit ? MYTH.crowdLit : MYTH.crowdDark;
-      let lit = 0;
-      if (frenzy) {
-        // Click+ Unquenched: on their feet, leaping twice as high and twice as fast, lit up.
-        bounce = Math.abs(Math.sin(t * 15 + j * 6.28)) * 2.2;
-        arms = 1;
-        lit = 0.7 + 0.3 * Math.sin(t * 18 + j * 9);
-        x += Math.sin(t * 7 + j * 5) * 1.5;
-      } else if (cheer) {
-        bounce = Math.max(0, Math.sin(t * 9 + j * 6.28)) * 1;
-        arms = 1;
-        lit = 0.5 + 0.5 * Math.sin(t * 12 + j * 9);
-      } else if (boo) {
-        x += Math.sin(t * 18 + j * 6) * 1.6;
-        color = 0x4a1c2a;
-        arms = 0.15;
-      }
-      crowdFigure(g, x, sp.y, sp.s, color, lit, bounce, arms, 0.95);
-    }
-    if (cheer) {
-      // Confetti of stars thrown over the edge.
-      for (let i = 0; i < (frenzy ? 30 : 14); i++) {
-        const k = (t * 0.9 + jitter(29, i)) % 1;
-        const b = this.api.bounds;
-        const side = i % 4;
-        const u = jitter(31, i);
-        const x = side < 2 ? b.x + u * b.width : (side === 2 ? b.x + 20 + k * 40 : b.right - 20 - k * 40);
-        const y = side === 0 ? b.y + 10 + k * 50 : side === 1 ? b.bottom - 10 - k * 50 : b.y + u * b.height;
-        star(g, x, y, 2.6, i % 3 === 0 ? MYTH.shard : MYTH.star, 1 - k, { points: 4, rot: k * 6 });
-      }
-    }
-  }
-
-  // ── Whip, maces ────────────────────────────────────────────────────────────
-
-  private updateWhips(): void {
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      if (s.whip && this.now - s.whip.start > WHIP_ANIM_MS) s.whip = null;
-    }
-  }
-
-  private updateMaces(delta: number): void {
-    void delta;
-    for (let i = this.maces.length - 1; i >= 0; i--) {
-      const m = this.maces[i];
-      if (this.now >= m.until) { this.maces.splice(i, 1); continue; }
-      const age = (this.now - m.born) / 1000;
-      const mx = m.cx + Math.cos(age * MACE_SPIN) * MACE_ORBIT_R;
-      const my = m.cy + Math.sin(age * MACE_SPIN) * MACE_ORBIT_R;
-      for (const t of this.foes(m.owner)) {
-        const r = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - mx, t.y - my) > 11 + r) continue;
-        if (this.now < (m.hitAt.get(t) ?? 0)) continue;
-        m.hitAt.set(t, this.now + MACE_GATE_MS);
-        this.hit(m.owner, t, MACE_DAMAGE);
-        this.fx(m.owner).graze(t.x, t.y);
-      }
-    }
-  }
-
-  // ── Truth Breaker's dash ───────────────────────────────────────────────────
-
-  private updateDashes(delta: number): void {
-    void delta;
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      if (s.dashUntil <= 0) continue;
-      const f = this.fighter(owner);
-      if (!this.alive(f) || this.now >= s.dashUntil) {
-        if (s.dashUntil > 0 && f && f.active) {
-          this.fx(owner).dashTrail(s.dashX0, s.dashY0, f.x, f.y);
-          if (this.up(owner, 'e') && Math.hypot(f.x - s.dashX0, f.y - s.dashY0) > 30) this.addRift(owner, s.dashX0, s.dashY0, f.x, f.y);
-          this.body(f).setVelocity(0, 0);
-          const av = this.avatar(owner);
-          av?.setBlade(false);
-          av?.setEye(this.masteryOn(owner));
-        }
-        s.dashUntil = 0;
-        continue;
-      }
-      if (this.isReplica(owner)) {
-        // The replica's own position comes down the wire; its dash is a drawing, not a move.
-      } else if (this.now < f.highGravityUntil) {
-        s.dashUntil = 0;
-        continue;
-      } else {
-        this.body(f).setVelocity(s.dashVx, s.dashVy);
-      }
-      for (const t of this.foes(owner)) {
-        if (s.dashHit.has(t)) continue;
-        const r = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - f.x, t.y - f.y) > TRUTH_DASH_HIT_R + r) continue;
-        s.dashHit.add(t);
-        this.hit(owner, t, TRUTH_DASH_DAMAGE, { trueDamage: true });
-        this.excaliburStat(owner);
-        this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.gold));
-        this.fx(owner).slash(t.x, t.y, Math.atan2(s.dashVy, s.dashVx), 60, Math.PI / 3, 10);
-        this.text(owner, t.x, t.y - 44, 'TRUE', MYTH.gold);
-        Sfx.playAt('slash', t.x, { rate: 1.1, volume: 0.8 });
-      }
-    }
-  }
-
-  // ── The beast ──────────────────────────────────────────────────────────────
-
-  private updateBeasts(delta: number): void {
-    const dt = delta / 1000;
-    const b = this.api.bounds;
-    for (let i = this.beasts.length - 1; i >= 0; i--) {
-      const bst = this.beasts[i];
-      if (bst.doneAt > 0) {
-        if (this.now - bst.doneAt >= BEAST_FADE_MS) this.beasts.splice(i, 1);
-        continue;
-      }
-      const owner = bst.owner;
-      const f = this.fighter(owner);
-      if (!f || !f.active) { this.finishBeast(bst); continue; }
-      if (!bst.moving) {
-        if (this.now - bst.born >= BEAST_DELAY_MS) {
-          bst.moving = true;
-          Sfx.playAt('roar', bst.x, { rate: 0.9, volume: 0.9 });
-        }
-        continue;
-      }
-      const vx = Math.cos(bst.ang) * BEAST_SPEED;
-      const vy = Math.sin(bst.ang) * BEAST_SPEED;
-      bst.x += vx * dt;
-      bst.y += vy * dt;
-      const last = bst.trail[0];
-      if (!last || Math.hypot(last.x - bst.x, last.y - bst.y) >= BEAST_SEG_GAP) {
-        bst.trail.unshift({ x: bst.x, y: bst.y });
-        if (bst.trail.length > BEAST_SEGMENTS + 2) bst.trail.pop();
-      }
-      // The catch: anyone the head reaches is held in front of it and chewed every half second.
-      for (const t of this.foes(owner)) {
-        if (bst.grabbed.has(t)) continue;
-        const r = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - bst.x, t.y - bst.y) > BEAST_GRAB_R + r) continue;
-        if (t.knockbackImmune || t.unstoppable) continue;
-        bst.grabbed.set(t, this.now + BEAST_TICK_MS);
-        this.fx(owner).starSpray(t.x, t.y, 8, 30, 400, 10, MYTH.red);
-        this.text(owner, t.x, t.y - 44, 'CAUGHT', MYTH.red);
-        Sfx.playAt('claw', t.x, { volume: 0.8 });
-      }
-      for (const [t, tickAt] of bst.grabbed) {
-        if (!this.alive(t) || t.unstoppable) { bst.grabbed.delete(t); continue; }
-        if (!(this.isReplica(owner) && t === this.api.player)) {
-          const vb = this.body(t);
-          vb.reset(bst.x + Math.cos(bst.ang) * 26, bst.y + Math.sin(bst.ang) * 26);
-          vb.setVelocity(vx, vy);
-        }
-        if (this.now >= tickAt) {
-          bst.grabbed.set(t, this.now + BEAST_TICK_MS);
-          this.hit(owner, t, BEAST_TICK_DAMAGE);
-          this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.red));
-        }
-      }
-      // F+ Beyonders: the rider throws at whoever is near and not already in the jaws.
-      const s = this.side(owner);
-      if (this.up(owner, 'f') && this.now >= s.nextSpearAt) {
-        const t = this.foes(owner).filter((q) => !bst.grabbed.has(q) && Math.hypot(q.x - bst.x, q.y - bst.y) <= SPEAR_RANGE)
-          .sort((a, c) => Math.hypot(a.x - bst.x, a.y - bst.y) - Math.hypot(c.x - bst.x, c.y - bst.y))[0];
-        if (t) {
-          s.nextSpearAt = this.now + SPEAR_GAP_MS;
-          const a = Math.atan2(t.y - (bst.y - 14), t.x - bst.x);
-          this.spears.push({ owner, x: bst.x, y: bst.y - 14, vx: Math.cos(a) * SPEAR_SPEED, vy: Math.sin(a) * SPEAR_SPEED, born: this.now });
-          Sfx.playAt('slash', bst.x, { rate: 1.6, volume: 0.35 });
-        }
-      }
-      // The flip: the beast runs through its own master, who vaults it for a burst of speed.
-      if (this.alive(f) && this.now >= s.flipGateUntil && Math.hypot(f.x - bst.x, f.y - bst.y) <= BEAST_GRAB_R + 8) {
-        s.flipGateUntil = this.now + FLIP_GATE_MS;
-        s.flipUntil = this.now + FLIP_MS;
-        s.flipSpeedUntil = this.now + FLIP_SPEED_MS;
-        this.avatar(owner)?.flip(FLIP_MS);
-        this.fx(owner).flip(f.x, f.y);
-        this.text(owner, f.x, f.y - 56, 'FLIP  +20% SPEED', MYTH.starBlue);
-        Sfx.playAt('jump', f.x, { rate: 1.1, volume: 0.8 });
-      }
-      // Home, or a wall.
-      if (bst.returning) {
-        if (Math.hypot(bst.x - bst.portalX, bst.y - bst.portalY) <= 18) {
-          this.finishBeast(bst);
-          this.fx(owner).ring(bst.portalX, bst.portalY, 50, 6, 400, MYTH.iris, 3, 9);
-        }
-      } else if (bst.x <= b.x + BEAST_HEAD_R * 0.6 || bst.x >= b.right - BEAST_HEAD_R * 0.6 || bst.y <= b.y + BEAST_HEAD_R * 0.6 || bst.y >= b.bottom - BEAST_HEAD_R * 0.6) {
-        this.finishBeast(bst);
-        this.fx(owner).explosion(bst.x, bst.y, 60, 9);
-        this.shake(200, 0.004);
-      }
-    }
-  }
-
-  private finishBeast(bst: Beast): void {
-    if (bst.doneAt > 0) return;
-    bst.doneAt = this.now;
-    // F+ Beyonders: a recalled beast drops its rider at the portal, waiting for a shard.
-    if (bst.returning && this.up(bst.owner, 'f')) {
-      this.side(bst.owner).beyonder = { x: bst.portalX, y: bst.portalY, until: this.now + BEYONDER_WAIT_MS };
-      this.text(bst.owner, bst.portalX, bst.portalY - 50, 'F + SHARD: BARRAGE', MYTH.red);
-    }
-    for (const t of bst.grabbed.keys()) {
-      if (this.alive(t) && !(this.isReplica(bst.owner) && t === this.api.player)) this.body(t).setVelocity(0, 0);
-    }
-    bst.grabbed.clear();
-    Sfx.playAt('ghost-wail', bst.x, { rate: 0.8, volume: 0.6 });
-  }
-
-  private updateFlips(): void {
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      if (s.flipUntil > 0 && this.now >= s.flipUntil) s.flipUntil = 0;
-    }
+  private paintCrowd(delta: number): void {
+    if (!this.is('player') && !this.is('npc')) { this.crowdFx?.root.setVisible(false); return; }
+    const crowd = this.ensureCrowd(), hidden = this.inView();
+    // First person has a crowd of its own, in front of this one.
+    crowd.root.setVisible(!hidden);
+    if (hidden) return;
+    const p = this.api.player, n = this.api.npc;
+    crowd.update(delta, {
+      cheer: this.now < this.cheerUntil, boo: this.now < this.booUntil, frenzy: this.now < this.frenzyUntil,
+      watch: p && n ? { x: (p.x + n.x) / 2, y: (p.y + n.y) / 2 } : null,
+    });
   }
 
   /** Bodies this kit stunned stay put until the clock runs out (after movement, so it wins). */
@@ -2789,45 +2142,6 @@ export class MythKit {
     }
   }
 
-  private updateSpears(delta: number): void {
-    const dt = delta / 1000;
-    for (let i = this.spears.length - 1; i >= 0; i--) {
-      const sp = this.spears[i];
-      sp.x += sp.vx * dt;
-      sp.y += sp.vy * dt;
-      let gone = this.now - sp.born > SPEAR_LIFE_MS || this.offArena(sp.x, sp.y);
-      if (!gone) {
-        for (const t of this.foes(sp.owner)) {
-          const r = FIGHTER_R * (t.sizeMult || 1);
-          if (Math.hypot(t.x - sp.x, t.y - sp.y) > r + 6) continue;
-          this.hit(sp.owner, t, SPEAR_DAMAGE);
-          this.api.spawnHitFlash(t.x, t.y, this.col(sp.owner)(MYTH.violet));
-          gone = true;
-          break;
-        }
-      }
-      if (gone) this.spears.splice(i, 1);
-    }
-  }
-
-  private updateBarrages(): void {
-    for (let i = this.barrages.length - 1; i >= 0; i--) {
-      const br = this.barrages[i];
-      if (this.now >= br.until) { this.barrages.splice(i, 1); continue; }
-      if (this.now < br.nextTickAt) continue;
-      br.nextTickAt = this.now + BARRAGE_TICK_MS;
-      // A spear lands somewhere in the patch every tick: the art. Everyone in it is hurt: the sim.
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random()) * splashOf(this.fighter(br.owner), BARRAGE_R) * 0.9;
-      this.fx(br.owner).spearLand(br.x + Math.cos(a) * d, br.y + Math.sin(a) * d);
-      for (const t of this.foes(br.owner)) {
-        const r = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - br.x, t.y - br.y) > splashOf(this.fighter(br.owner), BARRAGE_R) + r * 0.5) continue;
-        this.hit(br.owner, t, BARRAGE_TICK_DAMAGE, { aoe: true, dot: true });
-      }
-    }
-  }
-
   /** Click+: in a frenzy the crowd throws stars over the wall at the foe. */
   private updateCrowdStars(delta: number): void {
     const dt = delta / 1000;
@@ -2837,13 +2151,13 @@ export class MythKit {
       s.nextThrowAt = this.now + FRENZY_THROW_MS;
       const foes = this.foes(owner);
       if (foes.length === 0) continue;
-      this.ensureSpectators();
+      const { seats } = this.ensureCrowd();
       const t = foes[Math.floor(Math.random() * foes.length)];
       // The thrower: a spectator on the near side of the ring.
-      let from = this.spectators[0];
+      let from = seats[0];
       let best = Infinity;
       for (let k = 0; k < 6; k++) {
-        const sp = this.spectators[Math.floor(Math.random() * this.spectators.length)];
+        const sp = seats[Math.floor(Math.random() * seats.length)];
         const d = Math.hypot(sp.x - t.x, sp.y - t.y);
         if (d < best) { best = d; from = sp; }
       }
@@ -2872,7 +2186,7 @@ export class MythKit {
 
   // ── Guns ───────────────────────────────────────────────────────────────────
 
-  private offArena(x: number, y: number): boolean {
+  offArena(x: number, y: number): boolean {
     const b = this.api.bounds;
     return x < b.x || x > b.right || y < b.y || y > b.bottom;
   }
@@ -3060,27 +2374,49 @@ export class MythKit {
 
   private paintView(delta: number): void {
     const s = this.sides.player;
+    if (this.is('player')) this.ensureView().prepare();
     if (!this.view || !this.view.isOpen()) return;
     const p = this.api.player;
     if (!s.destinyLive || !this.alive(p)) { this.view.hide(); return; }
     const entities: ViewEntity[] = [];
+    const threats: ViewThreat[] = [];
+    const skip = new Set<Phaser.GameObjects.GameObject>(this.ownShotsFx);
+    if (this.crowdFx) skip.add(this.crowdFx.root);
+    if (this.headGfx) skip.add(this.headGfx);
+    skip.add(p.healthBarGfx).add(p);
     const seen = new Set<Fighter>();
-    const bodies = [this.api.npc, ...this.api.enemies];
-    for (const f of bodies) {
-      if (!f || seen.has(f) || f === p || !this.alive(f)) continue;
+    const bodies: ViewBody[] = [];
+    for (const f of [this.api.npc, ...this.api.enemies]) {
+      if (!f || seen.has(f) || f === p || !f.active) continue;
       seen.add(f);
-      const size = 48 * (f.sizeMult || 1);
-      entities.push({
-        kind: 'sprite', x: f.x, y: f.y, texture: f.texture.key, height: size, width: size,
-        hpRatio: f.hp / Math.max(1, f.maxHp), alpha: Math.max(0.35, f.alpha), label: f.element?.name,
+      skip.add(f).add(f.healthBarGfx);
+      if (!this.alive(f)) continue;
+      const stone = this.arms.isStone(f);
+      bodies.push({
+        f, hpRatio: f.hp / Math.max(1, f.maxHp), label: f === this.api.npc || f.maxHp >= 60 ? f.element?.name : undefined,
+        paint: stone ? (g) => this.arms.paintStone(g, f, this.vizT) : undefined,
       });
     }
-    // Everyone's shots in the shared group.
-    const group = this.api.projectiles;
-    for (const child of group.getChildren()) {
-      const pr = child as Phaser.Physics.Arcade.Image;
+    // Everyone's shots in the shared group, turned to fly the way the camera sees them go.
+    for (const child of this.api.projectiles.getChildren()) {
+      const pr = child as Phaser.Physics.Arcade.Image & { isFromPlayer?: boolean };
       if (!pr.active) continue;
-      entities.push({ kind: 'sprite', x: pr.x, y: pr.y, texture: pr.texture.key, height: Math.max(10, pr.displayHeight), width: Math.max(10, pr.displayWidth) });
+      skip.add(pr);
+      const v = (pr.body as Phaser.Physics.Arcade.Body | null)?.velocity ?? { x: 0, y: 0 };
+      entities.push({
+        kind: 'sprite', x: pr.x, y: pr.y, up: 24, texture: pr.texture.key, rot: pr.rotation - s.yaw - Math.PI / 2,
+        height: Math.max(13, pr.displayHeight * 1.15), width: Math.max(13, pr.displayWidth * 1.15),
+      });
+      if (!pr.isFromPlayer) threats.push({ x: pr.x, y: pr.y, vx: v.x, vy: v.y });
+    }
+    const props: ViewProp[] = this.things().flatMap((q) => { const at = q.pos(); return at ? [{ x: at.x, y: at.y, r: q.r, shot: q.r < 12 }] : []; });
+    // Shots kits keep for themselves are already in the picture; this is only the warning.
+    const was = this.shotTrail;
+    this.shotTrail = new Map();
+    for (const r of this.api.projectileRegistry.within('npc', p.x, p.y, 700)) {
+      const x = r.getX(), y = r.getY(), o = was.get(r), dt = Math.max(1, delta) / 1000;
+      this.shotTrail.set(r, { x, y });
+      threats.push({ x, y, vx: o ? (x - o.x) / dt : 0, vy: o ? (y - o.y) / dt : 0 });
     }
     const tint = this.pcol;
     const t = this.vizT;
@@ -3103,30 +2439,6 @@ export class MythKit {
     }
     for (const c of this.clouds) {
       entities.push({ kind: 'draw', x: c.x, y: c.y, height: 60, draw: (g, sx, sy, sc) => paintCloud(g, tint, sx, sy - 30 * sc, Math.max(10, splashOf(this.fighter(c.owner), CLOUD_R) * 0.55 * sc), t, c.seed, 0.55 * Phaser.Math.Clamp((c.until - this.now) / 800, 0, 1)) });
-    }
-    for (const m of this.maces) {
-      const age = (this.now - m.born) / 1000;
-      const mx = m.cx + Math.cos(age * MACE_SPIN) * MACE_ORBIT_R;
-      const my = m.cy + Math.sin(age * MACE_SPIN) * MACE_ORBIT_R;
-      entities.push({ kind: 'draw', x: mx, y: my, height: 20, draw: (g, sx, sy, sc) => starMace(g, tint, sx, sy - 20 * sc, Math.max(3, 9 * sc), 1, m.seed, age * 4) });
-    }
-    for (const bst of this.beasts) {
-      const fade = bst.doneAt > 0 ? 1 - (this.now - bst.doneAt) / BEAST_FADE_MS : 1;
-      entities.push({ kind: 'draw', x: bst.portalX, y: bst.portalY, height: 60, draw: (g, sx, sy, sc) => paintPortal(g, tint, sx, sy - 30 * sc, Math.PI / 2, Math.min(1, (this.now - bst.born) / 300) * fade, t, bst.seed, fade) });
-      const pts = [{ x: bst.x, y: bst.y }, ...bst.trail].slice(0, BEAST_SEGMENTS);
-      pts.forEach((pt, i) => {
-        const r = i === 0 ? BEAST_HEAD_R : BEAST_HEAD_R * (0.35 + 0.55 * (1 - i / pts.length));
-        entities.push({ kind: 'draw', x: pt.x, y: pt.y, height: r * 2, draw: (g, sx, sy, sc) => {
-          voidDisc(g, tint, sx, sy - r * sc, Math.max(4, r * sc), fade, bst.seed + i, t, i === 0 ? 7 : 3);
-          if (i === 0) {
-            for (const side of [-1, 1]) star(g, sx + side * r * 0.45 * sc, sy - r * 1.15 * sc, Math.max(2, 5 * sc), tint(MYTH.gold), fade, { points: 4, rot: t });
-          }
-        } });
-      });
-    }
-    for (const sp of this.spears) {
-      const a = Math.atan2(sp.vy, sp.vx);
-      entities.push({ kind: 'draw', x: sp.x, y: sp.y, height: 10, draw: (g, sx, sy, sc) => spear(g, tint, sx, sy - 30 * sc, a - s.yaw, Math.max(8, 26 * sc), 1) });
     }
     for (const cs of this.crowdStars) {
       entities.push({ kind: 'draw', x: cs.x, y: cs.y, height: 10, draw: (g, sx, sy, sc) => star(g, sx, sy - 34 * sc, Math.max(2.5, 6 * sc), tint(MYTH.gold), 1, { points: 5, rot: t * 10 }) });
@@ -3160,23 +2472,16 @@ export class MythKit {
         if (crown > 0) stunCrown(g, tint, sx, sy - 62 * sc, Math.max(6, 20 * sc), t, crown);
       } });
     }
-    for (const br of this.barrages) {
-      entities.push({ kind: 'draw', x: br.x, y: br.y, height: 40, draw: (g, sx, sy, sc) => {
-        g.lineStyle(Math.max(1, 2 * sc), tint(MYTH.red), 0.6);
-        g.strokeEllipse(sx, sy, Math.max(10, splashOf(this.fighter(br.owner), BARRAGE_R) * 2 * sc), Math.max(3, splashOf(this.fighter(br.owner), BARRAGE_R) * 0.5 * sc));
-        for (let i = 0; i < 4; i++) {
-          const k = ((this.now - br.born) / 420 + jitter(br.seed, i)) % 1;
-          const ox = (jitter(br.seed, i + 3) - 0.5) * splashOf(this.fighter(br.owner), BARRAGE_R) * 1.6 * sc;
-          spear(g, tint, sx + ox, sy - (1 - k) * 160 * sc, Math.PI / 2, Math.max(8, 24 * sc), Math.min(1, k * 3));
-        }
-      } });
-    }
+    this.tracers = this.tracers.filter((q) => this.now - q.at < TRACER_MS);
     const cheering = this.now < this.cheerUntil || this.now < this.frenzyUntil;
     this.view.setSkin(this.api.skinId('player'));
     this.view.render(delta, {
       x: p.x, y: p.y, yaw: s.yaw, pitch: s.pitch, bob: s.bob, bounds: this.api.bounds,
-    }, entities, {
-      gun: s.gun, recoil: s.gunRecoil,
+    }, bodies, props, entities, threats, skip, {
+      gun: s.gun, cool: Phaser.Math.Clamp(p.getCooldownRatio(GUN_ABILITY[s.gun]), 0, 1), seconds: this.focus('player', 'highnoon') ? NOON_MS / 1000 : DESTINY_MS / 1000,
+      jeering: this.now < this.booUntil, hurtFrom: s.hurt > 0.03 ? this.hurtFrom : null,
+      tracers: this.tracers.map((q): ViewTracer => ({ x: q.x, y: q.y, wide: q.wide, k: (this.now - q.at) / TRACER_MS })),
+      recoil: s.gunRecoil,
       secondsLeft: Math.max(0, (s.destinyUntil - this.now) / 1000),
       crowdBounce: this.now < this.frenzyUntil ? 2 : cheering ? 1 : 0, crowdArms: cheering ? 1 : 0, hurt: s.hurt,
       hitMark: s.hitMark, headMark: s.headMark, locked: this.lookLocked(),
@@ -3204,9 +2509,14 @@ export class MythKit {
     if (!this.alive(f)) return;
     // Slayer's rapid fire for the bot: the pistol's cooldown counts as done at half way.
     if (s.destinyLive && this.now < s.rapidUntil && f.getCooldownRatio('myth-pistol') >= 0.5) f.resetCooldown('myth-pistol');
-    if (s.shards <= 0 || this.now < s.nextRecastAt) return;
     const t = this.foes('npc')[0];
     if (!t) return;
+    // Excalibur stays up while there is something to drink, and comes down when it has had enough.
+    if (this.arms.guarding('npc') && this.arms.guardAge('npc') > 550
+      && (this.arms.bankOf('npc') >= 60 || (this.arms.sinceBlock('npc') > 380 && !this.shotIncoming('npc')))) this.arms.release('npc');
+    // The head has turned everyone it can: away with it, which frees the hands for Excalibur.
+    if (this.arms.gazeSpent('npc')) this.arms.lower('npc');
+    if (s.shards <= 0 || this.now < s.nextRecastAt) return;
     const dist = Math.hypot(t.x - f.x, t.y - f.y);
     const decide = (): boolean => {
       if (s.destinyLive) {
@@ -3227,20 +2537,12 @@ export class MythKit {
         if (dist < 320 && this.now >= s.rapidUntil && s.shards >= 2) return this.doRapid('npc');
         return false;
       }
-      // The riposte: a parry landed — 35 true on a stunned foe is never a waste.
-      if (this.riposteReady('npc')) { this.doRiposte('npc'); return true; }
-      // Outskilled: the swing it braced for is still coming.
-      if (this.reparryReady('npc') && this.parryCue('npc')) { this.doReparry('npc'); return true; }
-      // The dash: the window is open and they are inside its reach — a true-damage 32.
-      if (this.now < s.truthWindowUntil && dist < TRUTH_DASH + 40 && s.dashUntil <= 0) { this.doTruthPlus('npc', t.x, t.y); return true; }
-      // The recall: the beast has them and is carrying them away from the bot.
-      const bst = this.beastOf('npc');
-      if (bst && !bst.returning && bst.grabbed.size > 0 && Math.hypot(bst.x - f.x, bst.y - f.y) > 200) { this.doBeastRecall('npc'); return true; }
-      // Beyonders: with the rider waiting, recall a beast that caught nothing too — the barrage pays for it.
-      if (bst && !bst.returning && this.up('npc', 'f') && s.shards >= 2 && this.now - bst.born > 1400) { this.doBeastRecall('npc'); return true; }
-      if (this.beyonderReady('npc')) { this.doBarrage('npc', t.x, t.y); return true; }
-      // The maces: in whip range with a spare shard.
-      if (this.now >= s.whipPlusUntil && dist < WHIP_LEN + 60 && s.shards >= 2) { this.doWhipPlus('npc'); return true; }
+      // An echo: whichever answer fits the moment and is still cooling.
+      const cooling = (id: string): boolean => f.getCooldownRatio(id) < 0.8;
+      if (this.arms.guarding('npc') || this.arms.statueOf('npc')) return false;
+      if (this.parryCue('npc') && dist > 60 && cooling('myth-excalibur')) return this.echo('npc', 'myth-excalibur');
+      if (dist < GAZE_R - 50 && !this.arms.gorgonLive('npc') && !t.unstoppable && cooling('myth-gorgon')) return this.echo('npc', 'myth-gorgon');
+      if (dist < 150 && s.shards >= 2 && cooling('myth-horus')) return this.echo('npc', 'myth-horus');
       return false;
     };
     if (decide()) s.nextRecastAt = this.now + 420;
@@ -3265,11 +2567,11 @@ export class MythKit {
         av.setEye(this.masteryOn(owner));
       }
       const s = this.side(owner);
-      const aim = owner === 'player' ? { x: s.aimX, y: s.aimY } : (this.foes(owner)[0] ?? { x: s.aimX, y: s.aimY });
-      av.setFacing(s.destinyLive && owner === 'player' ? s.yaw : Math.atan2(aim.y - f.y, aim.x - f.x));
+      av.setFacing(this.aimAngle(owner));
       av.setMastered(this.masteryOn(owner));
-      const lift = av.flipLift();
-      av.update(delta, f.x, f.y - lift, f.alpha);
+      av.setHammer(!this.arms.hammerOut(owner));
+      if (this.arms.guarding(owner) || this.arms.cutting(owner)) av.setBladePower(this.arms.bankOf(owner) / 84);
+      av.update(delta, f.x, f.y, f.alpha);
     }
   }
 
@@ -3372,11 +2674,7 @@ export class MythKit {
       const a = Phaser.Math.Clamp((c.until - this.now) / 800, 0, 1) * 0.85;
       paintCloud(g, this.col(c.owner), c.x, c.y, splashOf(this.fighter(c.owner), CLOUD_R), t, c.seed, a);
     }
-    for (const bst of this.beasts) {
-      const fade = bst.doneAt > 0 ? 1 - (this.now - bst.doneAt) / BEAST_FADE_MS : 1;
-      const open = Math.min(1, (this.now - bst.born) / 300) * (bst.doneAt > 0 ? fade : 1);
-      paintPortal(g, this.col(bst.owner), bst.portalX, bst.portalY, bst.ang, open, t, bst.seed, fade);
-    }
+    this.arms.paintGround(g, t);
     // Q+ Slayer: the salvo's spent casings, smoking where they burst, for as long as they can go again.
     for (const owner of BOTH) {
       const sp = this.liveSpent(owner);
@@ -3397,18 +2695,6 @@ export class MythKit {
         g.beginPath();
         g.arc(mx, my, 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k, false);
         g.strokePath();
-      }
-    }
-    // F+ barrage: the patch the spears are raining on.
-    for (const br of this.barrages) {
-      const a = Phaser.Math.Clamp((br.until - this.now) / 400, 0, 1) * Math.min(1, (this.now - br.born) / 200);
-      g.fillStyle(this.col(br.owner)(MYTH.red), 0.08 * a);
-      g.fillCircle(br.x, br.y, splashOf(this.fighter(br.owner), BARRAGE_R));
-      g.lineStyle(2, this.col(br.owner)(MYTH.red), 0.55 * a);
-      g.strokeCircle(br.x, br.y, splashOf(this.fighter(br.owner), BARRAGE_R));
-      for (let i = 0; i < 12; i++) {
-        const ang = (i / 12) * Math.PI * 2 + t * 0.6;
-        g.lineBetween(br.x + Math.cos(ang) * (splashOf(this.fighter(br.owner), BARRAGE_R) - 8), br.y + Math.sin(ang) * (splashOf(this.fighter(br.owner), BARRAGE_R) - 8), br.x + Math.cos(ang) * splashOf(this.fighter(br.owner), BARRAGE_R), br.y + Math.sin(ang) * splashOf(this.fighter(br.owner), BARRAGE_R));
       }
     }
     // Q+ spent grenades, still smoking where they lie, while the red second blast is on offer.
@@ -3435,92 +2721,24 @@ export class MythKit {
     if (!g) return;
     g.clear();
     const t = this.vizT;
-    for (const bst of this.beasts) {
-      const fade = bst.doneAt > 0 ? 1 - (this.now - bst.doneAt) / BEAST_FADE_MS : 1;
-      const pts = [{ x: bst.x, y: bst.y }, ...bst.trail].slice(0, BEAST_SEGMENTS);
-      if (!bst.moving) {
-        // Still in the doorway: just the head, pushing out.
-        const k = Math.min(1, (this.now - bst.born) / BEAST_DELAY_MS);
-        paintBeast(g, this.col(bst.owner), [{ x: bst.portalX + Math.cos(bst.ang) * 20 * k, y: bst.portalY + Math.sin(bst.ang) * 20 * k }], bst.ang, t, k, bst.seed, BEAST_HEAD_R * (0.5 + 0.5 * k));
-      } else {
-        paintBeast(g, this.col(bst.owner), pts, bst.ang, t, fade, bst.seed);
-      }
-      // F+ Beyonders: the rider on the head, spear raised.
-      if (this.up(bst.owner, 'f') && bst.moving) {
-        const throwK = Phaser.Math.Clamp(1 - (this.side(bst.owner).nextSpearAt - this.now) / 260, 0, 1);
-        beyonder(g, this.col(bst.owner), bst.x, bst.y - BEAST_HEAD_R * 0.55, bst.ang, fade, t, throwK);
-      }
-    }
-    // F+ the rider left at the portal after a recall, waiting for the word.
-    for (const owner of BOTH) {
-      const by = this.side(owner).beyonder;
-      if (!by || this.now >= by.until || !this.up(owner, 'f')) continue;
-      const a = Math.min(1, (by.until - this.now) / 500);
-      const foe = this.foes(owner)[0];
-      paintPortal(g, this.col(owner), by.x, by.y, -Math.PI / 2, 0.5 * a, t, 7, a);
-      beyonder(g, this.col(owner), by.x, by.y - 6, foe ? Math.atan2(foe.y - by.y, foe.x - by.x) : 0, a, t, 0.5 + 0.5 * Math.sin(t * 3));
-    }
-    for (const sp of this.spears) {
-      const a = Math.atan2(sp.vy, sp.vx);
-      spear(g, this.col(sp.owner), sp.x, sp.y, a, 26, 1);
-    }
-    for (const br of this.barrages) {
-      // Spears still falling into the patch: a few in the air at any moment.
-      for (let i = 0; i < 5; i++) {
-        const k = ((this.now - br.born) / 420 + jitter(br.seed, i)) % 1;
-        const a = jitter(br.seed, i + 9) * Math.PI * 2 + Math.floor((this.now - br.born) / 420 + jitter(br.seed, i)) * 2.4;
-        const d = Math.sqrt(jitter(br.seed, i + 19)) * splashOf(this.fighter(br.owner), BARRAGE_R) * 0.85;
-        const x = br.x + Math.cos(a) * d;
-        const y = br.y + Math.sin(a) * d;
-        spear(g, this.col(br.owner), x + 30 * (1 - k), y - 120 * (1 - k), Math.PI / 2 + 0.24, 24, Math.min(1, k * 3) * Phaser.Math.Clamp((br.until - this.now) / 300, 0, 1));
-      }
-    }
+    this.arms.paintAir(g, t);
     for (const cs of this.crowdStars) {
       star(g, cs.x, cs.y, 5, this.col(cs.owner)(MYTH.gold), 0.95, { points: 5, rot: t * 10 + cs.seed });
       star(g, cs.x, cs.y, 2.5, this.col(cs.owner)(MYTH.white), 1, { points: 4, rot: -t * 6 });
     }
-    for (const m of this.maces) {
-      const age = (this.now - m.born) / 1000;
-      const life = Phaser.Math.Clamp((m.until - this.now) / 500, 0, 1);
-      const mx = m.cx + Math.cos(age * MACE_SPIN) * MACE_ORBIT_R;
-      const my = m.cy + Math.sin(age * MACE_SPIN) * MACE_ORBIT_R;
-      g.lineStyle(1, this.col(m.owner)(MYTH.haze), 0.3 * life);
-      g.strokeCircle(m.cx, m.cy, MACE_ORBIT_R);
-      starMace(g, this.col(m.owner), mx, my, 9, life, m.seed, age * 4);
-    }
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      if (s.whip) {
-        const k = Phaser.Math.Clamp((this.now - s.whip.start) / WHIP_ANIM_MS, 0, 1);
-        const f = this.fighter(owner);
-        const ang = Math.atan2(s.whip.y1 - s.whip.y0, s.whip.x1 - s.whip.x0);
-        const x0 = f && f.active ? f.x + Math.cos(ang) * 14 : s.whip.x0;
-        const y0 = f && f.active ? f.y + Math.sin(ang) * 14 : s.whip.y0;
-        paintWhip(g, this.col(owner), x0, y0, s.whip.x1, s.whip.y1, k, s.whip.seed, 1 - k * 0.4);
-      }
-      if (s.dashUntil > 0) {
-        const f = this.fighter(owner);
-        if (f && f.active) {
-          g.lineStyle(6, this.col(owner)(MYTH.iris), 0.35);
-          g.lineBetween(s.dashX0, s.dashY0, f.x, f.y);
-          g.lineStyle(2, this.col(owner)(MYTH.star), 0.8);
-          g.lineBetween(s.dashX0, s.dashY0, f.x, f.y);
-        }
-      }
-    }
-    for (const bl of this.bullets) {
+    for (const bl of this.inView() ? [] : this.bullets) {
       const a = Math.atan2(bl.vy, bl.vx);
       g.lineStyle(2, this.col(bl.owner)(MYTH.star), 0.9);
       g.lineBetween(bl.x - Math.cos(a) * 12, bl.y - Math.sin(a) * 12, bl.x, bl.y);
       star(g, bl.x, bl.y, 4, this.col(bl.owner)(MYTH.star), 1, { points: 4, rot: t * 9 });
     }
-    for (const gr of this.grenades) {
+    for (const gr of this.inView() ? [] : this.grenades) {
       const k = Phaser.Math.Clamp((this.now - gr.start) / GREN_FLIGHT_MS, 0, 1);
       const gx = gr.x0 + (gr.tx - gr.x0) * k;
       const gy = gr.y0 + (gr.ty - gr.y0) * k - Math.sin(k * Math.PI) * 60;
       voidDisc(g, this.col(gr.owner), gx, gy, 6, 1, gr.salvo + k, t, 3);
     }
-    for (const r of this.rockets) {
+    for (const r of this.inView() ? [] : this.rockets) {
       const a = Math.atan2(r.vy, r.vx);
       if (this.doom(r.owner)) {
         // Doom: the rocket is a BFG ball trailing green sparks (same footprint and path).
@@ -3553,8 +2771,7 @@ export class MythKit {
       const f = this.fighter(owner);
       if (!is || !this.alive(f)) continue;
       const s = this.side(owner);
-      const lift = this.avatar(owner)?.flipLift() ?? 0;
-      const y = f.y - 46 - lift;
+      const y = f.y - 46;
       const max = this.shardMax(owner);
       if (s.shards > 0) {
         // The crowd's gift, hung over the head as a little constellation: the full set of
@@ -3582,56 +2799,6 @@ export class MythKit {
           }
         }
       }
-      if (this.now < s.whipPlusUntil) {
-        star(g, f.x + 18 + Math.max(0, max - SHARD_MAX) * 7.5, y - 4, 4, this.col(owner)(MYTH.mace), 0.6 + 0.4 * Math.sin(t * 8), { points: 4, rot: t * 3 });
-      }
-      // The parry: a guard of gold in front of the body, along the aim, for the half second.
-      if (s.parryUntil > 0) {
-        const tint = this.col(owner);
-        const aim = owner === 'player' ? Math.atan2(s.aimY - f.y, s.aimX - f.x) : (() => { const q = this.foes(owner)[0]; return q ? Math.atan2(q.y - f.y, q.x - f.x) : 0; })();
-        const k = Phaser.Math.Clamp((s.parryUntil - this.now) / this.parryMs(owner), 0, 1);
-        g.lineStyle(7, tint(MYTH.gold), 0.18 + 0.12 * Math.sin(t * 30));
-        g.beginPath(); g.arc(f.x, f.y, 34, aim - 1.1, aim + 1.1, false); g.strokePath();
-        g.lineStyle(2.5, tint(MYTH.star), 0.85);
-        g.beginPath(); g.arc(f.x, f.y, 34, aim - 1.1 * k, aim + 1.1 * k, false); g.strokePath();
-        star(g, f.x + Math.cos(aim) * 34, f.y + Math.sin(aim) * 34, 6, tint(MYTH.white), 0.9, { points: 4, rot: t * 8 });
-      }
-      // A landed parry with a shard to spend: the riposte's mark over the caught foe.
-      if (this.riposteReady(owner) && s.shards > 0 && s.parriedFoe) {
-        const q = s.parriedFoe;
-        const k = (s.riposteUntil - this.now) / RIPOSTE_WINDOW_MS;
-        const tint = this.col(owner);
-        g.lineStyle(2, tint(MYTH.gold), 0.4 + 0.5 * k);
-        g.lineBetween(q.x - 12, q.y - 12, q.x + 12, q.y + 12);
-        g.lineBetween(q.x + 12, q.y - 12, q.x - 12, q.y + 12);
-        g.lineStyle(1.5, tint(MYTH.gold), 0.6);
-        g.beginPath(); g.arc(q.x, q.y, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k, false); g.strokePath();
-      }
-      if (this.now < s.truthWindowUntil && s.shards > 0 && !s.destinyLive) {
-        const k = (s.truthWindowUntil - this.now) / TRUTH_WINDOW_MS;
-        const tint = this.col(owner);
-        // A dim violet track, the window burning down round it in gold, rune-ticks on the
-        // track and a little star riding the burning end.
-        g.lineStyle(4, tint(MYTH.void), 0.5);
-        g.strokeCircle(f.x, f.y, 30);
-        g.lineStyle(1, tint(MYTH.violet), 0.7);
-        g.strokeCircle(f.x, f.y, 30);
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2;
-          g.lineStyle(1, tint(MYTH.haze), 0.45);
-          g.lineBetween(f.x + Math.cos(a) * 27.5, f.y + Math.sin(a) * 27.5, f.x + Math.cos(a) * 32.5, f.y + Math.sin(a) * 32.5);
-        }
-        const end = -Math.PI / 2 + Math.PI * 2 * Math.min(1, k);
-        g.lineStyle(4, tint(MYTH.gold), 0.25);
-        g.beginPath();
-        g.arc(f.x, f.y, 30, -Math.PI / 2, end, false);
-        g.strokePath();
-        g.lineStyle(2, tint(MYTH.gold), 0.85);
-        g.beginPath();
-        g.arc(f.x, f.y, 30, -Math.PI / 2, end, false);
-        g.strokePath();
-        star(g, f.x + Math.cos(end) * 30, f.y + Math.sin(end) * 30, 4.2, tint(MYTH.star), 0.95, { points: 4, rot: t * 4 });
-      }
     }
   }
 
@@ -3642,38 +2809,28 @@ export class MythKit {
     const s = this.sides.player;
     set('myth-shards', playerIs && s.shards > 0 ? {
       name: 'Echo Shards', emoji: '💠', color: MYTH.shard,
-      description: `The crowd's gift. Right-click enhances the whip; E again dashes, R again ripostes a landed parry, F again recalls the beast. ${this.shardMax('player')} at most.`,
+      description: `The crowd's gift. Press E, R or F while it is still on cooldown to spend one and cast it again at once. ${this.shardMax('player')} at most.`,
       count: s.shards, priority: 150,
     } : null);
-    set('myth-whip-plus', playerIs && this.now < s.whipPlusUntil ? {
-      name: 'Phantom Maces', emoji: '🔮', color: MYTH.mace,
-      description: `Every lash leaves a mace circling where the tip landed: ${MACE_DAMAGE} per touch for ${this.focus('player', 'morningstar') ? 5 : 3}s.`,
-      until: s.whipPlusUntil,
+    set('myth-guard', playerIs && this.arms.guarding('player') ? {
+      name: 'Excalibur Raised', emoji: '⚔️', color: MYTH.gold,
+      description: `Everything from the front is blocked and stored. Let go of E to give it back in cuts: ${this.arms.cutsFor(this.arms.bankOf('player'))} so far.`,
+      count: this.arms.cutsFor(this.arms.bankOf('player')),
     } : null);
-    set('myth-truth-window', playerIs && this.now < s.truthWindowUntil && !s.destinyLive ? {
-      name: 'Truth Breaker', emoji: '⚔️', color: MYTH.gold,
-      description: `Press E again with an Echo Shard: a ${TRUTH_DASH}px dash for ${TRUTH_DASH_DAMAGE} true damage to everyone you pass.`,
-      until: s.truthWindowUntil,
+    const stone = playerIs ? this.arms.statueOf('player') : null;
+    set('myth-statue', stone ? {
+      name: 'Turned to Stone', emoji: '🗿', color: MYTH.eye,
+      description: `Deal ${STONE_HP} damage to it and it shatters for ${SHATTER_DMG} and a burst of shards. Left alone, it crumbles.`,
+      until: stone.until,
     } : null);
-    set('myth-parry', playerIs && s.parryUntil > 0 ? {
-      name: 'Parrying', emoji: '⚔️', color: MYTH.gold,
-      description: 'The sword is out. The next hit is turned aside: its owner is stunned 2s and you turn Indomitable for 8s.',
-      until: s.parryUntil,
+    set('myth-petrified', this.arms.isStone(this.api.player) ? {
+      name: 'Petrified', emoji: '🗿', color: MYTH.eye,
+      description: 'Stone. You cannot act until it crumbles or is broken.', priority: 30,
     } : null);
     set('myth-indomitable', playerIs && s.indomLive ? {
       name: 'Indomitable', emoji: '🛡️', color: MYTH.gold,
       description: 'Stuns and slows do not work on you.',
       until: s.indomitableUntil,
-    } : null);
-    set('myth-riposte', playerIs && this.riposteReady('player') ? {
-      name: 'Riposte Open', emoji: '🗡️', color: MYTH.gold,
-      description: `R again with an Echo Shard: cut the foe you parried for ${this.riposteDamage('player')} true damage.`,
-      until: s.riposteUntil,
-    } : null);
-    set('myth-reparry', playerIs && this.reparryReady('player') && s.shards > 0 ? {
-      name: 'Outskilled', emoji: '🔁', color: MYTH.haze,
-      description: 'The parry missed. R again with an Echo Shard to parry again at once.',
-      until: s.reparryUntil,
     } : null);
     set('myth-rift', playerIs && this.now < s.riftSpeedUntil ? {
       name: 'World Shatter', emoji: '🌌', color: MYTH.gold,
@@ -3685,11 +2842,6 @@ export class MythKit {
       description: `The crowd is throwing stars at your foe: ${CROWD_STAR_DAMAGE} each.`,
       until: s.frenzyUntil,
     } : null);
-    set('myth-beyonder', playerIs && this.beyonderReady('player') && s.beyonder ? {
-      name: 'Beyonder Waiting', emoji: '🔱', color: MYTH.red,
-      description: 'The rider stands at the portal. F again with an Echo Shard: a barrage of spears on the foe nearest your cursor.',
-      until: s.beyonder.until,
-    } : null);
     set('myth-rapid', playerIs && s.destinyLive && this.now < s.rapidUntil ? {
       name: 'Rapid Fire', emoji: '⚡', color: MYTH.gold,
       description: 'The pistol fires twice as fast.',
@@ -3698,19 +2850,6 @@ export class MythKit {
     set('myth-chain', playerIs && s.destinyLive && s.rifleChain ? {
       name: 'Headshot Chain', emoji: '🎯', color: MYTH.gold,
       description: 'Every rifle headshot refreshes the rifle. Miss the head and the chain ends.',
-    } : null);
-    set('myth-flip', playerIs && this.now < s.flipSpeedUntil ? {
-      name: 'Vaulted the Beast', emoji: '🌠', color: MYTH.starBlue,
-      description: '20% faster for flipping over your own beast.',
-      until: s.flipSpeedUntil,
-    } : null);
-    const myBeast = playerIs ? this.beastOf('player') : null;
-    set('myth-beast', myBeast ? {
-      name: myBeast.returning ? 'Beast — Coming Home' : 'Beast of Myth', emoji: '🐉', color: MYTH.iris,
-      description: myBeast.returning
-        ? 'Dragging its catch back to the portal. Get in its way to flip again.'
-        : `Grabs everyone in its path for ${BEAST_TICK_DAMAGE} every half second until it hits a wall. F again with a shard calls it back.`,
-      count: myBeast.grabbed.size || undefined,
     } : null);
     set('myth-destiny', playerIs && s.destinyLive ? {
       name: 'Final Destiny', emoji: '🔫', color: MYTH.gold,
@@ -3735,13 +2874,6 @@ export class MythKit {
       description: 'Trapped beyond the wormhole: beasts and beyonders keep coming. WASD to move, Click to strike. You are sent back when the portal lets go.',
       until: caught.until, priority: 40,
     } : null);
-    // The player on the receiving end of a beast.
-    const held = this.beasts.some((b) => b.doneAt === 0 && b.grabbed.has(this.api.player));
-    set('myth-caught', held ? {
-      name: 'Caught by the Beast', emoji: '🐉', color: MYTH.red,
-      description: `In its jaws: ${BEAST_TICK_DAMAGE} every half second, dragged until it hits a wall or goes home.`,
-      priority: 30,
-    } : null);
   }
 
   // ── Readers for ArenaScene ─────────────────────────────────────────────────
@@ -3760,8 +2892,7 @@ export class MythKit {
 
   private speedMult(owner: Owner): number {
     const s = this.side(owner);
-    let m = 1;
-    if (this.now < s.flipSpeedUntil) m *= FLIP_SPEED;
+    let m = this.arms.speedMult(owner);
     if (this.now < s.riftSpeedUntil) m *= RIFT_SPEED;
     return m;
   }
@@ -3776,22 +2907,13 @@ export class MythKit {
     }
     if (s.destinyLive) {
       const gun: Record<string, string> = {
-        'myth-whip': 'myth-pistol', 'myth-truth': 'myth-shotgun', 'myth-determination': 'myth-grenades',
-        'myth-beast': 'myth-rifle', 'myth-destiny': 'myth-rocket',
+        'myth-mjolnir': 'myth-pistol', 'myth-excalibur': 'myth-shotgun', 'myth-gorgon': 'myth-grenades',
+        'myth-horus': 'myth-rifle', 'myth-destiny': 'myth-rocket',
       };
       return p.getCooldownRatio(gun[abilityId] ?? abilityId);
     }
-    if (abilityId === 'myth-truth' && this.now < s.truthWindowUntil && s.shards > 0) {
-      return Phaser.Math.Clamp((s.truthWindowUntil - this.now) / TRUTH_WINDOW_MS, 0, 1);
-    }
-    if (abilityId === 'myth-beast' && this.beastOf('player')) return 1;
-    if (abilityId === 'myth-determination' && s.parryUntil > 0) return Phaser.Math.Clamp((s.parryUntil - this.now) / this.parryMs('player'), 0, 1);
-    if (abilityId === 'myth-determination' && this.riposteReady('player') && s.shards > 0) {
-      return Phaser.Math.Clamp((s.riposteUntil - this.now) / RIPOSTE_WINDOW_MS, 0, 1);
-    }
-    if (abilityId === 'myth-beast' && this.beyonderReady('player') && s.beyonder && s.shards > 0) {
-      return Phaser.Math.Clamp((s.beyonder.until - this.now) / BEYONDER_WAIT_MS, 0, 1);
-    }
+    if (abilityId === 'myth-excalibur' && this.arms.guarding('player')) return this.arms.guardLeft('player');
+    if (abilityId === 'myth-gorgon' && this.arms.gorgonLive('player')) return this.arms.gorgonLeft('player');
     return p.getCooldownRatio(abilityId);
   }
 
@@ -3799,15 +2921,11 @@ export class MythKit {
 
   shardsOf(owner: Owner): number { return this.side(owner).shards; }
 
-  /** A foe this side's star mace has stunned, still stunned: the dash lands for certain. */
-  tipStunLive(owner: Owner): boolean {
-    const s = this.side(owner);
-    return [...s.stunHeld.values()].some((u) => u > this.now);
-  }
-
-  truthWindowOpen(owner: Owner): boolean { return this.now < this.side(owner).truthWindowUntil; }
+  hammerOut(owner: Owner): boolean { return this.arms.hammerOut(owner); }
+  gorgonLive(owner: Owner): boolean { return this.arms.gorgonLive(owner); }
+  statueUp(owner: Owner): boolean { return this.arms.statueOf(owner) !== null; }
   indomitable(owner: Owner): boolean { return this.side(owner).indomLive; }
-  parrying(owner: Owner): boolean { return this.side(owner).parryUntil > 0; }
+  guarding(owner: Owner): boolean { return this.arms.guarding(owner); }
 
   /**
    * Something is about to land on this side: a foe in arm's reach, or a hostile shot close and
@@ -3817,6 +2935,13 @@ export class MythKit {
     const f = this.fighter(owner);
     if (!this.alive(f)) return false;
     for (const t of this.foes(owner)) if (Math.hypot(t.x - f.x, t.y - f.y) <= PARRY_CUE_MELEE) return true;
+    return this.shotIncoming(owner);
+  }
+
+  /** A hostile shot close and closing, from the shared group or a kit's own list. */
+  private shotIncoming(owner: Owner): boolean {
+    const f = this.fighter(owner);
+    if (this.api.projectileRegistry.nearest(owner === 'player' ? 'npc' : 'player', f.x, f.y, PARRY_CUE_SHOT * 0.75)) return true;
     for (const child of this.api.projectiles.getChildren()) {
       const pr = child as Phaser.Physics.Arcade.Image & { isFromPlayer?: boolean };
       if (!pr.active || (owner === 'npc' ? !pr.isFromPlayer : pr.isFromPlayer)) continue;
@@ -3847,7 +2972,6 @@ export class MythKit {
     const a = Math.atan2(f.y - tr.worm.y, f.x - tr.worm.x);
     return { x: tr.worm.x + Math.cos(a) * 70, y: tr.worm.y + Math.sin(a) * 70 };
   }
-  beastLive(owner: Owner): boolean { return this.beastOf(owner) !== null; }
 
   /** Damage taken by this side in the last 1.5s — the cue to press R. */
   takenRecent(owner: Owner): number {
@@ -3863,21 +2987,4 @@ export class MythKit {
 
   /** Pistol stacks on this side's target, 0–4. */
   vulnStacksOn(t: Fighter): number { return Date.now() < t.mythVulnUntil ? t.mythVulnStacks : 0; }
-
-  /**
-   * Where the bot should stand to be run over by its own beast — the nearest point on the
-   * beast's forward path, offered only while a flip is possible. Null otherwise.
-   */
-  flipPoint(owner: Owner): { x: number; y: number } | null {
-    const bst = this.beastOf(owner);
-    const s = this.side(owner);
-    const f = this.fighter(owner);
-    if (!bst || !bst.moving || !f || !f.active || this.now < s.flipGateUntil) return null;
-    const ahead = 400;
-    const ex = bst.x + Math.cos(bst.ang) * ahead;
-    const ey = bst.y + Math.sin(bst.ang) * ahead;
-    const { d, k } = segDist(f.x, f.y, bst.x, bst.y, ex, ey);
-    if (d > 150 || k <= 0.05) return null;
-    return { x: bst.x + (ex - bst.x) * Math.min(1, k + 0.1), y: bst.y + (ey - bst.y) * Math.min(1, k + 0.1) };
-  }
 }

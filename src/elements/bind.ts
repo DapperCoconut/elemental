@@ -1,61 +1,58 @@
 import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
+import type { BindKit } from './kits/BindKit';
+import { ownerOf } from './kits/KitModule';
 
 /**
- * Bind — something in chains, born under a curse, that makes its living off the dead.
- *
- * Every arena a Bind fights in is full of lost souls: small wisps of long-dead elements wandering
- * where nobody can see them. Blackened Eyes shows them, the chain takes them, Siphon drinks them —
- * and a soul drunk dry comes back as a revenant that wants you dead. The ancient god no longer
- * hangs over the arena all match; it only comes when the Ritual pays it in souls.
- *
- * Every `cast` below is a one-line delegate; the whole simulation lives in BindKit.
+ * Bind — something in chains, born under a curse, that ties everything to everything else: souls to itself, enemies to
+ * its own footsteps, and at the last its own wounds to whoever made them. The whole simulation lives in `BindKit`.
  */
+const kit = (ctx: CastContext): BindKit => ctx.kit<BindKit>('bind');
 
 const daggers: Ability = {
   id: 'bind-daggers',
   name: 'Chainbound Daggers',
-  description: 'Throw a dagger with a short chain trailing behind it, for 11 damage. Daggers that reach a wall stick there for 5 seconds and spit chain fragments at the enemy. Right click detonates every dagger you have out — flying or stuck — into a shotgun spray of sharp chain fragments.',
+  description: 'Throw a dagger with a short chain trailing behind it, for 11 damage. Daggers that reach a wall stick there for 5 seconds and spit chain fragments at the enemy. Right click detonates every dagger you have out, flying or stuck, into a shotgun spray of sharp chain fragments.',
   displayKey: 'Click',
   cooldown: 380,
-  cast(ctx: CastContext) { ctx.bindDaggers(ctx.targetX, ctx.targetY); },
+  cast(ctx: CastContext) { kit(ctx).doDaggers(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const chain: Ability = {
-  id: 'bind-chain',
-  name: 'Bind',
-  description: 'Throw a chain at whatever is in reach nearest your cursor. An enemy is chained to you for 5 seconds — it cannot get far from you, and its cooldowns are 20% longer; recast to anchor the chain where you stand. A lost soul is bound to you and follows you around, visible to everyone.',
+const link: Ability = {
+  id: 'bind-link',
+  name: 'Soul Link',
+  description: 'Link yourself to the soul nearest your cursor. Hits you take are cut by 30%, and what is left is split between you and the soul. You heal while the link lasts, and the soul fades away as you do. Aim at one of your Chain Claws instead to be pulled straight to it.',
   displayKey: 'E',
-  cooldown: 2333,
-  cast(ctx: CastContext) { ctx.bindChain(ctx.targetX, ctx.targetY); },
+  cooldown: 3000,
+  cast(ctx: CastContext) { kit(ctx).doLink(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const eyes: Ability = {
-  id: 'bind-eyes',
-  name: 'Blackened Eyes',
-  description: 'For 8 seconds the whole screen turns inverted and you can see the lost souls — small wisps of long-dead elements wandering the arena. Your hitbox shrinks to your small inner soul, and you walk straight through anything solid.',
+const claw: Ability = {
+  id: 'bind-claw',
+  name: 'Chain Claw',
+  description: 'Hang a claw from the top of the screen at your cursor for 8 seconds. Touch it to grab hold, then click to launch yourself toward your cursor. An enemy who touches it is trapped for 3 seconds, barely able to struggle.',
   displayKey: 'R',
-  cooldown: 16000,
-  cast(ctx: CastContext) { ctx.bindEyes(); },
+  cooldown: 7000,
+  cast(ctx: CastContext) { kit(ctx).doClaw(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const siphon: Ability = {
-  id: 'bind-siphon',
-  name: 'Siphon',
-  description: 'Drain the lost soul nearest your cursor. The longer you drink, the more damage you deal — the buff lingers for 3 seconds after you stop (press F again). Every second also wears your curse down for good. Drain a soul dry and it comes back as a revenant: an angry red soul that keeps its distance, winds up, and dashes at you. Keep walking and it just misses — and anyone it runs through takes far worse. Up to 3 revenants.',
+const flog: Ability = {
+  id: 'bind-flog',
+  name: 'Positional Bind',
+  description: 'Whip forward with a flog for 20 damage. Everyone it hits is bound to your movement for 4 seconds: when you move, they move the same way. While bound they carry your curse as well.',
   displayKey: 'F',
-  cooldown: 2500,
-  cast(ctx: CastContext) { ctx.bindSiphon(ctx.targetX, ctx.targetY); },
+  cooldown: 10000,
+  cast(ctx: CastContext) { kit(ctx).doFlog(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const ritual: Ability = {
-  id: 'bind-ritual',
-  name: 'Ritual',
-  description: 'Stab a dagger into the floor, wake the old red runes and offer every soul on your chain at once. The ancient god comes, unbound and almighty, and rains judgement on the enemy. 1–2 souls: it stays 5 seconds and takes one of your abilities, permanently. 3–4 souls: 8 seconds, and your curse is lifted while it stays. 5–6 souls: 12 seconds, your curse is lifted for 15, and you are given the old prophet\'s protection. Needs at least one soul.',
+const final: Ability = {
+  id: 'bind-final',
+  name: 'Final Bind',
+  description: 'Tie a great red cord of blood to the enemy nearest your cursor for 6 seconds. Any damage you would take is dealt to them instead.',
   displayKey: 'Q',
   isUltimate: true,
-  cooldown: 60000,
-  cast(ctx: CastContext) { ctx.bindRitual(); },
+  cooldown: 45000,
+  cast(ctx: CastContext) { kit(ctx).doFinal(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
 export const bindElement: Element = {
@@ -63,5 +60,5 @@ export const bindElement: Element = {
   name: 'Bind',
   color: 0xe0b743,
   emoji: '⛓️',
-  abilities: [daggers, chain, eyes, siphon, ritual],
+  abilities: [daggers, link, claw, flog, final],
 };

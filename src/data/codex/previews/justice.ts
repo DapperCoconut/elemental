@@ -2,10 +2,12 @@ import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import { BaseAvatar } from '../../../elements/kits/ElementVisuals';
 import {
-  ColiseumRing, FlamePillar, JUS, JusticeAvatar, JusticeFx, SeraphForm,
-  barrageSpear, chainHead, chainRun, drawJudgeScene, impaleRig, judgeRig, padlock, spearShape,
-  styleMeter, tranceBeams, wallSlab, willMeter,
+  ColiseumRing, FlamePillar, JUS, JusticeAvatar, JusticeFx,
+  chainHead, chainRun, convictChains, lightStreak, scalesMark, spearShape,
+  styleMeter, testamentAura, testamentSeat, testamentSpear, testamentWave, wallSlab, willMeter,
 } from '../../../elements/kits/JusticeVisuals';
+import { drawExhibit } from '../../../elements/kits/JusticeEvidence';
+import { EVIDENCE_KINDS, evidenceFor } from '../../Evidence';
 
 /**
  * Justice's showcases.
@@ -13,12 +15,12 @@ import {
  * Only one thing Justice throws is a real sprite — the ground click's spear, on
  * `proj-justice-spear` — so that one is flown with `ctx.fly` at its real 620 px/s and
  * everything else mirrors the kit's own records and paints them with the kit's own painters:
- * `ColiseumRing`, `FlamePillar` and `SeraphForm` are the arena classes verbatim, and the
- * chain, the ripped wall, the trance beams, the scales and the Willpower meter all go through
+ * `ColiseumRing` and `FlamePillar` are the arena classes verbatim, and the chain, the ripped
+ * wall, the exhibits, the golden chains and the Willpower meter all go through
  * the shared helpers in `JusticeVisuals`.
  *
  * Most of these loops move the caster — round a circle for Sheer Will's afterimage, through
- * their own Coliseum in flight, into the middle of the floor for the seraph — so they use the
+ * their own Coliseum in flight, across the box for Testament — so they use the
  * `drivenCaster` pattern rather than the harness's pinned mark.
  */
 
@@ -69,7 +71,7 @@ function magistrate(av: BaseAvatar): JusticeAvatar | null {
  *
  * The box pins the rig to its caster mark every frame, which is wrong for almost everything
  * Justice does — Sheer Will's afterimage needs the body to be moving, flight crosses its own
- * Coliseum, and the seraph teleports to the middle of the floor. A script that wants that sets
+ * Coliseum, and Testament dashes. A script that wants that sets
  * `bodyTexture: ''` (so the harness stages no body sprite of its own), stages one here, and
  * re-drives the rig from a frame hook, which runs after the harness's pass.
  */
@@ -104,6 +106,25 @@ function willHud(ctx: PreviewCtx, read: () => { will: number; net: number }): vo
     willMeter(g, ctx.tint, x, y, w, h, Phaser.Math.Clamp(s.will / 100, 0, 1));
     txt.setText(`WILLPOWER ${Math.round(s.will)}   ${s.net >= 0 ? '+' : '−'}${Math.abs(s.net).toFixed(1)}/s`);
     txt.setColor(s.will < 25 ? '#ff8899' : '#a8ccff');
+  });
+}
+
+/** The exhibits over somebody's head, with their icons. */
+function exhibits(
+  ctx: PreviewCtx, at: Mark, read: () => { slots: number[]; blue: boolean },
+): void {
+  const defs = evidenceFor('fire');
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(15));
+  const icons = defs.map((d) => ctx.adopt(ctx.scene.add.text(0, 0, d.icon, { fontSize: '14px' }).setOrigin(0.5).setDepth(16)));
+  ctx.onFrame((_d, elapsed) => {
+    const s = read();
+    g.clear();
+    icons.forEach((t) => t.setVisible(false));
+    s.slots.forEach((slot, i) => {
+      const x = at.x + (i - (s.slots.length - 1) / 2) * 28, y = at.y - 46;
+      drawExhibit(g, ctx.tint, x, y, 11, { kind: defs[slot].kind, blue: s.blue }, elapsed / 1000 + i);
+      icons[slot].setPosition(x, y + 2).setVisible(true);
+    });
   });
 }
 
@@ -147,11 +168,10 @@ export const stab: PreviewScript = {
       av.play('punch', angle);
       ctx.capture(() => {
         fx.thrust(ctx.cx, ctx.cy, angle, 76);
-        fx.motes(ctx.cx + Math.cos(angle) * 34, ctx.cy + Math.sin(angle) * 34, 4, 12, 420);
       });
       if (connects) {
         tally.dealt += 20;
-        ctx.capture(() => fx.shards(near.x, near.y, 6, 130));
+        ctx.capture(() => fx.pierce(near.x, near.y, angle));
         float(ctx, near.x, near.y - 26, '20', '#ffb3aa', 15);
       }
       const to = connects ? far : { x: ctx.cx + Math.cos(angle) * 620, y: ctx.cy + Math.sin(angle) * 620 };
@@ -430,100 +450,60 @@ export const flight: PreviewScript = {
     });
     ctx.at(8000, () => readout.setText('+33% speed and a net GAIN of 3 Willpower a second. Flying is not what empties the bar.'));
     ctx.at(10400, () => readout.setText('the price is +20% damage taken from everything, the whole time you are up'));
-    ctx.at(12600, () => readout.setText('the tray becomes a different five: Spear of Heaven, Bind, Pillar, Descend, Seraphim'));
+    ctx.at(12600, () => readout.setText('the tray becomes a different five: Spear of Heaven, Bind, Pillar, Descend, Executioner'));
   },
 };
 
-// ══ GROUND · Q — Judgement Day ════════════════════════════════════════
+// ══ GROUND · Q — Judge, Jury ══════════════════════════════════════════
 
 export const judgementDay: PreviewScript = {
-  duration: 17000,
-  scale: 0.61,
+  duration: 14000,
+  scale: 0.8,
   bodyTexture: '',
-  caption: 'Q — the scales weigh YOUR record: 300+ taken is DAMNED, under 100 and they walk free',
+  caption: 'Q — show the jury up to 3 pieces of evidence. More evidence and more wounds convict',
   run(ctx) {
     const fx = fxOf(ctx);
-    const me = { x: ctx.w * 0.22, y: ctx.h * 0.62 };
-    drivenCaster(ctx, () => ({ x: me.x, y: me.y, alpha: 1 }));
-    const victim = { x: ctx.w * 0.62, y: ctx.h * 0.62 };
-    dummyAt(ctx, victim, 13);
+    const me = { x: ctx.w * 0.22, y: ctx.h * 0.6 };
+    const av = drivenCaster(ctx, () => ({ x: me.x, y: me.y, alpha: 1 }));
+    const victim = { x: ctx.w * 0.76, y: ctx.h * 0.6 };
+    dummyAt(ctx, victim);
+    const defs = evidenceFor('fire');
+    const st = { slots: [0, 1, 2], shown: -1, convictedAt: -1, tilt: 0 };
+    exhibits(ctx, victim, () => ({ slots: st.slots, blue: false }));
     const readout = label(ctx, ctx.w * 0.5, 14, '#f0d68a', 11);
     const gauge = label(ctx, ctx.w * 0.5, ctx.h - 18, '#e6e1d2', 10);
-
-    const scene = ctx.adopt(ctx.scene.add.graphics().setDepth(12));
-    const chains = ctx.adopt(ctx.scene.add.graphics().setDepth(14));
-    const st = {
-      running: false, started: 0, damage: 0, verdict: '', color: '#88ffaa',
-      bindUntil: -1, damned: false,
-    };
-
-    ctx.onFrame((_delta, elapsed) => {
-      scene.clear();
-      chains.clear();
-      if (st.running) {
-        const t = Phaser.Math.Clamp((elapsed - st.started) / 2600, 0, 1);
-        const r = judgeRig({
-          cx: ctx.w / 2, bottom: ctx.h - 18, t, guilt: Phaser.Math.Clamp(st.damage / 400, 0, 1),
-        });
-        drawJudgeScene(scene, ctx.tint, r, {
-          width: ctx.w, height: ctx.h, top: 10, cx: ctx.w / 2,
-          fade: t < 0.12 ? t / 0.12 : t > 0.9 ? (1 - t) / 0.1 : 1,
-          placardColor: ctx.tint(st.damned ? JUS.damned : JUS.gold),
-        });
-        // The defendant sits in the left pan, read from the same rig the painter used.
-        victim.x = r.seat.x; victim.y = r.seat.y;
-        gauge.setText(`${st.damage} damage on the record — ${st.verdict}`);
-        if (t >= 1) {
-          st.running = false;
-          float(ctx, ctx.w / 2, 74, `⚖️ ${st.verdict}`, st.color, 15);
-          float(ctx, ctx.w / 2, 108, `${st.damage} damage on the record`, '#e6e1d2', 11);
-          if (st.bindUntil > 0) {
-            ctx.capture(() => fx.verdictBeam(victim.x, victim.y,
-              st.damned ? JUS.damned : JUS.gold, ctx.h, 900, 11));
-            float(ctx, victim.x, victim.y - 46, st.damned ? '⛓️ DAMNED' : '⛓️ SENTENCED', st.color, 12);
-          }
-        }
-        return;
-      }
-      // The sentence: chains and a padlock, and a red ring if the verdict was damnation.
-      if (st.bindUntil > elapsed) {
-        for (let i = 0; i < 3; i++) {
-          const yy = victim.y - 12 + i * 12;
-          const sway = Math.sin(elapsed / 330 + i) * 3;
-          chainRun(chains, ctx.tint, victim.x - 20 + sway, yy, victim.x + 20 + sway, yy, 0.95, 9, 2.1, 3);
-        }
-        padlock(chains, ctx.tint, victim.x, victim.y + 2, 7, 0.95);
-        if (st.damned) {
-          chains.lineStyle(2, ctx.tint(JUS.damned), 0.4 + 0.2 * Math.sin(elapsed / 140));
-          chains.strokeCircle(victim.x, victim.y, 27);
-        }
-        gauge.setText(`disarmed for ${((st.bindUntil - elapsed) / 1000).toFixed(1)}s more`
-          + (st.damned ? '   ·   and taking ×1.25 damage' : ''));
-      } else if (st.bindUntil > 0) {
-        st.bindUntil = -1;
-        ctx.capture(() => fx.chainBurst(victim.x, victim.y));
-        gauge.setText('the chains burst off');
+    const word = label(ctx, ctx.w * 0.5, ctx.h * 0.62, '#ffd24a', 26).setStroke('#120a06', 8).setDepth(26);
+    const card = label(ctx, ctx.w * 0.5, ctx.h * 0.62, '#ffffff', 14).setStroke('#120a06', 5);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(12));
+    ctx.onFrame((_d, elapsed) => {
+      g.clear();
+      st.tilt += ((st.shown + 1) * 0.12 - st.tilt) * 0.08;
+      scalesMark(g, ctx.tint, ctx.w * 0.5, ctx.h * 0.34, 34, st.tilt);
+      if (st.convictedAt >= 0) {
+        const held = Phaser.Math.Clamp(1 - (elapsed - st.convictedAt - 1600) / 200, 0, 1);
+        convictChains(g, ctx.tint, victim.x, victim.y, 19, elapsed / 1000, held);
       }
     });
-
-    const trial = (
-      at: number, damage: number, verdict: string, color: string, bindMs: number, damned: boolean,
-    ): void => ctx.at(at, () => {
-      st.running = true; st.started = at; st.damage = damage;
-      st.verdict = verdict; st.color = color; st.damned = damned;
-      st.bindUntil = bindMs > 0 ? at + 2600 + bindMs : -1;
-      ctx.capture(() => fx.verdictBeam(me.x, me.y, JUS.gold, ctx.h, 700, 11));
-      float(ctx, me.x, me.y - 52, '⚖️ JUDGEMENT DAY', hex(JUS.bright), 13);
+    const show = (at: number, i: number, odds: number) => ctx.at(at, () => {
+      st.shown = i;
+      st.slots = [0, 1, 2].filter((n) => n > i);
+      av.play('punch', 0);
+      card.setText(`${defs[i].icon}  ${defs[i].name}`);
+      gauge.setText(`conviction ${odds}%`);
     });
-
-    ctx.at(300, () => readout.setText('an untouched Justice: 40 damage on the record'));
-    trial(900, 40, 'NOT GUILTY', '#88ffaa', 0, false);
-    ctx.at(4000, () => readout.setText('under 100 taken and they walk — the animation, the 30s cooldown, nothing else'));
-    ctx.at(7000, () => readout.setText('the same button after three quarters of your health has been taken off you'));
-    trial(7600, 340, 'DAMNED', '#ff3344', 4000, true);
-    ctx.at(10600, () => readout.setText('300+ is DAMNED: 10 seconds disarmed, and ×1.25 damage taken for all of it'));
-    ctx.at(13400, () => readout.setText('the chains take their hands, not their feet — a sentenced enemy can still chase you'));
-    ctx.at(15400, () => readout.setText('200 is 8 seconds, 100 is 5. The tier is fixed at the cast.'));
+    ctx.at(300, () => readout.setText('three pieces of evidence, and you are down to a third of your health'));
+    show(2400, 0, 34);
+    show(3600, 1, 74);
+    show(4800, 2, 100);
+    ctx.at(6200, () => {
+      card.setText('');
+      word.setText('GUILTY');
+      st.convictedAt = 6200;
+      ctx.capture(() => fx.verdictBeam(victim.x, victim.y, JUS.gold, ctx.h, 900, 11));
+      readout.setText('convicted: chained to the floor, then weaker in every way for 8 seconds');
+    });
+    ctx.at(8200, () => { word.setText(''); gauge.setText('less damage, speed, healing and ultimate charge · longer cooldowns · hurt more'); });
+    ctx.at(11200, () => readout.setText('the evidence is spent whichever way the jury goes'));
   },
 };
 
@@ -561,9 +541,7 @@ export const spearThrow: PreviewScript = {
           spears.splice(i, 1);
           const bx = s.x, by = s.y;
           ctx.capture(() => {
-            fx.flash(bx, by, 64 * 0.7, 8);
-            fx.ring(bx, by, 8, 64, JUS.bright, 400, 4, 6);
-            fx.shards(bx, by, 9, 190, 460);
+            fx.spearBurst(bx, by, 64);
           });
           const caught = Phaser.Math.Distance.Between(bx, by, foe.x, foe.y) <= 64;
           if (caught) float(ctx, foe.x, foe.y - 28, '20', '#ffb3aa', 16);
@@ -572,9 +550,8 @@ export const spearThrow: PreviewScript = {
             : 'burst on empty ground — 64px, and nobody was in it');
           continue;
         }
-        spearShape(g, ctx.tint, s.x - Math.cos(s.a) * 26, s.y - Math.sin(s.a) * 26, s.a, 34, 1, 1);
-        g.fillStyle(ctx.tint(JUS.pale), 0.35);
-        g.fillCircle(s.x - Math.cos(s.a) * 30, s.y - Math.sin(s.a) * 30, 4);
+        lightStreak(g, ctx.tint, s.x, s.y, s.a, 84, 9);
+        spearShape(g, ctx.tint, s.x - Math.cos(s.a) * 42, s.y - Math.sin(s.a) * 42, s.a, 64, 1, 1.25);
       }
     });
 
@@ -814,8 +791,8 @@ export const descend: PreviewScript = {
         air.fillCircle(anchorAt.x, anchorAt.y, 6);
       }
       tray.setText(s.flying
-        ? 'TRAY:  Spear of Heaven · Bind · Pillar of Flame · Descend · Seraphim\'s Gaze'
-        : 'TRAY:  Spear Thrust · Coliseum · Sheer Will · Flight of the Valkyrie · Judgement Day');
+        ? 'TRAY:  Spear of Heaven · Bind · Pillar of Flame · Descend · Executioner'
+        : 'TRAY:  Spear Thrust · Coliseum · Sheer Will · Flight of the Valkyrie · Judge, Jury');
     });
 
     ctx.at(400, () => readout.setText('airborne, with a chain hooked into the right-hand wall and ready to pull'));
@@ -832,75 +809,77 @@ export const descend: PreviewScript = {
   },
 };
 
-// ══ FLIGHT · Q — Seraphim's Gaze ══════════════════════════════════════
+// ══ FLIGHT · Q — Executioner ══════════════════════════════════════════
 
 export const seraphim: PreviewScript = {
-  duration: 17000,
-  scale: 0.64,
+  duration: 13000,
+  scale: 0.8,
   bodyTexture: '',
-  caption: 'Q — teleport to the centre, 3s untouchable, then 10s of them walking to you',
+  caption: 'Q — the red angel of death for 10s. Q again burns evidence, up to 3 pieces, for more',
   run(ctx) {
     const fx = fxOf(ctx);
-    const me = { x: ctx.w * 0.2, y: ctx.h * 0.62, alpha: 1 };
-    const av = drivenCaster(ctx, () => ({ x: me.x, y: me.y, alpha: me.alpha }));
-    magistrate(av)?.setFlying(true);
-    const victim = { x: ctx.w * 0.86, y: ctx.h * 0.28 };
+    const me = { x: ctx.w * 0.3, y: ctx.h * 0.55 };
+    const av = drivenCaster(ctx, () => ({ x: me.x, y: me.y, alpha: 1 }));
+    const rig = magistrate(av);
+    rig?.setFlying(true);
+    const victim = { x: ctx.w * 0.78, y: ctx.h * 0.55 };
     dummyAt(ctx, victim);
-    const readout = label(ctx, ctx.w * 0.5, 14, '#ffffff', 11);
-    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 18, '#fff3cf', 10);
-
-    const centre = { x: ctx.w / 2, y: ctx.h / 2 };
-    const st = { form: -1, tranceUntil: -1, seraph: null as SeraphForm | null };
-    const beams = ctx.adopt(ctx.scene.add.graphics().setDepth(10));
-
-    ctx.onFrame((delta, elapsed) => {
-      const dt = delta / 1000;
-      beams.clear();
-      if (st.seraph) {
-        const since = elapsed - st.form;
-        const grow = Phaser.Math.Clamp(since / 420, 0, 1) * Phaser.Math.Clamp((3000 - since) / 300, 0, 1);
-        const look = Math.atan2(victim.y - me.y, victim.x - me.x);
-        ctx.capture(() => st.seraph?.update(delta, me.x, me.y, grow, look));
-        me.alpha = 0;
-        gauge.setText(`the form: ${((3000 - since) / 1000).toFixed(1)}s of invincible and completely immobile`);
-        if (since >= 3000) {
-          st.seraph.destroy();
-          st.seraph = null;
-          me.alpha = 1;
-          ctx.capture(() => fx.ring(me.x, me.y, 60, 150, JUS.white, 520, 5, 8));
-          float(ctx, victim.x, victim.y - 44, '🌀 ENTRANCED', '#ffffff', 12);
-        }
-        return;
-      }
-      if (st.tranceUntil > elapsed) {
-        const ang = Math.atan2(me.y - victim.y, me.x - victim.x);
-        const dist = Phaser.Math.Distance.Between(me.x, me.y, victim.x, victim.y);
-        // Straight at you at their own speed, and only stopping on top of you.
-        if (dist > 34) {
-          victim.x += Math.cos(ang) * 160 * dt;
-          victim.y += Math.sin(ang) * 160 * dt;
-        }
-        tranceBeams(beams, ctx.tint, victim.x, victim.y, ang, elapsed / 1000);
-        gauge.setText(`entranced for ${((st.tranceUntil - elapsed) / 1000).toFixed(1)}s more`
-          + `   ·   ${Math.round(dist)}px away   ·   0 damage anywhere in this ultimate`);
-      }
+    const st = { slots: [0, 1, 2], on: false };
+    exhibits(ctx, victim, () => ({ slots: st.slots, blue: false }));
+    const readout = label(ctx, ctx.w * 0.5, 14, '#ff9a8a', 11);
+    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 18, '#ffd0a0', 10);
+    ctx.onFrame((_d, elapsed) => { me.y = ctx.h * 0.55 + Math.sin(elapsed / (st.on ? 260 : 420)) * 6; });
+    ctx.at(300, () => readout.setText('in the air, with three pieces of evidence over their head'));
+    ctx.at(1600, () => {
+      st.on = true;
+      rig?.setExecutioner(true);
+      ctx.capture(() => fx.transform(me.x, me.y));
+      readout.setText('Q: no more flight weakness, and the wings stop costing Willpower');
+      gauge.setText('+10% damage · +10% speed · 5% off cooldowns · 5% less damage taken');
     });
-
-    ctx.at(700, () => {
-      ctx.capture(() => fx.motes(me.x, me.y, 12, 34, 600));
-      me.x = centre.x; me.y = centre.y;
-      st.form = 700;
-      st.tranceUntil = 700 + 3000 + 10000;
-      st.seraph = ctx.capture(() => new SeraphForm(ctx.scene, ctx.tint, 12));
-      ctx.capture(() => fx.flash(centre.x, centre.y, 90, 13));
-      float(ctx, centre.x, centre.y - 70, '👁️ SERAPHIM\'S GAZE', '#ffffff', 13);
-      readout.setText('you are moved to the exact centre of the arena, whatever was happening');
+    const burn = (at: number, n: number, text: string) => ctx.at(at, () => {
+      st.slots = st.slots.slice(1);
+      ctx.capture(() => { fx.devour(victim.x, victim.y - 46, () => me, false); fx.ring(me.x, me.y, 14, 60 + n * 16, JUS.damned, 460, 6, 6); });
+      readout.setText(`Q again: ${n} burned, 2 seconds longer`);
+      gauge.setText(text);
     });
-    ctx.at(2200, () => readout.setText('eleven ribbons and thirteen eyes, each blinking on its own clock'));
-    ctx.at(4200, () => readout.setText('the 10 seconds start when the form drops — 13 from the button to the end'));
-    ctx.at(7000, () => readout.setText('their velocity is overwritten every frame: straight at you, at their own speed'));
-    ctx.at(10000, () => readout.setText('it only takes their feet — they can cast the whole way in'));
-    ctx.at(13000, () => readout.setText('no damage anywhere in it. This is a delivery service for a Coliseum or a pillar.'));
+    burn(4200, 1, '+20% damage · +16% speed · 11% off cooldowns · 11% less damage taken');
+    burn(6200, 2, '+30% damage · +22% speed · 17% off cooldowns · 17% less damage taken');
+    burn(8200, 3, '+40% damage · +28% speed · 23% off cooldowns · 23% less damage taken');
+    ctx.at(10600, () => readout.setText('reinforced evidence is worth 60% more of all of it'));
+    ctx.at(12600, () => { st.on = false; rig?.setExecutioner(false); });
+  },
+};
+
+// ══ PASSIVE — Evidence ════════════════════════════════════════════════
+
+export const evidence: PreviewScript = {
+  duration: 11000,
+  scale: 0.9,
+  caption: 'Passive — hurt them enough and evidence comes loose, weakening them while it hangs there',
+  run(ctx) {
+    const fx = fxOf(ctx);
+    const av = ctx.useAvatar(() => new JusticeAvatar(ctx.scene, ctx.tint));
+    const foe = { x: ctx.cx + 82, y: ctx.cy + 4 };
+    dummyAt(ctx, foe);
+    const defs = evidenceFor('fire');
+    const st = { slots: [] as number[] };
+    exhibits(ctx, foe, () => ({ slots: st.slots, blue: false }));
+    const readout = label(ctx, ctx.w * 0.5, 12, '#f0d68a', 11);
+    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 16, '#e6e1d2', 10);
+    for (let i = 0; i < 9; i++) {
+      ctx.at(700 + i * 800, () => {
+        av.play('punch', 0);
+        ctx.capture(() => { fx.thrust(ctx.cx, ctx.cy, 0, 76); fx.pierce(foe.x, foe.y, 0); });
+        if (i % 3 !== 2) return;
+        const n = (i - 2) / 3;
+        st.slots = [...st.slots, n];
+        ctx.capture(() => fx.evidence(foe.x, foe.y, foe.y - 46, EVIDENCE_KINDS[defs[n].kind].color));
+        readout.setText(`${defs[n].icon} ${defs[n].name}`);
+        gauge.setText(`Fire ${EVIDENCE_KINDS[defs[n].kind].text}`);
+      });
+    }
+    ctx.at(8400, () => { readout.setText('three at most, and every element has its own three'); gauge.setText('take them to court, or burn them as Executioner'); });
   },
 };
 
@@ -1020,8 +999,8 @@ export const twoStances: PreviewScript = {
         air.fillCircle(anchorAt.x, anchorAt.y, 6);
       }
       tray.setText(s.flying
-        ? '🕊️ FLIGHT:  Spear of Heaven · Bind · Pillar of Flame · Descend · Seraphim\'s Gaze'
-        : '⚖️ GROUND:  Spear Thrust · Coliseum · Sheer Will · Flight of the Valkyrie · Judgement Day');
+        ? '🕊️ FLIGHT:  Spear of Heaven · Bind · Pillar of Flame · Descend · Executioner'
+        : '⚖️ GROUND:  Spear Thrust · Coliseum · Sheer Will · Flight of the Valkyrie · Judge, Jury');
     });
 
     ctx.at(400, () => {
@@ -1036,7 +1015,7 @@ export const twoStances: PreviewScript = {
       ctx.capture(() => { fx.ring(me.x, me.y, 12, 74, JUS.pale, 460, 5, 6); fx.motes(me.x, me.y, 14, 40, 900); });
       readout.setText('F, and it is a different character: wings, a different five, and your own wall lets you out');
     });
-    ctx.at(6600, () => readout.setText('the arena keeps what you built — the ring, the pillars, a sentence, a trance'));
+    ctx.at(6600, () => readout.setText('the arena keeps what you built — the ring, the pillars, a sentence, the evidence'));
     ctx.at(9200, () => {
       s.flying = false; s.anchor = false;
       rig?.setFlying(false);
@@ -1044,7 +1023,7 @@ export const twoStances: PreviewScript = {
       float(ctx, me.x, me.y - 40, '🪶 Descend', '#e6e1d2', 12);
       readout.setText('but not the chain. Touching the floor drops it, hooked or still flying.');
     });
-    ctx.at(12000, () => readout.setText('the air is +33% speed and +20% damage taken; the floor is where the scales are'));
+    ctx.at(12000, () => readout.setText('the air is +33% speed and +20% damage taken; the floor is where the court is'));
     ctx.at(14600, () => readout.setText('and the same blue bar pays for both, so the stance dance has a budget'));
   },
 };
@@ -1112,11 +1091,11 @@ export const comboExcelsius: PreviewScript = {
     ctx.at(3300, () => { score('OBJECTION', 6); readout.setText('a wall eating a shot aimed at you — 6'); });
     ctx.at(4200, () => { score('COMPACTED', 22); readout.setText('rode a ripped wall the whole way — 22'); });
     ctx.at(5400, () => { score('INTO THE BLAZE', 35); readout.setText('pushed into a pillar by that wall — 35'); });
-    ctx.at(6600, () => { score('EXECUTED', 40); readout.setText('three bites and a threshold — 40'); });
+    ctx.at(6600, () => { score('BROKEN LAW', 40); readout.setText('shattered a moving wall on them with Testament — 40'); });
     ctx.at(7900, () => { score('SHEER WILL', 45); readout.setText('survived on 1 health — 45'); });
     ctx.at(9000, () => { score('LAST WORD', 50); readout.setText('a kill made under a tenth of your own health — 50'); });
     ctx.at(10200, () => {
-      readout.setText('S — and Judgement Day stops weighing anybody');
+      readout.setText('S — and the jury never acquits');
       fx.ring(at.x, at.y, 20, 130, JUS.flameCore, 700, 6, 8);
       ctx.capture(() => {
         const t = ctx.adopt(ctx.scene.add.text(ctx.cx, ctx.cy - 40, 'I AM BEYOND JUSTICE!', {
@@ -1142,117 +1121,76 @@ export const comboExcelsius: PreviewScript = {
   },
 };
 
-// ══ MASTERY · Vigilante Vengeance ═════════════════════════════════════
+// ══ MASTERY · Testament ═══════════════════════════════════════════════
 
-/**
- * The ground half, in full: the charge, the body run through, the boot, and the wall it ends
- * against. The flight barrage is shown as a coda over the top of it.
- */
-export const vigilanteVengeance: PreviewScript = {
+/** The ground half: the run, the fan it gathers, the volley. Then the air half, into a moving wall. */
+export const testament: PreviewScript = {
   duration: 15000,
-  scale: 0.82,
-  caption: 'Ground: dash, impale, kick them into whatever is behind them. Air: 200 spears at your cursor',
+  scale: 0.7,
+  bodyTexture: '',
+  caption: 'C — on the ground, distance becomes spears. In the air, a dash that breaks moving walls',
   run(ctx) {
     const fx = fxOf(ctx);
-    const at = { x: ctx.w * 0.16, y: ctx.cy, alpha: 1 };
-    const av = drivenCaster(ctx, () => at);
-    av.setFacing(0);
-    const foe = { x: ctx.w * 0.46, y: ctx.cy };
-    const wallX = ctx.w * 0.9;
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    const readout = ctx.adopt(ctx.scene.add.text(ctx.w * 0.5, ctx.h - 16, '', {
-      fontSize: '11px', fontFamily: 'Arial Black', color: '#ffb26b',
-    }).setOrigin(0.5).setDepth(23));
-
-    const dummy = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
-    ctx.onFrame(() => {
-      dummy.clear();
-      dummy.fillStyle(0x2b2f3d, 1); dummy.fillCircle(foe.x, foe.y, 17);
-      dummy.fillStyle(0x3c4254, 1); dummy.fillCircle(foe.x, foe.y, 13);
-    });
-
-    let phase: 'idle' | 'dash' | 'impale' | 'launch' | 'done' = 'idle';
-    let phaseT = 0;
-    const spears: { x: number; y: number; born: number; dead: boolean }[] = [];
-
-    ctx.at(500, () => { phase = 'dash'; phaseT = 0; readout.setText('260px in 220ms, straight down the aim'); });
-    ctx.at(9000, () => {
-      readout.setText('in the air it is two hundred spears, tightest where you point');
-      for (let i = 0; i < 90; i++) {
-        const bell = (Math.random() + Math.random() - 1);
-        spears.push({
-          x: Phaser.Math.Clamp(ctx.w * 0.62 + bell * 70, 12, ctx.w - 12),
-          y: -20 - Math.random() * 90,
-          born: 9000 + (i / 90) * 2400 + Math.random() * 80,
-          dead: false,
-        });
-      }
-    });
-    ctx.at(12200, () => readout.setText('2 damage each — and open angel bites pull them in'));
-
-    ctx.onFrame((dt, elapsed) => {
-      phaseT += dt;
-      g.clear();
+    const me = { x: ctx.w * 0.2, y: ctx.h * 0.6 };
+    const av = drivenCaster(ctx, () => ({ x: me.x, y: me.y, alpha: 1 }));
+    const rig = magistrate(av);
+    av.setMastered(true);
+    const foe = { x: ctx.w * 0.8, y: ctx.h * 0.55 };
+    dummyAt(ctx, foe);
+    const readout = label(ctx, ctx.w * 0.5, 14, '#a8ccff', 11);
+    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 18, '#a8ccff', 10);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
+    const st = { aura: false, auraAt: 0, moved: 0, n: 0, dash: -1, wall: -1 };
+    const shots: { x: number; y: number; at: number }[] = [];
+    ctx.onFrame((delta, elapsed) => {
+      const dt = delta / 1000;
       const t = elapsed / 1000;
-
-      if (phase === 'dash') {
-        const p = Math.min(1, phaseT / 220);
-        at.x = ctx.w * 0.16 + (ctx.w * 0.42 - ctx.w * 0.16) * p;
-        for (let i = 1; i <= 5; i++) {
-          g.fillStyle(ctx.tint(JUS.pale), 0.22 * (1 - i / 6));
-          g.fillCircle(at.x - i * 12, at.y, 16 - i * 2);
-        }
-        spearShape(g, ctx.tint, at.x, at.y, 0, 54, 1, 1.1);
-        if (p >= 1) {
-          phase = 'impale'; phaseT = 0;
-          ctx.capture(() => {
-            fx.flash(foe.x, foe.y, 46, 9);
-            const lbl = ctx.adopt(ctx.scene.add.text(foe.x, foe.y - 50, '🗡️ IMPALED', {
-              fontSize: '13px', fontFamily: 'Arial Black', color: '#fff3cf',
-            }).setOrigin(0.5).setDepth(24));
-            ctx.scene.tweens.add({ targets: lbl, y: foe.y - 72, alpha: 0, duration: 1100 });
-          });
-          readout.setText('45 for the run-through and the boot together');
-        }
-      } else if (phase === 'impale') {
-        foe.x = at.x + 42;
-        impaleRig(g, ctx.tint, foe.x, foe.y, 0, Math.min(0.5, phaseT / 640));
-        if (phaseT >= 320) {
-          phase = 'launch'; phaseT = 0;
-          readout.setText('900 px/s, and whatever is behind them decides the rest');
-        }
-      } else if (phase === 'launch') {
-        foe.x += 340 * (dt / 1000);
-        impaleRig(g, ctx.tint, foe.x, foe.y, 0, 0.5 + Math.min(0.5, phaseT / 500));
-        for (let i = 1; i <= 5; i++) {
-          g.fillStyle(ctx.tint(JUS.flame), 0.2 * (1 - i / 6));
-          g.fillCircle(foe.x - i * 14, foe.y, 14 - i * 2);
-        }
-        if (foe.x >= wallX) {
-          phase = 'done';
-          foe.x = wallX;
-          ctx.capture(() => {
-            fx.rubble(foe.x, foe.y, 18, 56);
-            fx.flash(foe.x, foe.y, 60, 9);
-            const lbl = ctx.adopt(ctx.scene.add.text(foe.x - 40, foe.y - 52, '💥 INTO THE WALL  +30', {
-              fontSize: '13px', fontFamily: 'Arial Black', color: '#e6e1d2',
-            }).setOrigin(0.5).setDepth(24));
-            ctx.scene.tweens.add({ targets: lbl, y: foe.y - 74, alpha: 0, duration: 1300 });
-          });
-          readout.setText('a wall is +30 and 2s stunned; a pillar sets them alight; a moving wall is +45');
+      g.clear();
+      if (st.aura) {
+        const a = (elapsed - st.auraAt) / 520;
+        const nx = ctx.w * 0.3 + Math.cos(a - Math.PI) * ctx.w * 0.1, ny = ctx.h * 0.6 + Math.sin(a - Math.PI) * ctx.h * 0.2;
+        st.moved += Math.hypot(nx - me.x, ny - me.y);
+        me.x = nx; me.y = ny;
+        st.n = Math.min(48, Math.floor(st.moved / 26));
+        testamentAura(g, ctx.tint, me.x, me.y, t, st.n, 1 - (elapsed - st.auraAt) / 4000);
+        gauge.setText(`${st.n} spears`);
+        if (elapsed - st.auraAt >= 4000) {
+          st.aura = false;
+          for (let i = 0; i < st.n; i++) { const p = testamentSeat(me.x, me.y, i, t); shots.push({ x: p.x, y: p.y, at: elapsed + 120 + i * 35 }); }
+          readout.setText('the aura ends and they all go: 2 damage each');
         }
       }
-
-      // The arena edge they are being driven into.
-      g.fillStyle(ctx.tint(JUS.stoneDark), 0.85);
-      g.fillRect(wallX + 18, 0, 10, ctx.h);
-
-      for (const s of spears) {
-        if (s.dead || elapsed < s.born) continue;
-        s.y += 300 * (dt / 1000);
-        if (s.y > ctx.h + 20) { s.dead = true; continue; }
-        barrageSpear(g, ctx.tint, s.x, s.y, Math.PI / 2, 24);
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const s = shots[i];
+        const a = Math.atan2(foe.y - s.y, foe.x - s.x);
+        if (elapsed >= s.at) { s.x += Math.cos(a) * 980 * dt; s.y += Math.sin(a) * 980 * dt; }
+        if (Math.hypot(foe.x - s.x, foe.y - s.y) < 22) { shots.splice(i, 1); ctx.capture(() => fx.pierce(foe.x, foe.y, a, true)); continue; }
+        testamentSpear(g, ctx.tint, s.x, s.y, a, 22);
+      }
+      if (st.wall >= 0) {
+        st.wall += 90 * dt;
+        foe.x = st.wall + 33;
+        wallSlab(g, ctx.tint, { x: st.wall, y: ctx.h / 2, vertical: true, span: ctx.h, thick: 26, nx: 1, ny: 0, t });
+      }
+      if (st.dash >= 0) {
+        me.x += 1070 * dt;
+        testamentWave(g, ctx.tint, me.x + 14, me.y, 0, 58, t);
+        if (st.wall >= 0 && me.x + 30 > st.wall - 30) {
+          const wx = st.wall;
+          st.wall = -1; st.dash = -1;
+          ctx.capture(() => { fx.rubble(wx, ctx.h * 0.3, 16, 90); fx.rubble(wx, ctx.h * 0.7, 16, 90); fx.spearBurst(foe.x, foe.y, 52, true); });
+          readout.setText('it shatters: 45 damage and a stun to anybody touching it');
+        }
       }
     });
+    ctx.at(500, () => { st.aura = true; st.auraAt = 500; me.x = ctx.w * 0.2; me.y = ctx.h * 0.6; readout.setText('30 Willpower: for 4 seconds, moving gathers spears'); });
+    ctx.at(8200, () => {
+      gauge.setText('');
+      rig?.setFlying(true);
+      me.x = ctx.w * 0.12; me.y = ctx.h * 0.5; foe.y = ctx.h * 0.5;
+      st.wall = ctx.w * 0.45;
+      readout.setText('in the air, with a wall you ripped out already crossing');
+    });
+    ctx.at(10200, () => { st.dash = 1; av.play('dash', 0); readout.setText('25 Willpower: a dash behind a wave that carries people with it'); });
   },
 };

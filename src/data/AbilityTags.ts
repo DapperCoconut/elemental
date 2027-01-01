@@ -88,9 +88,11 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Spore: right-click and drag steers the drone, during Shell Game too
   'spore-burst': ['hold'],
   'spore-shell': ['rmb'],
-  // Void: right-click cashes in the hollow (Collapse); hold E for the creature ring
-  'void-shard': ['rmb'],
-  'void-horn': ['hold'],
+  // Void: right-click changes sigil, hold E for the ring; R again pulls everyone in, only with Vacuum Fill (R+), but the tag is per ability
+  'void-slash': ['hold'],
+  'void-awaken': ['rmb', 'hold'],
+  'void-cloak': ['recast'],
+  'void-age': ['hold'],
   // Corrosion: drag to draw the current; hold E for the rust wheel
   'crs-current': ['hold'],
   'crs-rust': ['hold'],
@@ -136,9 +138,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'alk-q': ['recast'],
   // Harvest: hold to keep sowing
   'hrv-sow': ['hold'],
-  // Immortality: the Gunsman holds to stream bullets; the Abyss Juggernaut holds Q to charge
+  // Immortality: the Gunsman holds to stream bullets; the Abyss Juggernaut holds Q to charge (`FORM_TAGS`: a lab champion's Q never does)
   'imm-click': ['hold'],
-  'imm-q': ['hold'],
   // Alcohol: Auto-brewery is a toggle
   'alcohol-brewery': ['recast'],
   'steel-wrangle': ['rmb', 'hold'],
@@ -214,8 +215,11 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'sub-cutter': ['recast'],
   'sub-spray': ['hold'],
   hijack: ['hold', 'recast'],
-  // Mastery abilities (SHIFT)
+  // Mastery abilities (C)
   'tectonic-shift': ['recast'],
+  // Magma Mastery: hold to charge, let go to fire
+  'magma-hand-cannon': ['hold'],
+  'wood-root-protect': ['hold'],
   'echo-bloom': ['hold'],
   'dream-music-box': ['hold'],
   'marrow-brainstem': ['recast'],
@@ -227,6 +231,7 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Justice
   'justice-sheer-will': ['recast'],
   'justice-bind': ['recast'],
+  'justice-seraphim': ['recast'],
   // Dream
   'dream-sandmen': ['hold'],
   'dream-delve': ['recast'],
@@ -245,6 +250,7 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'dpt-thrash': ['recast'],
   // Sand
   'dune-striker': ['hold'],
+  'dune-smuggle': ['hold'],
   // Devotion
   'passion-sermon': ['hold'],
   // Paper
@@ -259,10 +265,9 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Marrow
   'marrow-antibody': ['hold'],
   // Myth
-  'myth-whip': ['rmb', 'hold'],
-  'myth-truth': ['recast'],
-  'myth-determination': ['recast'],
-  'myth-beast': ['recast'],
+  'myth-mjolnir': ['hold'],
+  'myth-excalibur': ['hold'],
+  'myth-gorgon': ['recast'],
   'myth-pistol': ['hold'],
   // Psychic
   'psychic-en-passant': ['hold'],
@@ -270,8 +275,6 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'radiation-railgun': ['hold'],
   // Bind
   'bind-daggers': ['rmb', 'hold'],
-  'bind-chain': ['recast'],
-  'bind-siphon': ['recast'],
   // Q again ends the sprite
   'wood-woodland-sprite': ['recast'],
   // Wood: the brew is cooked while E is held, served on the release.
@@ -300,6 +303,29 @@ export const UPGRADE_TAGS: Record<string, { slot: string; tags: readonly Ability
   // Fear: Stalk
   'fear-creep': { slot: 'e', tags: ['recast'] },
   'bull-rush': { slot: 'f', tags: ['hold'] },
+  // Magma: Pump-Charge, and hauling the Harpoon Line in
+  'magma-blunder': { slot: 'click', tags: ['rmb'] },
+  // Wood: Adaptation
+  'wood-mend': { slot: 'click', tags: ['rmb'] },
+  'magma-core': { slot: 'f', tags: ['recast'] },
+  // Spore: Switcheroo, and Red Herring
+  'spore-shell': { slot: 'e', tags: ['recast'] },
+  'spore-mine': { slot: 'r', tags: ['rmb'] },
+  // Sand: Djinn Strike
+  'dune-striker': { slot: 'click', tags: ['rmb'] },
+  // Obsidian: Loaded Quiver, and Recall
+  'obsidian-arrow': { slot: 'click', tags: ['rmb'] },
+  'obsidian-molt': { slot: 'r', tags: ['recast'] },
+  // Silence: Suppressor, and Restock
+  'mute-technique': { slot: 'click', tags: ['rmb'] },
+  'mute-sanctuary': { slot: 'r', tags: ['recast'] },
+  // Laser: Disassembly
+  'laser-field': { slot: 'e', tags: ['recast'] },
+  // Slime: Layer Cake, and Swallow
+  'goo-shield': { slot: 'r', tags: ['recast'] },
+  'goo-slide': { slot: 'f', tags: ['hold'] },
+  // Emotion: Commandeering
+  'emotion-stab': { slot: 'click', tags: ['rmb'] },
   'barrel-roll': { slot: 'e', tags: ['hold'] },
   'ice-spike': { slot: 'click', tags: ['hold'] },
   'crystal-place': { slot: 'e', tags: ['recast'] },
@@ -330,17 +356,19 @@ export const FORM_TAGS: Record<string, Record<string, readonly AbilityTag[]>> = 
   'alk-q': { Dictatorship: ['recast'], Anarchy: ['recast'] },
   'time-strike': { Scythe: ['recast'], 'War Hammer': ['hold'] },
   'time-bad-time': { 'Trojan Horse': ['recast'], 'Burst Out!': ['recast'] },
-  'myth-whip': { Pistol: ['hold'] },
+  'myth-mjolnir': { Pistol: ['hold'] },
   'gunpowder-cannon-barrage': { 'Round Shot': ['recast'], 'Canister Shot': ['recast'], 'Hot Shot': ['recast'] },
   'gunpowder-fire-at-will': { 'Charge!': ['recast'] },
   beastling: { Latch: ['hold'] },
   'pain-shoulder': { 'Leap Slam': ['recast'], 'Combo King': ['recast'] },
   'imm-click': { '*': ['hold'] },
   'imm-f': { Grapple: ['recast'] },
-  'imm-q': { Martyrdom: [], 'Abyssal Martyrdom': ['hold'] },
+  'imm-q': { 'Abyssal Martyrdom': ['hold'] },
   'astra-antimatter': { Judgement: ['hold'] },
   'dream-sandmen': { 'Dream Pistols': ['hold'] },
   'wood-escape-root': { 'Root Road': ['recast'] },
+  'mute-technique': { Suppressed: ['hold', 'rmb'], 'Strong Strike': ['hold', 'rmb'], 'Submachine Gun': ['hold', 'rmb'] },
+  'mute-sanctuary': { Restock: [] },
 };
 
 /** A card that names no usable ability. */

@@ -43,6 +43,13 @@ export * as UL from ${JSON.stringify(join(process.cwd(), 'src/isles/content/unre
 export * as ST from ${JSON.stringify(join(process.cwd(), 'src/isles/content/stores.ts'))};
 export * as PD from ${JSON.stringify(join(process.cwd(), 'src/potions/PotionDefs.ts'))};
 export { CRATES } from ${JSON.stringify(join(process.cwd(), 'src/potions/Crates.ts'))};
+export * as GD from ${JSON.stringify(join(process.cwd(), 'src/isles/trades/Goods.ts'))};
+export * as WK from ${JSON.stringify(join(process.cwd(), 'src/isles/trades/Works.ts'))};
+export * as TF from ${JSON.stringify(join(process.cwd(), 'src/isles/trades/TradeFights.ts'))};
+export * as FB from ${JSON.stringify(join(process.cwd(), 'src/isles/trades/FishBoss.ts'))};
+export * as DG from ${JSON.stringify(join(process.cwd(), 'src/isles/trades/DigGen.ts'))};
+export { DIG_SITES } from ${JSON.stringify(join(process.cwd(), 'src/isles/trades/DigSites.ts'))};
+export { FOCUSES } from ${JSON.stringify(join(process.cwd(), 'src/data/Focuses.ts'))};
 `);
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 globalThis.window = globalThis; globalThis.navigator = { userAgent: 'node' }; globalThis.document = { createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
@@ -51,7 +58,7 @@ await build({
   entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
   plugins: [{ name: 'stub-phaser', setup(b) { b.onResolve({ filter: /^phaser$/ }, () => ({ path: stub })); } }],
 });
-const { loadIsles, R, ELEMENT_DATA_MAP, BossToolkit, ALL_PERKS, U, SV, UL, ST, PD, CRATES } = await import(pathToFileURL(out).href);
+const { loadIsles, R, ELEMENT_DATA_MAP, BossToolkit, ALL_PERKS, U, SV, UL, ST, PD, CRATES, GD, WK, TF, FB, DG, DIG_SITES, FOCUSES } = await import(pathToFileURL(out).href);
 await loadIsles();
 const PERK_IDS = new Set(ALL_PERKS.flatMap((e) => (e.perks ?? []).map((p) => p.id)));
 rmSync(dir, { recursive: true, force: true });
@@ -401,9 +408,57 @@ for (const q of R.allQuests()) {
     for (const [el, who] of list) { if (seen.has(el)) err(`court ${court}: element ${el} used by both ${seen.get(el)} and ${who}`); else seen.set(el, who); }
   }
 }
+// The courts' trades: every token pays out, every deed can be done, every mine floor can be dug to its ladder.
+{
+  const ores = new Set(Object.values(DIG_SITES).flatMap((d) => d.ore.flat().map(([o]) => o)));
+  const token = (at, t) => {
+    const [k, a, n] = t.split(':');
+    const ok = ['coins', 'shards', 'orbs', 'nuclei', 'keys'].includes(k) ? +a > 0 : k === 'crate' ? !!CRATES[a] : k === 'seed' ? GD.getPlant(a) && +n > 0 : k === 'good' ? GD.getGood(a) && +n > 0
+      : k === 'fish' ? R.getFish(a) && +n > 0 : k === 'rod' ? R.getRod(a) : k === 'tool' ? GD.TOOLS.some((x) => x.id === a) : k === 'focus' ? FOCUSES.some((f) => f.id === t.slice(6)) : PD.parseBottle(t);
+    if (!ok) err(`${at}: bad token ${t}`); else if (!WK.tokenName(t)) err(`${at}: ${t} has no name`);
+  };
+  const PLAIN = new Set(['lava', 'glass', 'fishfight', 'surge', 'mined', 'blast4', 'chest', 'harvest', 'stoke', 'comb', 'queen', 'bees', 'pest', 'mite', 'feed']);
+  const done = (at, w) => {
+    const [k, a, n] = w.split(':');
+    const ok = PLAIN.has(w) || (k === 'fish' && R.getFish(a)) || (k === 'harvest' && GD.getPlant(a)) || (k === 'guard' && DIG_SITES[a] && TF.GUARD_FLOORS.includes(+n)) || (k === 'depth' && DIG_SITES[a] && +n <= TF.LAST_FLOOR) || (k === 'ore' && ores.has(a));
+    if (!ok) err(`${at}: nobody ever does "${w}"`);
+  };
+  for (const p of GD.PLANTS) for (const [, bears] of p.bears) bears.forEach((t) => token(`plant ${p.id}`, t));
+  for (const c of GD.CRAFTS) { token(`craft ${c.makes}`, c.makes); c.needs.forEach((t) => token(`craft ${c.makes}`, t)); if (!R.getCourt(c.court)) err(`craft ${c.makes}: no court ${c.court}`); }
+  for (const [c, list] of Object.entries(GD.SEED_STOCK)) for (const id of list) if (!GD.getPlant(id) || !R.getCourt(c)) err(`seed stock ${c}: ${id}`);
+  for (const g of GD.GOALS) { done(`goal ${g.id}`, g.what); g.gives.forEach((t) => token(`goal ${g.id}`, t)); }
+  WK.HOARD.forEach((t) => token('hoard', t));
+  const given = GD.GOALS.flatMap((g) => g.gives).filter((t) => t.startsWith('focus:'));
+  if (new Set(given).size !== given.length) err('trades: a focus is given twice');
+  for (const q of R.allQuests()) for (const st of q.stages) if (st.objective.kind === 'trade') done(`quest ${q.id}`, st.objective.what);
+  // Isles whose courts have their trades. Add one here when it is built.
+  for (const isle of ['fire']) for (const c of R.allCourts().filter((x) => R.isleOf(x.area) === isle)) {
+    const pois = R.getArea(c.area).pois.filter((p) => p.kind === 'trade').map((p) => p.id.split(':')[0]);
+    if (!pois.includes('board')) err(`court ${c.id}: no trade board`);
+    if (!R.allQuests().some((q) => q.area === c.area && q.stages.some((x) => x.objective.kind === 'trade'))) err(`court ${c.id}: no quest about its trade`);
+  }
+  for (const f of ST.FISH.filter((x) => x.home === 'court')) {
+    const b = FB.fishBoss(FB.fishBossId(f.id, f.water));
+    if (!b) err(`fish ${f.id}: it cannot be fought in ${f.water}`);
+  }
+  let floors = 0;
+  for (const site of Object.values(DIG_SITES)) {
+    if (site.ore.length !== TF.LAST_FLOOR || site.twists.length !== TF.LAST_FLOOR) err(`mine ${site.id}: wants ${TF.LAST_FLOOR} floors`);
+    for (const fl of TF.GUARD_FLOORS) if (!R.getEncounter(TF.guardId(site.id, fl))) err(`mine ${site.id}: no guardian on floor ${fl}`);
+    for (let fl = 1; fl <= TF.LAST_FLOOR; fl++) for (let n = 0; n < 60; n++) {
+      const f = DG.genFloor(site, fl, Math.random), seen = new Set([DG.at(...f.start)]), todo = [f.start];
+      while (todo.length) { const [x, y] = todo.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i = DG.at(x + dx, y + dy), c = f.cells[i]; if (!c || seen.has(i) || c.k === 'wall' || c.k === 'hard') continue; seen.add(i); todo.push([x + dx, y + dy]); } }
+      const ore = f.cells.filter((c) => c.ore).length; floors++;
+      if (!seen.has(DG.at(...f.ladder))) err(`mine ${site.id} floor ${fl}: the ladder is behind hard rock`);
+      if (f.cells[DG.at(...f.ladder)].hides !== 'ladder') err(`mine ${site.id} floor ${fl}: the ladder's rock was replaced`);
+      if (ore < 8) err(`mine ${site.id} floor ${fl}: only ${ore} ore`);
+    }
+  }
+  if (!ONLY) console.log(`Trades: ${GD.PLANTS.length} plants, ${GD.CRAFTS.length} crafts, ${GD.GOALS.length} goals giving ${given.length} focuses, ${floors} mine floors dug`);
+}
 // Fish, rods and the anglers
 for (const isle of R.ISLES) {
-  const homes = ST.FISH.filter((f) => f.isle === isle.id).map((f) => f.home).sort().join();
+  const homes = ST.FISH.filter((f) => f.isle === isle.id && f.home !== 'court').map((f) => f.home).sort().join();
   if (homes !== 'isle,rare') err(`isle ${isle.id}: its own fish are "${homes}" (want one of its own and one rare)`);
   if (!ST.FISHERIES.some((f) => f.isle === isle.id && f.ocean)) err(`isle ${isle.id}: no sea to fish`);
   if (!phAreas.has(isle.port) && !R.getArea(isle.port)?.npcs.some((n) => n.role?.kind === 'angler')) err(`isle ${isle.id}: no angler at ${isle.port}`);

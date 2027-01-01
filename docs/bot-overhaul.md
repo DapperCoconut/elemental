@@ -5,7 +5,7 @@ element still needs its batch pass (checklist below). This file is the durable c
 the roadmap — it must be kept current as batches land.
 
 
-> **Since 2026-12-27 mastery abilities are on SHIFT and replace nothing** (`NPC_MASTERY_BINDS` is now the set `NPC_MASTERY_ELEMENTS`).
+> **Since 2026-12-27 mastery abilities have their own key (SHIFT at first, C since 2026-12-29) and replace nothing** (`NPC_MASTERY_BINDS` is now the set `NPC_MASTERY_ELEMENTS`).
 > Entries below that say a bot "binds X over F", "gives up R" or publishes an `npc…Slot` field are history: the bot keeps all five of its
 > own abilities, those fields are gone, and the kit casts the mastery ability itself.
 
@@ -80,6 +80,11 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
 
 ## Partial passes landed outside a batch
 
+- **Snow (2026-12-31 upgrades + mastery), steps 1, 3 and 4.** `SnowKit.bot()`: pours Cocoa Shock on a snowman or at 60+ chill (`npcCocoaWorth`), hurt
+  and carrying snow it lines up a second pile and packs a fort (`npcWallPile`, `npcWallAim`), throws ice balls beside a pile up close, and rides at
+  the player by way of a pile (`npcDunePile`). It never casts Frost's Bite over open jaws. **Not done:** a bot fighting a mastered Snow does not look for
+  shelter from the wind. Run `.verify-snow.mjs bot` (`UP=1` for upgrades and mastery).
+
 - **Fate (2026-12-26 rework: decks, Clover Cleave, luck, Fateweaver), all steps.**
   One bundled field, `fateNpcHints` (`FateKit.getNpcAiHints`). Base kit: `shuffleThreat` (sidestep the
   shot and draw), `clover` (in range to hand a red one over), `holdFire` (a green clover is one hit from
@@ -138,6 +143,14 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   reach to clamp a core — from any distance while numb — or to the deck beside a live gun).
   The roll-shot is kit-side: a bot cannot dodge, so a blast with the target inside 150px
   kicks it back on a 3.5s clock (`kickArmed`). Movement profile is now a 130–240 skirmisher.
+  **Upgrades (2026-12-29):** pumping and hauling in the harpoon line are not casts, so the kit does
+  both (`MagmaKit.updateBotHands`): it pumps to 3 at range, over-pumps to 4 while numb and on top of
+  the player (the drink banks its share), and hauls in a core that is still far from breaking.
+  `npcBlunderCharges` reads 0 while it should hold fire; `npcMagmaCutlasses` keeps it cutting at
+  arm's length, and `npcMagmaSeekPoint` walks it there. Run `.verify-magma.mjs bot`.
+  **Mastery (2026-12-29):** Hand Cannon is charged and fired by `MagmaKit.botCannon`: to full, unless the
+  player is on top of it or the ball would already finish a core's shell; numb, at any distance. A softened
+  player (`npcMagmaSoftened`) brings the pistols out. Run `.verify-magma.mjs mbot`.
   **Not done:** the bot never aims the anchor from the deck on purpose (only when the
   geometry happens to line up), and never uses the drink to tank a telegraphed ult.
 
@@ -183,23 +196,16 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   `owns(owner, slot)`, but the base rotation has not been rewritten and the movement profile has
   not been retuned.
 
-- **Myth (2026-10-15, new test element) — steps 3, 4 and 5 landed with the kit.** The
-  storyteller: a crowd passive paying Echo Shards (45 dealt in 4s), and every key with a
-  shard-costing second act. `doMythAbilities` has two rotations (tray, and the five guns once
-  Final Destiny is up). Published fields: `npcMythShards`, `npcMythTipStunLive` (a star-mace
-  stun → slash first), `npcMythTruthWindow`, `npcMythDetermined`, `npcMythBeastLive`,
-  `npcMythDestiny`, `npcMythTakenRecent` (≥28 in 1.5s → Determination), `npcMythCheerClose`
-  (half a shard away → whip aimed so the tip lands), `npcMythVulnStacks` (≥2 → shotgun), and the
-  seek override `mythFlipPoint` (walk into the beast's path for the 20% flip, with its own block
-  in the movement section). **Gotcha — recasts are not casts:** right-click, E/R/F-again spend a
-  shard without touching a cooldown, so they never reach `castAbility` and the routine cannot
-  make them; `MythKit.updateBotRecasts` spends the bot's shards itself on a 420ms beat (dash when
-  the target is inside 280px of an open window, recall when the beast is carrying the target
-  >200px away, longer Determination under half health or with two spare, maces in whip range
-  with two spare). Online the replica never self-recasts — the relayed `myth-*` pseudo-cast ids
-  drive it through `MythKit.replayNet`. Profile: skirmisher [110, 240], retreat 0.22. Steps 1
-  and 2 do not apply yet (no upgrades, no mastery). Not runtime-tested.
-
+- **Myth (four legends, 2026-12-29; replaces the whip/Truth Breaker/Parry/beast notes) — steps 1 to 5.**
+  `doMythAbilities` has two rotations: the legends, and the five guns once Final Destiny is up. Published
+  fields: `npcMythHammerOut` (one Mjolnir at a time), `npcMythParryCue` (a swing or shot about to land →
+  Excalibur, rolled on difficulty), `npcMythGuarding` (nothing else is cast behind the blade),
+  `npcMythGorgonLive`, `npcMythStatueUp` (hammer it until it shatters), `npcMythDestiny`,
+  `npcMythShards`, `npcMythVulnStacks` (≥2 → shotgun). Synergies: Horus when slowed or crowded, the head on
+  anyone close or already held, the rocket on a stunned body. `MythKit.updateBotRecasts` does what the keys
+  would: lets Excalibur go once 60 is banked or the shots stop, puts the Gorgon's head away once
+  everyone has been turned, and spends shards on the legend that fits. Online the replica never does any of this;
+  the relayed `myth-*` ids drive it through `replayNet`. Profile: skirmisher [110, 240], retreat 0.22.
 - **Radiation — REWORKED 2026-10-15, the notes below this one are history.** E is now Barrage
   (a 45°→5° cone held on a target for 3s, then a 5-round hitscan burst), R Fallout Bunker (75 HP
   lead ring; blocks shots and enemies, the owner takes no damage inside), F Rod Baton (close
@@ -249,17 +255,11 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   **Steps 1, 3 and 5 are untouched** — the kit was already fully owner-aware via `up(owner, slot)`,
   but the base rotation has not been rewritten and the movement profile has not been retuned.
 
-- **Bind (2026-10-26), rewritten with the soul-binder rework.** BindKit is owner-aware via
-  `up(owner, slot)`. Kit-published fields, read first: `npcBindSeek` (walk to the nearest wild soul
-  while Blackened Eyes is open), `npcBindChainAim` (E target in priority order: wild soul in reach →
-  E+ revenant lined up to run back *through* the foe → cultist low on faith with a spare soul → the
-  foe), `npcBindSiphonAim` (F+ revenant first, to make a cultist; else a visible wild soul; a bound
-  soul only with 5+ banked), `npcBindOffering` (Q at 3+ — the curse lifts — or 1+ under 30% hp).
-  **Kit-side bot hands:** right-click detonation (`updateBot`: a flying dagger within 70px of the
-  foe, or 2+ stuck daggers within 240px), the chain's anchor recast when hurt, letting go of a
-  siphon before a soul turns into a revenant (unless F+ can use one), and False Idol (bound over F
-  by `NPC_MASTERY_BINDS`; planted at its feet, fed a spare soul). `npcBindIdolSlot` keeps the
-  rotation off that key. Movement profile untouched.
+- **Bind (2026-12-31), registered kit.** All in `BindKit.bot()`; the list of synergies is in the comment above it. Corpse slam when the
+  target stands where it would land, a second link for the shield (E+), a claw thrown at a spare soul (R+) or ahead of the target, E to its
+  own claw then a jump at the target (or away when hurt), flog → taut → walking so they swing into the nearest wall or claw, Final Bind on
+  a soul while healthy, two binds onto an idol, Offer. Souls dying on a claw are left out of its links. A flog hold is capped at 7s
+  (`FLOG_CAP_MS`): with overlaps the mastered bot otherwise held a target 93% of the time.
 
 - **Venom / `slime` (2026-11-24), all five steps — rewritten with the plague-doctor rework.** SlimeKit
   is owner-aware throughout (`up(owner, slot)`, per-side grid/syringe/bomb/burrow/rain/shed).
@@ -328,7 +328,7 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   `TempestKit.updateNpcUppercut` at a foe inside the 250px dash. Synergy: `tempestJuggleShot` (a
   body its uppercut threw, not in the last 60px of the fall, inside 420px, with a charge) is checked
   first in both rotations — Click on it juggles it higher, and height is the slam's damage.
-- **Myth mastery (2026-10-18).** Nightmare binds Wormhole over F (Beast of Myth); `npcMythWormSlot`
+- **Myth mastery (2026-10-18).** Nightmare plays Wormhole on C; `npcMythWormSlot`
   makes `doMythAbilities` skip the beast (and the parry/Destiny if rebound). Wormhole is kit-fired in
   `MythKit.updateBotWormhole` (foe in 60–416px, led a little, never in Destiny). Synergies:
   `mythPortalPoint` walks the bot beside its red portal for the last 2.6s of the trap so Truth
@@ -475,6 +475,8 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   seek then walks it onto its gold. `npcGoldPainSlot` keeps the rotation off the bound key.
   Verified by `.verify-gold.mjs` [5]: a Gold bot builds and rebirths twice inside two minutes.
 
+  2026-12-30: with the mastery on, the kit buys Battle Pass tiers (`buyTier`) when the tycoon wants nothing, turn about with
+  Advance (`pass.saving`), or while the next pad costs twice as much; Gilded Augment is every Gold bot's now.
 - **Magnet (2026-10-15 scrap rework), steps 3–4; movement profile untouched.** Rods, Magnetize,
   Protect and Atom Smasher are gone; `doMagnetAbilities` was rewritten around MagnetKit's fields,
   all checked before the rotation: `npcMagnetRecall` (a nail has sat in the target 1.2s → rip it
@@ -541,6 +543,11 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   stack) → Fermata inside 300px, read first. Detonations (both kinds, `npcWantsDetonate`) hold
   ≥3s on a Dissonant victim so the bleed works before the double pop.
 
+- **Wood's upgrades and mastery (id `gluttony`, 2026-12-30), `WoodKit.bot()`.** The older entry below is a retired kit. Before the
+  rotation: it tends its second (`npcTend`: the sprite when nearly gone, sooner with Sanctuary; ambrosia; a swap), then its mandrakes
+  (mends a hurt one; Briar's are thorned awake when there is somebody to claw). `npcThrow` picks the thorn form by distance and need,
+  `npcServeNow` waits for the full cook that raises a mandrake, `npcRide` plays the sprite's moves (the AI is locked while it is out),
+  and `npcWatch` raises the root wall at incoming shots. A hurt second runs into the log by itself (`updateRefuge`).
 - **Wood (id `gluttony`, 2026-10-25 birch-ent rework replacing Harvest), steps 3–5.**
   `doGluttonyAbilities` was rewritten around GluttonyKit's fields, all checked before the
   rotation, in pay order: `npcWoodCanExecute` (after the 35, the bot's health + Sap HP is ≥1.6×
@@ -818,7 +825,14 @@ or just before the 10s runs out). `doEmotionAbilities` reads only published fiel
 
 Gotcha: soldiers are `TroopBody` fighters in `enemies` (npc-owned) / `player.bodySections`
 (player-owned), so a bot fighting Emotion hits them with whatever it throws at the player — but
-nothing tells it to *aim* at them. No mastery, upgrades or perks yet.
+nothing tells it to *aim* at them. No mastery yet.
+
+**Upgrades (2026-12-29), all played kit-side:**
+- Click+ — `botSpecials`: one order every 1.8s + slack, to one kind of soldier, only where its special would do something (knight in contact, Barbarian with room to throw, paladin with somebody hurt beside it).
+- Depress → meteors: a mage calls them on a crying (slowed) target from anywhere in reach, otherwise only up close.
+- R+ — `npcEmotionDepressEdge` is also true when the target has a summon or teammate to turn on. A bot that is *itself* in Total Despair goes for its own side through `npcDespairTarget()` in ArenaScene's `npcTarget` chain.
+- F+ — `npcEmotionEcstasyCount` counts a soldier under half health twice, so the bot charges to save them.
+- Q+ — `botPicks`: paladins and a Barbarian when losing, paladin + mage + Barbarian for an army without a paladin, otherwise two mages and an archer.
 
 - **Air — the assassin (2026-11-25, replaces the wind dancer; Weather Cycle and every `airTornado*` /
   `airWindDodge` / `npcAirWeatherSlot` / `npcAirGustRecall` field above are gone).** Stealth (0–100,
@@ -1002,7 +1016,9 @@ Synergies, each read owner-side by the kit (side-effect-free) and checked before
 - Shield under 60% HP, or Slammy next in line and the target close (the shield's stun slam).
   While sliding, `locksNpc` holds the bot and the kit drives the npc body.
 
-Not runtime-tested.
+- Upgrades (2026-12-31): `npcTidyShelf()` swaps worn-out slimes for rested ones off the bench, and lays a mutated
+  slime in the Nursery until it evolves. `npcWantsLayer()` stacks Layer Cake. Swallow is wound up in the open
+  (`startCharge`), then thrown; the rest of the queue follows it in. `.verify-slime.mjs bot` counts each of them.
 
 ## Silence (id `mute`) — new element 2026-12-03 (registered kit, `SilenceKit.bot()`)
 
@@ -1111,19 +1127,18 @@ always during Q; during Decompose in 5s-hunt / 3s-fight spells while above 30% h
 
 Not runtime-tested.
 
-## Void (id `void`) — new element 2026-12-05 (registered kit, `VoidKit.bot()`)
+## Void (id `void`) — remade as a tower defence 2026-12-31 (registered kit, `VoidKit.bot()`)
 
-- **Hollow → Collapse** — `collapseWanted('npc')`: Collapse (a kit call, not a cast) the moment hollow ≥ the target's HP
-  (`executes`), at ≥45 hollow while the target is in the shadow (no drain there, so it banks), at ≥26 outside it.
-- **Dark Domain → Hollow Shards** — the shadow holds the drain and hollows ×1.5; shards keep coming while the target is in it.
-- **Voided Kin → shards / saw** — during the march the bot stands behind its lead creature (`kinFront`), so shards
-  heal the creatures on the way out, and it runs the saw alongside them for the haste.
-- **Shadow Saw** — the body can't be hurt, so the bot dives onto the target with the saw up.
-- **Repulse** — `repulseWanted`: target within 150 of the crystal, or 3+ enemy shots within 200 of it.
-- **Void Horn** — `hornPick`: Legion vs 4+ shots in the air, Cluster vs a target near the crystal, Wanderer vs a far target, else Squid.
+- **Goop → Awaken:** with the remnant for a fish it walks to `post` (fanned out between crystal and enemy) and calls it. `fishWanted` picks: cheap ones first or when shots crowd it, the dearest every fourth, a nurse under 60% health.
+- **Shots → remnant → fish:** `shotNear` cuts the shots in reach; with a thin shoal it stands by the crystal, and Age of Destruction may not spend what the next fish needs.
+- **Shoal → Primordial Sea:** `seaWanted`: only with 60 damage of fish on the field.
+- **Sea, or a chase → Void Cloak;** **Cloak → Vacuum Fill:** `vacuumWanted`, when it would catch someone who is not already close.
+- **Held → Inner Decay and the stream:** otherwise it stands right inside its enemy, where decay fills. The mouth's aim turns at 2.6 rad/s.
+- **Its four sigils:** the default four, or with Void Market a cheap one, two mid ones and one to save for (`sigilsOf`).
 
-**Enemy bots vs a Void player** (`VoidKit.npcObjective`, `standoff`): ranged bots hold a ring just outside the shadow and strafe while shooting the crystal (brawlers walk in — `NpcOpponent.doObjective` reads the movement profile); during Voided Kin, chase
-the creature closest to the soul; nothing while the crystal is warded.
+**Enemy bots vs a Void player** (`VoidKit.npcObjective`): the crystal from just outside the goop (brawlers walk in); in the sea, the nearest fish; held by the mouth, the Void's body, which is what hurts the tentacles.
+
+Run `.verify-voidkit.mjs bot` and `botup`.
 
 ## Corrosion (id `corrosion`) — new element 2026-12-06 (registered kit, `CorrosionKit.bot()`)
 
@@ -1155,7 +1170,15 @@ Synergies, all read owner-side by the kit:
 - **Pylon → Chain** — `npcPylonSpot` mirrors the nearest pylon across the target so the new wire runs through them; `npcChainHits` fires E when a link of the wiring already crosses them.
 - **Pylon → Pulse** — `npcPulseAim` finds an aim whose wave launches a pylon along a line through the target (target beyond the pylon); failing that, a direct hit that stuns them and arcs the nearest pylon at them.
 - **Pylon → Short Circuit / Overload** — `npcPylonsNear` counts pylons in blast range: F at 1+, Q at 2+ (or 1+ with 4+ on the field).
-- The bot keeps at most 9 pylons (`BOT_MAX_PYLONS`) and holds a middle distance (150–320px).
+- **Chain → landing** — with a wire already across them, the next pylon is dropped on their head.
+- Six pylons a side (`MAX_PYLONS`); at the limit it only plants to bring the field to where they are. Middle distance (150–320px).
+
+Upgrades and mastery (2026-12-31):
+- **Pylon → Cross-chain** — `npcPylonSpot` mirrors the *last* pylon placed, so the newest wire crosses the others on the target.
+- **Chain → Restart** — `npcRestartNow` keeps Short Circuit for the last 0.7s of a Chain that is still biting.
+- **Pylon → Electromagnet** — `npcMagnetAim`: the wave goes at the target when it would spread 2+ pylons round them.
+- **Super-static** — `npcFieldSpot` plants in a field beside them; `npcChargeSpot` walks the mastered robot into its own field while cooldowns are running and it is over 45% health.
+- **Pylon → Living Spark** — `npcSparkReady` (3+ pylons, one within 320px of them), then `botStrike` watches the beam every frame and strikes after a short delay, so a fast beam makes it miss.
 
 ## Glass (id `glass`) — new element 2026-12-06 (registered kit, `GlassKit.bot()`)
 
@@ -1180,16 +1203,17 @@ Synergies, all read owner-side by the kit:
 
 `locksNpc` holds the bot through the leap and the 8s inside.
 
-## Mirror (id `mirror`) — new element 2026-12-06 (registered kit, `MirrorKit.bot()`)
+## Mirror (id `mirror`) — reworked 2026-12-31 (registered kit, `MirrorKit.bot()`)
 
-Synergies, all read owner-side by the kit:
-- **Shatter Slam → realm → ghoul hunt** — the bot slams within 140px; while its victim is in the mirror realm the bot is a ghoul (`isGhoul`) and chases them with claws, screech and reflections. A bot *victim* walks to the exit mirror through `npcObjective`, and mashes Space at a rate set by its level.
-- **Screech → Beyond Flare** — a fleeing target gets its shadow pool laid 150px ahead of the retreat (`npcFlareAim`).
-- **Soul Leech → pick-up → inject** — the bot walks to its own fed, crawling leech (`npcLeechPickup`), and injects a dose once E and F are spent with the target inside 320px (`canInject`, `soulTarget`).
-- **Shard Storm through the target** — a dead bot stands so the target is between its shards and itself, then pulls (`npcStormSpot`); that also moves its reform point.
-- **Bad Fortunes as a ghoul** — with over 6s before it reforms, it emerges through the mirror to keep fighting.
-- **Mirrored Positioning** — an escape when below 45% and the mirror point is 150px+ farther from the target.
-- The bot cannot see a hidden Mirror ghoul (`npcBlinded`) unless it has emerged.
+- **Copycat's choice** — the abilities it has seen its target use most; two with Dual Mirage.
+- **Copycat → Alterations** — F suited to the copy (`npcAlteration`), then turned to the dark sides whose price it can carry (never health when it is low).
+- **Static → click** — a charged target gets the click before anything else.
+- **Prism → click** — clicks are aimed through its own prism when one lies on the way (`npcPrismAim`).
+- **Symmetry → Copycat** — it moves so that its dark self covers the target (`npcSymmetrySpot`) and mostly holds the copy until then.
+- **Awakened Reflection** — it reflects with the copy ready, then both of them use it.
+- **Fractal** — pieces grow with distance, so it fights from 240-400px (`npcFractalBand`).
+- **Biggest Flattery** — `castAbility` of the target's Q on an `applyNpcElement` body for the length of the form; a refusal is a Grand Fractal.
+- A stolen cast wears the target's element for 0.7s (2.5s when it is held or recast) with everything else locked: keep it short, the bot cannot click meanwhile.
 
 ## Code (id `code`) — new element 2026-12-12 (registered kit, `CodeKit.bot()`)
 
@@ -1376,6 +1400,57 @@ target is on the dash's line (`npcLined`), then it sidesteps (`npcSidestep`); Pu
 
 ## Hunt's beastling (2026-12-29)
 
-`HuntKit.updateNpcPup` plays SHIFT, in order: throw back the red grenade it was brought; fetch a landed frag that would hit nobody; maul a body
+`HuntKit.updateNpcPup` plays C, in order: throw back the red grenade it was brought; fetch a landed frag that would hit nobody; maul a body
 with bolts in it (often) or without (seldom); as the beast, latch across a 110–400px gap and leap after it. Blood Scent is now only cast on a
 target under 30% health, since it does nothing otherwise and is what bloods the pup for good. Run `.verify-hunt.mjs bot`.
+
+## Leather's upgrades (2026-12-30)
+
+- **Brand → hot whip:** a heated whip is used first, on a target inside its reach, so the tip lands the second brand.
+- **Slam → scraps → hot whip:** `npcScrapLash` aims the lash through its own scraps and on into the target.
+- **Lasso → Slam:** with R+ a caught enemy is hauled once the rope has slipped a little, or after 1.2s.
+- **Dial:** `openDial` plans which bands the bot catches, and whether in the flaming middle, by level.
+- **Steed → Brand:** `tickRide` brands the horse as soon as F is up. The rifle's dial is caught like the revolver's.
+
+Run `.verify-leather.mjs bot`.
+
+## Spore's upgrades (2026-12-30)
+
+- **Drone → Spore Piercer:** in spells, with its hidden drone near, it steps to where the blast goes through it (`pierceSpot`).
+- **Shell Game → Switcheroo:** swaps when the real drone is hurt or somebody is within 75px (`tickNpcDroneBrain`).
+- **Mine → Red Herring:** creeps its nearest mine at a target within 110px, or 190px if they are Shroomed (`tickNpcHerring`).
+- **Bodies → Consumption:** under 85% health it walks to one within 380px (`SporeRemains.wanted`).
+- **Q → Spore Break:** runs the drone to another patch while nobody is within 240px of it and it has half its health.
+
+Run `.verify-spore.mjs bot`.
+
+## Laser's upgrades (2026-12-31)
+
+- **Pulsers → bank shots:** `npcBestAim` also tries the angle at every pulser.
+- **Missed field → Disassembly:** when the target has left the field it is rebuilt pointing at them, and `npcBestAim` aims at the parts in the air.
+- **Field on them → Hex Trap:** the tripwire is fired into the field they stand in, so the hexagon shuts at once.
+- **Field in reach → Phase Field:** a rushed or hurt bot blinks into its own field (`npcPhaseBlink`) and then stays in it.
+- **Blink away:** `npcBestBlink` picks the blink that ends furthest off, since a 460px one can bounce back at them.
+
+Run `.verify-laser.mjs bot`.
+
+## Silence's upgrades and mastery (2026-12-31)
+
+- **Suppressor → silence:** fitted past 170px, taken off while they bleed (`botCanAt`: at most one change every 6s).
+- **E up close → strong strikes → wound → bullets:** with somebody in reach E is Blade Stance, and `npcWantsKnife` closes in to use them.
+- **Sanctuary → Restock:** `npcRestockWorth`: the way back cuts the target, or the gun is empty; never with Deadly Focus ready.
+- **Hush:** `npcQuietWorth`: every other ability cold, and room or a silence to charge in. `botQuiet` throws the knife first, then hoses or flurries.
+
+Run `.verify-silence.mjs bot`.
+
+## Sand (id `dune`), remade 2026-12-31
+
+`SandKit.bot()` and `SandParkour.pilot` (its feet: runs after the normal footwork and overrides it while a course stands).
+
+- **Course → gold → soul sand → wares:** it climbs, sells a bag of 12 (8 with Flying Favor), and buys by need: shield when hurt, boots when high up, ankhs first when it has them, then whip / tomb / bomb by range.
+- **Course → harder shots:** the click waits for the air or a platform; at the top with nothing to build it hops on the spot to shoot.
+- **Height → Scarab Scry:** held until 190 up, then less fussy after 5s and 11s.
+- **Curse → jumping:** with a cursed enemy it jumps whenever the eye can fire.
+- **Gauntlet:** raised as soon as it can, and climbed before anything else; weaker bots misjudge more jumps.
+
+Run `.verify-sand.mjs bot` and `botup`.

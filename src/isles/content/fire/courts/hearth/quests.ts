@@ -150,7 +150,7 @@ export const HEARTH_QUESTS: QuestDef[] = [
     offer: [
       'I dropped my brushes. All four. Off the roofs on the cross street when the wind got up.',
       'Captain Mottle docks a day\'s pay per brush. That\'s four days. That\'s a month of no supper.',
-      'Find \'em? And then... could you tell the Captain? Loudly? With your fists, I mean?',
+      'Find \'em? The bellows want working too, that\'s my other job. And then... could you tell the Captain? With your fists?',
     ],
     accept: [
       'They\'re black and bristly and about as big as me. They\'ll be in the street or the gutters.',
@@ -163,6 +163,7 @@ export const HEARTH_QUESTS: QuestDef[] = [
         },
         hint: 'Find Pim\'s 4 flue brushes along the middle terrace',
       },
+      { objective: { kind: 'trade', what: 'stoke', count: 6 }, hint: 'Land 6 good pumps on the garden bellows (something has to be growing in a bed)' },
       {
         objective: { kind: 'defeat', encounter: 'hearth-soot-season' },
         hint: 'Beat Sweep-Captain Mottle (Soot Season) on the cross street',
@@ -250,5 +251,45 @@ export const HEARTH_QUESTS: QuestDef[] = [
       'The watch is yours if you ever want it. You won\'t. Take this instead. And my thanks. And my oath.',
     ],
     reward: { orbs: 6, coins: 100, crate: 'treasure-rare' },
+  },
+
+  // ── 6. First Green — the ash beds ────────────────────────────────────
+  {
+    id: 'hearth-q-green', area: 'hearth', name: 'Something Green', giver: 'hearth-marta',
+    offer: [
+      'Those beds below the stair were my lad\'s. He said ash grows better than mud. Nobody\'s touched them since.',
+      'Put an Ashbloom in one for me? The board by the beds has seed, and I think you\'ve some already.',
+      'It takes an hour or so. Work the bellows if you\'re in a hurry. He always was.',
+    ],
+    accept: [
+      'Any bed will do. He never minded which.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'harvest:ashbloom', count: 1 }, hint: 'Plant an Ashbloom in the ash beds, and pick it when it is grown' },
+      { objective: { kind: 'trade', what: 'harvest', count: 2 }, hint: 'Harvest 2 more plants from the ash beds' },
+      {
+        objective: {
+          kind: 'duel', area: 'hearth',
+          foe: {
+            id: 'hearth-q-green-duel', court: 'hearth', name: 'Weeding', foeName: 'Weed-Reeve Tansy',
+            foeElement: 'nature', difficulty: 1, gimmick: '',
+            at: { x: 580, y: 1180 },
+            look: { body: 0x9aa86a, accent: 0x3a4a22, hand: 0xc8b088, hat: 'straw', traits: ['tool', 'satchel'], size: 1.05 },
+            challenge: [
+              'Flowers, on tithe land, without a flower licence. That makes them weeds.',
+              'And I pull weeds. Stand off the bed.',
+            ],
+            beaten: ['They\'re only flowers. ...They\'re rather nice, aren\'t they.'],
+            coins: 30,
+          },
+        },
+        hint: 'Send Weed-Reeve Tansy away from the ash beds',
+      },
+    ],
+    complete: [
+      'Orange ones. He\'d have had them all up the stair by now.',
+      'Keep planting, will you? Take these. A garden eats seed.',
+    ],
+    reward: { orbs: 3, coins: 40, potions: ['grow:l'] },
   },
 ];

@@ -237,6 +237,120 @@ report `liveElementFor('x')`, `hasUpgradeFor`, `masteryBindFor`, and read keys v
 `arena.pointerFor('x')`. Read `docs/claude/quantum.md` before touching Quantum, a kit adapter, or any
 element gate.
 
+### Justice's evidence and court
+
+Hurting a foe with Justice shakes evidence out of it (`src/data/Evidence.ts`: a new element needs a row of three), spent in court (`JusticeCourt.ts`) or
+as Executioner. Run `node .check-evidence.mjs` and `.verify-justice.mjs <kit|court|air|mastery|bot|net|horde|look|codex>`.
+
+### Sand's parkour (id `dune`)
+
+`SandKit` holds the abilities, upgrades, mastery, relays and bot; `SandParkour` the movement (jump, dash, walls, falls, traps, the bot's feet: `pilot`), `SandCourse` the
+course and Gauntlet layouts. A jump lifts only the picture (`updateLift`); hits, aim and landings use the ground point. One dash must not clear a `LEAP_GAP`, two must.
+Run `.verify-sand.mjs <jump|dash|wall|climb|gaunt|click|sell|wares|wheel|scry|curse|refuge|wings|bot|botup|net|modes|codex|look>` (four at a time).
+
+### Wood's allies (id `gluttony`)
+
+`WoodKit` helps whoever its api names (`coopTeammates`, `companions`, `npcCompanions`, in `registerKits()`): a new mode with teammates must answer there.
+Upgrades and mastery (2026-12-30): bodies it plants (mandrakes, the Sanctuary log) are in `WoodGrove.ts`, the C wall in `WoodWall.ts`, their art in
+`WoodUpgradeVisuals.ts`. The wall takes hits through `Fighter.woodCover`, and hears of context blasts through the registry's `noteBlast`.
+Run `.verify-wood.mjs <root|heal|bots|coop|thorns|grow|log|rings|wall|infuse|net|npc|look>` (three at a time at most).
+
+### Leather's upgrades
+
+In `LeatherKit`, art in `LeatherUpgradeVisuals.ts`; the brand is one shape everywhere (`drawCowBrand`). One heat (`whip.hotUntil`) serves the knots and the tip, lit by
+Brand or by the slam's scraps. Every reload dial, rifle included, goes through `openDial`. Run `.verify-leather.mjs <knots|dial|slam|brand|steed|bot|net|look>`.
+
+### Void's fish (id `void`)
+
+A tower defence: `VoidKit` is the crystal, goop, remnant and casts; the fish, posted or in the sea, are `VoidShoal.ts` (art `VoidFishArt.ts`). Every fish is a row in
+`src/data/VoidSigils.ts`, which also holds the sigil slots, void crystals and corrupted crates (`src/potions/VoidCrate.ts`); a new fish needs a row, art for both forms and its
+attack in `VoidShoal`. Picker `src/ui/SigilPicker.ts`, shop `src/ui/VoidShop.ts`. Run `.verify-voidkit.mjs <base|fish|shop|decay|cloak|age|sea|dark|bot|botup|net|modes|look>`
+(three at a time; `.verify-void.mjs` is the Hub's boss).
+
+### Laser's upgrades
+
+In `LaserKit`; every shape a laser can be trapped in (circle, rectangle, hexagon) is in `LaserShapes.ts`, art in `LaserUpgradeVisuals.ts`. The aiming line, the bot and the casts
+all use `trace`, so a new way to bounce goes there. Run `.verify-laser.mjs <base|pulse|parts|trap|phase|lock|bot|net|look>` (three or four at a time).
+
+### Slime's shelf, mutations and upgrades (id `goo`)
+
+`GooKit`; the slimes and mutation looks are `GooSlimeArt.ts`, the wooden shelf under the health bar (queue, bench, nursery) `GooShelf.ts`, upgrade art `GooUpgradeVisuals.ts`.
+Whatever makes a slime hit harder is a `Strain` (mutation, evolved, grown), and its numbers are `[mutated, evolved]` pairs read by `tier`. Shelf moves go through `move`, which tells the other machine.
+Run `.verify-slime.mjs <mut|bench|nursery|cake|gulp|tricks|rain|keys|bot|net|modes|look>` (three or four at a time).
+
+### Obsidian's upgrades and mastery
+
+In `ObsidianKit`, the mastery's small birds in `ObsidianBrood.ts`, art in `ObsidianUpgradeVisuals.ts`. Every arrow and shard is a real projectile whose hit goes through `onShotHit`;
+one that misses becomes a stray for Recall (`strand`). Run `.verify-obsidian.mjs <quiver|ride|recall|form|dive|mask|brood|bot|net|look>`.
+
+### Bind's links, upgrades and mastery
+
+In `BindKit`: `linesOf` is the one list of every bind as a line (overlaps, burning and drawing read it), so a new bind goes there. Hits are shared or sent on through
+`Fighter.bindHitFilter`. Online and co-op the other machine gets the whole picture as a snapshot (`wire` / `hear`, `bnd-w`). The Bound God is `BindGod.ts`, art in `BindRiteVisuals.ts`.
+Run `.verify-bind.mjs <click|link|claw|flog|final|binds|offer|bot|keys|horde|net|modes|codex|look>` (four at a time).
+
+### Silence's relic, upgrades and mastery (id `mute`)
+
+In `SilenceKit`; every effect it puts on a body is a gem in the golden relic over the head (`SilenceRelic.ts`; a new effect needs a row in `effectsOn` and one in `markCount`
+if F detonates it). Bounty Hunter's contracts are in `SilenceContracts.ts`, Oppression (run on the victim's machine) in `SilenceOppression.ts`, art in `SilenceUpgradeVisuals.ts`.
+Run `.verify-silence.mjs <click|blade|restock|panic|relic|bounty|hunt|team|fade|hush|bot|net|look>` (three at a time).
+
+### Spore's field and upgrades
+
+`layField` (`SporeVisuals.ts`) lays patches with clearings between, **mirrored left to right** because online each player sees the arena flipped; keep it so. Anything
+hiding must look exactly like the field: field mushrooms redrawn over it pass `shadow` false. Consumption's bodies are in `SporeRemains.ts`, upgrade art in `SporeUpgradeVisuals.ts`.
+Run `.verify-spore.mjs <field|click|mines|eat|break|bot|net|look>`.
+
+### Gas's Doomsday (Q upgrade)
+
+A match in the fissure breaks the floor for the match: `GasDoomsday.ts` (slabs, who may cross a crack, bots' hops), art in `GasDoomsdayVisuals.ts`. It pulls in the physics
+world bounds, so read those, never a pad constant. The slabs must stay mirrored left to right (online). `floorBreaks` in `registerKits()` says which modes allow it.
+Run `.verify-gas.mjs <blast|floor|bots|net|look>`.
+
+### Magma's upgrades and mastery
+
+In `MagmaKit`, with the ship's crew in `MagmaCrew.ts` (`TroopBody` sailors, run by the owner's machine) and art in `MagmaUpgradeVisuals.ts` and `MagmaMasteryVisuals.ts`.
+Run `.verify-magma.mjs <part>`.
+
+### Myth's legends and first person
+
+The four legends (Mjolnir, Excalibur, Gorgon's Head, Eye of Horus) are in `MythArms.ts`. Final Destiny's 3D view photographs the field every frame
+(`MythWorld3D.ts`) and rebuilds it in a shader, so a kit's art shows there without wiring: under depth 5 it is floor, above it air. A summon stands up
+if `findInfusables` finds it. Every DynamicTexture there must be canvas-sized. The crowd in the ordinary view is `MythCrowd.ts`. Run `.verify-myth.mjs <part>` (`bodies` with `FOES=a,b` for how an element looks).
+
+### Gold's Battle Pass (id `fortune`)
+
+The mastery passive: endless tiers in `FortunePass.ts` (`rewardAt(tier)`, `tierPrice`), machines run in `FortuneTycoon.ts`, art in `FortunePassVisuals.ts`.
+Run `.verify-gold.mjs <part>`.
+
+### Mirror (the enemy's kit)
+
+`MirrorKit` casts the enemy's abilities for real: a click carries their kit (`borrowElement`) so its on-hit effects run, and each split-off is filed in the notes their kit keeps on its shots
+(`src/combat/ShotRecords.ts`). Whose hit it is and what it is worth is decided in `Fighter.mirrorHit`. A new element's Q must work for a copy: if it is a form, add it to `FORM_ULTS`; if it needs
+setting up, `WAIT_ULTS`; if a copy can never use it, `NO_ULT`. Run `.verify-mirror.mjs <part>` (`ELS=a,b` with `scan1` for a new element's Q).
+
+### Copper's pylons, upgrades and mastery
+
+In `CopperKit`: `nodes()` is everything the lightning treats as a pylon (the mastered robot's head included), `links` / `liveLinks` the one list of wires, so a new
+attack reads those, never `pylons`. Art in `CopperUpgradeVisuals.ts`. Run `.verify-copper.mjs <base|mk2|cross|magnet|field|head|spark|bot|botup|net|look>` (four at a time).
+
+### Snow's upgrades and mastery
+
+In `SnowKit`; fort walls are `SnowForts.ts` (hits across one go through `Fighter.snowCover`), the Black Blizzard's wind and shelter `SnowStorm.ts` (anything solid `findInfusables`
+finds shelters, if it keeps still), art in `SnowUpgradeVisuals.ts`. A relay a co-op ally should see goes in `SHARED_RELAY` and `isCoopRelayId`.
+Run `.verify-snow.mjs <ice|fort|dune|spray|winter|wind|man|cocoa|bot|net|modes|look>` (four at a time; `UP=1` for the full bot).
+
+### Immortality's High Lab and the Nexus
+
+Instead of upgrades and a mastery: a 3D room where players build champions (`src/highlab/`), shared at the Hub's Nexus (`src/hub/Nexus.ts`, carried from player to player).
+Only `LabRoom` / `LabModels` import `three`, behind a dynamic import; keep it so. Never rename an id in `Parts.ts` / `Techniques.ts`: saved and posted champions hold them.
+Run `node .check-highlab.mjs` and `.verify-highlab.mjs <part>`. Details: `docs/claude/high-lab.md`.
+
+### Emotion's upgrades (id `conquest`)
+
+In `EmotionKit`, with Total Despair (R+: the depressed turn on their own side, online on the victim's machine) in `EmotionDespair.ts`, the credit cards (Q+) in
+`EmotionMuster.ts` and art in `EmotionUpgradeVisuals.ts`. A summon with no body is found and struck through the Graft and purge contracts, so a new kit needs both. Run `.verify-emotion.mjs <part>`.
+
 ### NPC AI
 
 `NpcOpponent.doAI()` runs every frame and returns the ability ID that was cast (or `null`). It:
@@ -262,19 +376,19 @@ ArenaScene reacts to certain returned cast IDs in the `npcCastId` block (e.g. `i
 
 ### Hunt's beastling (`HuntBeastling.ts`)
 
-A mastered hunter's pup is always out (`HuntPack`, reached only through `PackHost`): sent on SHIFT, ridden in beast form, changed for the match by Blood Scent. A grenade it
+A mastered hunter's pup is always out (`HuntPack`, reached only through `PackHost`): sent on C, ridden in beast form, changed for the match by Blood Scent. A grenade it
 fetches becomes `redGrenades`, thrown free with R. Run `.verify-hunt.mjs <part>`.
 
-### Mastery abilities (SHIFT)
+### Mastery abilities (C)
 
-An element's active mastery ability (at most one, `bindable: true` in `Mastery.ts`) is a sixth ability on **SHIFT**; it never replaces
-R, F or Q, for players or bots. Kits ask `masteryBind(For)('shift') === ID` and read `api.shiftKey`; nothing is saved, `masteryBinds(elementId)`
-answers it. An element with one must not use SHIFT for anything else (Adrenaline sprints on it). Bots play it if the element is in
-`NPC_MASTERY_ELEMENTS`. Run `node .verify-mastery-shift.mjs 1/4` (`BOTS=1` for bots).
+An element's active mastery ability (at most one, `bindable: true` in `Mastery.ts`) is a sixth ability on **C**; it never replaces
+R, F or Q, for players or bots. Kits ask `masteryBind(For)('shift') === ID` and read `api.masteryKey`; nothing is saved, `masteryBinds(elementId)`
+answers it (the slot id kept its old name: saves carry it). An element with one must not use C for anything else. Bots play it if the element is in
+`NPC_MASTERY_ELEMENTS`. Run `node .verify-mastery-key.mjs 1/4` (`BOTS=1` for bots).
 
 ### Blast Infuse reads every kit (`src/combat/Infusables.ts`)
 
-Gunpowder's SHIFT can turn any object into a bomb, so `findInfusables` walks every kit's fields for things with a position. A new kit is
+Gunpowder's C can turn any object into a bomb, so `findInfusables` walks every kit's fields for things with a position. A new kit is
 covered without wiring if its records have `x`/`y` and an `until`-style clock or sit in a list; name effect lists `fx`. A shield kept as a
 number needs a case in `shieldsOf`. Run `node .verify-gunpowder.mjs scan <element>`.
 
@@ -305,6 +419,7 @@ the kit's `getCharges`. Run `.verify-tray.mjs`. Details: `docs/claude/ability-tr
 ### Data Layer
 
 - **`PlayerData.ts`**: All reads/writes to `localStorage`. Tracks shards, upgrade ownership, nuclei, unlocked elements.
+- **Reworks refund**: replacing an element's upgrades adds a row (new key, the *old* prices) to `REWORK_REFUNDS` in `PlayerData.ts`; owners get their currency back and start without the new ones.
 - **`Upgrades.ts`**: Upgrade definitions with `elementId`, `slot` (`click/e/r/f/q`), name, and `shardCost`. Only base elements (fire, water, life, air, earth) have upgrades.
 - **`MutationTree.ts`**: the mutation tree, and the builds rolled from it. Details: `docs/claude/mutations.md`.
 - **`Recipes.ts`**: Eight order-independent element fusion recipes.
@@ -313,6 +428,11 @@ the kit's `getCharges`. Run `.verify-tray.mjs`. Details: `docs/claude/ability-tr
 
 Ships are built block by block (`ShipyardScene`), steered on open water (`OblivionScene`), and fought on: seven potion-fed rune stones each wake a
 deadly-sin worm that gives an element (`SinWorms.ts`). All in `src/isles/sea/`. Run `.verify-seas.mjs <part>`. Details: `docs/claude/seas-of-oblivion.md`.
+
+### Court trades (fishing, mining and gardening in the campaign)
+
+Each court owns one: `src/isles/trades/` (tables in `Goods.ts`, rules in `Works.ts`, mines in `DigScene`). Only Brandmark is built. Report what a player does
+through `deed()`. Run `node .check-isles.mjs` and `.verify-trades.mjs <part>`. Details: `docs/claude/court-trades.md`.
 
 ### Ten Isles (the campaign)
 

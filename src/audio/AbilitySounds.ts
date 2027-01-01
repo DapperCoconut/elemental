@@ -303,14 +303,13 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'illusion-dance': ['teleport', 0.8, 1.15],
 
   // ── Sand (element id `dune`) ──
-  // The click is voiced by the kit per shot so the golden barrel can be heard as a different
-  // gun; the rest is masonry coming up out of the floor, wind, and something very large under
-  // the sand. The Q takes the trap, not the worm — the worm announces itself when it arrives.
-  'dune-striker': ['ui-click', 0.2, 1.5],
-  'dune-ruins': ['stone-rise', 0.85, 1.15],
-  'dune-pyramid': ['golem-ritual', 0.9, 0.85],
-  'dune-sandwalk': ['stone-rise', 1.25, 0.7],
-  'dune-final-trail': ['holy-chord', 0.7, 0.9],
+  // The kit voices each one itself.
+  'dune-striker': null,
+  'dune-adventure': null,
+  'dune-sellout': null,
+  'dune-smuggle': null,
+  'dune-scry': null,
+  'dune-gauntlet': null,
 
   // ── Paper ──
   // The click and the Q are three abilities each, so both take a neutral page-turn rather than
@@ -490,6 +489,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'obsidian-molt': null,
   'obsidian-become': null,
   'obsidian-watch': null,
+  'obsidian-brood': null,
   // ── Spore ── (SporeKit plays the bursts, the drone, the mines and the clouds)
   'spore-burst': null,
   'spore-shell': null,
@@ -514,6 +514,9 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'copper-emp': null,
   'copper-short': null,
   'copper-overload': null,
+  'copper-spark': null,
+  // ── Snow's mastery ── (SnowKit plays the pour)
+  'snow-cocoa': null,
   // ── Glass ── (GlassKit plays every chime, shatter and slash itself)
   'glass-blow': null,
   'glass-forge': null,
@@ -568,11 +571,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'atom-f': null,
   'atom-q': null,
   // ── Void ── (VoidKit plays its own sounds)
-  'void-shard': null,
-  'void-horn': null,
-  'void-saw': null,
-  'void-repulse': null,
-  'void-kin': null,
+  'void-slash': null,
+  'void-awaken': null,
+  'void-cloak': null,
+  'void-age': null,
+  'void-sea': null,
   // ── Leather ── (LeatherKit plays the cracks, shots, tramples and fire; these are the cast cues)
   'leather-whip': ['whoosh', 1.3, 0.3],
   'leather-barrel': ['reload', 1.1, 0.45],
@@ -597,11 +600,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'ink-foux-world': ['portal', 0.8, 0.8],
 
   // ── Myth ──
-  // A whip crack, a blade, an oath, a portal, a reload — and five guns for Final Destiny.
-  'myth-whip': ['whip', 1.0, 0.85],
-  'myth-truth': ['slash', 0.7, 1.0],
-  'myth-determination': ['holy-chord', 0.8, 0.9],
-  'myth-beast': ['portal', 0.75, 1.0],
+  // A hammer thrown, a blade drawn, a hiss of stone, a sunrise, a reload, and five guns for Final Destiny.
+  'myth-mjolnir': ['whoosh', 0.7, 1.0],
+  'myth-excalibur': ['slash', 0.6, 0.9],
+  'myth-gorgon': ['stone-rise', 1.3, 0.8],
+  'myth-horus': ['holy-chord', 1.0, 1.0],
   'myth-destiny': ['reload', 0.85, 1.0],
   'myth-pistol': ['musket', 1.5, 0.6],
   'myth-shotgun': ['shotgun', 1.0, 1.0],
@@ -656,13 +659,13 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'test-dummy': null,
 
   // ── Bind ──
-  // Nothing here is cast by the character; it is all asked for, so four of the five are chords
-  // and incantations. Only the barrage is allowed to sound like breaking.
+  // Only the dagger speaks for itself; the kit plays the chains, the claw, the flog and the blood where they land.
   'bind-daggers': ['chain', 1.5, 0.45],
-  'bind-chain': ['chain', 0.9, 1.0],
-  'bind-eyes': ['ghost-wail', 1.2, 0.7],
-  'bind-siphon': ['beam-charge', 0.6, 0.7],
-  'bind-ritual': ['judgement', 0.7, 1.0],
+  'bind-link': null,
+  'bind-claw': null,
+  'bind-flog': null,
+  'bind-final': null,
+  'bind-offer': null,
 
   // ── Savor (id: gum) ──
   'savor-cleave': ['slash', 1.2, 0.7],
@@ -686,6 +689,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'wood-escape-root': null,
   'wood-eternal-regrowth': null,
   'wood-woodland-sprite': null,
+  'wood-root-protect': null,
 
   // ── Death ──
   // Four of the five deal no damage, so none of them gets an impact sound — they get a drain,
@@ -725,13 +729,12 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'justice-coliseum': ['stone-rise', 0.9, 1.15],
   'justice-sheer-will': 'holy-chord',
   'justice-flight': 'wings',
-  'justice-judgement-day': 'judgement',
   // ── Justice — spear stance ──
   'justice-spear-throw': 'spear-throw',
   'justice-bind': 'chain',
   'justice-pillar': 'stone-rise',
   'justice-descend': ['wings', 0.8, 1.15],
-  'justice-seraphim': ['judgement', 1.15],
+  'justice-seraphim': ['judgement', 0.7],
 
   // ── Mastery bindables ──
   'burning-body': ['inferno', 1.1, 0.7],
@@ -784,8 +787,6 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'chaos-storm': ['chaos', 0.75, 1.2],
   'beastling': ['roar', 1.5, 0.75],
   'weep': 'ghost-wail',
-  'unsatiable': ['land', 1.4, 0.7],
-  'tempered-temptation': ['crystal-shatter', 0.7, 1.1],
   'obsidian-coat': ['crystal-shatter', 0.6, 0.7],
   'inevitability': ['clock-tick', 0.8, 1.15],
   'delay-the-inevitable': ['clock-tick', 0.95, 0.42],

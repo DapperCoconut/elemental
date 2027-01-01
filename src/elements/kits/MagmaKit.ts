@@ -6,13 +6,18 @@ import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
 import type { Projectile } from '../../combat/Projectile';
 import {
-  MAG, MagmaAvatar, MagmaColorFn, MagmaFx, lavaRock, moltenPool, noise, pressureGauge,
+  MAG, MagmaAvatar, MagmaColorFn, MagmaFx, crustShell, lavaRock, moltenPool, noise, pressureGauge,
 } from './MagmaVisuals';
 import {
   PIR, anchorChain, blunderbuss, deckCannon, flintlock, galleon, hangoverThrob, hotDrink,
   hotshotTracer, impactMarker, meltPuddle, moltenBall, numbHaze, shipAnchor, shotPellet,
   unstableCore,
 } from './MagmaPirateVisuals';
+import {
+  blackoutMark, cutlass, cutlassSweep, harpoonLine, pumpedGun, quickBurst, quickGlint, quickTracer, quickdrawRing,
+} from './MagmaUpgradeVisuals';
+import { cannonChargeRing, handCannon, hotCannonball, softenedCracks } from './MagmaMasteryVisuals';
+import { MagmaCrew, CrewHost } from './MagmaCrew';
 import type { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
@@ -21,7 +26,7 @@ import { CelebrationFx, candyPool, wrappedCandy, RAINBOW } from './skins/Celebra
 type Owner = 'player' | 'npc';
 
 /** The rig a side wears: Magma's own pirate, or a skin's character that may share its hooks. */
-type MagmaRig = BaseAvatar & Partial<Pick<MagmaAvatar, 'setVenting' | 'setHelm' | 'setPendant'>>;
+type MagmaRig = BaseAvatar & Partial<Pick<MagmaAvatar, 'setVenting' | 'setHelm' | 'setPendant' | 'setShell'>>;
 
 /**
  * Magma — a pirate made of the melt, and everything he carries is loaded.
@@ -37,6 +42,14 @@ type MagmaRig = BaseAvatar & Partial<Pick<MagmaAvatar, 'setVenting' | 'setHelm' 
  * Q      Limoncello     melts into the floor and comes up on a galleon across the top of the
  *                       arena: three cannons lit by hand, each covering a third of the field,
  *                       and an anchor on a chain that a blunderblast turns into a tetherball.
+ *
+ * Upgrades: Click+ Pump-Charge (right click loads the next blast; a fourth pump makes it burst in
+ * his hands), E+ Quickdraw (a weapon used the moment it is out hits far harder), R+ Blackout (he
+ * comes round where he drank), F+ Harpoon Line (the core is on a chain; F again hauls them in onto
+ * four cutlasses) and Q+ All Hands (the crew, in `MagmaCrew`).
+ *
+ * Mastery: Magma Shell (damage taken in the last few seconds is damage resistance) and Hand Cannon on
+ * C (held to charge; a ball that softens whoever it hits and leaves a slowing pool).
  *
  * Every point of damage goes through `strike`. Everything the kit parks on a Fighter (the one
  * absorber, the `unstoppable` latch) is handed back in `reset`.
@@ -145,6 +158,71 @@ const ANCHOR_REEL_SPEED = 560;
 
 const SHOVE_MS = 260;
 
+// ── Upgrades ──
+/** Click+ Pump-Charge. Index = pumps in the gun; the plain blast is index 0. */
+const PUMP_PELLETS = [PELLETS, 10, 12, 14];
+const PUMP_BONUS_DMG = [0, 1, 1, 2];
+const PUMP_SHOVE = [PELLET_SHOVE, 70, 120, 180];
+/** Extra recoil per pump, out of a dodge. */
+const PUMP_KICK = 60;
+const PUMP_GAP_MS = 260;
+/** One past the limit: the next blast goes off in his hands. */
+const PUMP_OVER = 4;
+const BACKFIRE_DMG = 100;
+const BACKFIRE_SELF = 40;
+const BACKFIRE_R = 150;
+const BACKFIRE_SHOVE = 240;
+/** E+ Quickdraw. */
+const QUICK_MS = 500;
+/** After a Quickdraw the window opens again, counted from when the next tap is allowed. */
+const QUICK_AGAIN_MS = 350;
+const QUICK_MULT = 1.75;
+const QUICK_SHOVE_MULT = 2;
+/** A replayed press arrives late; only its look depends on this. */
+const QUICK_NET_GRACE_MS = 150;
+/** Both pistols landing gives this much of Hotshot back. */
+const HOTSHOT_REFUND_MS = 3000;
+/** F+ Harpoon Line. */
+const TETHER_LEN = 240;
+/** As fast as the line can drag somebody: quicker than anyone walks, slower than a dash. */
+const TETHER_DRAG = 340;
+const YANK_MS = 280;
+const YANK_STOP = 44;
+const CUTLASSES = 4;
+const CUTLASS_DMG = 14;
+const CUTLASS_REACH = 92;
+const CUTLASS_HALF = 1.15;
+const CUTLASS_LUNGE = 28;
+/** Unused blades cool and crumble. */
+const CUTLASS_MS = 4500;
+
+// ── Mastery ──
+export const HAND_CANNON_ID = 'magma-hand-cannon';
+/** Magma Shell: each point of health lost within the window is worth this much resistance, up to the cap. */
+const SHELL_MS = 4000;
+const SHELL_PER_DMG = 0.004;
+const SHELL_MAX = 0.4;
+/** Hand Cannon. Every pair is [a tap, a full charge]. */
+const HC_CD_MS = 10000;
+const HC_FULL_MS = 1800;
+const HC_RANGE = 680;
+const HC_HIT_R = 14;
+const HC_KICK_MS = 280;
+const HC_DMG = [20, 90] as const;
+const HC_SPEED = [480, 780] as const;
+const HC_BALL_R = [8, 18] as const;
+const HC_BLAST_R = [46, 90] as const;
+const HC_VULN = [0.1, 0.3] as const;
+const HC_VULN_MS = [3000, 6000] as const;
+const HC_POOL_R = [36, 76] as const;
+const HC_POOL_MS = [3500, 7000] as const;
+const HC_POOL_DPS = [20, 36] as const;
+/** It is paid in lumps this long: a point at a time, the softening on the victim would round away to nothing. */
+const HC_POOL_TICK_S = 0.25;
+/** Speed left to somebody standing in it. */
+const HC_POOL_SLOW = [0.75, 0.45] as const;
+const scaled = (pair: readonly [number, number], k: number): number => pair[0] + (pair[1] - pair[0]) * k;
+
 // Focuses
 /** Grapeshot: more loads, and the shot that misses is still on fire. */
 const GRAPESHOT_CHARGES = 3;
@@ -175,6 +253,21 @@ interface Pool {
   r: number;
   life: number;
   seed: number;
+  /** Hand Cannon's pools burn at their own rate and slow; the rest burn for POOL_DPS. */
+  dps?: number;
+  slow?: number;
+}
+
+/** Hand Cannon's ball. `k` is the charge it left with. */
+interface HandShot {
+  owner: Owner;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  k: number;
+  until: number;
+  seed: number;
 }
 
 interface Pellet {
@@ -186,6 +279,10 @@ interface Pellet {
   born: number;
   until: number;
   seed: number;
+  dmg: number;
+  shove: number;
+  /** Fired by one of the crew: it cannot move the anchor, and a miss leaves nothing. */
+  crew?: boolean;
 }
 
 /** A chunk thrown out by an erupting core. `skip` is the body wearing that core. */
@@ -216,6 +313,8 @@ interface Core {
   burnAcc: number;
   flashUntil: number;
   seed: number;
+  /** When it was clamped on. */
+  at: number;
 }
 
 interface Cannon {
@@ -296,6 +395,27 @@ interface Side {
   flyX0: number;
   flyY0: number;
   flyAng: number;
+  flyDist: number;
+
+  // Pump-Charge
+  pumps: number;
+  pumpAt: number;
+
+  // Quickdraw: the window that is open now
+  quickFrom: number;
+  quickUntil: number;
+  /** Pistol shots of this draw that found somebody. */
+  hotLanded: number;
+
+  // Harpoon Line
+  yank: { host: Fighter; from: number; x0: number; y0: number } | null;
+  cutlasses: number;
+  cutlassUntil: number;
+  slashAt: number;
+  slashAng: number;
+
+  // Blackout: where the drink was drunk, while it is still running
+  brew: { x: number; y: number } | null;
 
   // Hotshot
   hotRounds: number;
@@ -323,6 +443,22 @@ interface Side {
   meltY: number;
   ship: Ship | null;
 
+  // Magma Shell
+  /** Health lost lately, newest last. */
+  hurts: Array<{ at: number; n: number }>;
+  lastHp: number;
+  /** The resistance it is worth now, 0–SHELL_MAX. */
+  shell: number;
+
+  // Hand Cannon
+  /** When the charge began, or 0. */
+  hcFrom: number;
+  hcReadyAt: number;
+  hcCd: number;
+  hcFiredAt: number;
+  hcAng: number;
+  hcK: number;
+
   /** The one absorber this kit installs, and whatever was there before it. */
   absorber: ((amount: number) => boolean) | null;
   savedAbsorber: ((amount: number) => boolean) | null;
@@ -346,6 +482,18 @@ function makeSide(owner: Owner): Side {
     flyX0: 0,
     flyY0: 0,
     flyAng: 0,
+    flyDist: KICK_DIST,
+    pumps: 0,
+    pumpAt: -9999,
+    quickFrom: 0,
+    quickUntil: 0,
+    hotLanded: 0,
+    yank: null,
+    cutlasses: 0,
+    cutlassUntil: 0,
+    slashAt: -9999,
+    slashAng: 0,
+    brew: null,
     hotRounds: 0,
     hotFiredAt: [-9999, -9999],
     chugFrom: -9999,
@@ -362,6 +510,15 @@ function makeSide(owner: Owner): Side {
     meltX: 0,
     meltY: 0,
     ship: null,
+    hurts: [],
+    lastHp: -1,
+    shell: 0,
+    hcFrom: 0,
+    hcReadyAt: 0,
+    hcCd: HC_CD_MS,
+    hcFiredAt: -9999,
+    hcAng: 0,
+    hcK: 0,
     absorber: null,
     savedAbsorber: null,
     curX: 0,
@@ -385,6 +542,7 @@ export interface MagmaArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -400,9 +558,22 @@ export interface MagmaArenaApi {
   getNearestEnemy(fromX: number, fromY: number): Fighter;
   buildPlayerContext(x: number, y: number): CastContext;
   setStatusIndicator(id: string, status: CustomStatus | null): void;
+  hasUpgrade(owner: 'player' | 'npc', slot: string): boolean;
+  get isOnline(): boolean;
+  /** Invasion: the npc slot is empty, or a co-op ally. */
+  get isInvasion(): boolean;
+  /** 0 (flawless) … ~0.5 (easy). */
+  get npcSlack(): number;
+  /** Register a body among the npc's, where the player's attacks look for targets. */
+  addEnemyBody(f: Fighter): void;
+  removeEnemyBody(f: Fighter): void;
+  /** Online: send something only the caster's own machine knows (comes back via `replayNet`). */
+  broadcast(id: string): void;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  /** The tray card showing this ability, if there is one — the click's charge pips sit on it. */
+  masteryBindFor(slot: string): string | null;
+  npcMasteryBindFor(slot: string): string | null;
+  recordMasteryStat(key: string, amount: number): void;
 }
 
 // ── MagmaKit ─────────────────────────────────────────────────────────────────
@@ -438,14 +609,24 @@ export class MagmaKit {
   private cores: Core[] = [];
   private balls: Ball[] = [];
   private shoves: Shove[] = [];
+  private handShots: HandShot[] = [];
+  /** Whoever Hand Cannon has softened. This kit is the one writer of `magmaVulnMult` and `magmaSlowMult`. */
+  private softened = new Map<Fighter, { owner: Owner; amount: number; from: number; until: number }>();
+  private marked = new Set<Fighter>();
   /** Fractional pool damage carried between frames, per victim. */
   private burnAccum = new Map<Fighter, number>();
   /** Latched each frame from `handleInput` — the player's real cursor. */
   private aimX = 0;
   private aimY = 0;
+  /** Button edges. Both start down, so a press carried in from a menu fires nothing. */
+  private leftWas = true;
+  private rightWas = true;
+  private netSeq = 0;
+  private readonly crew: MagmaCrew;
 
   constructor(api: MagmaArenaApi) {
     this.api = api;
+    this.crew = new MagmaCrew(this.crewHost());
     this.pcol = (base) => api.magmaColor('player', base);
     this.ncol = (base) => api.magmaColor('npc', base);
     this.pfx = new MagmaFx(api.scene, this.pcol);
@@ -474,6 +655,47 @@ export class MagmaKit {
   }
   private hull(owner: Owner): number {
     return this.focus(owner, 'broadside') ? BROADSIDE_HULL : this.focus(owner, 'grapeshot') ? GRAPESHOT_HULL : SHIP_HP;
+  }
+
+  private up(owner: Owner, slot: 'click' | 'e' | 'r' | 'f' | 'q'): boolean { return this.api.hasUpgrade(owner, slot); }
+
+  /** This machine decides what that side does; otherwise it is a remote player's replica. */
+  private simulates(owner: Owner): boolean {
+    return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
+  }
+
+  private crewHost(): CrewHost {
+    const kit = this;
+    return {
+      get scene() { return kit.api.scene; },
+      get now() { return kit.now; },
+      get player() { return kit.api.player; },
+      get projectiles() { return kit.api.projectiles; },
+      get online() { return kit.api.isOnline; },
+      get duelOnline() { return kit.api.isOnline && !kit.api.isInvasion; },
+      simulates: (o) => kit.simulates(o),
+      // A co-op ally's crew is on our side: drawn here, never something we can hit.
+      hittable: (o) => o === 'player' || !kit.api.isInvasion,
+      targetsOf: (o) => (o === 'npc' && kit.api.isInvasion ? [] : kit.targetsOf(o)),
+      strike: (o, t, n) => { kit.strike(o, t, n); kit.api.spawnHitFlash(t.x, t.y, kit.col(o)(MAG.lava)); },
+      shove: (t, a, d) => kit.shove(t, a, d),
+      shoot: (o, s) => {
+        kit.pellets.push({
+          owner: o, x: s.x, y: s.y, vx: Math.cos(s.ang) * s.speed, vy: Math.sin(s.ang) * s.speed,
+          born: kit.now, until: kit.now + (s.range / s.speed) * 1000, seed: Math.random() * 999,
+          dmg: s.dmg, shove: s.shove, crew: true,
+        });
+      },
+      addEnemyBody: (f) => kit.api.addEnemyBody(f),
+      removeEnemyBody: (f) => kit.api.removeEnemyBody(f),
+      broadcast: (id) => kit.api.broadcast(id),
+      mirrorX: (x) => (kit.api.isInvasion ? x : kit.api.width - x),
+      clampX: (x) => kit.clampX(x),
+      clampY: (y) => kit.clampY(y),
+      fx: (o) => kit.fx(o),
+      col: (o) => kit.col(o),
+      sfx: (name, x, rate, volume) => Sfx.playAt(name, x, { rate, volume }),
+    };
   }
 
   private isMagma(owner: Owner): boolean {
@@ -541,9 +763,16 @@ export class MagmaKit {
       if (!f) continue;
       if (s.absorber && f.damageAbsorber === s.absorber) f.damageAbsorber = s.savedAbsorber;
       if (s.numbLive) f.unstoppable = s.hadUnstoppable;
+      f.magmaIncomingMult = 1;
     }
+    for (const f of this.marked) { f.magmaVulnMult = 1; f.magmaSlowMult = 1; }
+    this.marked.clear();
+    this.softened.clear();
+    this.handShots = [];
 
     this.sides = { player: makeSide('player'), npc: makeSide('npc') };
+    this.crew.reset();
+    this.leftWas = this.rightWas = true;
     this.pools = [];
     this.pellets = [];
     this.rocks = [];
@@ -572,12 +801,26 @@ export class MagmaKit {
 
     const p = this.api.player;
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    const clicked = pointer.isDown && !this.api.pointerWasDown;
+    const left = pointer.isDown && pointer.leftButtonDown();
+    const right = pointer.rightButtonDown();
+    const clicked = left && !this.leftWas;
+    const pumped = right && !this.rightWas;
+    this.leftWas = left;
+    this.rightWas = right;
+
+    if (this.hasHandCannon('player')) {
+      if (Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.startCannon('player');
+      else if (this.sides.player.hcFrom > 0 && !this.api.masteryKey.isDown) this.fireHandCannon('player', this.aimAng('player'));
+    }
+
+    if (pumped) this.doPump('player');
 
     if (clicked) p.castAbility('magma-blunder', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('magma-hotshot', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('magma-drink', ctx);
-    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('magma-core', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
+      if (this.lineOn('player')) this.doYank('player'); else p.castAbility('magma-core', ctx);
+    }
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('magma-limoncello', ctx);
   }
 
@@ -611,19 +854,25 @@ export class MagmaKit {
     const f = this.fighter(owner);
     if (!f || s.meltUntil > this.now) return;
 
+    // Both arms are full of cannon.
+    if (s.yank || s.hcFrom > 0) return;
     if (this.tryLightCannon(owner, tx, ty)) return;
+    if (s.cutlasses > 0) { this.slash(owner, tx, ty); return; }
     if (s.hotRounds > 0) { this.fireHotshot(owner, tx, ty); return; }
     if (s.blunderCharges <= 0) return;
 
     // Only one charge is ever reloading; the clock starts on the shot that broke the stack.
     if (s.blunderCharges >= this.maxCharges(owner)) s.blunderRechargeAt = this.now + this.rechargeMs(owner);
     s.blunderCharges--;
+    const pumps = s.pumps;
+    s.pumps = 0;
 
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const fx = this.fx(owner);
     this.avatar(owner)?.play('punch', ang);
     s.shotAt = this.now;
     s.shotAng = ang;
+    if (pumps >= PUMP_OVER) { this.backfire(owner, ang); return; }
 
     // The spread: evenly fanned and then jittered, so it is a pattern with holes in it rather
     // than either a perfect comb or a lottery. The jitter is seeded off the aim point, not
@@ -632,8 +881,10 @@ export class MagmaKit {
     const mx = f.x + Math.cos(ang) * 24;
     const my = f.y + Math.sin(ang) * 24;
     const roll = Math.round(tx) * 0.731 + Math.round(ty) * 0.317;
-    for (let i = 0; i < PELLETS; i++) {
-      const lane = (i / (PELLETS - 1)) * 2 - 1;
+    const count = PUMP_PELLETS[pumps];
+    const dmg = (this.focus(owner, 'broadside') ? BROADSIDE_PELLET_DMG : PELLET_DMG) + PUMP_BONUS_DMG[pumps];
+    for (let i = 0; i < count; i++) {
+      const lane = (i / (count - 1)) * 2 - 1;
       const a = ang + lane * PELLET_SPREAD + (noise(roll, i) - 0.5) * 0.09;
       const speed = PELLET_SPEED * (0.86 + noise(roll, 40 + i) * 0.28);
       this.pellets.push({
@@ -642,12 +893,19 @@ export class MagmaKit {
         born: this.now,
         until: this.now + (PELLET_RANGE / speed) * 1000,
         seed: Math.random() * 999,
+        dmg, shove: PUMP_SHOVE[pumps],
       });
     }
     while (this.pellets.length > MAX_PELLETS) this.pellets.shift();
 
     fx.ember(mx, my, 8, 30, 380, MAG.gold);
-    fx.smoke(mx, my, 4, 620);
+    fx.smoke(mx, my, 4 + pumps * 2, 620);
+    if (pumps > 0) {
+      fx.erupt(mx, my, 24 + pumps * 14, pumps >= 3 ? MAG.white : MAG.gold);
+      fx.shock(mx, my, 8, 34 + pumps * 22, MAG.gold, 340);
+      this.api.scene.cameras.main.shake(110 + pumps * 40, 0.003 + pumps * 0.002);
+      Sfx.playAt('explosion-large', f.x, { volume: 0.25 + pumps * 0.15, rate: 1.5 - pumps * 0.12 });
+    }
     if (this.party(owner)) this.cfx.confettiBurst(f.x + Math.cos(ang) * 40, f.y + Math.sin(ang) * 40, 50);
     Sfx.playAt('explosion-small', f.x, { volume: 0.7, rate: 1.05 });
 
@@ -656,6 +914,7 @@ export class MagmaKit {
       this.api.scene.cameras.main.shake(90, 0.003);
       return;
     }
+    this.stat(owner, 'rollShots', 1);
     if (owner === 'player') s.kickSpent = this.api.lastDodgeAt;
     else s.npcKickAt = this.now + NPC_KICK_GAP_MS;
     s.flyFrom = this.now;
@@ -663,6 +922,7 @@ export class MagmaKit {
     s.flyX0 = f.x;
     s.flyY0 = f.y;
     s.flyAng = ang + Math.PI;
+    s.flyDist = KICK_DIST + pumps * PUMP_KICK;
     this.avatar(owner)?.setVenting?.(true);
     fx.shock(f.x, f.y, 10, 58, MAG.gold, 380);
     fx.erupt(mx, my, 34, MAG.white);
@@ -678,11 +938,508 @@ export class MagmaKit {
     const u = Phaser.Math.Clamp((time - s.flyFrom) / KICK_MS, 0, 1);
     const ease = 1 - (1 - u) * (1 - u);
     f.setPosition(
-      this.clampX(s.flyX0 + Math.cos(s.flyAng) * KICK_DIST * ease),
-      this.clampY(s.flyY0 + Math.sin(s.flyAng) * KICK_DIST * ease),
+      this.clampX(s.flyX0 + Math.cos(s.flyAng) * s.flyDist * ease),
+      this.clampY(s.flyY0 + Math.sin(s.flyAng) * s.flyDist * ease),
     );
     (f.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
     this.fx(owner).ember(f.x - Math.cos(s.flyAng) * 10, f.y - Math.sin(s.flyAng) * 10, 2, 14, 300, MAG.ember);
+  }
+
+  // ── Click+: Pump-Charge ────────────────────────────────────────────────────
+
+  private canAct(f: Fighter | null): f is Fighter {
+    return this.alive(f) && f.stunnedUntil <= Date.now() && f.frozenUntil <= this.now;
+  }
+
+  /** Right click: rack the blunderbuss once. The pumps stay in it until it is fired. */
+  doPump(owner: Owner): boolean {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (!this.up(owner, 'click') || !this.canAct(f)) return false;
+    if (s.meltUntil > this.now || s.yank || s.hcFrom > 0 || s.hotRounds > 0 || s.cutlasses > 0) return false;
+    if (s.pumps >= PUMP_OVER || this.now - s.pumpAt < PUMP_GAP_MS) return false;
+    this.setPumps(owner, s.pumps + 1);
+    if (owner === 'player') this.api.broadcast(`mgm-pump:${s.pumps}`);
+    return true;
+  }
+
+  private setPumps(owner: Owner, n: number): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    s.pumps = Phaser.Math.Clamp(Math.round(n), 0, PUMP_OVER);
+    s.pumpAt = this.now;
+    if (!f) return;
+    const over = s.pumps >= PUMP_OVER;
+    const a = this.aimAng(owner);
+    const fx = this.fx(owner);
+    fx.ember(f.x + Math.cos(a) * 34, f.y + Math.sin(a) * 34, 3 + s.pumps * 2, 14, 360, over ? MAG.white : MAG.gold);
+    if (over) { fx.shock(f.x, f.y, 14, 52, MAG.white, 360); fx.smoke(f.x, f.y, 6, 700); }
+    Sfx.playAt('reload', f.x, { volume: 0.6, rate: over ? 0.7 : 0.95 + s.pumps * 0.15 });
+  }
+
+  /** A fourth pump: it goes off where he stands. The pain is a hit like any other — a drink banks it. */
+  private backfire(owner: Owner, ang: number): void {
+    const f = this.fighter(owner);
+    const fx = this.fx(owner);
+    const r = splashOf(f, BACKFIRE_R);
+    fx.erupt(f.x, f.y, r * 0.9, MAG.white);
+    fx.erupt(f.x + Math.cos(ang) * 20, f.y + Math.sin(ang) * 20, r * 0.6, MAG.magma);
+    fx.shock(f.x, f.y, 20, r, MAG.gold, 560);
+    fx.shock(f.x, f.y, 10, r * 0.7, MAG.white, 380);
+    fx.crack(f.x, f.y, r * 0.6);
+    fx.smoke(f.x, f.y, 14, 1200);
+    if (this.party(owner)) this.cfx.confettiBurst(f.x, f.y, r);
+    Sfx.playAt('explosion-large', f.x, { volume: 1, rate: 0.8 });
+    this.api.scene.cameras.main.shake(380, 0.013);
+    for (const t of this.targetsOf(owner)) {
+      if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > r) continue;
+      this.strike(owner, t, BACKFIRE_DMG, { aoe: true });
+      this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MAG.white));
+      this.shove(t, Math.atan2(t.y - f.y, t.x - f.x), BACKFIRE_SHOVE);
+    }
+    if (!f.netGhost) f.takeDamage(BACKFIRE_SELF, { selfInflicted: true });
+  }
+
+  // ── E+: Quickdraw ──────────────────────────────────────────────────────────
+
+  /** A weapon has just come out (or has just been used in time): the window opens. */
+  private openQuick(owner: Owner, ms: number): void {
+    if (!this.up(owner, 'e')) return;
+    const s = this.side(owner);
+    s.quickFrom = this.now;
+    s.quickUntil = this.now + ms;
+  }
+
+  private quickOpen(owner: Owner): boolean {
+    const s = this.side(owner);
+    return this.now <= s.quickUntil + (this.fighter(owner)?.netGhost ? QUICK_NET_GRACE_MS : 0)
+      && (s.hotRounds > 0 || s.cutlasses > 0);
+  }
+
+  /** Use the window up. True when this shot or cut is a Quickdraw. */
+  private takeQuick(owner: Owner): boolean {
+    const quick = this.quickOpen(owner);
+    this.side(owner).quickUntil = 0;
+    if (quick) this.openQuick(owner, BLUNDER_TAP_MS + QUICK_AGAIN_MS);
+    return quick;
+  }
+
+  private quickFlash(owner: Owner, x: number, y: number): void {
+    const tint = this.col(owner);
+    this.fx(owner).anim(11, 340, (g, u) => quickBurst(g, tint, x, y, u));
+  }
+
+  /** The arena asks before auto-firing a held button: a Quickdraw has to be a real press. */
+  needsFreshClick(): boolean {
+    const s = this.sides.player;
+    return this.up('player', 'e') && (s.hotRounds > 0 || s.cutlasses > 0);
+  }
+
+  // ── F+: Harpoon Line ───────────────────────────────────────────────────────
+
+  /** The core of this side's that a line is on, if one is out. */
+  private lineCore(owner: Owner): Core | null {
+    if (!this.up(owner, 'f')) return null;
+    return this.cores.find((c) => c.owner === owner && this.alive(c.host)) ?? null;
+  }
+
+  lineOn(owner: Owner): boolean { return !!this.lineCore(owner); }
+
+  /** A body the line can move. A replica is moved by its own machine, which has this core too. */
+  private draggable(t: Fighter): boolean { return !t.netGhost && !t.knockbackImmune && !t.unstoppable; }
+
+  /** Nobody gets further from him than the line is long. */
+  private updateTether(owner: Owner, dt: number): void {
+    const f = this.fighter(owner);
+    if (!this.up(owner, 'f') || !this.alive(f)) return;
+    for (const c of this.cores) {
+      const h = c.host;
+      if (c.owner !== owner || !this.alive(h) || !this.draggable(h)) continue;
+      const d = Phaser.Math.Distance.Between(f.x, f.y, h.x, h.y);
+      if (d <= TETHER_LEN) continue;
+      const step = Math.min(d - TETHER_LEN, TETHER_DRAG * dt);
+      h.setPosition(this.clampX(h.x + ((f.x - h.x) / d) * step), this.clampY(h.y + ((f.y - h.y) / d) * step));
+    }
+  }
+
+  /** F again: haul them in. It costs the core, and leaves him with four blades out. */
+  doYank(owner: Owner): boolean {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    const c = this.lineCore(owner);
+    if (!c || !this.canAct(f) || s.meltUntil > this.now || s.yank || s.hcFrom > 0) return false;
+    if (owner === 'player') this.api.broadcast(`mgm-yank:${this.netSeq++}`);
+    this.startYank(owner, c.host);
+    return true;
+  }
+
+  private startYank(owner: Owner, host: Fighter): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    this.cores = this.cores.filter((c) => c.owner !== owner || c.host !== host);
+    this.shoves = this.shoves.filter((v) => v.target !== host);
+    s.yank = { host, from: this.now, x0: host.x, y0: host.y };
+    this.avatar(owner)?.play('sweep', Math.atan2(host.y - f.y, host.x - f.x));
+    const fx = this.fx(owner);
+    fx.erupt(host.x, host.y - 30, 26, MAG.gold);
+    fx.smoke(host.x, host.y - 30, 4, 600);
+    Sfx.playAt('chain', f.x, { volume: 0.9, rate: 1.1 });
+  }
+
+  private updateYank(owner: Owner, time: number): void {
+    const s = this.side(owner);
+    const y = s.yank;
+    if (!y) return;
+    const f = this.fighter(owner);
+    if (!this.alive(f)) { s.yank = null; return; }
+    const u = Phaser.Math.Clamp((time - y.from) / YANK_MS, 0, 1);
+    if (this.alive(y.host) && this.draggable(y.host)) {
+      // To arm's length, on the side they came from. Somebody already closer is left where they are.
+      const d = Math.max(1, Phaser.Math.Distance.Between(f.x, f.y, y.x0, y.y0));
+      if (d > YANK_STOP) {
+        const ex = f.x + ((y.x0 - f.x) / d) * YANK_STOP, ey = f.y + ((y.y0 - f.y) / d) * YANK_STOP;
+        const e = u * u;
+        y.host.setPosition(this.clampX(Phaser.Math.Linear(y.x0, ex, e)), this.clampY(Phaser.Math.Linear(y.y0, ey, e)));
+      }
+    }
+    if (u < 1) return;
+    s.yank = null;
+    s.cutlasses = CUTLASSES;
+    s.cutlassUntil = time + CUTLASS_MS;
+    this.openQuick(owner, QUICK_MS);
+    this.avatar(owner)?.play('flex');
+    this.fx(owner).ember(f.x, f.y, 14, 34, 520, MAG.gold);
+    this.fx(owner).shock(f.x, f.y, 10, 54, MAG.lava, 340);
+    Sfx.playAt('clang', f.x, { volume: 0.6, rate: 1.3 });
+  }
+
+  /** One cutlass, spent on one cut through everybody in front of him. */
+  private slash(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    const quick = this.takeQuick(owner);
+    const dir = s.cutlasses % 2 ? -1 : 1;
+    s.cutlasses--;
+    s.cutlassUntil = this.now + CUTLASS_MS;
+    const ang = Math.atan2(ty - f.y, tx - f.x);
+    s.slashAt = this.now;
+    s.slashAng = ang;
+    this.avatar(owner)?.play('punch', ang);
+    const tint = this.col(owner);
+    const fx = this.fx(owner);
+    const reach = CUTLASS_REACH;
+    fx.anim(9, quick ? 280 : 220, (g, u) => cutlassSweep(g, tint, f.x, f.y, ang, reach, CUTLASS_HALF, dir, quick, u));
+    // The blade does not survive the cut.
+    fx.ember(f.x + Math.cos(ang) * 50, f.y + Math.sin(ang) * 50, quick ? 14 : 7, 30, 420, quick ? MAG.white : MAG.gold);
+    Sfx.playAt('slash', f.x, { volume: 0.8, rate: quick ? 1.35 : 1 });
+    if (quick) Sfx.playAt('clang', f.x, { volume: 0.55, rate: 1.7 });
+    this.api.scene.cameras.main.shake(quick ? 130 : 70, quick ? 0.007 : 0.003);
+    let near = Infinity;
+    for (const t of this.targetsOf(owner)) {
+      const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
+      near = Math.min(near, d);
+      if (d > reach) continue;
+      if (d > 30 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang)) > CUTLASS_HALF) continue;
+      this.strike(owner, t, Math.round(CUTLASS_DMG * (quick ? QUICK_MULT : 1)));
+      this.api.spawnHitFlash(t.x, t.y, tint(quick ? MAG.white : MAG.lava));
+      if (quick) this.quickFlash(owner, t.x, t.y);
+    }
+    // A step into the cut, so they cannot simply walk out of the combination.
+    if (near > YANK_STOP && !f.netGhost) this.shove(f, ang, CUTLASS_LUNGE);
+  }
+
+  // ── R+: Blackout ───────────────────────────────────────────────────────────
+
+  /** The drink has run out: he comes round where he drank it. */
+  private blackout(owner: Owner, f: Fighter, to: { x: number; y: number }): void {
+    if (!this.api.scene.physics.world.bounds.contains(to.x, to.y)) return;
+    const s = this.side(owner);
+    const fx = this.fx(owner);
+    fx.smoke(f.x, f.y, 10, 900);
+    fx.shock(f.x, f.y, 40, 8, PIR.numb, 320);
+    s.flyUntil = 0;
+    this.shoves = this.shoves.filter((v) => v.target !== f);
+    if (!f.netGhost) (f.body as Phaser.Physics.Arcade.Body).reset(to.x, to.y);
+    fx.smoke(to.x, to.y, 8, 800);
+    fx.shock(to.x, to.y, 8, 58, PIR.numb, 460);
+    fx.glass(to.x, to.y, 26);
+    if (owner === 'player') this.api.scene.cameras.main.flash(420, 0, 0, 0);
+    Sfx.playAt('explosion-small', to.x, { volume: 0.5, rate: 0.55 });
+  }
+
+  // ── Mastery: Magma Shell ───────────────────────────────────────────────────
+
+  private stat(owner: Owner, key: string, n: number): void {
+    if (owner === 'player' && n > 0) this.api.recordMasteryStat(key, n);
+  }
+
+  private mastered(owner: Owner): boolean {
+    return owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive;
+  }
+
+  /**
+   * Health lost, from anything, is resistance for the next few seconds. Read off the health bar, so what a
+   * drink or a hull took for him does not count, and the hangover does. A replica's crust is only drawn: its
+   * own machine sends us the resistance.
+   */
+  private updateShell(owner: Owner, time: number): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (!f) return;
+    const lost = s.lastHp < 0 ? 0 : s.lastHp - f.hp;
+    s.lastHp = f.hp;
+    if (!this.mastered(owner) || !this.alive(f)) {
+      s.hurts = [];
+      s.shell = 0;
+      f.magmaIncomingMult = 1;
+      return;
+    }
+    if (lost > 0) s.hurts.push({ at: time, n: lost });
+    s.hurts = s.hurts.filter((h) => time - h.at < SHELL_MS);
+    const was = s.shell;
+    s.shell = Math.min(SHELL_MAX, s.hurts.reduce((n, h) => n + h.n, 0) * SHELL_PER_DMG);
+    f.magmaIncomingMult = f.netGhost ? 1 : 1 - s.shell;
+    if (was < SHELL_MAX && s.shell >= SHELL_MAX) {
+      this.fx(owner).smoke(f.x, f.y, 6, 800);
+      this.fx(owner).shock(f.x, f.y, 34, 18, MAG.ash, 260);
+      Sfx.playAt('stone-slam', f.x, { volume: 0.45, rate: 1.35 });
+    }
+  }
+
+  // ── Mastery: Hand Cannon ───────────────────────────────────────────────────
+
+  private hasHandCannon(owner: Owner): boolean {
+    return this.mastered(owner)
+      && (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === HAND_CANNON_ID;
+  }
+
+  /** 0–1. It holds at full for as long as he likes. */
+  private cannonCharge(owner: Owner): number {
+    const s = this.side(owner);
+    return s.hcFrom > 0 ? Phaser.Math.Clamp((this.now - s.hcFrom) / HC_FULL_MS, 0, 1) : 0;
+  }
+
+  private startCannon(owner: Owner): boolean {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (s.hcFrom > 0 || !this.canAct(f)) return false;
+    if (this.simulates(owner)) {
+      if (this.now < s.hcReadyAt || f.disarmedUntil > Date.now() || s.meltUntil > this.now || s.yank) return false;
+    }
+    s.hcFrom = this.now;
+    if (owner === 'player') this.api.broadcast(`mgm-cc:1:${this.netSeq++}`);
+    this.fx(owner).ember(f.x, f.y, 8, 26, 420, MAG.lava);
+    Sfx.playAt('reload', f.x, { volume: 0.7, rate: 0.6 });
+    return true;
+  }
+
+  /** Put down unfired: stunned, disarmed, dead or going into the floor. It costs nothing. */
+  private dropCannon(owner: Owner): void {
+    const s = this.side(owner);
+    if (s.hcFrom <= 0) return;
+    s.hcFrom = 0;
+    if (owner === 'player') this.api.broadcast(`mgm-cc:0:${this.netSeq++}`);
+    const f = this.fighter(owner);
+    if (f) this.fx(owner).smoke(f.x, f.y, 5, 600);
+  }
+
+  private fireHandCannon(owner: Owner, ang: number): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    const k = this.cannonCharge(owner);
+    s.hcFrom = 0;
+    s.hcCd = HC_CD_MS * f.cooldownMult;
+    s.hcReadyAt = this.now + s.hcCd;
+    this.launchHandShot(owner, f.x + Math.cos(ang) * 34, f.y + Math.sin(ang) * 34, ang, k);
+    if (owner === 'player') {
+      this.api.broadcast(`mgm-cf:${Math.round(f.x)}:${Math.round(f.y)}:${ang.toFixed(3)}:${k.toFixed(3)}:${this.netSeq++}`);
+    }
+  }
+
+  private launchHandShot(owner: Owner, x: number, y: number, ang: number, k: number): void {
+    const s = this.side(owner);
+    s.hcFiredAt = this.now;
+    s.hcAng = ang;
+    s.hcK = k;
+    const speed = scaled(HC_SPEED, k);
+    this.handShots.push({
+      owner, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, k,
+      until: this.now + (HC_RANGE / speed) * 1000, seed: Math.random() * 999,
+    });
+    this.avatar(owner)?.play('punch', ang);
+    const fx = this.fx(owner);
+    fx.erupt(x, y, 26 + k * 40, k > 0.7 ? MAG.white : MAG.gold);
+    fx.shock(x, y, 10, 40 + k * 50, MAG.gold, 340);
+    fx.smoke(x, y, 6 + Math.round(k * 8), 1000);
+    if (this.party(owner)) this.cfx.confettiBurst(x, y, 40 + k * 50);
+    Sfx.playAt('explosion-large', x, { volume: 0.5 + k * 0.4, rate: 1.35 - k * 0.45 });
+    this.api.scene.cameras.main.shake(120 + k * 160, 0.004 + k * 0.007);
+  }
+
+  private updateCannon(owner: Owner): void {
+    const s = this.side(owner);
+    if (s.hcFrom <= 0 || !this.simulates(owner)) return;
+    const f = this.fighter(owner);
+    if (!this.canAct(f) || f.disarmedUntil > Date.now() || s.meltUntil > this.now || !this.hasHandCannon(owner)) { this.dropCannon(owner); return; }
+    if (Math.random() < 0.25 + this.cannonCharge(owner) * 0.4) {
+      this.fx(owner).ember(f.x + Math.cos(this.aimAng(owner)) * 40, f.y + Math.sin(this.aimAng(owner)) * 40, 1, 12, 380, MAG.gold);
+    }
+  }
+
+  private updateHandShots(time: number, dt: number): void {
+    for (const b of [...this.handShots]) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      const wall = b.x <= this.left || b.x >= this.right || b.y <= this.top || b.y >= this.bottom;
+      const over = wall || time >= b.until;
+      if (!this.simulates(b.owner)) {
+        // Theirs: it comes down where their machine says (`mgm-cb`). The grace covers the message being late.
+        if (wall) { b.vx = 0; b.vy = 0; b.x = this.clampX(b.x); b.y = this.clampY(b.y); }
+        if (time >= b.until + 400) this.handShots = this.handShots.filter((o) => o !== b);
+        continue;
+      }
+      const r = scaled(HC_BALL_R, b.k) + HC_HIT_R;
+      const hit = this.targetsOf(b.owner).find((t) => Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) <= r) ?? null;
+      if (!hit && !over) continue;
+      this.handShots = this.handShots.filter((o) => o !== b);
+      this.landHandShot(b.owner, this.clampX(b.x), this.clampY(b.y), b.k, hit);
+    }
+  }
+
+  /** The ball goes off: damage and softening to all it reaches, and the pool. A replica's is told, and hurts nobody here. */
+  private landHandShot(owner: Owner, x: number, y: number, k: number, direct: Fighter | null): void {
+    const fx = this.fx(owner);
+    const r = splashOf(this.fighter(owner), scaled(HC_BLAST_R, k));
+    fx.erupt(x, y, r * 0.95, k > 0.6 ? MAG.white : MAG.magma);
+    fx.shock(x, y, 12, r, MAG.gold, 480);
+    fx.crack(x, y, r * 0.6);
+    fx.smoke(x, y, 6 + Math.round(k * 8), 1100);
+    if (this.party(owner)) this.cfx.confettiBurst(x, y, r);
+    Sfx.playAt('explosion-large', x, { volume: 0.55 + k * 0.4, rate: 1.2 - k * 0.35 });
+    this.api.scene.cameras.main.shake(160 + k * 180, 0.005 + k * 0.007);
+    const ours = this.simulates(owner);
+    const vuln = scaled(HC_VULN, k);
+    for (const t of this.afflicted(owner)) {
+      if (t !== direct && Phaser.Math.Distance.Between(x, y, t.x, t.y) > r) continue;
+      if (ours) {
+        this.strike(owner, t, Math.round(scaled(HC_DMG, k)), t === direct ? undefined : { aoe: true });
+        this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MAG.white));
+      }
+      // After the damage: a ball is never softened up by itself. A stronger one is never cut short by a weaker.
+      const old = this.softened.get(t);
+      const until = this.now + scaled(HC_VULN_MS, k) * t.statusDurMult;
+      if (!old || old.until <= this.now || vuln >= old.amount) this.softened.set(t, { owner, amount: vuln, from: this.now, until });
+    }
+    this.addPool(owner, x, y, scaled(HC_POOL_R, k), scaled(HC_POOL_MS, k), { dps: scaled(HC_POOL_DPS, k), slow: scaled(HC_POOL_SLOW, k) });
+    if (ours && owner === 'player') this.api.broadcast(`mgm-cb:${Math.round(x)}:${Math.round(y)}:${k.toFixed(3)}:${this.netSeq++}`);
+  }
+
+  /** Whoever that side's softening and slowing land on. In Invasion the other side is an ally: the husks, never us. */
+  private afflicted(owner: Owner): Fighter[] {
+    return owner === 'npc' && this.api.isInvasion ? this.api.enemies.filter((f) => f?.active && f.hp > 0) : this.targetsOf(owner);
+  }
+
+  /** Written from scratch every frame: who is softened, and who is standing in a slowing pool. */
+  private updateAfflictions(time: number): void {
+    for (const f of this.marked) { f.magmaVulnMult = 1; f.magmaSlowMult = 1; }
+    this.marked.clear();
+    for (const [f, v] of this.softened) {
+      if (time >= v.until || !this.alive(f)) { this.softened.delete(f); continue; }
+      f.magmaVulnMult = 1 + v.amount;
+      this.marked.add(f);
+    }
+    for (const p of this.pools) {
+      if (!p.slow) continue;
+      for (const t of this.afflicted(p.owner)) {
+        if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > p.r) continue;
+        t.magmaSlowMult = Math.min(t.magmaSlowMult, p.slow);
+        this.marked.add(t);
+      }
+    }
+  }
+
+  // ── The bot's own hands: what has no cast to press ─────────────────────────
+
+  /**
+   * Pumping and hauling the line in. Neither is an ability the bot can cast, so the kit does both,
+   * as it does the bot's roll-shot. Synergies: numb → pump past the limit and set it off in their
+   * face (the drink banks what it costs him); a core still far from breaking → haul in and cut.
+   */
+  private updateBotHands(time: number): void {
+    const s = this.sides.npc;
+    const f = this.api.npc;
+    const e = this.enemyOf('npc');
+    if (!this.simulates('npc') || f?.netGhost || !this.canAct(f) || !e) return;
+    const d = Phaser.Math.Distance.Between(f.x, f.y, e.x, e.y);
+    if (this.botCannon(time, f, e, d)) return;
+    if (this.up('npc', 'click') && time - s.pumpAt >= PUMP_GAP_MS + 140 + this.api.npcSlack * 900) {
+      const want = this.npcWantsBackfire() ? PUMP_OVER : d > 200 || s.blunderCharges <= 0 ? 3 : 0;
+      if (s.pumps < want) this.doPump('npc');
+    }
+    const c = this.lineCore('npc');
+    if (c && c.host === e && c.eruptUntil <= 0 && c.hp > CORE_HP * 0.4 && s.hotRounds <= 0
+      && d > 110 && time - c.at > 1500 + this.api.npcSlack * 3000) this.doYank('npc');
+  }
+
+  /**
+   * Hand Cannon. Full charge is worth waiting for, unless they are on top of him or — synergy — the ball
+   * would already finish off the shell of a core they are wearing. Numb he charges at any distance: nothing
+   * can stop him. What it softens is the rotation's cue to draw the pistols (`npcSoftened`).
+   */
+  private botCannon(time: number, f: Fighter, e: Fighter, d: number): boolean {
+    const s = this.sides.npc;
+    if (s.hcFrom > 0) {
+      const k = this.cannonCharge('npc');
+      const core = this.cores.find((c) => c.owner === 'npc' && c.host === e && c.eruptUntil <= 0);
+      const cracks = !!core && core.hp <= scaled(HC_DMG, k) * 0.9;
+      if (k < 1 && !cracks && !(d < 130 && k > 0.45 && !this.npcNumb())) return true;
+      const body = e.body as Phaser.Physics.Arcade.Body | null;
+      const lead = (d / scaled(HC_SPEED, k)) * (1 - this.api.npcSlack);
+      const ang = Math.atan2(e.y + (body?.velocity.y ?? 0) * lead - f.y, e.x + (body?.velocity.x ?? 0) * lead - f.x);
+      this.fireHandCannon('npc', ang + (Math.random() - 0.5) * this.api.npcSlack * 0.6);
+      return true;
+    }
+    if (!this.hasHandCannon('npc') || time < s.hcReadyAt + this.api.npcSlack * 4000) return false;
+    if (s.hotRounds > 0 || s.cutlasses > 0 || s.pumps >= PUMP_OVER) return false;
+    if (d > HC_RANGE * 0.8 || (d < 120 && !this.npcNumb())) return false;
+    return this.startCannon('npc');
+  }
+
+  /** Synergy: numb, loaded and on top of them — worth blowing the gun up. */
+  private npcWantsBackfire(): boolean {
+    const s = this.sides.npc;
+    const f = this.api.npc;
+    const e = this.enemyOf('npc');
+    return this.up('npc', 'click') && !!e && s.blunderCharges > 0 && s.numbUntil > this.now + 700
+      && Phaser.Math.Distance.Between(f.x, f.y, e.x, e.y) < BACKFIRE_R * 0.95;
+  }
+
+  // ── Online ─────────────────────────────────────────────────────────────────
+
+  /** Something the other machine decided (`mgm-*`). */
+  replayNet(id: string): void {
+    const parts = id.split(':');
+    const n = (i: number): number => { const v = Number(parts[i]); return Number.isFinite(v) ? v : 0; };
+    if (parts[0] === 'mgm-hit') { this.crew.applyHit(n(1), n(2)); return; }
+    if (!this.isMagma('npc')) return;
+    if (parts[0] === 'mgm-crew') this.crew.applySnapshot(parts[2] ?? '');
+    else if (parts[0] === 'mgm-pump') this.setPumps('npc', n(1));
+    else if (parts[0] === 'mgm-cc') { if (n(1)) this.startCannon('npc'); else this.sides.npc.hcFrom = 0; }
+    else if (parts[0] === 'mgm-cf') {
+      const flip = !this.api.isInvasion;
+      const ang = flip ? Math.PI - n(3) : n(3);
+      const x = flip ? this.api.width - n(1) : n(1);
+      this.sides.npc.hcFrom = 0;
+      this.launchHandShot('npc', x + Math.cos(ang) * 34, n(2) + Math.sin(ang) * 34, ang, Phaser.Math.Clamp(n(4), 0, 1));
+    } else if (parts[0] === 'mgm-cb') {
+      const i = this.handShots.findIndex((b) => b.owner === 'npc');
+      if (i >= 0) this.handShots.splice(i, 1);
+      this.landHandShot('npc', this.api.isInvasion ? n(1) : this.api.width - n(1), n(2), Phaser.Math.Clamp(n(3), 0, 1), null);
+    }
+    else if (parts[0] === 'mgm-yank') {
+      const host = this.lineCore('npc')?.host ?? this.enemyOf('npc');
+      if (host && !this.api.isInvasion) this.startYank('npc', host);
+    }
   }
 
   /** Charges come back one at a time. */
@@ -703,14 +1460,14 @@ export class MagmaKit {
       if (time >= p.until || p.x < this.left - 10 || p.x > this.right + 10
         || p.y < this.top - 10 || p.y > this.bottom + 10) {
         gone.add(p);
-        if (this.focus(p.owner, 'grapeshot')) {
+        if (!p.crew && this.focus(p.owner, 'grapeshot')) {
           this.addPool(p.owner, this.clampX(p.x), this.clampY(p.y), GRAPESHOT_POOL_R, GRAPESHOT_POOL_MS);
         }
         continue;
       }
       // The anchor first: it is the one thing on the field that is *meant* to be shot.
       const anchor = this.side(p.owner).ship?.anchor;
-      if (anchor && this.shipUp(p.owner)
+      if (anchor && !p.crew && this.shipUp(p.owner)
         && Phaser.Math.Distance.Between(p.x, p.y, anchor.x, anchor.y) <= ANCHOR_R) {
         this.knockAnchor(p.owner, anchor, p.vx, p.vy);
         gone.add(p);
@@ -719,9 +1476,9 @@ export class MagmaKit {
       const victim = this.targetsOf(p.owner)
         .find((t) => Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) <= PELLET_HIT_R);
       if (!victim) continue;
-      this.strike(p.owner, victim, this.focus(p.owner, 'broadside') ? BROADSIDE_PELLET_DMG : PELLET_DMG);
+      this.strike(p.owner, victim, p.dmg);
       this.api.spawnHitFlash(victim.x, victim.y, this.col(p.owner)(MAG.lava));
-      this.shove(victim, Math.atan2(p.vy, p.vx), PELLET_SHOVE);
+      this.shove(victim, Math.atan2(p.vy, p.vx), p.shove);
       this.fx(p.owner).ember(p.x, p.y, 3, 12, 300);
       gone.add(p);
     }
@@ -737,6 +1494,10 @@ export class MagmaKit {
     if (!f || s.meltUntil > this.now) return;
     s.hotRounds = HOTSHOT_ROUNDS;
     s.hotFiredAt = [-9999, -9999];
+    s.hotLanded = 0;
+    // Drawing the pistols drops whatever blades were left.
+    s.cutlasses = 0;
+    this.openQuick(owner, QUICK_MS);
     this.avatar(owner)?.play('flex');
     const fx = this.fx(owner);
     fx.ember(f.x, f.y - 4, 10, 30, 520, MAG.gold);
@@ -749,6 +1510,7 @@ export class MagmaKit {
     const f = this.fighter(owner);
     // Right hand first, then the left.
     const hand: 0 | 1 = s.hotRounds === HOTSHOT_ROUNDS ? 1 : 0;
+    const quick = this.takeQuick(owner);
     s.hotRounds--;
     s.hotFiredAt[hand] = this.now;
 
@@ -783,13 +1545,25 @@ export class MagmaKit {
     fx.ember(ex, ey, 7, 22, 420, MAG.gold);
     this.avatar(owner)?.play('punch', ang);
     Sfx.playAt('explosion-small', f.x, { volume: 0.6, rate: 1.5 });
-    this.api.scene.cameras.main.shake(70, 0.003);
+    this.api.scene.cameras.main.shake(quick ? 150 : 70, quick ? 0.007 : 0.003);
+    if (quick) {
+      fx.anim(10, 320, (g, u) => quickTracer(g, tint, from.x, from.y, ex, ey, u));
+      this.quickFlash(owner, from.x + c * 20, from.y + sn * 20);
+      Sfx.playAt('clang', f.x, { volume: 0.55, rate: 1.7 });
+    }
 
     if (hit) {
-      this.strike(owner, hit, this.hotshotDamage(owner));
+      s.hotLanded++;
+      this.strike(owner, hit, Math.round(this.hotshotDamage(owner) * (quick ? QUICK_MULT : 1)));
+      if (quick) this.quickFlash(owner, ex, ey);
       this.api.spawnHitFlash(hit.x, hit.y, tint(MAG.white));
-      this.shove(hit, ang, HOTSHOT_SHOVE);
+      this.shove(hit, ang, HOTSHOT_SHOVE * (quick ? QUICK_SHOVE_MULT : 1));
       fx.erupt(ex, ey, 22, MAG.gold);
+    }
+    // Both found somebody: the next pair is already half drawn.
+    if (s.hotRounds <= 0 && s.hotLanded >= HOTSHOT_ROUNDS && this.up(owner, 'e')) {
+      f.reduceCooldown('magma-hotshot', HOTSHOT_REFUND_MS);
+      fx.shock(f.x, f.y, 34, 10, MAG.gold, 300);
     }
   }
 
@@ -812,6 +1586,7 @@ export class MagmaKit {
       const st = this.side(owner);
       if (st.numbUntil > this.now) {
         st.numbBank += amount;
+        this.stat(owner, 'numbSwallowed', Math.round(amount));
         const me = this.fighter(owner);
         this.fx(owner).ember(me.x, me.y, 4, 24, 380, PIR.numb);
         return true;
@@ -835,6 +1610,7 @@ export class MagmaKit {
     s.chugFrom = this.now;
     s.numbUntil = this.now + this.numbMs(owner);
     s.numbBank = 0;
+    s.brew = this.up(owner, 'r') ? { x: f.x, y: f.y } : null;
     this.ensureAbsorber(owner);
     this.avatar(owner)?.play('raise');
     const fx = this.fx(owner);
@@ -866,6 +1642,9 @@ export class MagmaKit {
       const owed = Math.round(s.numbBank * HANGOVER_SHARE);
       if (this.focus(owner, 'grog') && this.alive(f)) this.grogBurst(owner, f, s.numbBank);
       s.numbBank = 0;
+      // Not out of the middle of melting into the ship: that is already taking him somewhere.
+      if (s.brew && this.alive(f) && s.meltUntil <= time) this.blackout(owner, f, s.brew);
+      s.brew = null;
       if (owed > 0 && this.alive(f)) {
         s.hangLeft += owed;
         s.hangTotal = s.hangLeft;
@@ -931,7 +1710,7 @@ export class MagmaKit {
       owner, host, hp: CORE_HP, lastHp: host.hp,
       eruptFrom: 0, eruptUntil: 0, nextPoolAt: 0, nextRockAt: 0,
       rockAng: Math.random() * Math.PI * 2, burnAcc: 0, flashUntil: 0,
-      seed: Math.random() * 999,
+      seed: Math.random() * 999, at: this.now,
     });
     this.avatar(owner)?.play('slam', Math.atan2(host.y - f.y, host.x - f.x));
     fx.shock(host.x, host.y, 34, 12, MAG.gold, 300);
@@ -963,6 +1742,7 @@ export class MagmaKit {
         }
         if (c.hp <= 0) {
           c.hp = 0;
+          this.stat(c.owner, 'coresCracked', 1);
           c.eruptFrom = time;
           c.eruptUntil = time + CORE_ERUPT_MS * h.statusDurMult;
           c.nextPoolAt = time;
@@ -1056,10 +1836,10 @@ export class MagmaKit {
 
   // ── Lava on the floor ──────────────────────────────────────────────────────
 
-  private addPool(owner: Owner, x: number, y: number, baseR: number, life: number): void {
+  private addPool(owner: Owner, x: number, y: number, baseR: number, life: number, hot?: { dps: number; slow: number }): void {
     const r = splashOf(this.fighter(owner), baseR);
     const px = this.clampX(x), py = this.clampY(y);
-    this.pools.push({ owner, x: px, y: py, born: this.now, until: this.now + life, r, life, seed: Math.random() * 999 });
+    this.pools.push({ owner, x: px, y: py, born: this.now, until: this.now + life, r, life, seed: Math.random() * 999, ...hot });
     while (this.pools.length > MAX_POOLS) this.pools.shift();
     const fx = this.fx(owner);
     fx.splat(px, py, r * 0.9);
@@ -1071,16 +1851,17 @@ export class MagmaKit {
     this.pools = this.pools.filter((p) => time < p.until);
 
     // Burn: taken as a maximum across every pool touching a body, never a sum.
-    const burn = new Map<Fighter, Owner>();
+    const burn = new Map<Fighter, { owner: Owner; dps: number; lump: number }>();
     for (const p of this.pools) {
       for (const t of this.targetsOf(p.owner)) {
         if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > p.r) continue;
-        burn.set(t, p.owner);
+        const dps = p.dps ?? POOL_DPS;
+        if (dps > (burn.get(t)?.dps ?? 0)) burn.set(t, { owner: p.owner, dps, lump: p.dps ? p.dps * HC_POOL_TICK_S : 1 });
       }
     }
-    for (const [t, owner] of burn) {
-      const acc = (this.burnAccum.get(t) ?? 0) + POOL_DPS * dt;
-      const whole = Math.floor(acc);
+    for (const [t, { owner, dps, lump }] of burn) {
+      const acc = (this.burnAccum.get(t) ?? 0) + dps * dt;
+      const whole = acc >= lump ? Math.floor(acc) : 0;
       this.burnAccum.set(t, acc - whole);
       if (whole > 0) {
         this.strike(owner, t, whole, { dot: true });
@@ -1149,6 +1930,7 @@ export class MagmaKit {
     s.meltX = f.x;
     s.meltY = f.y;
     s.flyUntil = 0;
+    s.yank = null;
     this.avatar(owner)?.play('raise');
     const fx = this.fx(owner);
     fx.splat(f.x, f.y, 30);
@@ -1178,6 +1960,7 @@ export class MagmaKit {
       cannons: CANNON_AT.map(() => ({ readyAt: time + RISE_MS, fuseFrom: 0, fireAt: 0, firedAt: -9999, ang: Math.PI / 2 })),
       anchor: { x: anchorX, y: anchorY, vx: 0, vy: 0, state: 'rest', flyUntil: 0, ang: Math.PI / 2, hitAt: new Map() },
     };
+    if (this.up(owner, 'q')) this.crew.board(owner);
     this.ensureAbsorber(owner);
     if (!f.netGhost) {
       (f.body as Phaser.Physics.Arcade.Body).reset(at.x - 40, at.y);
@@ -1260,6 +2043,7 @@ export class MagmaKit {
     this.api.scene.cameras.main.shake(220, 0.008);
     for (const t of this.targetsOf(b.owner)) {
       if (Phaser.Math.Distance.Between(b.tx, b.ty, t.x, t.y) > r) continue;
+      this.stat(b.owner, 'shipHits', 1);
       this.strike(b.owner, t, BALL_DMG * (b.mult ?? 1), { aoe: true });
       this.api.spawnHitFlash(t.x, t.y, this.col(b.owner)(MAG.gold));
       this.shove(t, Math.atan2(t.y - b.ty, t.x - b.tx), BALL_SHOVE);
@@ -1356,6 +2140,7 @@ export class MagmaKit {
         if (Phaser.Math.Distance.Between(a.x, a.y, t.x, t.y) > ANCHOR_HIT_R) continue;
         if (time < (a.hitAt.get(t) ?? 0)) continue;
         a.hitAt.set(t, time + ANCHOR_HIT_GAP_MS);
+        this.stat(owner, 'shipHits', 1);
         this.strike(owner, t, ANCHOR_DMG * graftDamageMult(ship));
         this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MAG.white));
         this.shove(t, a.ang, ANCHOR_SHOVE);
@@ -1434,6 +2219,7 @@ export class MagmaKit {
     const ship = s.ship;
     if (!ship) return;
     s.ship = null;
+    this.crew.orphan(owner);
     const fx = this.fx(owner);
     for (let i = -1; i <= 1; i++) {
       fx.erupt(ship.x + i * SHIP_W * 0.3, ship.y, 60, MAG.magma);
@@ -1464,13 +2250,27 @@ export class MagmaKit {
       this.updateDrink(owner, time, dt);
       this.updateMelt(owner, time);
       this.updateShip(owner, time, dt);
+      this.updateYank(owner, time);
+      this.updateShell(owner, time);
+      this.updateCannon(owner);
+      this.updateTether(owner, dt);
+      const s = this.side(owner);
+      if (s.cutlasses > 0 && time >= s.cutlassUntil) {
+        s.cutlasses = 0;
+        this.fx(owner).smoke(this.fighter(owner).x, this.fighter(owner).y, 5, 600);
+      }
+      const ship = s.ship;
+      this.crew.update(owner, ship && this.shipUp(owner) && this.up(owner, 'q') ? { x: ship.x - 40, y: ship.y + 8 } : null, dt);
     }
+    if (npcIs) this.updateBotHands(time);
 
     this.updatePellets(time, dt);
     this.updateCores(time, dt);
     this.updateRocks(time, dt);
     this.updateBalls(time);
+    this.updateHandShots(time, dt);
     this.updatePools(time, dt);
+    this.updateAfflictions(time);
     this.updateShoves(dt);
     this.updateAvatars(delta, playerIs, npcIs);
 
@@ -1539,8 +2339,9 @@ export class MagmaKit {
       const s = this.side(owner);
       const ang = this.aimAng(owner);
       av.setFacing(ang);
-      av.setHold(s.hotRounds > 0 ? 'gun' : null, ang);
-      av.setVenting?.(s.flyUntil > this.now || this.now - s.shotAt < 220);
+      av.setHold(s.hotRounds > 0 || s.pumps > 0 || s.hcFrom > 0 ? 'gun' : null, ang);
+      av.setShell?.(s.shell / SHELL_MAX);
+      av.setVenting?.(s.hcFrom > 0 || s.flyUntil > this.now || this.now - s.shotAt < 220);
       av.setHelm?.(false);
       av.setPendant?.(-1);
       av.setIntensity(this.aboard(owner, f) ? 1.2 : 1);
@@ -1558,6 +2359,12 @@ export class MagmaKit {
     const g = this.groundGfx;
     if (!g) return;
     g.clear();
+    for (const owner of ['player', 'npc'] as Owner[]) {
+      const s = this.side(owner);
+      if (s.brew && s.numbUntil > time) {
+        blackoutMark(g, this.col(owner), s.brew.x, s.brew.y, Phaser.Math.Clamp((s.numbUntil - time) / this.numbMs(owner), 0, 1), this.vizT);
+      }
+    }
     for (const p of this.pools) {
       const age = (time - p.born) / p.life;
       // Skins over as it dies, which is also the warning that it is about to stop hurting.
@@ -1631,6 +2438,10 @@ export class MagmaKit {
       shipAnchor(g, tint, a.x, a.y, a.state === 'rest' ? Math.PI / 2 : a.ang, hot, this.vizT, a.state === 'rest');
     }
 
+    this.crew.paint(g, this.vizT);
+    for (const b of this.handShots) {
+      hotCannonball(g, this.col(b.owner), b.x, b.y, scaled(HC_BALL_R, b.k), Math.atan2(b.vy, b.vx), b.k, this.vizT, b.seed);
+    }
     for (const r of this.rocks) {
       if (this.party(r.owner)) wrappedCandy(g, r.x, r.y, 4, r.spin, RAINBOW[Math.floor(r.seed) % RAINBOW.length]);
       else lavaRock(g, this.col(r.owner), r.x, r.y, 6, r.spin, r.seed);
@@ -1656,10 +2467,20 @@ export class MagmaKit {
     if (!g) return;
     g.clear();
 
+    for (const [f, v] of this.softened) {
+      if (this.alive(f)) softenedCracks(g, this.col(v.owner), f.x, f.y, v.amount / HC_VULN[1], Phaser.Math.Clamp((v.until - time) / 500, 0, 1), this.vizT);
+    }
+
     for (const c of this.cores) {
       if (!this.alive(c.host)) continue;
       const tint = this.col(c.owner);
       const at = this.corePos(c);
+      const holder = this.fighter(c.owner);
+      if (this.up(c.owner, 'f') && this.alive(holder)) {
+        const hand = this.avatar(c.owner)?.handPos(0) ?? holder;
+        const d = Phaser.Math.Distance.Between(holder.x, holder.y, c.host.x, c.host.y);
+        harpoonLine(g, tint, hand.x, hand.y, at.x, at.y, Phaser.Math.Clamp(d / TETHER_LEN, 0, 1), this.vizT);
+      }
       const erupt = c.eruptUntil > 0 ? Phaser.Math.Clamp((time - c.eruptFrom) / (c.eruptUntil - c.eruptFrom), 0.001, 1) : 0;
       unstableCore(g, tint, at.x, at.y, 11, c.hp / CORE_HP, erupt, this.vizT, c.seed);
       if (c.flashUntil > time) {
@@ -1699,6 +2520,41 @@ export class MagmaKit {
         hotDrink(g, tint, f.x + 13, f.y - 16 - Math.sin(chug * Math.PI) * 5, Math.sin(chug * Math.PI), this.vizT);
       }
 
+      if (s.yank) {
+        const hand = av?.handPos(1) ?? f;
+        harpoonLine(g, tint, hand.x, hand.y, s.yank.host.x, s.yank.host.y, 1, this.vizT);
+      }
+      // A skin's own character has no crust to grow: the plates go over it.
+      if (s.shell > 0 && av && !av.setShell) crustShell(g, tint, f.x, f.y, 24, s.shell / SHELL_MAX, this.vizT, 0.6);
+
+      // The cannon fills both arms, so nothing else is in hand.
+      const fired = time - s.hcFiredAt;
+      if (s.hcFrom > 0 || fired < HC_KICK_MS) {
+        const charging = s.hcFrom > 0;
+        const a = charging ? ang : s.hcAng;
+        const heat = charging ? this.cannonCharge(owner) : s.hcK * (1 - fired / HC_KICK_MS);
+        handCannon(g, tint, f.x + Math.cos(a) * 22, f.y + Math.sin(a) * 20 + 12, a, heat, charging ? 0 : 1 - fired / HC_KICK_MS, this.vizT);
+        if (charging) cannonChargeRing(g, tint, f.x, f.y, heat, this.vizT);
+        continue;
+      }
+      const quickLeft = this.quickOpen(owner)
+        ? Phaser.Math.Clamp((s.quickUntil - time) / Math.max(1, s.quickUntil - s.quickFrom), 0, 1) : 0;
+      if (quickLeft > 0) quickdrawRing(g, tint, f.x, f.y, quickLeft, this.vizT);
+
+      // The cutlasses: one in hand, the rest fanned at his back until their turn.
+      if (s.cutlasses > 0) {
+        for (let i = 1; i < s.cutlasses; i++) {
+          const a = ang + Math.PI + (i - s.cutlasses / 2) * 0.55;
+          cutlass(g, tint, f.x + Math.cos(a) * 17, f.y + Math.sin(a) * 17, a, 25, this.vizT, i * 2.3, 0.95);
+        }
+        const at = av?.handPos(1) ?? { x: f.x, y: f.y };
+        const swing = Phaser.Math.Clamp((time - s.slashAt) / 200, 0, 1);
+        const a = swing < 1 ? s.slashAng + (swing - 0.5) * 2.2 : ang - 0.35;
+        cutlass(g, tint, at.x, at.y, a, 33, this.vizT, 0);
+        if (quickLeft > 0) quickGlint(g, tint, at.x + Math.cos(a) * 26, at.y + Math.sin(a) * 26, this.vizT);
+        continue;
+      }
+
       // Pistols out.
       if (s.hotRounds > 0 || time - Math.max(s.hotFiredAt[0], s.hotFiredAt[1]) < 260) {
         for (const hand of [0, 1] as const) {
@@ -1707,13 +2563,17 @@ export class MagmaKit {
           const lit = hand === 1 ? s.hotRounds >= 2 : s.hotRounds >= 1;
           const flash = Phaser.Math.Clamp(1 - (time - s.hotFiredAt[hand]) / 150, 0, 1);
           flintlock(g, tint, at.x, at.y, ang, lit, flash, this.vizT, hand * 1.7);
+          if (lit && quickLeft > 0) quickGlint(g, tint, at.x + Math.cos(ang) * 19, at.y + Math.sin(ang) * 19, this.vizT);
         }
         continue;
       }
 
       // The blunderbuss, for the moment of the shot.
       const since = time - s.shotAt;
-      if (since < 320) {
+      if (s.pumps > 0) {
+        const at = av?.handPos(1) ?? { x: f.x, y: f.y };
+        pumpedGun(g, tint, at.x, at.y, ang, s.pumps, Phaser.Math.Clamp(1 - (time - s.pumpAt) / 170, 0, 1), this.vizT);
+      } else if (since < 320) {
         const at = av?.castHand() ?? { x: f.x, y: f.y };
         blunderbuss(g, tint, at.x, at.y, s.shotAng, Phaser.Math.Clamp(1 - since / 150, 0, 1),
           s.blunderCharges / this.maxCharges(owner), this.vizT);
@@ -1742,6 +2602,34 @@ export class MagmaKit {
       name: 'Hotshot', emoji: '🔫', color: MAG.gold,
       description: `Both flintlocks are out. Each click fires one — a line through your cursor for ${this.hotshotDamage('player')} to the first body on it. When both are spent you are back on the blunderbuss.`,
       count: s.hotRounds, suffix: ` / ${HOTSHOT_ROUNDS}`, priority: 104,
+    } : null);
+
+    set('magma-shell', playerIsMagma && s.shell > 0 ? {
+      name: 'Magma Shell', emoji: '🪨', color: MAG.ash,
+      description: `Your magma has crusted over. You take ${Math.round(s.shell * 100)}% less damage: the more you have been hurt in the last ${SHELL_MS / 1000} seconds, the harder it is, up to ${Math.round(SHELL_MAX * 100)}%.`,
+      count: Math.round(s.shell * 100), suffix: '%', priority: 107,
+    } : null);
+
+    const soft = this.softened.get(p);
+    set('magma-softened', soft ? {
+      name: 'Softened', emoji: '💔', color: MAG.magma,
+      description: `A cannonball has cracked you open: you take ${Math.round(soft.amount * 100)}% more damage.`,
+      count: Math.round(soft.amount * 100), suffix: '%', until: soft.until, priority: 17,
+    } : null);
+
+    const over = s.pumps >= PUMP_OVER;
+    set('magma-pump', playerIsMagma && s.pumps > 0 ? {
+      name: over ? 'Over-Pumped' : 'Pumped', emoji: over ? '💥' : '🔩', color: over ? MAG.white : MAG.lava,
+      description: over
+        ? `One pump too many. Your next blast goes off in your hands: ${BACKFIRE_DMG} to every enemy within ${BACKFIRE_R}px, and ${BACKFIRE_SELF} to you.`
+        : `Your next blast fires ${PUMP_PELLETS[s.pumps]} pellets for ${PELLET_DMG + PUMP_BONUS_DMG[s.pumps]} each and shoves far harder. A fourth pump makes it explode.`,
+      count: s.pumps, suffix: over ? undefined : ' / 3', priority: 103,
+    } : null);
+
+    set('magma-cutlass', playerIsMagma && s.cutlasses > 0 ? {
+      name: 'Cutlasses', emoji: '⚔️', color: MAG.gold,
+      description: `Each click spends one blade on a cut through everything in front of you, for ${CUTLASS_DMG}. They crumble if you leave them.`,
+      count: s.cutlasses, suffix: ` / ${CUTLASSES}`, until: s.cutlassUntil, priority: 105,
     } : null);
 
     set('magma-numb', playerIsMagma && s.numbUntil > time ? {
@@ -1779,11 +2667,12 @@ export class MagmaKit {
     } : null);
 
     // The victim side: hostile lava under the local player's feet, and a hostile core on them.
-    const standing = this.pools.some((pl) => pl.owner === 'npc'
+    const under = this.pools.filter((pl) => pl.owner === 'npc'
       && Phaser.Math.Distance.Between(pl.x, pl.y, p.x, p.y) <= pl.r);
-    set('magma-scalded', standing ? {
+    const burns = Math.round(under.reduce((m, pl) => Math.max(m, pl.dps ?? POOL_DPS), 0));
+    set('magma-scalded', under.length ? {
       name: 'Standing In Lava', emoji: '🔥', color: MAG.lava,
-      description: `You are standing in someone else's magma — ${POOL_DPS} a second for as long as you do. Step out of it.`,
+      description: `You are standing in someone else's magma — ${burns} a second for as long as you do.${p.magmaSlowMult < 1 ? ' This one slows you too.' : ''} Step out of it.`,
       priority: 15,
     } : null);
 
@@ -1802,10 +2691,23 @@ export class MagmaKit {
 
   // ── Reads for the bot (side-effect-free: `NpcAiState` is rebuilt every frame) ──
 
-  npcBlunderCharges(): number { return this.sides.npc.blunderCharges; }
+  /** 0 while it should not pull the trigger: still pumping toward a burst, or carrying one to them. */
+  npcBlunderCharges(): number {
+    const s = this.sides.npc;
+    if (s.pumps < PUMP_OVER) return this.npcWantsBackfire() ? 0 : s.blunderCharges;
+    const f = this.api.npc, e = this.enemyOf('npc');
+    return e && Phaser.Math.Distance.Between(f.x, f.y, e.x, e.y) < BACKFIRE_R * 0.8 ? s.blunderCharges : 0;
+  }
+  npcCutlasses(): number { return this.sides.npc.cutlasses; }
   npcHotRounds(): number { return this.sides.npc.hotRounds; }
   npcNumb(): boolean { return this.sides.npc.numbUntil > this.now; }
-  npcBusy(): boolean { return this.sides.npc.meltUntil > this.now; }
+  npcBusy(): boolean { return this.sides.npc.meltUntil > this.now || this.sides.npc.hcFrom > 0; }
+  /** Synergy: its cannonball has softened them — everything lands harder until that wears off. */
+  npcSoftened(): boolean {
+    const e = this.enemyOf('npc');
+    const v = e && this.softened.get(e);
+    return !!v && v.owner === 'npc' && v.until > this.now + 400;
+  }
   npcHasShip(): boolean { return !!this.sides.npc.ship; }
 
   /** Synergy: a core of the bot's is on somebody and still has its shell — damage now is worth double. */
@@ -1860,6 +2762,9 @@ export class MagmaKit {
     const f = this.api.npc;
     if (!this.alive(f) || s.meltUntil > this.now) return null;
     const e = this.enemyOf('npc');
+    // Synergies (line → blades, burst → face): both only work at arm's length.
+    if (e && s.cutlasses > 0) return { x: e.x, y: e.y, stop: YANK_STOP };
+    if (e && s.pumps >= PUMP_OVER && s.blunderCharges > 0) return { x: e.x, y: e.y, stop: 80 };
     if (e && f.getCooldownRatio('magma-core') >= 1
       && !this.cores.some((c) => c.owner === 'npc' && c.host === e)) {
       const d = Phaser.Math.Distance.Between(f.x, f.y, e.x, e.y);
@@ -1899,6 +2804,7 @@ export class MagmaKit {
   getCharges(abilityId: string, time: number): AbilityCharges | null {
     if (abilityId !== 'magma-blunder') return null;
     const s = this.sides.player;
+    if (s.cutlasses > 0) return { have: s.cutlasses, max: CUTLASSES };
     if (s.hotRounds > 0) return { have: s.hotRounds, max: HOTSHOT_ROUNDS };
     const max = this.maxCharges('player');
     return { have: s.blunderCharges, max, next: s.blunderCharges < max ? Phaser.Math.Clamp(1 - (s.blunderRechargeAt - time) / this.rechargeMs('player'), 0, 1) : 0 };
@@ -1907,7 +2813,11 @@ export class MagmaKit {
   getBarRatio(abilityId: string, time: number): number {
     const s = this.sides.player;
     const p = this.api.player;
+    if (abilityId === HAND_CANNON_ID) {
+      return s.hcFrom > 0 ? this.cannonCharge('player') : Phaser.Math.Clamp(1 - (s.hcReadyAt - time) / Math.max(1, s.hcCd), 0, 1);
+    }
     if (abilityId === 'magma-blunder') {
+      if (s.cutlasses > 0) return s.cutlasses / CUTLASSES;
       if (s.hotRounds > 0) return s.hotRounds / HOTSHOT_ROUNDS;
       if (s.blunderCharges >= this.maxCharges('player')) return 1;
       const partial = Phaser.Math.Clamp(1 - (s.blunderRechargeAt - time) / this.rechargeMs('player'), 0, 1);
@@ -1918,6 +2828,8 @@ export class MagmaKit {
       return Phaser.Math.Clamp((s.numbUntil - time) / this.numbMs('player'), 0, 1);
     }
     if (abilityId === 'magma-core') {
+      // On the line, F is ready again: it hauls them in.
+      if (this.lineOn('player')) return 1;
       const mine = this.cores.filter((c) => c.owner === 'player');
       const erupting = mine.find((c) => c.eruptUntil > 0);
       if (erupting) return Phaser.Math.Clamp((erupting.eruptUntil - time) / (erupting.eruptUntil - erupting.eruptFrom), 0, 1);
@@ -1927,7 +2839,7 @@ export class MagmaKit {
   }
 
   /**
-   * Ruin's Spikes of Ruin (see `combat/SummonPurge.ts`): cores and the ship. A core razed this
+   * Ruin's Spikes of Ruin (see `combat/SummonPurge.ts`): cores, the ship and her crew. A core razed this
    * way is simply gone — it does not erupt. A razed ship goes down without a blast.
    */
   purgeSummons(
@@ -1953,14 +2865,16 @@ export class MagmaKit {
       const cx = Phaser.Math.Clamp(x, ship.x - SHIP_W / 2, ship.x + SHIP_W / 2);
       if (!near(cx, ship.y)) continue;
       this.side(owner).ship = null;
+      this.crew.orphan(owner);
       razed++;
     }
+    razed += this.crew.purge(x, y, radius, exceptOwner, report);
     return razed;
   }
 
   /**
-   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`: cores and the
-   * ship. Neither changes sides: a core is clamped onto a body (it would burn whoever wears
+   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`. The crew change
+   * sides; cores and the ship never do: a core is clamped onto a body (it would burn whoever wears
    * it, caster included), and the ship is the owner's vehicle (its hull soaks the owner's
    * hits, one per side). The caster's own core is grafted for damage (its shell is a fuse,
    * not health); the caster's own ship for hull and guns.
@@ -1970,7 +2884,7 @@ export class MagmaKit {
     report?: (px: number, py: number, converted: boolean) => void,
     dryRun?: boolean,
   ): number {
-    let n = 0;
+    let n = this.crew.graft(x, y, radius, caster, report, dryRun);
     const boost = (obj: object): boolean =>
       dryRun ? graftStacks(obj) < GRAFT_MAX_STACKS : graftBoost(obj);
     for (const c of this.cores) {

@@ -137,110 +137,6 @@ function barkMarks(
   }
 }
 
-// ── Haunting Hollows: the trees around the arena ─────────────────────────────
-
-export interface TreeLook {
-  /** Where its eyes are turned, world space; undefined = drift. */
-  lookX?: number;
-  lookY?: number;
-}
-
-/**
- * One birch of the ring: a pale trunk rising from (x, baseY) to `height`, black bark marks, one
- * or two eye scars that blink and turn toward `look`, a thin crown of twigs and leaves, and roots
- * flaring at the base. `apple` hangs a Friend of the Forest apple off its lowest branch.
- */
-export function birchTree(
-  g: Phaser.GameObjects.Graphics, tint: WoodColorFn, x: number, baseY: number, height: number, seed: number,
-  t: number, alpha: number, look: TreeLook, apple = false,
-): void {
-  const top = baseY - height;
-  const sway = Math.sin(t * 0.8 + seed) * 2.2;
-  const half = (y: number): number => 6.5 - 2.5 * ((baseY - y) / height);
-  // Ground shadow and roots.
-  g.fillStyle(tint(WOOD.ink), alpha * 0.28);
-  g.fillEllipse(x + 4, baseY + 2, 30, 8);
-  g.lineStyle(3, tint(WOOD.birchShadow), alpha);
-  g.lineBetween(x - 4, baseY - 4, x - 11, baseY + 2);
-  g.lineBetween(x + 4, baseY - 4, x + 12, baseY + 1);
-  g.lineStyle(1.2, tint(WOOD.barkDark), alpha * 0.6);
-  g.lineBetween(x - 6, baseY - 2, x - 10, baseY + 1.5);
-  // Trunk: shadowed side, body, lit side — a bend toward the top from the sway.
-  const trunk = (shrink: number, color: number, a: number, dx = 0): void => {
-    const L: Phaser.Geom.Point[] = [];
-    const R: Phaser.Geom.Point[] = [];
-    for (let i = 0; i <= 8; i++) {
-      const u = i / 8;
-      const y = baseY - u * height;
-      const bx = x + sway * u * u + dx;
-      const w = half(y) - shrink;
-      L.push(P(bx - w, y));
-      R.push(P(bx + w, y));
-    }
-    g.fillStyle(tint(color), a);
-    g.fillPoints([...L, ...R.reverse()], true);
-  };
-  trunk(-1.2, WOOD.barkDark, alpha * 0.9);
-  trunk(0, WOOD.birchShadow, alpha);
-  trunk(1.6, WOOD.birch, alpha, -0.8);
-  trunk(4, WOOD.birchLit, alpha * 0.8, -2);
-  barkMarks(g, tint, x + sway * 0.3, top + 8, baseY - 4, half, seed, alpha);
-  // The eyes: a pair on most trees, set one above the other the way birch scars fall, one on the rest.
-  const blink = (t * 0.7 + wjit(seed, 7) * 9) % 5.5 < 0.14 ? 0.1 : 1;
-  const eyes = wjit(seed, 3) > 0.3 ? 2 : 1;
-  for (let i = 0; i < eyes; i++) {
-    const u = 0.4 + i * 0.24 + wjit(seed, 11 + i) * 0.06;
-    const ey = baseY - u * height;
-    const ex = x + sway * u * u + (eyes === 2 ? (i ? 1 : -1) : 0);
-    let lx = Math.sin(t * 0.4 + seed + i) * 0.5;
-    let ly = 0;
-    if (look.lookX !== undefined && look.lookY !== undefined) {
-      const a = Math.atan2(look.lookY - ey, look.lookX - ex);
-      lx = Math.cos(a);
-      ly = Math.sin(a);
-    }
-    eyeScar(g, tint, ex, ey, 5.6, 3, blink, lx, ly, alpha, 0.45);
-  }
-  // Crown: slender birch twigs arching out of the top and drooping, with small leaf sprays
-  // hanging off the ends — weeping, not a lollipop.
-  const tx = x + sway;
-  for (let i = 0; i < 5; i++) {
-    const side = i % 2 ? 1 : -1;
-    const a = -Math.PI / 2 + side * (0.35 + (i >> 1) * 0.45) + Math.sin(t * 1.2 + seed + i) * 0.05;
-    const len = 10 + wjit(seed, 20 + i) * 7;
-    const mx = tx + Math.cos(a) * len;
-    const my = top + 4 + Math.sin(a) * len;
-    const ex = mx + side * 4;
-    const ey = my + 5 + (i >> 1) * 2;
-    g.lineStyle(1.6, tint(WOOD.bark), alpha);
-    g.beginPath();
-    g.moveTo(tx, top + 4);
-    g.lineTo(mx, my);
-    g.lineTo(ex, ey);
-    g.strokePath();
-    for (let k = 0; k < 3; k++) {
-      const lx = mx + (ex - mx) * (k / 2) + side * 1.5;
-      const ly = my + (ey - my) * (k / 2) + 2;
-      g.fillStyle(tint(k === 1 ? WOOD.leafLit : WOOD.leaf), alpha * 0.95);
-      g.fillEllipse(lx, ly, 4.4, 2.6);
-    }
-  }
-  // A low side branch, the way birches keep one or two down the trunk.
-  const by = baseY - height * (0.72 + wjit(seed, 30) * 0.1);
-  const bs = wjit(seed, 31) > 0.5 ? 1 : -1;
-  g.lineStyle(1.4, tint(WOOD.bark), alpha);
-  g.lineBetween(x + sway * 0.5 + bs * 4, by, x + sway * 0.5 + bs * 13, by - 6);
-  g.fillStyle(tint(WOOD.leaf), alpha);
-  g.fillEllipse(x + sway * 0.5 + bs * 14, by - 4, 5, 3);
-  if (apple) {
-    const ax = x + sway * 0.5 + 9;
-    const ay = baseY - height * 0.62 + Math.sin(t * 2 + seed) * 0.8;
-    g.lineStyle(1.4, tint(WOOD.bark), alpha);
-    g.lineBetween(x + sway * 0.4 + 4, ay - 7, ax, ay - 4);
-    appleShape(g, tint, ax, ay, 4.4, alpha);
-  }
-}
-
 /** Where a tree stood: a cut stump, and a sapling growing back as `regrow` runs 0..1. */
 export function birchStump(
   g: Phaser.GameObjects.Graphics, tint: WoodColorFn, x: number, baseY: number, regrow: number, t: number, alpha: number,
@@ -1074,51 +970,47 @@ export class WoodFx extends FxBase {
   }
 }
 
-// ── The birch-ent rig ────────────────────────────────────────────────────────
+// ── The ent's rig ────────────────────────────────────────────────────────────
 
 const WOOD_AVATAR: AvatarSpec = {
   hands: [
-    { r: 9.5, color: WOOD.amber, alpha: 0.2 },
-    { r: 6.8, color: WOOD.birchShadow, alpha: 0.98 },
-    { r: 4.6, color: WOOD.birch, alpha: 0.96 },
-    { r: 1.6, color: WOOD.birchLit, alpha: 0.9, ox: -1.8, oy: -1.8 },
+    { r: 9.5, color: WOOD.leafLit, alpha: 0.16 },
+    { r: 6.9, color: WOOD.woodDark, alpha: 1 },
+    { r: 5.4, color: WOOD.wood, alpha: 1 },
+    { r: 3.6, color: WOOD.woodLit, alpha: 0.95, ox: -0.6, oy: -0.8 },
+    { r: 1.4, color: WOOD.sapGlow, alpha: 0.9, ox: -2, oy: -2 },
   ],
-  // The eyes are eye scars: black almonds with an amber light deep inside.
-  eyeWhite: WOOD.barkDark,
-  eyePupil: WOOD.amberLit,
+  eyeWhite: WOOD.birchLit,
+  eyePupil: WOOD.ink,
   squash: { div: 14, x: 0.4, y: 0.26 },
 };
 
+/** Which thorn Mend is throwing (Adaptation), for the hand that holds it. */
+export type ThornForm = 'snipe' | 'barrage' | 'shotgun';
+
 /**
- * The birch ent: a plain pale birch orb (the baked `elem-gluttony`) with the bark marks birches
- * carry, and two eye scars for eyes — the base rig's eyes, black with an amber glint, each with a
- * dark chevron brow over it. The one accessory is the crown: a spray of birch twigs off the top
- * with leaves on them. The secondary touch is the scythe, worn on the back on a strap; it only
- * comes off the back for Final Harvest (no strap — a strap across the orb ran through an eye).
- * A small knot-hole mouth opens to drink.
+ * The ent: a round orb of warm heartwood (the baked `elem-gluttony`), a mane of leaves over its brow, and the
+ * one accessory, a stag's pair of birch antlers in bud. Grain runs round the body, and sap lights it from
+ * inside as Sap HP builds.
  *
- * Sap shows as amber light seeping out of the bark marks, brighter the more Sap HP is on it.
- *
- * Mastered (no mastery exists yet, the tell is ready): the crown turns to gold autumn leaves and
- * grows taller, leaves orbit the crown, an amber ring of roots turns under the feet, the hand
- * coronas widen, and the scythe's edge burns amber on the back.
+ * Mastered: the leaves turn gold, a third branch stands between the antlers, a circle of roots turns under
+ * the feet. Rings of Age ({@link setRings}) then ages it through a match: each ring is cut into its bark, the
+ * antlers fork again and again, moss hangs off its chin, and bracket mushrooms grow on its shoulders.
  */
 export class GluttonyAvatar extends BaseAvatar {
-  /** 0..1 while the scythe is being swung (Final Harvest). */
-  private swing = 0;
-  private swingAngle = 0;
-  private swingSide = 1;
   /** 0..1 how much Sap HP is on it. */
   private sap = 0;
   private sapTarget = 0;
-  /** Thrown carverangs out: the hand is empty while one is. */
-  private carveOut = false;
-  /** The teacup: held while cooking (E+), raised to the mouth while drinking. */
+  /** The cup: held while cooking, raised to the mouth while drinking. */
   private cup = 0;
   private cupCook = 0;
   private cupHeld = false;
   /** Knot-hole mouth, 0..1 open. */
   private gape = 0;
+  private rings = 0;
+  /** 1 → 0 as the newest ring settles in. */
+  private ringGlow = 0;
+  private form: ThornForm | null = null;
 
   constructor(scene: Phaser.Scene, tint: WoodColorFn, depth = 6) {
     super(scene, tint, depth, WOOD_AVATAR);
@@ -1127,25 +1019,24 @@ export class GluttonyAvatar extends BaseAvatar {
   /** 0–1: Sap HP as a share of max health. */
   setSap(v: number): void { this.sapTarget = Phaser.Math.Clamp(v, 0, 1); }
 
-  setCarveOut(on: boolean): void { this.carveOut = on; }
+  /** Growth rings, 0–10. */
+  setRings(n: number): void {
+    if (n > this.rings) this.ringGlow = 1;
+    this.rings = n;
+  }
 
-  /** E+: holding a cup on the boil, `cook` 0..1. Null to put it down. */
+  setForm(form: ThornForm | null): void { this.form = form; }
+
+  /** Holding a cup on the boil, `cook` 0..1. Null to put it down. */
   setCooking(cook: number | null): void {
     this.cupHeld = cook !== null;
     this.cupCook = cook ?? 0;
   }
 
-  /** E: drink. The cup comes up to the mouth and goes away. */
+  /** The cup comes up to the mouth and goes away. */
   drink(): void {
     this.cup = 1;
     this.gape = 1;
-  }
-
-  /** Q: swing the scythe through `angle` from one side to the other. */
-  reap(angle: number, side: number): void {
-    this.swing = 1;
-    this.swingAngle = angle;
-    this.swingSide = side;
   }
 
   play(gesture: ArmGesture, angle?: number, duration?: number): void {
@@ -1154,9 +1045,9 @@ export class GluttonyAvatar extends BaseAvatar {
   }
 
   update(delta: number, x: number, y: number, alpha: number): void {
-    this.swing = Math.max(0, this.swing - delta / 460);
     this.cup = Math.max(0, this.cup - delta / 700);
     this.gape = Math.max(0, this.gape - delta / 600);
+    this.ringGlow = Math.max(0, this.ringGlow - delta / 1600);
     this.sap += (this.sapTarget - this.sap) * Math.min(1, delta / 400);
     super.update(delta, x, y, alpha);
   }
@@ -1164,50 +1055,55 @@ export class GluttonyAvatar extends BaseAvatar {
   protected applyMastery(on: boolean): void {
     this.forEachHandLayer(0, (glow) => {
       glow.setRadius(on ? 14 : 9.5);
-      glow.setFillStyle(this.tint(on ? WOOD.autumnLit : WOOD.amber), on ? 0.42 : 0.2);
+      glow.setFillStyle(this.tint(on ? WOOD.autumnLit : WOOD.leafLit), on ? 0.38 : 0.16);
     });
   }
 
-  /** Birch bark on the orb: the black marks, chevron brows over the eyes, amber in the cracks. */
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
     void a;
-    const R = 19;
-    const rows = [-15, -11.5, 4.5, 9, 13.5];
-    for (let i = 0; i < rows.length; i++) {
-      const dy = rows[i];
-      const half = Math.sqrt(Math.max(0, R * R - dy * dy)) - 2;
-      if (half <= 2) continue;
-      for (let k = 0; k < 2; k++) {
-        const len = half * (0.35 + wjit(i, k) * 0.4);
-        const cx = x + (k ? 1 : -1) * half * (0.25 + wjit(i, k + 5) * 0.4);
-        g.lineStyle(1.3 + wjit(i, k + 9) * 1.2, this.tint(WOOD.barkDark), alpha * 0.8);
-        g.lineBetween(cx - len * 0.5, y + dy, cx + len * 0.5, y + dy + 0.4);
-        if (this.sap > 0.03) {
-          g.lineStyle(0.9, this.tint(WOOD.amberLit), alpha * Math.min(1, this.sap * 1.4) * (0.7 + 0.3 * Math.sin(this.t * 3 + i)));
-          g.lineBetween(cx - len * 0.35, y + dy - 0.2, cx + len * 0.35, y + dy + 0.2);
+    const lx = Math.cos(this.facing) * 2.4, ly = Math.sin(this.facing) * 2;
+    // Grain: long curves hugging the sides of the ball, clear of the face.
+    for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const bulge = 19.6 - k * 3.6, span = 0.95 - k * 0.22;
+      g.lineStyle(1.7 - k * 0.3, this.tint(WOOD.woodDark), alpha * (0.62 - k * 0.12));
+      g.beginPath();
+      for (let i = 0; i <= 10; i++) {
+        const v = (i / 10 - 0.5) * 2 * span, px = x + side * Math.cos(v) * bulge, py = y + 3 + Math.sin(v) * 18;
+        if (i) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.strokePath();
+    }
+    // Growth rings, cut into the belly from the heart outward; between them the sap shows.
+    const cx = x + lx * 0.5, cy = y + 11 + ly * 0.4;
+    for (let i = 0; i < this.rings; i++) {
+      const r = 1.7 + i * 1.45, newest = i === this.rings - 1 ? this.ringGlow : 0;
+      g.lineStyle(1.15 + newest * 1.4, this.tint(i % 2 ? WOOD.woodDark : WOOD.sapGlow), alpha * (0.85 + newest * 0.15));
+      g.beginPath();
+      for (let k = 0; k <= 16; k++) {
+        const ang = -0.12 + (k / 16) * (Math.PI + 0.24), rr = r * (1 + (wjit(i, k % 8) - 0.5) * 0.1);
+        const px = cx + Math.cos(ang) * rr * 1.12, py = Math.min(y + 19.5, cy - 3.4 + Math.sin(ang) * rr * 0.72);
+        if (k) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.strokePath();
+    }
+    // Sap in the cracks.
+    if (this.sap > 0.03) {
+      for (const [side, dy, len] of [[-1, 6, 6], [1, 9, 5], [1, -3, 4], [-1, 13, 4]]) {
+        const px = x + side * Math.sqrt(Math.max(0, 400 - dy * dy)) * 0.84, q = alpha * Math.min(1, this.sap * 1.6) * (0.75 + 0.25 * Math.sin(this.t * 3 + dy));
+        for (const [w, c] of [[3.4, WOOD.amber], [1.3, WOOD.sapGlow]] as const) {
+          g.lineStyle(w, this.tint(c), q); g.lineBetween(px, y + dy - len / 2, px - side * 2, y + dy); g.lineBetween(px - side * 2, y + dy, px, y + dy + len / 2);
         }
       }
     }
-    // Chevron brows over the eye scars (the rig's eyes sit at ±7.2, -4, shifted toward facing).
-    const lx = Math.cos(this.facing) * 2.4;
-    const ly = Math.sin(this.facing) * 2.0;
-    for (const side of [-1, 1]) {
-      const ex = x + side * 7.2 + lx;
-      const ey = y - 4 + ly;
-      g.lineStyle(2, this.tint(WOOD.barkDark), alpha * 0.9);
-      g.beginPath();
-      g.moveTo(ex - 6, ey - 3);
-      g.lineTo(ex, ey - 8);
-      g.lineTo(ex + 6, ey - 3);
-      g.strokePath();
+    // The mouth: a small bark smile, a knot-hole when it drinks.
+    const mx = x + lx * 0.9, my = y + 5.6 + ly * 0.6;
+    if (this.gape > 0.05) {
+      g.fillStyle(this.tint(WOOD.woodDark), alpha); g.fillEllipse(mx, my + 1, 6 + this.gape * 2, 2.6 + this.gape * 4);
+      g.fillStyle(this.tint(WOOD.ink), alpha); g.fillEllipse(mx, my + 1.3, 4 + this.gape * 1.4, 1.4 + this.gape * 3);
+    } else {
+      g.lineStyle(1.8, this.tint(WOOD.barkDark), alpha * 0.9);
+      g.beginPath(); g.arc(mx, my - 2.4, 4, 0.5, Math.PI - 0.5); g.strokePath();
     }
-    // The knot-hole mouth.
-    const mx = x + lx * 0.8;
-    const my = y + 7 + ly * 0.5;
-    g.fillStyle(this.tint(WOOD.barkDark), alpha);
-    g.fillEllipse(mx, my, 6 + this.gape * 2, 2.6 + this.gape * 4);
-    g.fillStyle(this.tint(WOOD.ink), alpha);
-    g.fillEllipse(mx, my + 0.4, 3.6 + this.gape * 1.6, 1.4 + this.gape * 3);
   }
 
   protected emitTrail(x: number, y: number): void {
@@ -1220,85 +1116,129 @@ export class GluttonyAvatar extends BaseAvatar {
     const k = this.intensity * (this.mastered ? 1.15 : 1);
     g.fillStyle(this.tint(WOOD.ink), a * 0.35 * k);
     g.fillEllipse(x, y + 18, 46 * k, 14 * k);
+    // Root feet, gripping the ground.
+    for (const [dx, dy] of [[-15, 4], [15, 4], [-7, 7], [8, 7]]) {
+      for (const [w, c] of [[5.4, WOOD.barkDark], [3.2, WOOD.wood]] as const) {
+        g.lineStyle(w, this.tint(c), alpha); g.lineBetween(x + dx * 0.7, y + 14, x + dx * 1.25, y + 17 + dy * 0.6);
+        g.fillStyle(this.tint(c), alpha); g.fillCircle(x + dx * 1.25, y + 17 + dy * 0.6, w / 2);
+      }
+    }
     if (this.sap > 0.02) {
       g.fillStyle(this.tint(WOOD.amber), a * (0.1 + this.sap * 0.22));
       g.fillCircle(x, y, 26 + this.sap * 8);
     }
     if (this.mastered) {
-      // An amber ring of roots turning under the feet, buds of gold on it.
-      g.lineStyle(2.2, this.tint(WOOD.amber), alpha * 0.6);
-      g.strokeEllipse(x, y + 16, 64, 20);
-      for (let i = 0; i < 8; i++) {
-        const ang = this.t * 0.5 + (i / 8) * TAU;
-        leafPair(g, this.tint, x + Math.cos(ang) * 32, y + 16 + Math.sin(ang) * 10, 2, ang, alpha * 0.8, true);
+      // A circle of roots turning under it, budding gold; one more bud for every ring.
+      for (const [w, c] of [[4, WOOD.woodDark], [1.8, WOOD.amberLit]] as const) { g.lineStyle(w, this.tint(c), alpha * 0.8); g.strokeEllipse(x, y + 17, 68, 23); }
+      const n = 5 + this.rings;
+      for (let i = 0; i < n; i++) {
+        const ang = this.t * 0.5 + (i / n) * TAU;
+        leafPair(g, this.tint, x + Math.cos(ang) * 34, y + 17 + Math.sin(ang) * 11.5, 2.6, ang, alpha, true);
       }
     }
   }
 
+  /** One antler: a curving birch beam with tines off its outside, a leaf bud on every point. */
+  private antler(g: Phaser.GameObjects.Graphics, bx: number, by: number, side: number, size: number, tines: number, alpha: number, gold: boolean): void {
+    const sway = Math.sin(this.t * 1.5 + side) * 0.03, n = 9;
+    const at = (u: number): { x: number; y: number } => ({
+      x: bx + side * size * (0.72 * Math.sin(u * 1.75) + sway * u), y: by - size * (0.25 * u + 0.8 * u * u),
+    });
+    const tine = Array.from({ length: tines }, (_, i) => {
+      const u = 0.34 + (i / Math.max(1, tines)) * 0.6, p = at(u), len = size * (0.42 - i * 0.05), ang = -Math.PI / 2 + side * (0.75 - i * 0.42 + sway);
+      return { p, e: { x: p.x + Math.cos(ang) * len, y: p.y + Math.sin(ang) * len }, ang };
+    });
+    for (const [grow, c, ox] of [[2.6, WOOD.barkDark, 0], [0, WOOD.birch, 0], [-1.6, WOOD.birchLit, -0.5]] as const) {
+      for (let i = 0; i < n; i++) {
+        const p = at(i / n), q = at((i + 1) / n), w = 4.6 * (1 - (i / n) * 0.62) + grow;
+        if (w <= 0.4) continue;
+        g.lineStyle(w, this.tint(c), alpha); g.lineBetween(p.x + ox, p.y, q.x + ox, q.y);
+        g.fillStyle(this.tint(c), alpha); g.fillCircle(q.x + ox, q.y, w / 2);
+      }
+      for (const s of tine) { const w = 2.4 + grow; if (w > 0.4) { g.lineStyle(w, this.tint(c), alpha); g.lineBetween(s.p.x + ox, s.p.y, s.e.x + ox, s.e.y); } }
+    }
+    for (const u of [0.22, 0.5, 0.74]) { const p = at(u); g.lineStyle(1.1, this.tint(WOOD.barkDark), alpha * 0.8); g.lineBetween(p.x - 1.6, p.y, p.x + 1.4, p.y + 0.5); }
+    const tip = at(1);
+    leafPair(g, this.tint, tip.x, tip.y, 3.2, -Math.PI / 2 + side * 0.2, alpha, gold);
+    for (const s of tine) leafPair(g, this.tint, s.e.x, s.e.y, 2.7, s.ang, alpha, gold);
+  }
+
   protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
     void a;
-    const m = this.mastered;
-    const lean = Math.cos(this.facing) * 1.6;
-    const crown = y - 18;
+    const m = this.mastered, age = this.rings / 10;
+    const lean = Math.cos(this.facing) * 1.6, crown = y - 16;
 
-    // ── Final Harvest: the scythe off the back and through the swing ──
-    const hx = this.armX[1];
-    const hy = this.armY[1];
-    if (Number.isFinite(hx) && this.swing > 0) {
-      const u = 1 - this.swing;
-      const draw = Math.min(1, u * 4);
-      const sweep = this.swingAngle - this.swingSide * 1.3 + this.swingSide * 2.6 * easeOut(Math.min(1, u * 1.6));
-      scytheShape(g, this.tint, hx - Math.cos(sweep) * 10, hy - Math.sin(sweep) * 10, sweep, 48 + draw * 12,
-        (m ? 38 : 32) * (0.4 + 0.6 * draw), this.swingSide, alpha, Math.max(this.swing, m ? 0.6 : 0.3), -this.swingSide);
-    }
-
-    // ── A sprig of mending thorns in the left hand ──
-    const sx = this.armX[0];
-    const sy = this.armY[0];
-    if (Number.isFinite(sx) && !this.carveOut && !this.cupHeld && this.cup <= 0) {
-      const sway = Math.sin(this.t * 1.4) * 0.12;
-      g.lineStyle(1.6, this.tint(WOOD.leafDark), alpha);
-      g.lineBetween(sx, sy + 2, sx + Math.cos(-1.9 + sway) * 11, sy + 2 + Math.sin(-1.9 + sway) * 11);
-      leafPair(g, this.tint, sx + Math.cos(-1.9 + sway) * 11, sy + 2 + Math.sin(-1.9 + sway) * 11, 2.6, -1.9 + sway, alpha, m);
-      g.fillStyle(this.tint(WOOD.sapGlow), alpha * (0.5 + this.sap * 0.5));
-      g.fillCircle(sx + Math.cos(-1.9 + sway) * 6, sy + 2 + Math.sin(-1.9 + sway) * 6, 1.6);
-    }
-
-    // ── The teacup: on the boil in the left hand (E+), or up at the mouth (drinking) ──
-    if (Number.isFinite(sx) && (this.cupHeld || this.cup > 0)) {
-      const lift = this.cupHeld ? 0 : Math.sin(Math.min(1, (1 - this.cup) * 1.6) * Math.PI);
-      const cx = sx + (x + lean - sx) * lift * 0.8;
-      const cy = sy + (y + 8 - sy) * lift * 0.8 - 2;
-      teacup(g, this.tint, cx, cy, 5, lift * 0.7, this.t, alpha, this.cupCook);
-    }
-
-    // ── The crown: birch twigs off the top with leaves on them (gold when mastered) ──
-    const twigs = m ? 6 : 4;
-    for (let i = 0; i < twigs; i++) {
-      const u = i / (twigs - 1) - 0.5;
-      const ang = -Math.PI / 2 + u * 1.9 + Math.sin(this.t * 1.5 + i) * 0.07;
-      const len = (m ? 15 : 11) + wjit(i, 3) * 5;
-      const ex = x + lean + Math.cos(ang) * len;
-      const ey = crown + Math.sin(ang) * len;
-      g.lineStyle(2.4, this.tint(WOOD.barkDark), alpha);
-      g.lineBetween(x + lean, crown + 2, ex, ey);
-      g.lineStyle(1.3, this.tint(WOOD.birch), alpha);
-      g.lineBetween(x + lean, crown + 2, ex, ey);
-      // A side twig halfway, for a branching silhouette.
-      const mx = x + lean + Math.cos(ang) * len * 0.55;
-      const my = crown + Math.sin(ang) * len * 0.55;
-      const sa = ang + (i % 2 ? 0.6 : -0.6);
-      g.lineStyle(1, this.tint(WOOD.birch), alpha * 0.9);
-      g.lineBetween(mx, my, mx + Math.cos(sa) * 5, my + Math.sin(sa) * 5);
-      leafPair(g, this.tint, ex, ey, m ? 3.2 : 2.6, ang, alpha, m);
-      leafPair(g, this.tint, mx + Math.cos(sa) * 5, my + Math.sin(sa) * 5, 1.8, sa, alpha * 0.9, m);
-    }
+    // Antlers first, so the mane covers their roots.
     if (m) {
-      // Gold leaves orbiting the crown.
-      for (let i = 0; i < 4; i++) {
-        const ang = this.t * 1.1 + (i / 4) * TAU;
-        leafPair(g, this.tint, x + Math.cos(ang) * 22, crown - 6 + Math.sin(ang) * 6, 2.4, ang * 2, alpha * 0.9, true);
+      // The third branch, straight up.
+      for (const [w, c] of [[5, WOOD.barkDark], [2.6, WOOD.birch]] as const) { g.lineStyle(w, this.tint(c), alpha); g.lineBetween(x + lean, crown, x + lean * 1.6, crown - 13 - age * 6); }
+      leafPair(g, this.tint, x + lean * 1.6, crown - 13 - age * 6, 4 + age, -Math.PI / 2, alpha, true);
+    }
+    for (const side of [-1, 1]) this.antler(g, x + lean + side * 7, crown + 1, side, (m ? 20 : 17) + age * 8, 1 + (m ? 1 : 0) + Math.floor(age * 2), alpha, m);
+
+    // The mane: tufts of leaf over the brow and down the temples, dark ones behind.
+    const [d, mid, lit] = m ? [WOOD.amberDeep, WOOD.autumn, WOOD.autumnLit] : [WOOD.leafDark, WOOD.leaf, WOOD.leafLit];
+    const tufts = 9;
+    for (const [c, grow, back] of [[d, 1.25, 1.2], [mid, 1, 0], [lit, 0.55, -0.6]] as const) {
+      for (let i = 0; i < tufts; i++) {
+        const u = i / (tufts - 1) - 0.5, ang = -Math.PI / 2 + u * 2.35, r = 18.6;
+        const px = x + Math.cos(ang) * r + lean * 0.6, py = y + Math.sin(ang) * r - 0.5 + back;
+        const len = (7.6 - Math.abs(u) * 3.2 + (i % 2) * 1.8) * grow, dir = ang + u * 1.1 + Math.sin(this.t * 2 + i) * 0.07;
+        const w = 3.7 * grow, c1 = Math.cos(dir), s1 = Math.sin(dir);
+        g.fillStyle(this.tint(c), alpha);
+        g.fillCircle(px, py, w * 0.95);
+        g.fillPoints([P(px - s1 * w, py + c1 * w), P(px + c1 * len * 0.6 - s1 * w * 0.8, py + s1 * len * 0.6 + c1 * w * 0.8), P(px + c1 * len, py + s1 * len),
+          P(px + c1 * len * 0.6 + s1 * w * 0.8, py + s1 * len * 0.6 - c1 * w * 0.8), P(px + s1 * w, py - c1 * w)], true);
       }
     }
+
+    // Age: a beard of moss, then brackets on the shoulders, then blossom in the mane.
+    if (this.rings >= 3) {
+      const n = 5, drop = 3 + age * 8;
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1) - 0.5, px = x + u * 21 + lean, py = y + 15.5 - Math.abs(u) * 5, len = drop * (1 - Math.abs(u) * 0.7) + Math.sin(this.t * 2 + i) * 0.7;
+        g.fillStyle(this.tint(WOOD.leafDark), alpha); g.fillTriangle(px - 3.4, py, px + 3.4, py, px, py + len + 3);
+        g.fillStyle(this.tint(WOOD.leaf), alpha); g.fillTriangle(px - 2.2, py, px + 2.2, py, px - 0.4, py + len);
+      }
+    }
+    if (this.rings >= 5) {
+      const caps = this.rings >= 7 ? [[-1, -1, 5.4], [-1, 5, 4.2], [1, 2, 5]] : [[-1, 0, 5.2]];
+      for (const [side, dy, r] of caps) {
+        const px = x + side * 19, py = y + dy;
+        g.fillStyle(this.tint(WOOD.birchShadow), alpha); g.fillEllipse(px + side * 2, py + 1.6, r * 1.9, r * 0.7);
+        g.fillStyle(this.tint(WOOD.amberDeep), alpha); g.slice(px + side * 2, py + 1, r, Math.PI, TAU); g.fillPath();
+        g.fillStyle(this.tint(WOOD.amberLit), alpha); g.slice(px + side * 2, py + 0.6, r * 0.68, Math.PI, TAU); g.fillPath();
+      }
+    }
+    if (this.rings >= 8) {
+      for (const [dx, dy] of [[-13, -17], [2, -23], [14, -16]]) {
+        for (let k = 0; k < 5; k++) { const ang = (k / 5) * TAU + this.t * 0.3; g.fillStyle(this.tint(WOOD.birchLit), alpha); g.fillCircle(x + dx + Math.cos(ang) * 2.5, y + dy + Math.sin(ang) * 2.5, 1.9); }
+        g.fillStyle(this.tint(WOOD.blush), alpha); g.fillCircle(x + dx, y + dy, 1.6);
+      }
+    }
+    if (m) {
+      for (let i = 0; i < 4; i++) {
+        const ang = this.t * 1.1 + (i / 4) * TAU;
+        leafPair(g, this.tint, x + Math.cos(ang) * 30, crown - 3 + Math.sin(ang) * 7, 2.6, ang * 2, alpha * 0.95, true);
+      }
+    }
+
+    // What it holds: the cup, or the thorn it is about to throw.
+    const hx = this.armX[0], hy = this.armY[0];
+    if (!Number.isFinite(hx)) return;
+    if (this.cupHeld || this.cup > 0) {
+      const lift = this.cupHeld ? 0 : Math.sin(Math.min(1, (1 - this.cup) * 1.6) * Math.PI);
+      teacup(g, this.tint, hx + (x + lean - hx) * lift * 0.8, hy + (y + 8 - hy) * lift * 0.8 - 2, 5, lift * 0.7, this.t, alpha, this.cupCook);
+      return;
+    }
+    const spike = (ox: number, oy: number, ang: number, len: number, w: number): void => {
+      const c = Math.cos(ang), s = Math.sin(ang), at = (f: number, k: number): Phaser.Geom.Point => P(hx + ox + c * f - s * k, hy + oy + s * f + c * k);
+      g.fillStyle(this.tint(WOOD.leafDark), alpha); g.fillPoints([at(len, 0), at(-len * 0.3, w), at(-len * 0.45, 0), at(-len * 0.3, -w)], true);
+      g.fillStyle(this.tint(m ? WOOD.autumnLit : WOOD.leafLit), alpha); g.fillPoints([at(len * 0.85, 0), at(-len * 0.2, w * 0.55), at(-len * 0.25, -w * 0.1)], true);
+    };
+    const f = this.facing;
+    if (this.form === 'snipe') spike(0, 0, f, 21, 2.7);
+    else if (this.form === 'shotgun') for (const k of [-0.9, -0.45, 0, 0.45, 0.9]) spike(0, 0, f + k, 8.5, 2.3);
+    else for (const k of this.form ? [-0.42, 0, 0.42] : [0]) spike(0, 0, f + k, 12.5, 2.5);
   }
 }

@@ -466,7 +466,7 @@ export class LegendsMapScene extends Phaser.Scene {
     const own = run.build.masteryOn ? getBindableEnhancements(run.element)[0] : undefined;
     if (own) {
       label(below + 24, 'MASTERY ABILITY');
-      const t = add(this.add.text(36, below + 58, `SHIFT  ${own.name}`, { fontSize: '14px', fontFamily: FONT_UI, color: '#ffffff' }).setOrigin(0, 0.5).setDepth(d + 2));
+      const t = add(this.add.text(36, below + 58, `C  ${own.name}`, { fontSize: '14px', fontFamily: FONT_UI, color: '#ffffff' }).setOrigin(0, 0.5).setDepth(d + 2));
       fit(t, 280, 14);
     }
     for (const o of addBuildSheet(this, run.element, run.build, {

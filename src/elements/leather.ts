@@ -13,7 +13,7 @@ const lth = (ctx: CastContext): LeatherKit => ctx.kit<LeatherKit>('leather');
 const whip: Ability = {
   id: 'leather-whip',
   name: 'Leather Whip',
-  description: 'Lash the whip across your aim; hold the button and drag the cursor to keep lashing. Hits deal good damage and stun for 0.1s. Hits with the very edge crack: bonus damage and a 0.5s stun.',
+  description: 'Lash the whip across your aim; hold the button and drag the cursor to keep lashing. Hits deal good damage and stun for 0.1s. Hits with the very edge crack: bonus damage and a 0.5s stun, at most every 2.5s.',
   displayKey: 'Click',
   cooldown: 450,
   cast(ctx: CastContext) { lth(ctx).doWhip(ownerOf(ctx), ctx.targetX, ctx.targetY); },
@@ -24,7 +24,7 @@ const barrel: Ability = {
   name: 'Barrel Whip',
   description: 'Launch your sidearm out on a strand of leather. It spins on the strap, spraying 6 bullets at the enemy, then comes back. While an enemy is branded, press E in the red-hot band of the reload dial to reset the cooldown — as many times in a row as you can.',
   displayKey: 'E',
-  cooldown: 7000,
+  cooldown: 8000,
   cast(ctx: CastContext) { lth(ctx).doBarrel(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
@@ -33,7 +33,7 @@ const lasso: Ability = {
   name: 'Lasso',
   description: 'Throw a lasso that grabs an enemy. Lassoed enemies are slowed and take more damage, both weaker the more they move, until the rope snaps. Recast to pull them right in front of you.',
   displayKey: 'R',
-  cooldown: 9000,
+  cooldown: 11000,
   cast(ctx: CastContext) { lth(ctx).doLasso(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
@@ -42,7 +42,7 @@ const brand: Ability = {
   name: 'Brand',
   description: 'Poke a red-hot brand forward. Enemies hit are branded for 12s: they take more damage from everything, catch fire if they take lots of damage quickly, burn under your lasso, and let the Barrel Whip quick-reload.',
   displayKey: 'F',
-  cooldown: 8000,
+  cooldown: 14000,
   cast(ctx: CastContext) { lth(ctx).doBrand(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 

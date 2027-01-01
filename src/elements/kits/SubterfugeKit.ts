@@ -34,7 +34,7 @@ export interface SubterfugeArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   /** Space — climbs in and out of a Hijack ride. */
   get spaceKey(): Phaser.Input.Keyboard.Key;
   /** WASD as an axis pair: x = right minus left, y = down minus up. Steers a Hijack ride. */
@@ -1034,8 +1034,8 @@ export class SubterfugeKit {
       this.rolodexOpen = false;
     }
 
-    // ── Mastery: Hijack, on SHIFT ──
-    if (api.masteryActive && api.masteryBindFor('shift') === 'hijack') this._hijackInput(time, api.shiftKey, pointer);
+    // ── Mastery: Hijack, on C ──
+    if (api.masteryActive && api.masteryBindFor('shift') === 'hijack') this._hijackInput(time, api.masteryKey, pointer);
 
     // ── E: Spray — hold to fire; press with nothing loaded to buy a reload ──
     // The one thing you can still do from the driver's seat.

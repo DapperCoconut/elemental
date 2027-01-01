@@ -1,3 +1,4 @@
+import type { WoodGift } from '../../elements/kits/WoodKit';
 import type { CourtUnrest, QuestState, WorldProgress } from '../IslesSave';
 import type { IslesFightPayload } from '../IslesTypes';
 
@@ -86,6 +87,8 @@ export type IslesMsg =
   | { k: 'f-all'; p: PartyFighter[]; hp: number; mx: number; n: number; x: number; y: number }
   // Guest → host: damage my blows did to the foe since I last said.
   | { k: 'f-dmg'; a: number }
+  // Anyone → one friend: what my Wood gave them, and whether it gets them back on their feet.
+  | { k: 'f-gift'; g?: WoodGift; up?: boolean }
   // Host → guests: it is over.
   | { k: 'f-end'; won: boolean }
   // Anyone → everyone: I am going down and nobody is left standing.

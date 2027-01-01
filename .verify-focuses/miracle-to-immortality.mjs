@@ -78,20 +78,20 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
   },
   async mirror() {
     await begin('mirror', 'mirror-fractal');
-    const n = await kit('mirror', (sc, k) => { k.spawnShard('player', 0, 300, 320, -1.2, 0xffffff, null, 0); return 0; }); await step(11);
+    const n = await kit('mirror', (sc, k) => { k.spawnShard('player', { owner: 'player', ox: 300, oy: 320, base: 14, spent: new Map(), share: 1, until: 0, loose: false }, 0, 300, 320, -1.2, 0xffffff, null, 0); return 0; }); await step(11);
     const lv1 = await kit('mirror', (sc, k) => k.shards.filter((s) => s.lvl === 1).length); await step(9); await shot('mirror-fractal-tree');
     check('a split goes three ways', lv1 === 3, [n, lv1]);
-    const copy = await kit('mirror', (sc, k) => { const st = k.copyOptions('player')[0]; k.choose('player', st); k.goCopy(); k.syncCooldowns('player'); return { live: sc.elementId, def: sc.focusKit.def('player')?.id ?? null, still: k.focus('player', 'fractal'), cd: sc.player.abilityCooldownMults.get(st.id), tint: sc.skinsKit.colorFor('player', 0x9aa7b8) === 0x9aa7b8, own: k.api.color('player', 0x9aa7b8) !== 0x9aa7b8 }; });
+    const copy = await kit('mirror', (sc, k) => { const st = k.copyOptions('player')[0]; k.choose('player', [st]); k.goCopy(); k.syncCooldowns('player'); return { live: sc.elementId, def: sc.focusKit.def('player')?.id ?? null, still: k.focus('player', 'fractal'), cd: sc.player.abilityCooldownMults.get(st.id), tint: sc.skinsKit.colorFor('player', 0x9aa7b8) === 0x9aa7b8, own: k.api.color('player', 0x9aa7b8) !== 0x9aa7b8 }; });
     check('holds while a copy is live: 30% slower, copy untinted', copy.live === 'metal' && !copy.def && copy.still && copy.cd === 1.3 && copy.tint && copy.own, copy);
     await start('mirror', 'fire', 'mirror-fractal', 'fire-burn'); await step(5);
-    const leak = await kit('mirror', (sc, k) => { k.choose('player', k.copyOptions('player')[0]); k.goCopy(); return [sc.elementId, sc.focusKit.has('player', 'fire-burn'), sc.focusKit.has('npc', 'fire-burn')]; });
+    const leak = await kit('mirror', (sc, k) => { k.choose('player', [k.copyOptions('player')[0]]); k.goCopy(); return [sc.elementId, sc.focusKit.has('player', 'fire-burn'), sc.focusKit.has('npc', 'fire-burn')]; });
     check('the enemy\'s focus stays theirs', leak.join() === 'fire,false,true', leak);
     await begin('mirror', 'mirror-looking-glass');
     const g0 = await hp(); const cd = await kit('mirror', (sc, k) => { sc.npc.setPosition(390, 320); k.doR('player'); return [k.sides.player.readyAt.reflect - sc.time.now, k.shards.length]; });
     const g = g0 - await hp(); await step(4); await shot('mirror-looking-glass-rings'); check('3.5s, 18 damage, twelve shards', cd.join() === '3500,12' && g === 18, [cd, g]);
     await begin('mirror', 'mirror-gilded');
-    const a = await kit('mirror', (sc, k) => { const s = k.sides.player, first = s.alts.join(); for (const x of ['echo', 'twin', 'silver']) k.addAlteration('player', x); return [first, s.alts.length, s.readyAt.alter - sc.time.now]; });
-    await kit('mirror', (sc, k) => k.openPicker('alter')); await step(20); await shot('mirror-gilded-cards'); check('starts with Quicksilver, holds four, 9s', a.join() === 'quick,4,9000', a);
+    const a = await kit('mirror', (sc, k) => { const s = k.sides.player, first = s.alts.join(); for (const x of ['static', 'prism', 'silver']) k.addAlteration('player', x); return [first, s.alts.length, s.readyAt.alter - sc.time.now]; });
+    await kit('mirror', (sc, k) => k.openPicker('alter')); await step(20); await shot('mirror-gilded-cards'); check('starts with Twin Pane, holds four, 6s', a.join() === 'twin,4,6000', a);
   },
   async immortality() {
     await begin('immortality', 'immortality-legion'); await shot('immortality-legion-creation');

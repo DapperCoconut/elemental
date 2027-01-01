@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { drawBottle } from '../potions/PotionArt';
 import { cleanKeys, drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
-import { isMasteryComplete, masteryBinds } from '../data/Mastery';
+import { isMasteryLive, masteryBinds } from '../data/Mastery';
 import { getQuantumLoadout, loadoutElements, upgradesFor } from '../data/QuantumLoadout';
 import { focusLabel } from '../data/Focuses';
 import { Net, NetMsg, NetStatus, NetMatchMode, NetPartyMember, NetPartySel, MAX_PLAYERS } from '../network/NetworkManager';
@@ -392,11 +392,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     if (this.mySel.elementId !== elementId) this.mySel.bond = null;
     this.mySel.elementId = elementId;
     this.mySel.upgrades = PlayerData.getActiveUpgrades(elementId);
-    // Gold and Wood replaced elements whose retired masteries may have left the flag on in an
-    // old save, and Psychic's mastery was redone; the arena gates those three on the new mastery
-    // being finished, so the lobby does too.
-    this.mySel.masteryOn = PlayerData.isMasteryEnabled(elementId)
-      && ((elementId !== 'fortune' && elementId !== 'gluttony' && elementId !== 'psychic' && elementId !== 'magnet' && elementId !== 'radiation' && elementId !== 'passion' && elementId !== 'sound' && elementId !== 'dream') || isMasteryComplete(elementId));
+    this.mySel.masteryOn = isMasteryLive(elementId);
     this.mySel.masteryBinds = this.mySel.masteryOn ? masteryBinds(elementId) : {};
     this.mySel.skin = PlayerData.getEquippedSkin(elementId);
 

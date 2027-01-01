@@ -332,7 +332,7 @@ export function goldFuse(
 }
 
 /** The drawn emblem for each stat. All gold, all straight from the alchemist's notebook. */
-function statGlyph(
+export function statGlyph(
   g: Phaser.GameObjects.Graphics, tint: FortuneColorFn,
   kind: StatKind, x: number, y: number, s: number, alpha: number,
 ): void {
@@ -985,7 +985,24 @@ export class FortuneFx extends FxBase {
     this.sparkle(x, y - 6, 3, 12, 400, 15);
   }
 
-  /** Mastery — Gilded Augment kicking in: a ring of gold closing on the body. */
+  /** Battle Pass — the Magic 8-Ball going off: a black shell, a violet ring out to `r`, gold flung clear. */
+  eightBoom(x: number, y: number, r: number): void {
+    this.flashIn(x, y, r * 0.5, FOR.hot, FOR.gold, 12);
+    this.ring(x, y, 8, r, 340, 0xb79bff, 4, 12);
+    this.sparkle(x, y, 12, r * 0.8, 460, 12);
+    this.anim(11, 380, (g, t) => {
+      const e = easeOut(t);
+      g.fillStyle(this.tint(FOR.ink), (1 - t) * 0.6);
+      g.fillCircle(x, y, r * 0.8 * e);
+      g.fillStyle(this.tint(FOR.gold), 1 - t);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + 0.3;
+        g.fillCircle(x + Math.cos(a) * r * e, y + Math.sin(a) * r * e, 4 * (1 - t));
+      }
+    });
+  }
+
+  /** Gilded Augment kicking in: a ring of gold closing on the body. */
   augmentStart(x: number, y: number): void {
     this.ring(x, y, 48, 18, 380, FOR.goldLit, 3, 13);
     this.sparkle(x, y, 6, 26, 420, 15);

@@ -350,6 +350,10 @@ export interface NpcAiState {
   npcJusticeSheer?: boolean;
   /** A Bind chain is sunk into a wall and waiting on the recast that rips it out. */
   npcJusticeAnchored?: boolean;
+  /** Odds of a conviction if it went to court now, or -1 with no evidence to show. */
+  npcJusticeOdds?: number;
+  npcJusticeEvidence?: number;
+  npcJusticeExecutioner?: boolean;
   /**
    * X of the nearest hostile Pillar of Flame, and how wide a berth to give it. Read by
    * the movement pass so the AI walks around a wall of fire instead of standing in it.
@@ -409,14 +413,18 @@ export interface NpcAiState {
   /** Synergy: hostile shots bearing down on the bot — a Congealed wall eats them. */
   npcPaintShotsIncoming?: number;
   // Magma
-  /** Going into the floor for Limoncello: nothing can be cast until it is back up. */
+  /** Going into the floor for Limoncello, or charging the Hand Cannon: nothing can be cast. */
   npcMagmaBusy?: boolean;
   /** Blunderblast charges in hand. Zero means the click does nothing. */
   npcMagmaBlunderCharges?: number;
   /** Hotshot: flintlock rounds still loaded. While above zero the click is a hitscan pistol. */
   npcMagmaHotRounds?: number;
+  /** Harpoon Line: blades still in hand. While above zero the click is a cut at arm's length. */
+  npcMagmaCutlasses?: number;
   /** Nice Hot Drink is running: it takes nothing and cannot be slowed, so it should be brawling. */
   npcMagmaNumb?: boolean;
+  /** Synergy: its Hand Cannon has softened the target — pistols out while everything hits harder. */
+  npcMagmaSoftened?: boolean;
   /** Synergy: a core of its own is clamped on and still has its shell — every hit now cracks it. */
   npcMagmaCoreHolding?: boolean;
   /** A body with no core on it is inside clamping reach. */
@@ -560,16 +568,6 @@ export interface NpcAiState {
   /** The target has actually used something that isn't already locked. */
   npcRuinCanLock?: boolean;
 
-  // Sand (element id `dune`)
-  /** A course is standing and unclaimed — the kit is flying the body up it, so stay off the keys. */
-  npcDuneOnCourse?: boolean;
-  /** The flintlock has finished reloading. Its ability cooldown says nothing about that. */
-  npcDuneReloaded?: boolean;
-  /** A Final Trail is already running; a second Q would be refused by the kit anyway. */
-  npcDuneTrailUp?: boolean;
-  /** The idol is awake and already shooting, so R has nothing left to buy. */
-  npcDunePyramidAwake?: boolean;
-
   // Death
   /** Mid-handshake: the kit owns the body and refuses every key until it lets go. */
   npcDeathBusy?: boolean;
@@ -693,31 +691,24 @@ export interface NpcAiState {
   tempestJuggleShot?: { x: number; y: number };
 
   // Myth
-  /** Echo Shards in hand, 0–3. The kit spends them itself; the routine only times the base casts around them. */
+  /** Echo Shards in hand. The kit spends them itself. */
   npcMythShards?: number;
-  /** A foe its star mace just stunned: Truth Breaker and the recast dash cannot miss. */
-  npcMythTipStunLive?: boolean;
-  /** The three-second recast window after a slash is open (the kit dashes through it with a shard). */
-  npcMythTruthWindow?: boolean;
-  /** Indomitable (a landed parry or a rift): stuns and slows do nothing — the moment to stand in and trade. */
+  /** Mjolnir is in the air: nothing to throw until it is back. */
+  npcMythHammerOut?: boolean;
+  /** Indomitable (from a rift): stuns and slows do nothing. */
   npcMythIndomitable?: boolean;
-  /** The sword is out right now. */
-  npcMythParrying?: boolean;
-  /** A hit is about to land: a foe in arm's reach or a hostile shot closing — raise the sword. */
+  /** Excalibur is up. The kit decides when it comes down. */
+  npcMythGuarding?: boolean;
+  /** A hit is about to land: a foe in arm's reach or a hostile shot closing. Raise the sword. */
   npcMythParryCue?: boolean;
-  /** Its beast is loose. */
-  npcMythBeastLive?: boolean;
+  /** The Gorgon's head is out. */
+  npcMythGorgonLive?: boolean;
+  /** Someone is standing there as a statue. It soaks 25 damage, then shatters: Mjolnir breaks it. */
+  npcMythStatueUp?: boolean;
   /** In Final Destiny: the five keys are the five guns. */
   npcMythDestiny?: boolean;
-  /** The crowd is half-way to a shard: commit damage now. */
-  npcMythCheerClose?: boolean;
   /** Pistol vulnerability stacks on the target, 0–4: the shotgun's cue. */
   npcMythVulnStacks?: number;
-  /**
-   * Somewhere the AI has to physically be, overriding chase/strafe: the point on its beast's
-   * path where it will be run over and flip for 20% speed. Offered only while the flip is possible.
-   */
-  mythFlipPoint?: { x: number; y: number };
   /** Mastery: Indomitable's last stand is running — 75 damage or death, so it never backs off. */
   npcMythLastStand?: boolean;
   /**
@@ -770,23 +761,6 @@ export interface NpcAiState {
   npcRadiationKeepDose?: boolean;
   /** Mastery: the dummy is ready or standing — the airdrop's cover when it took the bunker's slot. */
   npcRadiationDummyCoverReady?: boolean;
-
-  // Bind
-  /** Blackened Eyes is open: wild souls can be seen, so they can be chained and drunk. */
-  npcBindEyesOpen?: boolean;
-  /** A siphon is running — the kit lets go of it, the rotation leaves F alone. */
-  npcBindSiphoning?: boolean;
-  /** Souls on its chain. */
-  npcBindSouls?: number;
-  /** What the Ritual would be paid with right now (souls, plus revenants with Wrathful God). */
-  npcBindOffering?: number;
-  npcBindRevenants?: number;
-  /** A wild soul worth walking to while the eyes are open. */
-  npcBindSeek?: { x: number; y: number };
-  /** Kit-chosen E target: a soul in reach, a revenant lined up through the foe (E+), a cultist to feed, or the foe. */
-  npcBindChainAim?: { x: number; y: number };
-  /** Kit-chosen F target: a revenant to bring to faith (F+), a wild soul, or a spare bound one. */
-  npcBindSiphonAim?: { x: number; y: number };
 
   // Paper
   /** Which storybook is open: 0 Knight, 1 Alien, 2 Fantasy. Decides what Click and Q even are. */
@@ -1318,18 +1292,6 @@ export class NpcOpponent extends Fighter {
       }
     }
 
-    // ── Bind: to a wild soul while the eyes are open ──
-    if (aiState.npcBindSeek) {
-      const seek = aiState.npcBindSeek;
-      const d = Phaser.Math.Distance.Between(this.x, this.y, seek.x, seek.y);
-      if (d > 6) {
-        const a = Phaser.Math.Angle.Between(this.x, this.y, seek.x, seek.y);
-        body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
-      } else {
-        body.setVelocity(0, 0);
-      }
-    }
-
     // ── Astra: onto a comet to catch it, or a dust cloud to eat it ──
     if (aiState.astraSeekPoint) {
       const seek = aiState.astraSeekPoint;
@@ -1450,12 +1412,9 @@ export class NpcOpponent extends Fighter {
       }
     }
 
-    // ── Myth: stepping into its own beast's path ─────────────────
-    // Offered only while a flip is possible and the point is on the way, so the vault for
-    // 20% speed is deliberate rather than an accident of chasing. The mastery's portal point
-    // (waiting beside its own Wormhole for the captive to come out) uses the same walk.
-    if (aiState.mythFlipPoint || aiState.mythPortalPoint) {
-      const seek = (aiState.mythPortalPoint ?? aiState.mythFlipPoint)!;
+    // ── Myth: waiting beside its own Wormhole for the captive to come out ──
+    if (aiState.mythPortalPoint) {
+      const seek = aiState.mythPortalPoint;
       const d = Phaser.Math.Distance.Between(this.x, this.y, seek.x, seek.y);
       if (d > 16) {
         const a = Phaser.Math.Angle.Between(this.x, this.y, seek.x, seek.y);
@@ -1569,9 +1528,6 @@ export class NpcOpponent extends Fighter {
     if (this.element.id === 'ruin') {
       return this.doRuinAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
-    if (this.element.id === 'dune') {
-      return this.doDuneAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
     if (this.element.id === 'paper') {
       return this.doPaperAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
@@ -1598,9 +1554,6 @@ export class NpcOpponent extends Fighter {
     }
     if (this.element.id === 'radiation') {
       return this.doRadiationAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
-    if (this.element.id === 'bind') {
-      return this.doBindAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
     if (this.element.id === 'pressure') {
       return this.doPressureAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
@@ -2001,63 +1954,6 @@ export class NpcOpponent extends Fighter {
   }
 
   /**
-   * Bind — a curse to shed, souls to gather and a god to pay.
-   *
-   * Synergies, all kit-planned: Blackened Eyes (R) shows the wild souls, the kit publishes the
-   * nearest one to walk to (`npcBindSeek`) and E aims at it once it is in reach
-   * (`npcBindChainAim`); a chain of souls is the Ritual's price, so Q waits for three (the
-   * curse lifts) unless the bot is losing. Siphon (F) drinks what the kit picks — with Trial by
-   * Faith a revenant first, to make a cultist of it — and the kit lets go before a bound soul
-   * turns. With Bind the Hatred, E holds a revenant that is lined up to run back *through* the
-   * foe. The kit also handles the right click (detonating daggers by a foe or a wall full of
-   * them), the anchor recast and the mastery idol.
-   */
-  private doBindAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    void target;
-    void time;
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const souls = aiState.npcBindSouls ?? 0;
-    const offering = aiState.npcBindOffering ?? 0;
-
-    // The Ritual: three souls lifts the curse, five brings the god for good. Paid early only to
-    // save itself — one or two souls costs an ability for the rest of the match.
-    if (!skipSpecials && dist < 620 && (offering >= 3 || (offering >= 1 && hpRatio < 0.3))) {
-      if (this.castAbility('bind-ritual', buildContext(aimX, aimY))) return 'bind-ritual';
-    }
-
-    // The chain, aimed wherever the kit says is worth it.
-    const chainAim = aiState.npcBindChainAim;
-    if (!skipSpecials && chainAim) {
-      if (this.castAbility('bind-chain', buildContext(chainAim.x, chainAim.y))) return 'bind-chain';
-    }
-
-    // Eyes open to go looking, while there is room on the chain.
-    if (!skipSpecials && !aiState.npcBindEyesOpen && souls < 6) {
-      if (this.castAbility('bind-eyes', buildContext(aimX, aimY))) return 'bind-eyes';
-    }
-
-    const siphonAim = aiState.npcBindSiphonAim;
-    if (!skipSpecials && !aiState.npcBindSiphoning && siphonAim) {
-      if (this.castAbility('bind-siphon', buildContext(siphonAim.x, siphonAim.y))) return 'bind-siphon';
-    }
-
-    if (dist < 620) {
-      if (this.castAbility('bind-daggers', buildContext(aimX, aimY))) return 'bind-daggers';
-    }
-    return null;
-  }
-
-
-  /**
    * Psychic — a chess player. The kit owns the board: it works out which piece can move
    * through the target this tick (`npcPsychicMove`) and where each fresh piece should stand so
    * its first move is already lined up (`npcPsychic*At`). The rotation only decides *when*.
@@ -2137,9 +2033,11 @@ export class NpcOpponent extends Fighter {
    *    balls, and moving is what fills the heart — so the rack goes down the moment a heart is live.
    * 4. **Gold → Advance.** The kit gates the press (it keeps the next pad's price back until the
    *    tycoon is complete) and picks the card.
+   * P. **Battle Pass** (mastery) is bought by the kit: a tier whenever the tycoon wants nothing (turn
+   *    and turn about with Advance), or while the next pad costs twice as much.
    * K. **Click+ life-support** and **No Pain, No Gain** (mastery) are the kit's too: it throws the
    *    switch when the bot is hurt, and stabs when it is healthy; the soft seek then walks the bot
-   *    onto its own gold. The rotation only leaves SHIFT alone.
+   *    onto its own gold. The rotation only leaves C alone.
    *
    * After those the rotation is ordinary: the cane inside its reach, a rack thrown at mid range,
    * and grass thrown at the kit's gravity-corrected aim.
@@ -2262,16 +2160,13 @@ export class NpcOpponent extends Fighter {
   /**
    * Myth. Two rotations: the storyteller's, and the gunslinger's once Final Destiny is up.
    *
-   * The shard recasts are presses that never touch a cooldown, so the kit spends them itself
-   * (`MythKit.updateBotRecasts`) off the same opportunities it publishes here; this routine's
-   * job is to make the base casts *around* that. Synergies first: a foe its star mace has just
-   * stunned is slashed (`npcMythTipStunLive` — 22 true, and the kit's dash follows with a shard);
-   * a hit about to land is parried (`npcMythParryCue` — the kit ripostes with a shard, or
-   * re-parries a whiff with R+); a crowd close
-   * to cheering is pressed with the whip (`npcMythCheerClose`); the beast is loosed at mid range
-   * so the kit's `mythFlipPoint` can walk the bot into its own vault. In Final Destiny: the
-   * shotgun is held for pistol stacks (`npcMythVulnStacks`), the rifle for range, the rocket
-   * for a stunned or held target, grenades at mid range, the pistol fills.
+   * Presses that never touch a cooldown (an echo, letting go of Excalibur, putting the head away) are the
+   * kit's (`MythKit.updateBotRecasts`); this makes the base casts round them. Synergies first: a
+   * statue is hammered until it shatters, a hit about to land is met with Excalibur, a stunned or
+   * slowed foe is shown the Gorgon's head because it cannot walk out of the cone, and the Eye of Horus
+   * is saved for debuffs or a foe inside its spiral. In Final Destiny: the shotgun is held for pistol
+   * stacks (`npcMythVulnStacks`), the rifle for range, the rocket for a held target, grenades at mid
+   * range, the pistol fills.
    */
   private doMythAbilities(
     target: Fighter,
@@ -2293,7 +2188,7 @@ export class NpcOpponent extends Fighter {
         if (this.castAbility('myth-shotgun', buildContext(aimX, aimY))) return 'myth-shotgun';
       }
       // ── Synergy: a held or stunned body cannot sidestep a slow rocket ──
-      if (aiState.npcMythTipStunLive || target.stunnedUntil > Date.now() || target.earthStunnedUntil > time) {
+      if (target.stunnedUntil > Date.now() || target.earthStunnedUntil > time) {
         if (this.castAbility('myth-rocket', buildContext(aimX, aimY))) return 'myth-rocket';
       }
       if (!skipSpecials && dist > 260) {
@@ -2312,39 +2207,35 @@ export class NpcOpponent extends Fighter {
       return null;
     }
 
-    // ── Synergy: a star-mace stun is a free slash ──
-    if (aiState.npcMythTipStunLive && dist < 170) {
-      if (this.castAbility('myth-truth', buildContext(aimX, aimY))) return 'myth-truth';
+    // Both hands on the blade.
+    if (aiState.npcMythGuarding) return null;
+    const held = target.stunnedUntil > Date.now() || target.earthStunnedUntil > time;
+    const debuffed = this.stunnedUntil > Date.now() || this.mythStoneSlowUntil > Date.now() || this.statusSpeedMult() < 0.85;
+    // ── Synergy: the Eye washes off whatever is on it, and its suns want someone close ──
+    if (!skipSpecials && (debuffed || dist < 130)) {
+      if (this.castAbility('myth-horus', buildContext(aimX, aimY))) return 'myth-horus';
     }
-    // ── Synergy: something is about to land — parry it (the kit spends the riposte) ──
+    // ── Synergy: a statue only pays when it is broken, so the hammer goes into it before it can crumble ──
+    if (aiState.npcMythStatueUp) {
+      if (!aiState.npcMythHammerOut && this.castAbility('myth-mjolnir', buildContext(aimX, aimY))) return 'myth-mjolnir';
+      return null;
+    }
+    // ── Synergy: something is about to land, so give it Excalibur to land on ──
     // A reaction, so it is rolled on difficulty: an Easy bot reads the swing far less often.
-    if (aiState.npcMythParryCue && !aiState.npcMythParrying && !aiState.npcMythIndomitable
-        && Math.random() < 0.25 + 0.15 * this.difficulty.level) {
-      if (this.castAbility('myth-determination', buildContext(aimX, aimY))) return 'myth-determination';
+    if (aiState.npcMythParryCue && !aiState.npcMythGorgonLive && Math.random() < 0.15 + 0.13 * this.difficulty.level) {
+      if (this.castAbility('myth-excalibur', buildContext(aimX, aimY))) return 'myth-excalibur';
     }
-    // ── Synergy (mastery): the last stand — the true-damage slash is the fastest 75 there is ──
-    if (aiState.npcMythLastStand && dist < 170) {
-      if (this.castAbility('myth-truth', buildContext(aimX, aimY))) return 'myth-truth';
+    // ── Synergy: whoever cannot walk is left looking ──
+    if (!target.unstoppable && (dist < 200 || (dist < 245 && (held || target.statusSpeedMult() < 0.85))) && (held || !skipSpecials)) {
+      if (this.castAbility('myth-gorgon', buildContext(aimX, aimY))) return 'myth-gorgon';
     }
-    // The ultimate: with shards banked (nothing to spend them on in there) and someone to shoot.
-    if (!skipSpecials && dist < 420 && hpRatio > 0.2 && (aiState.npcMythShards ?? 0) <= 1 && !aiState.npcMythBeastLive) {
+    // The ultimate: with someone to shoot and nothing half done in its hands.
+    if (!skipSpecials && dist < 420 && hpRatio > 0.2 && !aiState.npcMythGorgonLive) {
       if (this.castAbility('myth-destiny', buildContext(aimX, aimY))) return 'myth-destiny';
     }
-    // The beast: mid range, aimed through the target, so the kit can walk the bot into its path.
-    if (!skipSpecials && !aiState.npcMythBeastLive && dist > 120 && dist < 380) {
-      if (this.castAbility('myth-beast', buildContext(aimX, aimY))) return 'myth-beast';
-    }
-    // The slash: inside its arc.
-    if (!skipSpecials && dist < 150) {
-      if (this.castAbility('myth-truth', buildContext(aimX, aimY))) return 'myth-truth';
-    }
-    // The whip: inside its reach, aimed so the tip lands when the crowd is close to a shard.
-    if (dist < 215) {
-      const tipAim = aiState.npcMythCheerClose || Math.random() < 0.5;
-      const a = Phaser.Math.Angle.Between(this.x, this.y, lead.x, lead.y);
-      const ax = tipAim ? this.x + Math.cos(a) * 194 : lead.x;
-      const ay = tipAim ? this.y + Math.sin(a) * 194 : lead.y;
-      if (this.castAbility('myth-whip', buildContext(ax, ay))) return 'myth-whip';
+    // Mjolnir, whenever it is in the hand: the loop turns at the point it is aimed at.
+    if (!aiState.npcMythHammerOut && dist < 380) {
+      if (this.castAbility('myth-mjolnir', buildContext(lead.x, lead.y))) return 'myth-mjolnir';
     }
     return null;
   }
@@ -2657,69 +2548,6 @@ export class NpcOpponent extends Fighter {
   }
 
   /**
-   * Sand. The one element whose AI has to decide between fighting and *climbing*, and the
-   * ordering below is that decision: while a course is standing the kit owns the body, so the
-   * only thing worth doing is pulling the trigger on the way up — which is exactly the deal the
-   * player takes, and the reason the flintlock's platform bonus is worth building for.
-   *
-   * Everything else is gated on kit state rather than on cooldowns, because three of the five
-   * spend most of their lives in a condition their ability cooldown knows nothing about: a
-   * reloading gun, a standing course, a worm still in the sand.
-   */
-  private doDuneAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    void target;
-    void time;
-    void hpRatio;
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-
-    // Mid-course: shoot, and nothing else. Starting a second obby on top of the first one is the
-    // single worst thing this element can do to itself.
-    if (aiState.npcDuneOnCourse) {
-      if (aiState.npcDuneReloaded && this.castAbility('dune-striker', buildContext(aimX, aimY))) {
-        return 'dune-striker';
-      }
-      return null;
-    }
-
-    // The race is the whole ultimate, and it is a coin-flip it can lose — so it is thrown when
-    // the npc is winning the exchange anyway and 70 either way is a trade worth taking.
-    if (!aiState.npcDuneTrailUp && !skipSpecials) {
-      if (this.castAbility('dune-final-trail', buildContext(aimX, aimY))) return 'dune-final-trail';
-    }
-
-    // The idol out-damages anything else this kit can do standing still, so the long course is
-    // worth the climb whenever there is room to build one.
-    if (!skipSpecials && !aiState.npcDunePyramidAwake && dist > 220) {
-      if (this.castAbility('dune-pyramid', buildContext(aimX, aimY))) return 'dune-pyramid';
-    }
-
-    // The short course is the cheap one: eight seconds of double rate of fire for four jumps.
-    if (!skipSpecials && dist > 170) {
-      if (this.castAbility('dune-ruins', buildContext(aimX, aimY))) return 'dune-ruins';
-    }
-
-    // Aimed at the target, so a deck cast on open floor is at least pointed the right way and
-    // the conveyor closes the gap rather than opening it.
-    if (!skipSpecials) {
-      if (this.castAbility('dune-sandwalk', buildContext(aimX, aimY))) return 'dune-sandwalk';
-    }
-
-    if (aiState.npcDuneReloaded) {
-      if (this.castAbility('dune-striker', buildContext(aimX, aimY))) return 'dune-striker';
-    }
-    return null;
-  }
-
-  /**
    * Ruin. Four of its five are refused outright by the kit under conditions the AI can't see
    * from here — a ring already down, a skewer already in the air, a target that has never cast
    * anything, the rot at its cap — so every branch below is gated on the matching `aiState`
@@ -2951,6 +2779,8 @@ export class NpcOpponent extends Fighter {
    *  - Unstable Core → burst: once a core is holding (`npcMagmaCoreHolding`) the flintlocks come
    *    out and everything is emptied into the host, because that is what cracks it;
    *  - Nice Hot Drink → core: numb, it walks in to arm's reach (`npcMagmaSeekPoint`) and clamps.
+   * With upgrades the kit also pumps the gun and hauls the harpoon line in by itself
+   * (`MagmaKit.updateBotHands`); here that shows up as cutlasses in hand and a held trigger.
    * The roll-shot is the kit's: a point-blank blast kicks the bot back on a clock of its own.
    */
   private doMagmaAbilities(
@@ -2970,6 +2800,12 @@ export class NpcOpponent extends Fighter {
     const charges = aiState.npcMagmaBlunderCharges ?? 0;
     const pistols = (aiState.npcMagmaHotRounds ?? 0) > 0;
     const holding = !!aiState.npcMagmaCoreHolding;
+
+    // ── Synergy: hauled in on the line, blades out. Nothing else until they are spent. ──
+    if ((aiState.npcMagmaCutlasses ?? 0) > 0) {
+      if (dist < 88 && this.castAbility('magma-blunder', buildContext(aimX, aimY))) return 'magma-blunder';
+      return null;
+    }
 
     // ── Synergy: a gun worth lighting. The click lands on the gun. ──
     const gun = aiState.npcMagmaCannonAim;
@@ -2995,8 +2831,8 @@ export class NpcOpponent extends Fighter {
       if (this.castAbility('magma-core', buildContext(aimX, aimY))) return 'magma-core';
     }
 
-    // ── Synergy: a holding core is a damage race. Pistols out, and empty them into the host. ──
-    if (!skipSpecials && !pistols && (holding || dist > 300) && dist < 620) {
+    // ── Synergy: a holding core, or a softened target, is a damage race. Pistols out, and empty them into the host. ──
+    if (!skipSpecials && !pistols && (holding || aiState.npcMagmaSoftened || dist > 300) && dist < 620) {
       if (this.castAbility('magma-hotshot', buildContext(aimX, aimY))) return 'magma-hotshot';
     }
     if (pistols) {
@@ -3227,17 +3063,31 @@ export class NpcOpponent extends Fighter {
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
     const will = aiState.npcJusticeWill ?? 100;
     const flying = !!aiState.npcJusticeFlying;
+    const odds = aiState.npcJusticeOdds ?? -1;
+    const evidence = aiState.npcJusticeEvidence ?? 0;
+    const killer = !!aiState.npcJusticeExecutioner;
+
+    // A case that would win is the best thing it can do on the ground. A thin one is worth a
+    // gamble only when there is nothing left to lose.
+    if (!flying && dist < 520 && (odds >= 0.6 || (odds >= 0.3 && hpRatio < 0.25))) {
+      if (this.castAbility('justice-judgement-day', buildContext(aimX, aimY))) return 'justice-judgement-day';
+    }
+    // In the air the same evidence is fuel: two exhibits make the angel worth calling.
+    if (flying && !killer && evidence >= 2 && dist < 460) {
+      if (this.castAbility('justice-seraphim', buildContext(aimX, aimY))) return 'justice-seraphim';
+    }
 
     // ── Stance ──
     if (!skipSpecials && time > this.justiceNextStanceAt) {
       // Up when there is fuel and range to use it; down when the tank is low or the
       // fight has closed to spear distance.
-      const wantFlight = will > 55 && dist > 220;
+      // The angel stays up: its wings cost nothing. A winning case is worth landing for.
+      const wantFlight = killer || (will > 55 && dist > 220 && odds < 0.6);
       if (wantFlight && !flying && this.castAbility('justice-flight', buildContext(aimX, aimY))) {
         this.justiceNextStanceAt = time + 4000;
         return 'justice-flight';
       }
-      if (!wantFlight && flying && (will < 25 || dist < 160)) {
+      if (!wantFlight && flying && (will < 25 || dist < 160 || odds >= 0.6)) {
         if (this.castAbility('justice-descend', buildContext(aimX, aimY))) {
           this.justiceNextStanceAt = time + 4000;
           return 'justice-descend';
@@ -3250,9 +3100,6 @@ export class NpcOpponent extends Fighter {
       if (aiState.npcJusticeAnchored) {
         if (this.castAbility('justice-bind', buildContext(aimX, aimY))) return 'justice-bind';
       }
-      if (!skipSpecials && this.castAbility('justice-seraphim', buildContext(aimX, aimY))) {
-        return 'justice-seraphim';
-      }
       // Drop the pillar between us and them, so they have to walk through it.
       if (!skipSpecials && dist > 200 && this.castAbility('justice-pillar', buildContext((this.x + aimX) / 2, aimY))) {
         return 'justice-pillar';
@@ -3263,10 +3110,6 @@ export class NpcOpponent extends Fighter {
     }
 
     // ── Ground ──
-    // Judgement Day is the closer: it only bites once they have actually hurt you.
-    if (!skipSpecials && this.rawDamageTaken >= 100 && dist < 380) {
-      if (this.castAbility('justice-judgement-day', buildContext(aimX, aimY))) return 'justice-judgement-day';
-    }
     // Sheer Will while there is Willpower and the fight has actually started going badly.
     if (!skipSpecials && !aiState.npcJusticeSheer && will > 45 && (hpRatio < 0.8 || dist < 260)) {
       if (this.castAbility('justice-sheer-will', buildContext(aimX, aimY))) return 'justice-sheer-will';

@@ -34,7 +34,7 @@ async function match(P, N, { up = [], npcUp = [], mastery = false, npcMastery = 
     Date.now = () => at + (window.__t - t0);
     const sc = window.sc = window.game.scene.getScene('ArenaScene');
     window.K = sc.mathKit; window.S = K.sides.player; window.N = K.sides.npc;
-    window.step = (n) => { window.game.scene.render = () => {}; for (let i = 0; i < n; i++) { window.__t += 16; window.game.loop.step(window.__t); } delete window.game.scene.render; };
+    window.step = (n) => { window.game.scene.render = () => { window.game.scene.isProcessing = false; }; for (let i = 0; i < n; i++) { window.__t += 16; window.game.loop.step(window.__t); } delete window.game.scene.render; };
     window.key = (k) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
     window.type = (n) => { for (const c of String(n)) key(c); };
     window.solve = () => type(S.problem.answer);
@@ -152,11 +152,11 @@ const parts = {
     check('so does a whole Derivitize', r.crit === true && r.hits === 0, JSON.stringify(r));
     r = await ev(() => {
       S.degree = 1; S.morphAt = -9999; S.hits = 0; sc.player.resetCooldown('math-integrate'); put(sc.player, 480, 200); aim(700, 320); step(1);
-      sc.shiftKey.isDown = true; sc.shiftKey._justDown = true; step(1); sc.shiftKey.isDown = false; step(30);
+      sc.masteryKey.isDown = true; sc.masteryKey._justDown = true; step(1); sc.masteryKey.isDown = false; step(30);
       const c = S.section; const inside = K.curveY('player', 700), out = K.curveY('player', 480);
       return { c: c && [c.x0, c.x1, c.degree], e: sc.player.getCooldownRatio('math-integrate'), bar: K.getPartsRatio(), inside, want: K.rungY('player', 2, 700), out: out === K.rungY('player', 1, 480), deg: S.degree };
     });
-    check('SHIFT cuts a slab one rung up and spends Integrate', r.c?.[2] === 2 && r.e < 0.4 && r.bar < 0.2 && Math.abs(r.inside - r.want) < 1 && r.out && r.deg === 1, JSON.stringify(r));
+    check('C cuts a slab one rung up and spends Integrate', r.c?.[2] === 2 && r.e < 0.4 && r.bar < 0.2 && Math.abs(r.inside - r.want) < 1 && r.out && r.deg === 1, JSON.stringify(r));
     r = await ev(() => {
       const at = (x) => { S.rateUntil = 0; S.hits = 0; K.doRate('player'); return lost(sc.npc, () => { for (let i = 0; i < 17; i++) { put(sc.npc, x, 590); step(1); } }); };
       return { in: at(700), out: at(480) };

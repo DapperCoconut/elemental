@@ -947,6 +947,44 @@ export function obsidianCoat(
   g.strokeEllipse(x, y, (r + 5) * 2, (r + 4) * 1.9);
 }
 
+/**
+ * Magma Shell (mastery passive): the melt itself cooling over. `k` 0–1 darkens the orb to black rock and
+ * locks crust plates over it one after another, with heat left only in the seams. Drawn under the face.
+ */
+export function crustShell(
+  g: Phaser.GameObjects.Graphics, tint: MagmaColorFn, x: number, y: number, r: number, k: number, t: number, alpha = 1,
+): void {
+  if (k <= 0.01) return;
+  g.fillStyle(tint(MAG.scorch), alpha * Math.min(0.94, k * 1.25));
+  g.fillCircle(x, y, r);
+  // What is still molten, seen through the gaps.
+  g.fillStyle(tint(MAG.magma), alpha * 0.5 * k * (0.7 + 0.3 * Math.sin(t * 3)));
+  g.fillCircle(x, y, r * 0.86);
+  const N = 13;
+  for (let i = 0; i < N; i++) {
+    // Each plate has its turn, and slams on rather than fading in.
+    const on = Phaser.Math.Clamp((k * 1.15 - (i / N) * 0.85) * 6, 0, 1);
+    if (on <= 0) continue;
+    const ring = i < 8 ? 0.74 : i < 12 ? 0.36 : 0;
+    const a = i < 8 ? (i / 8) * TAU : ((i - 8) / 4) * TAU + 0.5;
+    const cx = x + Math.cos(a) * r * ring, cy = y + Math.sin(a) * r * ring;
+    const size = r * (0.36 + noise(i, 21) * 0.08) * on;
+    const pts: Phaser.Geom.Point[] = [];
+    for (let j = 0; j < 6; j++) {
+      const b = a + (j / 6) * TAU;
+      const d = size * (0.82 + noise(i * 11 + j, 22) * 0.36);
+      pts.push(new Phaser.Geom.Point(cx + Math.cos(b) * d, cy + Math.sin(b) * d));
+    }
+    g.fillStyle(tint(i % 3 ? MAG.basalt : MAG.crustDeep), alpha);
+    g.fillPoints(pts, true);
+    g.lineStyle(1.1, tint(MAG.ash), alpha * 0.55 * on);
+    g.lineBetween(pts[3].x, pts[3].y, pts[4].x, pts[4].y);
+    g.lineBetween(pts[4].x, pts[4].y, pts[5].x, pts[5].y);
+  }
+  g.lineStyle(1 + k * 2, tint(MAG.basalt), alpha * Math.min(1, k * 1.6));
+  g.strokeCircle(x, y, r);
+}
+
 // ── Fx ────────────────────────────────────────────────────────────────────
 
 export class MagmaFx extends FxBase {
@@ -1129,6 +1167,9 @@ export class MagmaAvatar extends BaseAvatar {
   /** 0–1 — eases in while the pirate is at the helm of his ship. */
   private helm = 0;
   private atHelm = false;
+  /** Magma Shell: 0–1, how far he has crusted over. */
+  private shell = 0;
+  private shellTarget = 0;
   /** Molten Mutiny's pendant: -1 while it is not worn, else its 0–1 charge. */
   private pendant = -1;
 
@@ -1142,12 +1183,17 @@ export class MagmaAvatar extends BaseAvatar {
   /** At the helm: the pirate stands taller and the hands come up to the wheel. */
   setHelm(on: boolean): void { this.atHelm = on; }
 
+  /** Magma Shell: 0 is melt, 1 is black crust all over. */
+  setShell(k: number): void { this.shellTarget = Phaser.Math.Clamp(k, 0, 1); }
+
   /** The cursed pendant on the chest, or -1 to take it off. `power` is 0–1. */
   setPendant(power: number): void { this.pendant = power; }
 
   update(delta: number, x: number, y: number, alpha: number): void {
     this.vent += (this.ventTarget - this.vent) * Math.min(1, delta / 150);
     this.helm += ((this.atHelm ? 1 : 0) - this.helm) * Math.min(1, delta / 220);
+    // Hardens in an instant, melts back slowly.
+    this.shell += (this.shellTarget - this.shell) * Math.min(1, delta / (this.shellTarget > this.shell ? 70 : 420));
     super.update(delta, x, y, alpha);
   }
 
@@ -1315,6 +1361,7 @@ export class MagmaAvatar extends BaseAvatar {
   private handCrust(g: Phaser.GameObjects.Graphics, A: number): void {
     for (let i = 0; i < 2; i++) {
       const hx = this.armX[i], hy = this.armY[i];
+      crustShell(g, this.tint, hx, hy, 8.5, this.shell, this.t + i, A);
       g.fillStyle(this.tint(MAG.crustDeep), A * 0.9);
       g.fillEllipse(hx + 3, hy + 3, 6, 4);
       g.fillEllipse(hx - 4, hy + 1.5, 3.5, 4.5);
@@ -1334,6 +1381,7 @@ export class MagmaAvatar extends BaseAvatar {
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
     void a;
     this.crustAndSash(g, x, y, alpha);
+    crustShell(g, this.tint, x, y, 21, this.shell, this.t, alpha);
     if (this.pendant < 0) return;
     const A = alpha;
     const lean = Math.cos(this.facing) * 1.5;

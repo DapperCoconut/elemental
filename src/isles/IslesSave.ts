@@ -5,6 +5,7 @@ import { FISH, RODS } from './content/stores';
 import { legacyWorth } from './legacyWorth';
 import { bindCampaignPay } from '../potions/Crates';
 import { Drunk, parseBottle, rollGamble, useOf } from '../potions/PotionDefs';
+import { freshTrades, TradeState } from './trades/TradeState';
 import { Boat, freshBoat, fromOldBoat } from './sea/ShipBlocks';
 import type { RuneState } from './sea/Runes';
 import { bag, bindPerma, givePotion, takePotion } from '../potions/PotionSave';
@@ -79,6 +80,8 @@ export interface IslesSlot {
   stats: { wins: number; losses: number; fish: number; voyages: number; sunk: number; quelled: number; reclaimed: number };
   /** Courts in revolt or anarchy *in the world you are standing in*, by court id (see `systems/Unrest`). */
   unrest: Record<string, CourtUnrest>;
+  /** Beds, hives, mines and what came out of them (`trades/`). The player's own, whoever's world they walk in. */
+  trades: TradeState;
   /** Fights left before the next revolt breaks out. -1: not yet rolled (too few courts are free). */
   unrestClock: number;
 }
@@ -165,6 +168,7 @@ function normalise(s: IslesSlot): IslesSlot {
     runes: { ...(s.runes ?? {}) },
     stats: { ...d.stats, ...(s.stats ?? {}) },
     shelf: { ...d.shelf, ...(s.shelf ?? {}) },
+    trades: { ...d.trades, ...(s.trades ?? {}) },
   };
   // A boat bought by name is the same boat in blocks, and the upgrades that became blocks are paid back.
   const old = s.boat as { owned?: string | null; upgrades?: Record<string, number>; cells?: unknown } | undefined;
@@ -215,7 +219,7 @@ export function freshSlot(name: string, element: string): IslesSlot {
     wastesBest: 0, waystones: ['emberport'], chests: [], hard: false,
     shelf: { encounters: [], princes: [], monarchs: [], flags: [] },
     stats: { wins: 0, losses: 0, fish: 0, voyages: 0, sunk: 0, quelled: 0, reclaimed: 0 },
-    unrest: {}, unrestClock: -1,
+    unrest: {}, unrestClock: -1, trades: freshTrades(),
   };
 }
 

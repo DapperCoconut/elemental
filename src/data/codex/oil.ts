@@ -311,7 +311,7 @@ const oil: ElementCodex = {
         + 'drone every 0.6s — so 1 drone is a shot every 0.6s and 6 drones a shot every 0.1s. Standard '
         + 'drones fire 2-damage lasers, Medi lasers heal you 1, Rocket and Blast drones fire rockets, '
         + 'Bruisers fire 7-damage fists. Recast to climb out — the turret is dismantled. 20s cooldown.',
-      cast: 'SHIFT. Cast to build it and jump in; recast to climb out.',
+      cast: 'C. Cast to build it and jump in; recast to climb out.',
       effects: [
         { tag: 'resource', label: 'The cost', detail: 'Every drone you have, at least 1.' },
         { tag: 'summon', label: 'The turret', detail: '50 health, a 24px body, 10s or until destroyed. It absorbs every hit aimed at you.' },

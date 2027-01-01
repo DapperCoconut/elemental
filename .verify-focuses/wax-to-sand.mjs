@@ -61,18 +61,15 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     check('three eruptions of 15, 25% faster till the last', one === 15 && r0 - await hp() === 45 && sp === 1.25 && await sc((sc) => sc.ruinKit.getPlayerSpeedMult()) === 1, [one, r0 - await hp(), sp]);
   },
   async dune() {
+    const shot1 = (o = 600) => sc((sc, o) => { const k = sc.kits.get('dune'), h = sc.npc.hp; sc.player.resetCooldown('dune-striker'); k.doStriker('player', o, 320); return h - sc.npc.hp; }, o);
+    const swarm = async () => { await sc((sc) => { const k = sc.kits.get('dune'), s = k.sides.player; for (const [n, v] of [['aimX', 600], ['aimY', 320]]) Object.defineProperty(s, n, { configurable: true, get: () => v, set() {} }); sc.npc.setPosition(600, 320); k.doScry('player', 600, 320); }); const h = await hp(); for (let i = 0; i < 20; i++) { await sc((sc) => sc.npc.setPosition(600, 320)); await step(5); } return h - await hp(); };
     await begin('dune', 'dune-airborne');
-    const t0 = await hp(); await sc((sc) => sc.sandKit.doStriker('player', 600, 320)); const floor = t0 - await hp(); await step(130);
-    await sc((sc) => { sc.sandKit.tryJump('player'); }); await step(14); const re = await sc((sc) => { sc.sandKit.doStriker('player', 600, 320); return Math.round(sc.sandKit.side('player').nextShotAt - sc.time.now); }); await shot('dune-airborne-air');
-    check('20 on the floor, 40 in the air, next in 1.3s', floor === 20 && t0 - await hp() === 60 && re === 1300, [floor, t0 - await hp(), re]);
+    const floor = await shot1(); const d = await sc((sc) => { const f = sc.kits.get('dune').feet; f.jump('player'); return f.h.dashesMax('player'); }); await step(8); const air = await shot1(); await shot('dune-airborne-air'); await step(70);
+    const sa = await swarm(); check('18 on the floor, 45 in the air, 2 dashes, a weaker swarm', floor === 18 && air === 45 && d === 2 && sa > 30 && sa <= 48, [floor, air, d, sa]);
     await begin('dune', 'dune-pharaoh');
-    await sc((sc) => sc.sandKit.doPyramid('player')); await step(30); await shot('dune-pharaoh-course');
-    const p = await sc((sc) => { const k = sc.sandKit, c = k.side('player').course; const n = c.total - 1; k.claimCourse('player', c, k.platforms.find((x) => x.goal)); const s = k.side('player'); s.pyramidNextShotAt = 1e12; return [n, s.pyramidUntil - sc.time.now, sc.npc.hp]; });
-    await sc((sc) => sc.sandKit.doStriker('player', 600, 320)); await step(2); await shot('dune-pharaoh-idol');
-    check('five to seven pillars, 18s awake, 22 and the idol\'s 16', p[0] >= 5 && p[0] <= 7 && p[1] === 18000 && p[2] - await hp() === 38, [p, p[2] - await hp()]);
+    const p = await shot1(); const ps = await swarm(); await shot('dune-pharaoh-swarm'); check('17 scarabs, a 21 shot', p === 21 && ps >= 75 && ps <= 85, [p, ps]);
     await begin('dune', 'dune-caravan');
-    await cast('dune-sandwalk'); await step(6); await cast('dune-sandwalk', 300, 100); await step(4); const c0 = await hp();
-    const c = await sc((sc) => { const k = sc.sandKit, s = k.side('player'); k.doStriker('player', 600, 320); return [k.bridges.length, !!s.onBridge, Math.round(s.nextShotAt - sc.time.now), Math.round((k.bridges[1].expiresAt - sc.time.now) / 100)]; }); await shot('dune-caravan-decks');
-    check('two decks for 9s, 40 off one, 1.2s reload', c[0] === 2 && c[1] && c[2] === 1200 && c[3] >= 88 && c0 - await hp() === 40, [c, c0 - await hp()]);
+    const c = await sc((sc) => { const k = sc.kits.get('dune'), q = sc.player; q.castAbility('dune-striker', sc.buildPlayerContext(600, 320)); return [k.price('player', 'bomb'), k.soulMax('player'), sc.focusKit.has('player', 'dune-caravan')]; }); const t1 = Date.now(); const r0 = await sc((sc) => sc.player.getCooldownRatio('dune-striker')); await sleep(900); const r = Math.round((Date.now() - t1) / ((await sc((sc) => sc.player.getCooldownRatio('dune-striker'))) - r0));
+    await shot('dune-caravan'); check('a bomb for 19, a bar of 180, a slower reload', c[0] === 19 && c[1] === 180 && Math.abs(r - 2700) < 250, [c, r]);
   },
 });

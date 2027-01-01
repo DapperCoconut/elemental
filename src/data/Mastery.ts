@@ -9,7 +9,10 @@ export interface MasteryRequirement {
   isBest?: boolean;
 }
 
-/** The one slot a mastery ability sits on: SHIFT, a key of its own. It never replaces an ability. */
+/**
+ * The one slot a mastery ability sits on: the C key, its own. It never replaces an ability.
+ * The id still says 'shift', the key it used to be: saved Legends runs and the online handshake carry it.
+ */
 export const MASTERY_SLOT = 'shift';
 
 export interface MasteryEnhancement {
@@ -17,7 +20,7 @@ export interface MasteryEnhancement {
   id: string;
   name: string;
   description: string;
-  /** True for the active ability, cast on SHIFT (at most one per element). Passives omit it. */
+  /** True for the active ability, cast on C (at most one per element). Passives omit it. */
   bindable?: boolean;
   /** Short blurb for the in-arena ability card (falls back to `description`). */
   hudDescription?: string;
@@ -1117,7 +1120,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         name: 'Beastling',
         bindable: true,
         hudDescription: 'Send it forward to maul them, or to bring your grenade back red',
-        description: 'A beastling is always at your side. SHIFT sends it forward: the first enemy it catches is torn up, for more if one of your bolts is in them. Send it at a grenade you lobbed and it brings it back to you with a fresh fuse, red: twice the damage and a much wider blast. In beast form it rides on you, giving a shield as you change and adding its claws to every Slash. Hold SHIFT there and it dashes ahead to latch on and scratch; let go and you leap to it. Use Blood Scent and it turns red and shaggy, and hits harder in every form for the rest of the fight. In hybrid form it fights the way it does beside the hunter.',
+        description: 'A beastling is always at your side. C sends it forward: the first enemy it catches is torn up, for more if one of your bolts is in them. Send it at a grenade you lobbed and it brings it back to you with a fresh fuse, red: twice the damage and a much wider blast. In beast form it rides on you, giving a shield as you change and adding its claws to every Slash. Hold C there and it dashes ahead to latch on and scratch; let go and you leap to it. Use Blood Scent and it turns red and shaggy, and hits harder in every form for the rest of the fight. In hybrid form it fights the way it does beside the hunter.',
       },
     ],
   },
@@ -1171,46 +1174,26 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
   dune: {
     elementId: 'dune',
     name: 'Sand Mastery',
-    enhancedEmoji: '🔷',
-    enhancedColor: 0x9fe4dc,
+    enhancedEmoji: '🪽',
+    enhancedColor: 0xdfe8f6,
     requirements: [
-      {
-        key: 'ruinsClaimed',
-        label: 'Ruin Runner',
-        howTo: 'Complete Sandstone Ruins (E) — climb the short course and take the golden orb off the end of it',
-        target: 25,
-      },
-      {
-        key: 'pyramidsClaimed',
-        label: 'Tomb Raider',
-        howTo: 'Complete Cursed Pyramid (R) — reach the golden pyramid at the top of the long course and wake it up',
-        target: 10,
-      },
-      {
-        key: 'fullPowerShots',
-        label: 'Full Power',
-        howTo: 'Land Sand Striker (Click) hits at the top of the curve — in the air, off a platform you built, for the full 45',
-        target: 75,
-      },
-      {
-        key: 'trailWins',
-        label: 'Crowned',
-        howTo: 'Win a Final Trail (Q) — reach your crown before the other runner reaches theirs',
-        target: 5,
-      },
+      { key: 'duneGold', label: 'Treasure Hunter', howTo: 'Pick up gold from the platforms of an Adventure (E)', target: 300 },
+      { key: 'duneSold', label: 'Friend of the Djinn', howTo: 'Sell gold to the djinn with Sellout (R)', target: 250 },
+      { key: 'duneWares', label: 'Good Customer', howTo: 'Buy items with Smuggle (F)', target: 50 },
+      { key: 'duneAirShots', label: 'Full Power', howTo: 'Hit enemies with Sand Striker (Click) while you are in the air', target: 75 },
     ],
     enhancements: [
       {
-        id: 'unsatiable',
-        name: 'Unsatiable',
-        description: 'Passive: the flintlock reloads faster the longer you stay off the floor. Every landing on a platform or a deck without touching the ground in between is another link in the chain, and each link takes 6% off the reload — ten of them halve two seconds down to 800ms, or the golden orb\'s second down to 400ms. Falling to the floor breaks the chain, and so does standing on it for five seconds. The chain is the point: a Sand player who parkours between shots outguns one who stands still, permanently.',
+        id: 'soul-scarf',
+        name: 'Soul Scarf',
+        description: 'Passive: a better scarf, white and made of soul sand, with two tails. You can dash twice in the air before you have to touch down.',
       },
       {
-        id: 'tempered-temptation',
-        name: 'Tempered Temptation',
+        id: 'dune-gauntlet',
+        name: 'Gauntlet',
         bindable: true,
-        hudDescription: 'Turn to glass for 16s: every course on the board goes cruel, your flintlock bursts, and a fall kills you',
-        description: 'You temper. Your body goes to glass, and so does every course standing on the board — yours, theirs, all of it.\n\nA tempered course is a worse course. Flamethrowers open up across every gap between two pillars, burning for 13 a tick and cycling on and off on their own clock, so the only way past is to jump while they are down. Roughly half of the slabs become tempered glass that holds for two and a half seconds under your feet and then shatters out from under you — they come back four seconds later, and the grey starter block and the prize at the end never crumble. Every slab is a little narrower than it was.\n\nAnd while you are glass, a fall is not 20. It is the end of you.\n\nWhat you get for it: the flintlock fires a burst of three instead of one shot, each for half what the single would have hit for — five instead of three while the golden orb is on the barrel. And a Cursed Pyramid claimed while you are tempered leaves a mini idol behind, orbiting you with a 5-damage beam every 1.5 seconds, for the rest of the match.\n\nRe-cast to temper back down early. Casting Final Trail ends it too — that race clears the board, and it is not a course you built. 16 seconds, 34 second cooldown.',
+        hudDescription: 'Raise a hard temple course round the arena: finish it for 100 gold and phoenix wings',
+        description: 'Raise a sprawling course of dark temple sandstone that snakes around the sides of the arena for 50 seconds, with laser spinners, flames, crumbling blocks, wall jumps and leaps that take both of your dashes. Checkpoints lift you back up if you fall.\n\nReach the end and a god favours you: 100 gold, and phoenix wings for the rest of the match. With them you jump higher, gain 2.5 soul sand a second, land in a blast of fire (10 damage) and take up to 35% less damage the higher up you are.\n\n50 second cooldown after the course is gone. Once you have the wings you cannot cast it again.',
       },
     ],
   },
@@ -1220,43 +1203,23 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
     enhancedEmoji: '🗿',
     enhancedColor: 0xd8202a,
     requirements: [
-      {
-        key: 'soulsBound',
-        label: 'Soul Catcher',
-        howTo: 'Capture lost souls — every soul you bind with Bind (E) counts one',
-        target: 25,
-      },
-      {
-        key: 'revenantSeconds',
-        label: 'Hunted',
-        howTo: 'Survive with a revenant on you — every second at least one is stalking you counts, across any number of matches',
-        target: 120,
-      },
-      {
-        key: 'godSummons',
-        label: 'False God',
-        howTo: 'Summon the god with the Ritual (Q)',
-        target: 5,
-      },
-      {
-        key: 'cultistsMade',
-        label: 'Converts',
-        howTo: 'Bring revenants to faith as cultists (needs the F+ Trial by Faith upgrade)',
-        target: 5,
-      },
+      { key: 'soulsLinked', label: 'Kindred Spirits', howTo: 'Link to souls with Soul Link (E)', target: 60 },
+      { key: 'clawLaunches', label: 'Swinger', howTo: 'Launch yourself off a Chain Claw (R)', target: 40 },
+      { key: 'flogHits', label: 'Taskmaster', howTo: 'Hit enemies with Positional Bind (F)', target: 60 },
+      { key: 'finalDamage', label: 'Blood Debt', howTo: 'Send damage back to enemies through Final Bind (Q)', target: 400 },
     ],
     enhancements: [
       {
-        id: 'permanent-bond',
-        name: 'Permanent Bond',
-        description: 'Passive: whatever you lose of your curse, your enemy gains in its place. Every bit Siphon wears off you lands on them, for good — and while the Ritual lifts your curse completely, they carry the whole of it for exactly as long.',
+        id: 'unbroken-binds',
+        name: 'Unbroken Binds',
+        description: 'Passive: binds that cross or overlap are enhanced. They last twice as long, their effects are stronger, and enemies who walk through them take 7 damage every 0.4 seconds. Small bind idols appear around the arena: press E next to one to move every bind on you over to it. Binds on the same idol always count as overlapping.',
       },
       {
-        id: 'false-idol',
-        name: 'False Idol',
+        id: 'bind-offer',
+        name: 'Offer',
         bindable: true,
-        hudDescription: 'Plant an idol: stand in it for growing buffs, leave it and it burns you',
-        description: 'Plant an idol at your cursor with a ring of ground around it. Standing in the ring builds its favour over 8 seconds: up to 35% more damage, 20% more speed and 25% less damage taken while you stay in it. Leave it alone for more than 4 seconds and it loses patience — it zaps you with a laser every 1.2 seconds until you come back.\n\nBind (E) the idol while you have a soul on your chain to set the soul in the ring in your place: it keeps the favour growing and the idol calm while you are away, but the idol slowly drains it. 18 second cooldown; a new idol replaces the old one.',
+        hudDescription: 'Blast every corpse near you into faith',
+        description: 'Dead souls no longer disappear. Offer consumes every corpse near you in a blast that deals 10 damage plus 7 for each, and each one adds 10% to the faith bar at the top of the screen. The more faith you have, the more your curse fades. Past half it becomes a blessing. At full faith the ancient Bound God wakes for 18 seconds and attacks the enemy, then faith falls back to half. 5 second cooldown.',
       },
     ],
   },
@@ -1529,15 +1492,15 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
     enhancedColor: 0xff8a3c,
     requirements: [
       {
-        key: 'executions',
-        label: 'Ten Executions',
-        howTo: 'Take somebody apart with the Click⁺ execution — three angel bites open and their health under the threshold. Needs the Hell-Piercer upgrade',
-        target: 10,
+        key: 'evidence',
+        label: 'Building the Case',
+        howTo: 'Knock 40 pieces of evidence out of enemies. Hurt somebody enough and one drops, up to three on each body',
+        target: 40,
       },
       {
         key: 'guiltyVerdicts',
         label: 'Found Guilty',
-        howTo: 'Return a GUILTY or DAMNED verdict on Judgement Day. It takes 100 damage on the record for the first and 300 for the worst',
+        howTo: 'Convict somebody with Judge, Jury three times. Bring more evidence, and be badly hurt',
         target: 3,
       },
       {
@@ -1559,20 +1522,176 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       {
         id: 'combo-excelsius',
         name: 'Combo Excelsius',
-        description: 'Passive: a **style meter** across the top of the screen, and a letter above it.\n\nIt does not measure damage. Damage is worth nothing — hitting somebody is the job, not the art. What it pays for is **arrangement**: something you set up earlier being the reason something that just happened worked. Pushing a body into a wall of fire you laid two seconds ago is style. Shooting them is a Tuesday.\n\n**Six ranks — D, C, B, A, S and SS — 100 style each.** The bar fills, the letter climbs, the bar empties and starts again. It **bleeds the whole time**, and faster the higher you are: D loses 2 a second, SS loses 11. A rank is something you hold, not something you reach.\n\nEvery rank is worth three things at once — **faster Willpower regeneration, more movement speed, and shorter cooldowns**. At **S and above** it is worth a fourth, and it is not small: **Judgement Day stops weighing anybody**. No tally, no tier, no mercy — every verdict comes back DAMNED, and the words *I AM BEYOND JUSTICE* go across the screen while it lands.\n\nThere are **thirty-six** ways to earn style and they are all written out on the **Rules of Law** page of this element\'s info screen. Trial by Fire is a pillar raised inside a coliseum somebody is trapped in. Into the Blaze is a ripped-out wall pushing them into the fire. Compacted is riding that wall the whole way to the far side. Sheer Will is surviving on one health because Indomitable Will would not let you go. Last Word is a kill made under a tenth of your own health.\n\nNone of them are basic, and none of them are accidents.',
+        description: 'Passive: a **style meter** across the top of the screen, and a letter above it.\n\nIt does not measure damage. Damage is worth nothing — hitting somebody is the job, not the art. What it pays for is **arrangement**: something you set up earlier being the reason something that just happened worked. Pushing a body into a wall of fire you laid two seconds ago is style. Shooting them is a Tuesday.\n\n**Six ranks — D, C, B, A, S and SS — 100 style each.** The bar fills, the letter climbs, the bar empties and starts again. It **bleeds the whole time**, and faster the higher you are: D loses 2 a second, SS loses 11. A rank is something you hold, not something you reach.\n\nEvery rank is worth three things at once — **faster Willpower regeneration, more movement speed, and shorter cooldowns**. At **S and above** it is worth a fourth, and it is not small: **the jury never acquits**. One piece of evidence is enough, and the words *I AM BEYOND JUSTICE* go across the screen as court opens.\n\nThere are **thirty-five** ways to earn style and they are all written out on the **Rules of Law** page of this element\'s info screen. Trial by Fire is a pillar raised inside a coliseum somebody is trapped in. Into the Blaze is a ripped-out wall pushing them into the fire. Compacted is riding that wall the whole way to the far side. Sheer Will is surviving on one health because Indomitable Will would not let you go. Last Word is a kill made under a tenth of your own health.\n\nNone of them are basic, and none of them are accidents.',
       },
       {
-        id: 'vigilante-vengeance',
-        name: 'Vigilante Vengeance',
+        id: 'testament',
+        name: 'Testament',
         bindable: true,
-        hudDescription: 'On the ground: dash, impale, and kick them off the spear — into a wall, a pillar or a moving slab for far more. In the air: 200 spears down from the top of the screen, clustered at your cursor',
-        description: 'One ability with two entirely separate halves, because Justice has two entirely separate stances.\n\n**On the ground it is a dash.** You go forward, and if you catch somebody you **run them through** — the spear goes in, they come off the floor, and then you put a boot on them and **kick them off it**. They travel. 45 damage for the impalement and the kick together, and then wherever they land decides the rest:\n\n• **Into a wall** — 30 more and 2 seconds stunned against it.\n• **Into a Coliseum wall** — the same. Your own ring counts, and a ring is much easier to aim at than the edge of the map.\n• **Into a Pillar of Flame** — 30 more, and they are set alight on the way through.\n• **Into a wall you ripped out and are still driving across the arena** — 45 more, a 3-second stun, and they are carried the rest of the way by it. This is the good one.\n\nEvery one of those is a **combo the style meter knows the name of**.\n\n**In the air it is a barrage.** You go up, the sky goes dark, and **200 spears** come down. Each one is worth **2**, which is nothing on its own and 400 if every one of them lands — they will not, because they fall in a spread. The spread is **tightest at your cursor**, so where you point is where the weight of it goes.\n\nAnd it aims itself, a little: **spears near a body carrying an angel bite bend toward it**, and the more bites are open the harder they bend. One bite is a nudge. Three is a funnel.\n\n**28 second cooldown**, both halves.',
+        hudDescription: 'On the ground: 4s of blue aura, and every step gathers a spear that strikes when it ends. In the air: a dash on a wave of Willpower that carries enemies with it and shatters moving walls',
+        description: 'Two halves, one for each stance. Both cost Willpower.\n\n**On the ground: 30 Willpower for a blue aura.** It lasts 4 seconds, and while you have it **moving gathers small spears**: one for every 26 pixels, 48 at most. When the aura ends they all go for the nearest enemy, 2 damage each. The faster you move the more you gather, so Sheer Will and your own arena are worth having first. 15 second cooldown.\n\n**In the air: 25 Willpower for a dash.** A wave of blue currents goes in front of you. It deals 22 damage and carries everybody it meets where you are going. **Dash into a wall you have ripped out and it shatters**: anybody touching it takes 45 damage and is stunned for 1.2 seconds. 9 second cooldown.',
+      },
+    ],
+  },
+  magma: {
+    elementId: 'magma',
+    name: 'Magma Mastery',
+    enhancedEmoji: '🌋',
+    enhancedColor: 0xff3a14,
+    requirements: [
+      { key: 'rollShots', label: 'Sea Legs', howTo: 'Fire Blunderblast (Click) straight out of a dodge, so the recoil throws you', target: 75 },
+      { key: 'numbSwallowed', label: 'Feeling No Pain', howTo: 'Swallow damage while Numb from Nice Hot Drink (R)', target: 3000 },
+      { key: 'coresCracked', label: 'Core Meltdown', howTo: 'Crack an Unstable Core (F) so that it erupts on somebody', target: 40 },
+      { key: 'shipHits', label: 'Broadsides', howTo: 'Hit enemies with the cannons or the anchor of your ship (Q)', target: 60 },
+    ],
+    enhancements: [
+      {
+        id: 'magma-shell',
+        name: 'Magma Shell',
+        description: 'Passive: taking damage hardens your magma into black crust, and you take less damage while it lasts. You get 0.4% resistance for every point of damage you took in the last 4 seconds, up to 40% at 100 damage.',
+      },
+      {
+        id: 'magma-hand-cannon',
+        name: 'Hand Cannon',
+        bindable: true,
+        hudDescription: 'Hold to charge, let go to fire a cannonball that softens enemies and leaves slowing lava',
+        description: 'Hold C to charge a cannon in your arms, and let go to fire it. The ball deals damage around where it lands, makes everyone it hits take more damage for a while, and leaves a pool of magma that burns and slows. Everything about it grows with the charge, and the ball gets redder. A full charge takes 1.8 seconds: 90 damage, 30% more damage taken for 6 seconds, and a big pool that lasts 7 seconds. You cannot use your click while charging. 10 second cooldown.',
       },
     ],
   },
   // Sound's mastery was retired with the 2026-10-15 marching-band rework; a new one is owed.
   // Wood (id `gluttony`). The chef's Snacking / Chef's Friend and Harvest's Invasive Species /
-  // Corrupt Predation masteries were retired with their elements; Wood's is owed.
+  // Corrupt Predation masteries were retired with their elements.
+  gluttony: {
+    elementId: 'gluttony',
+    name: 'Wood Mastery',
+    enhancedEmoji: '🌳',
+    enhancedColor: 0xe0a21e,
+    requirements: [
+      { key: 'woodHealed', label: 'Green Thumb', howTo: 'Give health and Sap HP, to yourself or allies', target: 5000 },
+      { key: 'fullBrews', label: 'Slow Brew', howTo: 'Serve fully cooked brews with Oakbrew (E)', target: 60 },
+      { key: 'rootSwaps', label: 'Trading Places', howTo: 'Swap with allies through Escape Root (R)', target: 40 },
+      { key: 'woodRevives', label: 'Second Spring', howTo: 'Bring back fallen allies with ambrosia (F) or the sprite (Q)', target: 10 },
+    ],
+    enhancements: [
+      {
+        id: 'rings-of-age',
+        name: 'Rings of Age',
+        description: 'Passive: every 150 healing you do adds a growth ring to your bark, up to 10. Each ring gives you and your allies 10 more maximum health for the rest of the match, and you visibly age as they add up.',
+      },
+      {
+        id: 'wood-root-protect',
+        name: 'Root Protect',
+        bindable: true,
+        hudDescription: 'Hold up a long wall of roots. 100 health, kept between uses',
+        description: 'Hold C to hold up a long wall of roots in front of you. Shots stop in it, enemies cannot walk through it, and an area attack that touches it hurts the wall and nobody else on your side. It has 100 health, which does not come back between uses. There is no cooldown until it shatters: then it takes 12 seconds to grow back whole.',
+      },
+    ],
+  },
+  copper: {
+    elementId: 'copper',
+    name: 'Copper Mastery',
+    enhancedEmoji: '⚡',
+    enhancedColor: 0x3fb8e8,
+    requirements: [
+      { key: 'chainHits', label: 'Live Wire', howTo: 'Shock enemies with Chain (E)', target: 400 },
+      { key: 'ramHits', label: 'Battering Ram', howTo: 'Hit enemies with flying pylons', target: 80 },
+      { key: 'landings', label: 'Look Up', howTo: 'Drop pylons on enemies', target: 60 },
+      { key: 'overloads', label: 'Blown Fuse', howTo: 'Blow up pylons with System Overload (Q)', target: 60 },
+    ],
+    enhancements: [
+      {
+        id: 'pylon-attachment',
+        name: 'Pylon Attachment',
+        description: 'Passive: you wear a pylon on your head and count as one in all your attacks. Chain wires you in, Short Circuit and System Overload go off around you too, and a flying pylon that hits you is knocked on toward your cursor. Standing in your own lightning field (Q upgrade) makes your cooldowns run 75% faster and you 30% faster, but it hurts you.',
+      },
+      {
+        id: 'copper-spark',
+        name: 'Living Spark',
+        bindable: true,
+        hudDescription: 'A beam turns round your nearest pylon. Click to strike along it',
+        description: 'A blue beam starts turning around your nearest pylon. Click to send a lightning strike along it that damages enemies. If it hits another pylon, that pylon takes the beam. Every strike that lands makes it turn faster and hit harder. Go on until a strike hits nothing, or you wait 6 seconds. 14 second cooldown.',
+      },
+    ],
+  },
+  snow: {
+    elementId: 'snow',
+    name: 'Snow Mastery',
+    enhancedEmoji: '⛄',
+    enhancedColor: 0x27324a,
+    requirements: [
+      { key: 'ballHits', label: 'Snowball Fight', howTo: 'Hit enemies with Snowballs (Click)', target: 250 },
+      { key: 'coneHits', label: 'Shovel Duty', howTo: 'Hit enemies with wet snow (E)', target: 60 },
+      { key: 'blowHits', label: 'Right of Way', howTo: 'Chew enemies with the Snowblow auger (R)', target: 300 },
+      { key: 'bites', label: 'Cold Snap', howTo: 'Close the jaws of Frost\'s Bite (Q)', target: 15 },
+    ],
+    enhancements: [
+      {
+        id: 'black-blizzard',
+        name: 'Black Blizzard',
+        description: 'Passive: a black blizzard blows from one direction for the whole fight. Enemies in it get colder even while they run, and faster the longer they stay out. Anything solid on the field shelters whoever hides behind it, and they warm up there. A very cold enemy can turn into a snowman, frozen in place until they break out by spamming Space.',
+      },
+      {
+        id: 'snow-cocoa',
+        name: 'Cocoa Shock',
+        bindable: true,
+        hudDescription: 'Pour hot cocoa forward. The colder the enemy, the more it hurts',
+        description: 'Pour a cup of hot cocoa forward. It takes all the cold off every enemy it hits and damages them by how much it took, up to 59. It melts a snowman, too. 9 second cooldown.',
+      },
+    ],
+  },
+  obsidian: {
+    elementId: 'obsidian',
+    name: 'Obsidian Mastery',
+    enhancedEmoji: '🐦‍⬛',
+    enhancedColor: 0xff2a3a,
+    requirements: [
+      { key: 'shardsFed', label: 'Feeding Time', howTo: 'Shoot arrows to your eagle', target: 150 },
+      { key: 'swoopHits', label: 'Eyes in the Sky', howTo: 'Have your eagles swoop on marked enemies', target: 80 },
+      { key: 'moltHits', label: 'Shedding Season', howTo: 'Hit enemies with blades from Molt (R)', target: 400 },
+      { key: 'slashHits', label: 'Trading Places', howTo: 'Slice enemies with Become (F)', target: 50 },
+    ],
+    enhancements: [
+      {
+        id: 'crows-cry',
+        name: 'Crow\'s Cry',
+        description: 'Passive: you wear an obsidian crow mask with red eyes, and see a weak spot on every enemy. A shot that strikes it does 50% more damage. Molt throws the mask off for 20 seconds, launching 7 shards toward your cursor; until it grows back there are no weak spots.',
+      },
+      {
+        id: 'obsidian-brood',
+        name: 'Brood',
+        bindable: true,
+        hudDescription: 'Split your eagle into 3 birds that hunt where your arrows land',
+        description: 'Split every eagle into 3 small birds of prey for 12 seconds. They fly to wherever your arrow lands and attack enemies there for 3 seconds, so do not miss. Perch makes them attack marked enemies twice as fast, but they cannot mark anyone. Molt is much weaker, and Become swaps you with the flock. 22 second cooldown.',
+      },
+    ],
+  },
+  mute: {
+    elementId: 'mute',
+    name: 'Silence Mastery',
+    enhancedEmoji: '🤫',
+    enhancedColor: 0xe0141e,
+    requirements: [
+      { key: 'detonated', label: 'Loose Ends', howTo: 'Detonate effects on enemies with Deadly Focus (F)', target: 200 },
+      { key: 'silences', label: 'Not a Word', howTo: 'Silence enemies', target: 100 },
+      { key: 'markedStabs', label: 'X Marks the Spot', howTo: 'Knife enemies marked by a hollow point', target: 80 },
+      { key: 'execStabs', label: 'Black and White', howTo: 'Land stabs in a Muffle (Q) execution', target: 50 },
+    ],
+    enhancements: [
+      {
+        id: 'mute-oppression',
+        name: 'Oppression',
+        description: 'Passive: an enemy ability that is ready but not used slowly bleeds its colour. The whiter it gets, the less damage its next use deals (up to 40% less) and the longer it takes to come back (up to 60% longer). It takes 14 seconds to go fully white, and using it brings the colour back. Enemies with no abilities just get weaker, up to 25%.',
+      },
+      {
+        id: 'mute-hush',
+        name: 'Hush',
+        bindable: true,
+        hudDescription: 'Charge 3s to swap to the quiet weapons, or back',
+        description: 'Charge for 3 seconds to enter Quiet mode. You are slower and cannot use your other abilities, but you carry a submachine gun with 40 rounds that fires very fast, and up close you stab in a flurry. Right click throws a long range knife that wounds. Reloading takes 3.2 seconds. Press C again to leave, which also takes 3 seconds.',
+      },
+    ],
+  },
   // Marrow (test element, restored 2026-10-12). Its first mastery — there is no retired one under it.
   marrow: {
     elementId: 'marrow',
@@ -1616,7 +1735,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         name: 'Brainstem',
         bindable: true,
         hudDescription: 'Ride the cell nearest your cursor: WASD walks it, Click is its attack. You become an invincible bone flower until it dies',
-        description: 'Take over **the summon nearest your cursor** and fight as it. **WASD walks the cell, Click is its attack** — a macrophage bites and feeds, a neutrophil stabs, a killer T throws its lunge when it is ready, and a T-cell hands its buff to the nearest cell it can touch.\n\nWhile you are out, your body folds into a **bone flower**: rooted to the spot and **invincible**. The ride lasts **until the cell dies** (at most 12 seconds), or press SHIFT again to let go.\n\nNo cell on the board, no ride. **30 second cooldown**, counted from when the ride ends.',
+        description: 'Take over **the summon nearest your cursor** and fight as it. **WASD walks the cell, Click is its attack** — a macrophage bites and feeds, a neutrophil stabs, a killer T throws its lunge when it is ready, and a T-cell hands its buff to the nearest cell it can touch.\n\nWhile you are out, your body folds into a **bone flower**: rooted to the spot and **invincible**. The ride lasts **until the cell dies** (at most 12 seconds), or press C again to let go.\n\nNo cell on the board, no ride. **30 second cooldown**, counted from when the ride ends.',
       },
     ],
   },
@@ -1705,7 +1824,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         name: 'Music-box',
         bindable: true,
         hudDescription: 'Hold to wind a music box, release to throw it. Its lullaby makes anyone standing in it drowsy — up to 20s after a 5s wind',
-        description: 'Hold SHIFT to **wind up a music box** — the longer you wind it, the longer it plays. Let go to **throw it to your cursor**, where it opens and plays a lullaby: everyone standing in its reach grows **a little drowsy**, 4 every second.\n\nFive seconds of winding is the most it takes — **20 seconds of music** — and at five seconds it throws itself. **12 second cooldown.**',
+        description: 'Hold C to **wind up a music box** — the longer you wind it, the longer it plays. Let go to **throw it to your cursor**, where it opens and plays a lullaby: everyone standing in its reach grows **a little drowsy**, 4 every second.\n\nFive seconds of winding is the most it takes — **20 seconds of music** — and at five seconds it throws itself. **12 second cooldown.**',
       },
     ],
   },
@@ -1766,7 +1885,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       {
         key: 'shardsSpent',
         label: 'Echoes',
-        howTo: 'Spend 25 Echo Shards, on any of their second acts',
+        howTo: 'Spend 25 Echo Shards',
         target: 25,
       },
       {
@@ -1778,13 +1897,13 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       {
         key: 'parries',
         label: 'Turned Aside',
-        howTo: 'Parry 25 hits with Parry (R)',
+        howTo: 'Block 25 hits with Excalibur (E)',
         target: 25,
       },
       {
         key: 'excaliburSlashes',
         label: 'Excalibur',
-        howTo: 'Slash enemies with Excalibur 25 times — Truth Breaker (E), its dash and the riposte all count',
+        howTo: 'Land 25 cuts of Excalibur\'s flurry (E)',
         target: 25,
       },
     ],
@@ -1804,7 +1923,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
     ],
   },
   // Gold. The element id is `fortune` (it replaced the shopkeeper of that name); the shopkeeper's
-  // Battle Pass / Drive by Flex mastery was retired with it on 2026-10-15, and its stat keys
+  // Battle Pass / Drive by Flex mastery was retired with it on 2026-10-15 (this one's Battle Pass is new), and its stat keys
   // (`coinsEarned` and friends) are deliberately not reused.
   fortune: {
     elementId: 'fortune',
@@ -1839,9 +1958,9 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
     ],
     enhancements: [
       {
-        id: 'gilded-augment',
-        name: 'Gilded Augment',
-        description: 'Passive: the purse pays for your life. Drop below **30% HP** and the alchemist starts **spending gold on gold health**, automatically — **16 a second** — and moves **30% faster** while it works, until your health and gold health together are back to 55%.\n\n**Gold health** is spent before your own, and every 10 of it an enemy cuts away **pays you 1 gold back**.\n\nIt starts cheap (about **2 gold a second**) and gets **dearer the longer it runs**: the price climbs every second it has to keep you standing. Run out of gold and it stops.',
+        id: 'battle-pass',
+        name: 'Battle Pass',
+        description: 'Passive: an **endless Battle Pass** appears under your tycoon, paid for with gold. Click the first card to buy **the next tier** — there is no skipping, and each one costs **a little more** than the last (8 gold, then 11, then 13...).\n\nThe first **30 tiers** hold **stat boosts**, **gold health**, a fourth **Rebirth**, and machines nothing else can build: the **Golden Goose**, the **Lucky Cat**, a **Tesla Coil**, a **Refinery Cannon** that fires on your enemy, a **portal** that sends ore round twice, falling **meteors**...\n\nAfter that come **seasons of 10 tiers, forever**: bigger stats, better machines, and one more Rebirth each. Everything you buy **lasts the match and survives Rebirth**.',
       },
       {
         id: 'no-pain-no-gain',
@@ -2051,7 +2170,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
   // Quantum's mastery is unlike every other: its three enhancements are not a passive and a
   // bindable of Quantum's own but three *permissions* on the customization page — see
   // `QuantumLoadout.ts`. None of them is bindable, so Quantum
-  // has no SHIFT ability of its own: its sixth slot puts another element's there.
+  // has no C ability of its own: its sixth slot puts another element's there.
   quantum: {
     elementId: 'quantum',
     name: 'Quantum Mastery',
@@ -2093,7 +2212,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       {
         id: 'sixth-slot',
         name: 'Sixth Slot',
-        description: 'A sixth slot, on SHIFT, carrying any mastery ability from any entangled element whose mastery you have completed. Pressing SHIFT makes you that element for the cast, exactly as the five slots do; the ability keeps its own cooldown.',
+        description: 'A sixth slot, on C, carrying any mastery ability from any entangled element whose mastery you have completed. Pressing C makes you that element for the cast, exactly as the five slots do; the ability keeps its own cooldown.',
       },
       {
         id: 'alternate-collapse',
@@ -2179,4 +2298,12 @@ export function isMasteryComplete(elementId: string): boolean {
   const def = MASTERY_DEFS[elementId];
   if (!def) return false;
   return def.requirements.every((r) => PlayerData.getMasteryStat(elementId, r.key) >= r.target);
+}
+
+/** Elements whose old saves may carry a retired mastery's switch, left on: the new one has to be finished as well. */
+const REDONE = new Set(['fortune', 'gluttony', 'psychic', 'magnet', 'radiation', 'passion', 'sound', 'dream', 'gravity']);
+
+/** Whether the player's own mastery of an element really counts in a fight. The switch alone is not enough for a redone one. */
+export function isMasteryLive(elementId: string): boolean {
+  return PlayerData.isMasteryEnabled(elementId) && (!REDONE.has(elementId) || isMasteryComplete(elementId));
 }

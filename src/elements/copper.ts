@@ -14,7 +14,7 @@ const kit = (ctx: CastContext): CopperKit => ctx.kit<CopperKit>('copper');
 const pylon: Ability = {
   id: 'copper-pylon',
   name: 'Place Pylon',
-  description: 'Place a copper pylon at your mouse. Pylons have health and stop enemy shots, and when one is destroyed it bursts in an electric explosion. There is no limit to how many you can have.',
+  description: 'Place a copper pylon at your mouse. It hurts enemies it lands on. Pylons have health and stop enemy shots, and when one is destroyed it bursts in an electric explosion. You can have 6 at once; placing another takes down your oldest.',
   displayKey: 'Click',
   cooldown: 700,
   cast(ctx: CastContext) { kit(ctx).doPylon(ownerOf(ctx), ctx.targetX, ctx.targetY); },
@@ -23,7 +23,7 @@ const pylon: Ability = {
 const chain: Ability = {
   id: 'copper-chain',
   name: 'Chain',
-  description: 'For 2 seconds electricity arcs between all of your pylons, chaining every one of them together. Enemies caught in a link take heavy constant damage and are slowed heavily.',
+  description: 'For 3 seconds electricity arcs between all of your pylons, chaining every one of them together. Enemies caught in a link take heavy constant damage and are slowed heavily.',
   displayKey: 'E',
   cooldown: 9000,
   cast(ctx: CastContext) { kit(ctx).doChain(ownerOf(ctx)); },

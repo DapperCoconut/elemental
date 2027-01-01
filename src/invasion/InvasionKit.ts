@@ -70,8 +70,8 @@ export interface InvasionArenaApi {
   silenceStalkerHunt(): boolean;
   /** Silence: a husk shot landed here — kills a player stalker in radius. Returns true if it did. */
   tryHitSilenceStalker(x: number, y: number, radius: number): boolean;
-  /** Illusion Guise: who a husk sees in its room — the player swapped for their clone. */
-  huskTargetsView?(list: Fighter[]): Fighter[];
+  /** Who this husk sees in its room — a Guise clone for the player, or another husk in Total Despair. */
+  huskTargetsView?(list: Fighter[], husk: Husk): Fighter[];
   /** Illusion Guise: a husk bite that landed on the clone. True when the clone banked it. */
   absorbDecoyHit?(target: Fighter, amount: number): boolean;
   /** Illusion Guise: a husk shot crossing the clone. True when it stopped there. */
@@ -1020,7 +1020,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     for (const husk of alive) {
       husk.huntInvisibleTargets = stalkerHunt && husk.roomIndex === currentRoom;
       const seen = this.targetsInRoom(husk.roomIndex);
-      husk.update(this.arena.huskTargetsView?.(seen) ?? seen, time, delta);
+      husk.update(this.arena.huskTargetsView?.(seen, husk) ?? seen, time, delta);
     }
 
     this.effects?.update(time, delta);
@@ -1057,7 +1057,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
       for (const h of alive) {
         h.huntInvisibleTargets = hunt;
         const seen = this.targetsInRoomInternal(h.roomIndex);
-        h.update(this.arena.huskTargetsView?.(seen) ?? seen, time, delta);
+        h.update(this.arena.huskTargetsView?.(seen, h) ?? seen, time, delta);
       }
       this.effects?.update(time, delta);
       this.updateShots(time, delta);
@@ -1367,7 +1367,8 @@ export class InvasionKit implements HuskWorld, EffectWorld {
 
   /** Route husk-sourced damage to whichever fighter ate it (ally hits go over the wire). */
   private damageTargetInternal(target: Fighter, amount: number): void {
-    if (amount <= 0) return;
+    // A husk in Emotion's Total Despair bites at its own; what that costs is EmotionKit's to say.
+    if (amount <= 0 || target instanceof Husk) return;
     // The All-Element (and, in the city, anything else the director owns) is local and takes it whole.
     if (this.journey?.owns(target)) { this.journey.damage(target, amount); return; }
     if (this.city?.owns(target)) { this.city.damage(target, amount); return; }

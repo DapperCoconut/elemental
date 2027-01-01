@@ -1,6 +1,6 @@
 // Headless check of the Hub in the real game. Parts are independent: run them as separate processes.
 // Restart the dev server after editing src/hub: a hot-reloaded module is a second copy, and this script would hold the wrong one.
-//   URL=http://localhost:5173 CHROME=... LD_LIBRARY_PATH=... node .verify-hub.mjs <title|look|panels|market|sell|trade|goods|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|online|bids|exits|pause> [screenshot-dir] [element,element,… | 0/6 for a sixth of the roster]
+//   URL=http://localhost:5173 CHROME=... LD_LIBRARY_PATH=... node .verify-hub.mjs <title|look|nexus|panels|market|sell|trade|goods|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|online|bids|exits|pause> [screenshot-dir] [element,element,… | 0/6 for a sixth of the roster]
 import puppeteer from './node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js';
 const [PART = 'look', SHOTS = null, ELS = 'fire'] = process.argv.slice(2);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'], defaultViewport: { width: 1200, height: 800 } });
@@ -13,7 +13,7 @@ async function client(name, el = 'fire', shards = 50000, charms = {}) {
   page.on('pageerror', (e) => err(`${name}: ${e.message}\n${(e.stack || '').split('\n').slice(1, 6).join('\n')}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load|WebSocket|ERR_/.test(m.text())) err(`${name}: ${m.text()}`); });
   // Only the parts about other players may reach the broker: clients of two parts run side by side would meet in one room.
-  if (PART !== 'online' && PART !== 'exits' && PART !== 'bids') await page.evaluateOnNewDocument(() => { const f = window.fetch.bind(window); window.fetch = (u, ...a) => (String(u?.url ?? u).includes('peerjs.com') ? Promise.reject(new Error('offline')) : f(u, ...a)); });
+  if (PART !== 'online' && PART !== 'nexus' && PART !== 'exits' && PART !== 'bids') await page.evaluateOnNewDocument(() => { const f = window.fetch.bind(window); window.fetch = (u, ...a) => (String(u?.url ?? u).includes('peerjs.com') ? Promise.reject(new Error('offline')) : f(u, ...a)); });
   await page.goto(process.env.URL ?? 'http://localhost:5173', { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => window.game && window.game.loop.frame > 5, { timeout: 60000 });
   const ev = (f, ...a) => page.evaluate(f, ...a);
@@ -41,7 +41,7 @@ async function client(name, el = 'fire', shards = 50000, charms = {}) {
 if (PART === 'title') { const c = await client('Tester'); await c.go('TitleScene', {}); await c.settle(14); await c.shot('title'); check('title', true); }
 if (PART === 'look') {
   const c = await client('Tester'); await c.hub();
-  const only = process.env.ONLY?.split(','); const spots = { market: [1050, 770], stalls: [700, 520], cave: [1050, 1225], shrine: [262, 474], gate: [1720, 650], pitch: [2170, 740], exit: [330, 660], pond: [500, 1130], auction: [1490, 1252] };
+  const only = process.env.ONLY?.split(','); const spots = { nexus: [1862, 1030], market: [1050, 770], stalls: [700, 520], cave: [1050, 1225], shrine: [262, 474], gate: [1720, 650], pitch: [2170, 740], exit: [330, 660], pond: [500, 1130], auction: [1490, 1252] };
   for (const [n, [x, y]] of Object.entries(spots)) { if (only && !only.includes(n)) continue; where = n; await c.at(x, y); console.log(n, await c.ev(() => [H.me.x, H.me.y, Math.round(H.cameras.main.scrollX), Math.round(H.cameras.main.scrollY), H.going, H.sys.isActive()])); await c.shot(`look-${n}`); }
   check('look', true, await c.ev(() => ({ status: Hub.status, actors: [...H.actors.keys()], stalls: [...H.stalls.keys()] })));
 }
@@ -363,6 +363,16 @@ if (PART === 'bids') {
   const purses = async () => [await a.ev(() => PD.getShards()), await b.ev(() => PD.getShards())], keeper = (await a.ev(() => Hub.isHost)) ? a : b;
   const sell = async (from, to, price, p) => { await keeper.ev(() => { Hub.lot = null; Hub.lotAt = 1e15; Hub.lotChanged(); }); await both(300); await from.ev((p) => AU.putUp(CH[3].id, p), price); await both(700); await keeper.ev(() => { Hub.lot.nx = 1e15; }); const seen = await to.ev(() => Hub.lot?.it.price); await to.ev((p) => AU.bid(p), p); await both(700); const ahead = await from.ev(() => Hub.lot?.bn); await keeper.ev(() => { Hub.lot.ends = Hub.now + 100; }); await both(3500); return [seen, ahead, await from.ev(() => CS.ownsCharm(CH[3].id)), await to.ev(() => CS.charmState(CH[3].id))]; };
   if (ok) { const m0 = await purses(), r1 = await sell(a, b, 300, 420), m1 = await purses(); check('one way', r1[0] === 300 && r1[1] === 'Ben' && !r1[2] && r1[3]?.xp === 5 && r1[3].asc === 1 && m1[0] - m0[0] === 420 && m0[1] - m1[1] === 420, [r1, m0, m1]); const r2 = await sell(b, a, 200, 250), m2 = await purses(); check('and the other', r2[1] === 'Ada' && !r2[2] && !!r2[3] && m2[1] - m1[1] === 250 && m1[0] - m2[0] === 250, [r2, m2]); }
+}
+if (PART === 'nexus') {
+  // Ada posts, Ben hears of it over the real line, Ada leaves, and Ben still has it.
+  const a = await client('Ada', 'water'), b = await client('Ben', 'fire'), both = (ms) => Promise.all([a.live(ms), b.live(ms)]);
+  for (const c of [a, b]) await c.ev(async () => { window.NX = (await import('/src/hub/Nexus.ts')).Nexus; window.LM = (await import('/src/highlab/Makers.ts')).MADE; });
+  await a.hub(); await a.live(6000); await b.hub(); let ok = false; for (let i = 0; i < 12 && !ok; i++) { await both(1200); ok = (await a.ev(() => Hub.others.size)) > 0 && (await b.ev(() => Hub.others.size)) > 0; }
+  check('they meet', ok, [await a.ev(() => Hub.status), await b.ev(() => Hub.status)]);
+  const why = await a.ev(() => { const c = JSON.parse(JSON.stringify(LM[2])); c.by = ''; c.n = 'Adas Own'; return NX.post(c); }); await both(5000);
+  check('a post reaches the other machine', why === null && await b.ev(() => NX.all().some((p) => p.c.n === 'Adas Own' && p.c.by === 'Ada')), why);
+  await a.ev(() => window.game.scene.getScene('HubScene').leave()); await b.live(1500); check('and outlives its maker leaving', await b.ev(() => NX.all().some((p) => p.c.n === 'Adas Own')));
 }
 if (PART === 'online') {
   const a = await client('Ada', 'water', 1000), b = await client('Ben', 'fire', 5000);

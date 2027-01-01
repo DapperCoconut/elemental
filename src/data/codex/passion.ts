@@ -236,7 +236,7 @@ const passion: ElementCodex = {
         + 'more the more devout they are. A player never looks away, but once past half they feel '
         + 'the pull too — their aim bends toward the Ark, and a small gold ring shows where it has '
         + 'actually gone. 18s cooldown.',
-      cast: 'SHIFT. Placed toward the cursor.',
+      cast: 'C. Placed toward the cursor.',
       effects: [
         { tag: 'summon', label: 'The Ark', detail: 'One at a time; 12 seconds. Its own sight-lines show who is looking.' },
         { tag: 'resource', label: 'Stare', detail: '5 faith a second to anyone looking within about 18° of it.' },

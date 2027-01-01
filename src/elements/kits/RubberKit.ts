@@ -195,7 +195,7 @@ export interface RubberArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
   hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
@@ -751,7 +751,7 @@ export class RubberKit {
     // ── E / R / F / Q abilities ───────────────────────────────────────────────
     const { eKey, rKey, fKey, qKey } = this.arena;
 
-    if (nhilego && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey) && !blocked && time >= player.disarmedUntil) {
+    if (nhilego && Phaser.Input.Keyboard.JustDown(this.arena.masteryKey) && !blocked && time >= player.disarmedUntil) {
       this.tryCastNhilego(time);
     }
 

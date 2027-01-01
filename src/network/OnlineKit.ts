@@ -217,7 +217,8 @@ export class OnlineKit {
     }
     npc.startCooldown(cast.id);
     try {
-      ability.cast(this.api.buildNpcContext(cast.tx, cast.ty));
+      const ctx = this.api.buildNpcContext(cast.tx, cast.ty);
+      if (!npc.mirrorCast?.(ability, ctx)) ability.cast(ctx);
     } catch (e) {
       console.error(`Online: failed to replay remote cast ${cast.id}`, e);
     }
@@ -309,6 +310,8 @@ export class OnlineKit {
         * p.plasmaIncomingMult
         // Fear's armour at a distance.
         * p.fearIncomingMult
+        // Magma Shell, likewise self-granted.
+        * p.magmaIncomingMult
         // Fate's clovers, dice and Buff card, whichever of the two of us put them there.
         * p.fateIncomingMult
         * p.atomArmorMult * 1000) / 1000,

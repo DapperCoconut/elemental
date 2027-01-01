@@ -132,7 +132,7 @@ const sugar: ElementCodex = {
       basics:
         'Kick out a wave of red energy that passes through everyone it hits and leaves a charge in them. After 8 seconds it '
         + 'goes off, and every point of damage they took in between makes it bigger.',
-      cast: 'SHIFT. 14s cooldown.',
+      cast: 'C. 14s cooldown.',
       effects: [
         { tag: 'damage', label: 'Wave', detail: '6 damage, 360px reach, widening as it goes.' },
         { tag: 'damage', label: 'Detonation', detail: '14 plus 40% of the damage they took, up to 90. Others within 74px take half.' },

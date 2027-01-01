@@ -25,7 +25,7 @@ export const MATH_ID = {
   q: 'math-42',
 } as const;
 
-/** The mastery ability, on SHIFT. */
+/** The mastery ability, on C. */
 export const BY_PARTS_ID = 'math-by-parts';
 
 // ── Tuning ───────────────────────────────────────────────────────────────────
@@ -303,7 +303,7 @@ export interface MathArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   /** The player's live element as this kit sees it (Quantum reports a carried Math as itself). */
   get elementId(): string;
   get npcElementId(): string;
@@ -318,7 +318,7 @@ export interface MathArenaApi {
   hasFocus(owner: Owner, focusId: string): boolean;
   hasUpgrade(owner: Owner, slot: string): boolean;
   masteryOn(owner: Owner): boolean;
-  /** The mastery ability on SHIFT, or null. */
+  /** The mastery ability on C, or null. */
   masteryBind(owner: Owner): string | null;
   addMasteryStat(key: string, amount: number): void;
   mathColor(owner: Owner, base: number): number;
@@ -348,7 +348,7 @@ export interface MathArenaApi {
  *   on: typed answers, Enter to submit, seven seconds each. Every failure hurts more than the last.
  *   Q+ (Extra Credit): the scholar's slate shows the same problem, and answering first fails them.
  * - Mastery: **Expected Value**, every fifth hit crits (a Rate of Pain or a Derivitize is one hit, and all
- *   of it crits); **Integration by parts** (SHIFT), a slab of the graph integrated on its own.
+ *   of it crits); **Integration by parts** (C), a slab of the graph integrated on its own.
  *
  * Each side has its own graph. Online the owner's sim decides every hit; pillar counts, the cursor
  * they circle, the speed bar, the slab, shoves, a problem answered first, the exam's seed and each of the victim's answers travel as `math-*`
@@ -689,7 +689,7 @@ export class MathKit {
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey) && !this.rateActive('player')) p.castAbility(MATH_ID.r, ctx());
     if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility(MATH_ID.f, ctx());
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey) && !this.exams.player) p.castAbility(MATH_ID.q, ctx());
-    if (Phaser.Input.Keyboard.JustDown(this.api.shiftKey) && this.partsReady('player')) this.doParts('player', mouseX);
+    if (Phaser.Input.Keyboard.JustDown(this.api.masteryKey) && this.partsReady('player')) this.doParts('player', mouseX);
   }
 
   /**
@@ -968,7 +968,7 @@ export class MathKit {
     this.tangents = this.tangents.filter((l) => l.gone < TANGENT_RANGE);
   }
 
-  // ── Mastery: Integration by parts (SHIFT) ──────────────────────────────────
+  // ── Mastery: Integration by parts (C) ──────────────────────────────────
 
   private partsReady(owner: Owner): boolean {
     const f = this.fighter(owner);
@@ -1025,7 +1025,7 @@ export class MathKit {
     }
   }
 
-  /** SHIFT's card. */
+  /** C's card. */
   getPartsRatio(): number {
     return Phaser.Math.Clamp(1 - (this.sides.player.partsReadyAt - this.now) / PARTS_CD, 0, 1);
   }

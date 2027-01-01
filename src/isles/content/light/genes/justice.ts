@@ -6,9 +6,9 @@ import { PRICE } from './prices';
  * Magistracy — Justice's gene tree.
  *
  * Justice fights in two stances on one bar. On the ground: Spear Thrust, the Coliseum ring,
- * Sheer Will (burning Willpower for speed and a grudge), take to the air, and Judgement Day —
- * the foe weighed on the scales by the raw damage they have done you. In the air: Spear of
- * Heaven, the Bind chain that rips a wall out, Pillar of Flame, Descend, and Seraphim's Gaze. So
+ * Sheer Will (burning Willpower for speed and a grudge), take to the air, and Judge, Jury —
+ * the foe tried on the evidence shaken out of them. In the air: Spear of
+ * Heaven, the Bind chain that rips a wall out, Pillar of Flame, Descend, and Executioner. So
  * every key means two abilities, and every node below names both. The tree has three benches:
  * **Spear** (the ring and the sentence — the verdict that hurts), **Wings** (stance swaps and the
  * chain — the court in motion) and **Scales** (robes, oaths and sanctuary — the law that holds).
@@ -16,7 +16,7 @@ import { PRICE } from './prices';
  * No node keys off Click (the F+ axe re-fires every 100ms on a held button) or R (Sheer Will
  * re-presses every 1.2s, and its release and a dry "No willpower" press both stamp a cast). E is
  * paid on the Coliseum or the chain's throw; ripping the wall out is a free recast and pays
- * nothing. Damage reduction here pardons nobody: Judgement Day reads the tally before mitigation.
+ * nothing.
  */
 export const JUSTICE_GENE_TREE: GeneTree = {
   element: 'justice',
@@ -61,10 +61,10 @@ export const JUSTICE_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 1 ────────────────────────────────────────────────────────
-    /** Sentencing: in chains or in a trance, the condemned takes everything that is coming. */
+    /** Sentencing: in chains or before the red angel, the condemned takes everything that is coming. */
     gene({
       id: 'gene-justice-sentencing', name: 'Sentencing', tier: 1, col: 0, needs: ['gene-justice-contempt'],
-      text: "Judgement Day or Seraphim's Gaze casts make the foe take +5% damage for 8s",
+      text: "Judge, Jury or Executioner casts make the foe take +5% damage for 8s",
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('q', (lv) => ({ damageMult: gain(0.05)(lv), ms: 8000 })),
       mastery: {
@@ -140,7 +140,7 @@ export const JUSTICE_GENE_TREE: GeneTree = {
     /** Swift Justice: the scales are ready for the next trial sooner. */
     gene({
       id: 'gene-justice-swift-justice', name: 'Swift Justice', tier: 3, col: 0, needs: ['gene-justice-weight-of-law'],
-      text: "−5% Judgement Day / Seraphim's Gaze (ultimate) cooldown",
+      text: "−5% Judge, Jury / Executioner (ultimate) cooldown",
       maxLevel: 3, cost: PRICE.t3,
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {

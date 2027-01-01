@@ -579,14 +579,14 @@ const hunt: ElementCodex = {
     },
     beastling: {
       basics:
-        'A mastered hunter always has a beastling at heel. SHIFT sends it 420px forward at 760 px/s: the '
+        'A mastered hunter always has a beastling at heel. C sends it 420px forward at 760 px/s: the '
         + 'first enemy it meets is mauled four times for 6, or 11 a time with one of your bolts in them. A '
         + 'grenade of yours within 130px of its path comes first: it carries it back to you, and you '
         + 'hold it, red, until you throw it with R for nothing: 70 damage over a 195px blast. In beast '
-        + 'form it rides you. Entering the form gives 25 shield, Slash deals 4 more, and holding SHIFT '
+        + 'form it rides you. Entering the form gives 25 shield, Slash deals 4 more, and holding C '
         + 'throws it out to latch on and scratch for 4 every 0.26s, up to 1.8s, until you let go and leap '
         + 'to it. Blood Scent makes everything it does hit for 1.5× for the rest of the match. 8s cooldown.',
-      cast: 'SHIFT in every form. Tap as the hunter or hybrid; hold as the beast.',
+      cast: 'C in every form. Tap as the hunter or hybrid; hold as the beast.',
       effects: [
         { tag: 'summon', label: 'Always there', detail: 'It trots 46px behind you from the first bell. It has no health and cannot be shot.' },
         { tag: 'damage', label: 'Maul', detail: 'Four strikes of 6, one every 0.24s, on the first enemy it catches and anything within 42px of it.' },
@@ -595,7 +595,7 @@ const hunt: ElementCodex = {
         { tag: 'damage', label: 'Red grenade', detail: '70 damage instead of 35 and a 195px blast instead of 130. Cooked too long, the 70 is yours.' },
         { tag: 'shield', label: 'It climbs on', detail: '25 shield each time you become the beast with it at your side.' },
         { tag: 'damage', label: 'Riding', detail: '+4 damage on every Slash that lands.' },
-        { tag: 'control', label: 'Latch', detail: 'Hold SHIFT as the beast: it dashes out, hangs on and scratches for up to 1.8s while you move at 45% speed and cast nothing. Let go, or let it miss, and you leap to where it is.' },
+        { tag: 'control', label: 'Latch', detail: 'Hold C as the beast: it dashes out, hangs on and scratches for up to 1.8s while you move at 45% speed and cast nothing. Let go, or let it miss, and you leap to where it is.' },
         { tag: 'buff', label: 'Blooded', detail: 'Once Blood Scent takes hold (or the Blood Moon rises) it is red, bigger and shaggy, and its maul, latch and riding claws deal 1.5× for the rest of the match.' },
         { tag: 'utility', label: 'Availability', detail: '8s cooldown, from the moment it is sent.' },
       ],

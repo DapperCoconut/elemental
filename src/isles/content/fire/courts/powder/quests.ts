@@ -14,22 +14,16 @@ export const POWDER_QUESTS: QuestDef[] = [
     offer: [
       'Prince Fuse wants forty kegs by week\'s end. Dry, mind — he tests every one with a match.',
       'I make honest kegs. What goes in them is the King\'s business. But a keg can leak, can\'t it?',
-      'There are oilcloth rags soaking in the gutters down the alley. Bring me five. Quietly, now.',
+      'Saltpetre out of the Lode comes up damp. Dig me four lumps, and don\'t you dare let them dry. Quietly, now.',
     ],
-    accept: ['Good. Don\'t let the Quartermaster see you carrying wet rags. He counts everything, even sins.'],
+    accept: ['Good. Don\'t let the Quartermaster see you carrying wet saltpetre. He counts everything, even sins.'],
     stages: [
-      {
-        objective: {
-          kind: 'collect', area: 'powder', label: 'Soaked rag', emoji: '🧽', color: 0x6a8a9a,
-          spots: [{ x: 330, y: 1300 }, { x: 470, y: 1250 }, { x: 560, y: 1340 }, { x: 740, y: 1240 }, { x: 820, y: 1330 }],
-        },
-        hint: 'Collect 5 soaked oilcloth rags in Keg Alley',
-      },
+      { objective: { kind: 'trade', what: 'ore:saltpetre', count: 4 }, hint: 'Dig up 4 lumps of Saltpetre in the Lode, down the shaft in the south-east' },
       {
         objective: {
           kind: 'talk', npc: 'powder-dobbin',
           lines: [
-            'Rags? Wet ones? I\'ve seen nothing. I count kegs, not rags.',
+            'Saltpetre? Wet? I\'ve seen nothing. I count kegs, not puddles.',
             '…Tell Mother Wadding the damp corner of my store is the one by the north wall. A weather report.',
             'Only — Proof-Master Cindry\'s just gone round that wall with his match. If he finds the damp, we all hang.',
           ],
@@ -50,7 +44,7 @@ export const POWDER_QUESTS: QuestDef[] = [
             at: { x: 990, y: 500 },
             look: { body: 0xd8a070, accent: 0x8a2a1a, hat: 'tophat', traits: ['glasses', 'lantern'], size: 1.05 },
             challenge: [
-              'Wet rags on your boots, and the north wall weeping. Somebody\'s been watering the King\'s powder.',
+              'Damp salt on your boots, and the north wall weeping. Somebody\'s been watering the King\'s powder.',
               'Every keg gets the match, stranger. You\'ll do for a start. Hold still and see if you catch.',
             ],
             beaten: ['Out. My match is out. …The north wall can keep its weather. I never came round here.'],
@@ -260,5 +254,43 @@ export const POWDER_QUESTS: QuestDef[] = [
       'I\'m going home. Mum\'s going to box my ears, and I\'m going to let her. Thank you.',
     ],
     reward: { orbs: 5, coins: 50 },
+  },
+  {
+    id: 'powder-big-bang', area: 'powder', name: 'One Big Bang', giver: 'powder-hobb',
+    offer: [
+      'I carry kegs all day and I\'ve never once been let to light one. Not ONE.',
+      'You can go down the Lode, though! Nobody\'s watching down there! You could blow up ANYTHING!',
+      'Put a keg where there\'s loads of ore and tell me what it sounded like. And there\'s a man living down there. He bit me.',
+    ],
+    accept: [
+      'The black stripes in the wall go off too! Put it by the black stripes! And then RUN!',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'blast4', count: 1 }, hint: 'Break 4 lumps of ore with one keg in the Lode' },
+      { objective: { kind: 'trade', what: 'guard:powder:3', count: 1 }, hint: 'Beat the man who lives on the third floor of the Lode' },
+      {
+        objective: {
+          kind: 'duel', area: 'powder',
+          foe: {
+            id: 'powder-big-bang-duel', court: 'powder', name: 'Strike Anywhere', foeName: 'Matchwright Scritch',
+            foeElement: 'friction', difficulty: 2, gimmick: '',
+            at: { x: 1360, y: 1000 },
+            look: { body: 0xe0c090, accent: 0x9a1a1a, hat: 'beanie', traits: ['satchel', 'glasses'], size: 0.95 },
+            challenge: [
+              'Heard a bang. Lovely bang. Not one of mine, and every bang in this fort is one of mine.',
+              'Who sold you the match? Never mind. I\'ll take it out of your eyebrows.',
+            ],
+            beaten: ['Struck out. That\'s a match joke. Nobody ever laughs.'],
+            coins: 40,
+          },
+        },
+        hint: 'Stop Matchwright Scritch on the parade road',
+      },
+    ],
+    complete: [
+      'FOUR? In ONE? What did it sound like? Do it with your mouth. Do it AGAIN.',
+      'I found this down a cannon. I wasn\'t supposed to be down the cannon.',
+    ],
+    reward: { orbs: 4, coins: 40, potions: ['blast:l'] },
   },
 ];

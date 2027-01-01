@@ -56,10 +56,11 @@ export const jovialityToFriction: FocusSet = {
       showcase: 'leather-whip',
       gains: [
         'The Leather Whip reaches 230 instead of 175',
-        'A crack deals 36 instead of 26',
+        'A crack deals 26 instead of 18',
+        'With Knotting, the whip carries seven knots instead of five',
       ],
       costs: [
-        'A lash that is not a crack deals 6 instead of 12',
+        'A lash that is not a crack deals 4 instead of 8',
         'Barrel Whip fires four rounds instead of six',
       ],
       stats: {},
@@ -69,12 +70,13 @@ export const jovialityToFriction: FocusSet = {
       description: 'Six was never going to be enough.',
       showcase: 'leather-barrel',
       gains: [
-        'The quick reload comes up every time, brand or no brand',
+        'The quick reload comes up every time, brand or no brand, for the Iron Horse rifle too',
+        'With Hot Loads, the flaming stretch is half again as wide',
         'Reloads landed in a row add 2 damage a round, up to 4. Missing one loses it',
         'Barrel Whip fires eight rounds instead of six',
       ],
       costs: [
-        'A whip crack deals 14 instead of 26',
+        'A whip crack deals 10 instead of 18',
         'Lasso takes 50% longer to come back',
       ],
       stats: { cooldowns: { 'leather-lasso': 1.5 } },
@@ -87,9 +89,10 @@ export const jovialityToFriction: FocusSet = {
         'Hauling an enemy in with the Lasso brands them',
         'The rope takes twice as much pulling to work loose',
         'The Lasso flies 35% further',
+        'With Lasso Slam, the slam deals 25 instead of 18 and leaves nine scraps instead of six',
       ],
       costs: [
-        'A whip crack deals 16 instead of 26',
+        'A whip crack deals 11 instead of 18',
         'Brand takes 60% longer to come back',
       ],
       stats: { cooldowns: { 'leather-brand': 1.6 } },

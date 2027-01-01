@@ -256,6 +256,7 @@ export class DoomAvatar extends MythAvatar {
       const hy = y + Math.sin(this.facing) * 16;
       crucible(g, hx, hy, this.facing, 50 * this.bladeOut, alpha * Math.max(0.4, this.bladeOut), this.bladeOut, this.sparkle);
     }
+    this.drawLegends(g, x, y, alpha);
     if (this.gunKind) {
       const m = heldDoomGun(g, this.gunKind, x, y, this.facing, this.gunRecoil, alpha, this.sparkle);
       if (this.gunRecoil > 0.05) {

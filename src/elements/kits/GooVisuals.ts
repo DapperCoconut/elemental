@@ -4,15 +4,14 @@ import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
 /**
  * Slime (id `goo` — `slime` is Venom) — a blobby caretaker of other slimes. A wobbling lime blob
  * in a straw keeper's hat with a sprig in the band, a treat pouch on a strap, and drips that
- * gather under it. Everything the kit casts is drawn here: the three slimes (Slammy with his
- * hammer head, Sticky the honey-drip, Stocky the cube) and their four mutations, puddles and
- * trails, treats, slams, Stocky's puffed cube, the slime shield, the slide and the rain — and the
- * slime strip under the top health bar.
+ * gather under it. Puddles and trails, treats, slams, the slime shield, the slide and the rain are
+ * drawn here; the slimes and their mutations in `GooSlimeArt.ts`, the wooden shelf under the top
+ * health bar in `GooShelf.ts`, the upgrades in `GooUpgradeVisuals.ts`.
  */
 
 export type GooColorFn = ColorFn;
 
-export type SlimeKind = 'slammy' | 'sticky' | 'stocky';
+export type SlimeKind = 'slammy' | 'sticky' | 'stocky' | 'sparky' | 'shreddy';
 export type SlimeMut = 'frosty' | 'fiery' | 'friendly' | 'furious';
 
 export const GOO = {
@@ -39,6 +38,14 @@ export const GOO = {
   stocky: 0x4aa8ff,
   stockyLit: 0xb8e0ff,
   stockyDark: 0x1f5fa8,
+  sparky: 0x25d8c4,
+  sparkyLit: 0xb0fff2,
+  sparkyDark: 0x0c6b66,
+  bolt: 0xf6ff5a,
+  shreddy: 0x98a2b0,
+  shreddyLit: 0xe2e8f0,
+  shreddyDark: 0x454d5a,
+  saw: 0xd8382c,
   frosty: 0xbfe9ff,
   frostyDeep: 0x5fb4e6,
   fiery: 0xff6a1a,
@@ -55,6 +62,8 @@ export const KIND_COLORS: Record<SlimeKind, { body: number; lit: number; dark: n
   slammy: { body: GOO.slammy, lit: GOO.slammyLit, dark: GOO.slammyDark },
   sticky: { body: GOO.sticky, lit: GOO.stickyLit, dark: GOO.stickyDark },
   stocky: { body: GOO.stocky, lit: GOO.stockyLit, dark: GOO.stockyDark },
+  sparky: { body: GOO.sparky, lit: GOO.sparkyLit, dark: GOO.sparkyDark },
+  shreddy: { body: GOO.shreddy, lit: GOO.shreddyLit, dark: GOO.shreddyDark },
 };
 
 export const MUT_COLOR: Record<SlimeMut, number> = {
@@ -192,189 +201,6 @@ export class GooAvatar extends BaseAvatar {
     g.fillStyle(col(GOO.friendly), 0.35 * alpha);
     g.fillEllipse(x - 12, y + 6, 6, 3);
     g.fillEllipse(x + 12, y + 6, 6, 3);
-  }
-}
-
-// ── Slimes ──────────────────────────────────────────────────────────────────
-
-export interface SlimeLook {
-  kind: SlimeKind;
-  mut: SlimeMut | null;
-  /** Scale on a ~16px-radius slime. */
-  size: number;
-  /** 0 = round … 1 = squashed flat (landing / slamming); negative stretches it up (hopping). */
-  squash: number;
-  /** Where its eyes look. */
-  look: number;
-  /** Slammy's hammer: 0 rest … 1 raised overhead. */
-  raise?: number;
-  /** Stocky puffed into a big cube: 0…1. */
-  puff?: number;
-  /** Faded out (exhausted, ghosted) 0…1. */
-  alpha: number;
-  seed: number;
-}
-
-/** One of the caretaker's slimes, ready to draw anywhere (the field, the strip, the rain). */
-export function drawSlime(g: Phaser.GameObjects.Graphics, col: GooColorFn, x: number, y: number, s: SlimeLook, t: number): void {
-  const k = KIND_COLORS[s.kind];
-  const a = s.alpha;
-  if (a <= 0.01) return;
-  const sz = s.size;
-  const sq = Phaser.Math.Clamp(s.squash, -0.6, 0.8);
-  const w = 16 * sz * (1 + sq * 0.45);
-  const h = 15 * sz * (1 - sq * 0.4);
-  const wob = Math.sin(t * 6 + s.seed) * 0.6 * sz;
-
-  // Shadow.
-  g.fillStyle(0x000000, 0.22 * a);
-  g.fillEllipse(x, y + 12 * sz, w * 1.8, 5 * sz);
-
-  if (s.kind === 'stocky') {
-    // A cube of jelly, puffing up into a wall.
-    const puff = s.puff ?? 0;
-    const side = (22 + puff * 30) * sz * (1 + sq * 0.2);
-    const top = y + 11 * sz - side;
-    if (s.mut === 'frosty' && puff > 0.2) {
-      g.fillStyle(col(GOO.frosty), 0.12 * a * puff);
-      g.fillCircle(x, top + side / 2, side * 1.6);
-    }
-    g.fillStyle(col(k.dark), 0.95 * a);
-    g.fillRoundedRect(x - side / 2 - 1, top - 1, side + 2, side + 2, 5 * sz);
-    g.fillStyle(col(k.body), 0.9 * a);
-    g.fillRoundedRect(x - side / 2, top, side, side, 4.5 * sz);
-    // The lit top face and an inner bevel, so it reads as a cube.
-    g.fillStyle(col(k.lit), 0.6 * a);
-    g.fillRoundedRect(x - side / 2 + 2, top + 2, side - 4, side * 0.22, 3 * sz);
-    g.lineStyle(1, col(k.dark), 0.5 * a);
-    g.strokeRoundedRect(x - side / 2 + side * 0.14, top + side * 0.14, side * 0.72, side * 0.72, 3 * sz);
-    if (puff > 0.3) {
-      // Puffed: braced, cheeks out.
-      g.fillStyle(col(GOO.white), 0.3 * a);
-      g.fillCircle(x - side * 0.3, top + side * 0.3, side * 0.08);
-    }
-    drawFace(g, col, x, top + side * 0.52, sz * (1 + puff * 0.7), s.look, s.mut, a, true);
-  } else {
-    // A round blob with a wobbling skirt.
-    g.fillStyle(col(k.dark), 0.95 * a);
-    g.fillEllipse(x, y + 2 * sz, w * 2 + 2, h * 2 + 2);
-    g.fillStyle(col(k.body), 0.92 * a);
-    g.beginPath();
-    const pts = 14;
-    for (let i = 0; i <= pts; i++) {
-      const ang = (i / pts) * TAU;
-      const bottom = Math.sin(ang) > 0.2;
-      const r = bottom ? 1 + Math.sin(ang * 3 + t * 4 + s.seed) * 0.05 : 1;
-      const px = x + Math.cos(ang) * w * r + (bottom ? 0 : wob * Math.cos(ang) * 0.3);
-      const py = y + 2 * sz + Math.sin(ang) * h * r;
-      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-    }
-    g.closePath();
-    g.fillPath();
-    g.fillStyle(col(k.lit), 0.55 * a);
-    g.fillEllipse(x - w * 0.35, y - h * 0.35, w * 0.6, h * 0.4);
-    g.fillStyle(col(GOO.white), 0.8 * a);
-    g.fillCircle(x - w * 0.45, y - h * 0.45, 1.6 * sz);
-    if (s.kind === 'sticky') {
-      // Honey drips off the chin.
-      for (let i = 0; i < 3; i++) {
-        const dx = (-0.5 + i * 0.5) * w;
-        const len = (3 + ((t * 0.8 + i * 0.31 + s.seed) % 1) * 6) * sz;
-        g.fillStyle(col(k.body), 0.9 * a);
-        g.fillRoundedRect(x + dx - 1.4 * sz, y + h * 0.7, 2.8 * sz, len, 1.4 * sz);
-        g.fillCircle(x + dx, y + h * 0.7 + len, 1.9 * sz);
-      }
-    }
-    drawFace(g, col, x, y + 1 * sz, sz, s.look, s.mut, a, false);
-    if (s.kind === 'slammy') drawHammerHead(g, col, x, y - h * 0.9, sz, s.raise ?? 0, s.look, a);
-  }
-  drawMutation(g, col, x, y, sz, s, t);
-}
-
-function drawFace(g: Phaser.GameObjects.Graphics, col: GooColorFn, x: number, y: number, sz: number, look: number, mut: SlimeMut | null, a: number, square: boolean): void {
-  const lx = Math.cos(look) * 1.4 * sz;
-  const ly = Math.sin(look) * 1.1 * sz;
-  const ex = 4.4 * sz;
-  for (const side of [-1, 1]) {
-    g.fillStyle(col(GOO.white), 0.95 * a);
-    g.fillCircle(x + side * ex, y - 2 * sz, 2.8 * sz);
-    g.fillStyle(col(GOO.eye), a);
-    g.fillCircle(x + side * ex + lx, y - 2 * sz + ly, 1.5 * sz);
-  }
-  if (mut === 'furious') {
-    // Angry brows.
-    g.lineStyle(1.6 * sz, col(GOO.furiousDark), a);
-    g.lineBetween(x - ex - 3 * sz, y - 6.5 * sz, x - ex + 2.5 * sz, y - 4.6 * sz);
-    g.lineBetween(x + ex + 3 * sz, y - 6.5 * sz, x + ex - 2.5 * sz, y - 4.6 * sz);
-  }
-  g.lineStyle(1.2 * sz, col(GOO.eye), 0.85 * a);
-  g.beginPath();
-  if (mut === 'furious') {
-    g.arc(x, y + 4.5 * sz, 2.6 * sz, Math.PI + 0.3, -0.3);
-  } else {
-    g.arc(x, y + 1.6 * sz, (square ? 2.4 : 2.8) * sz, 0.35, Math.PI - 0.35);
-  }
-  g.strokePath();
-}
-
-/** Slammy's hammer head: a steel mallet on a stubby handle growing out of the crown. */
-function drawHammerHead(g: Phaser.GameObjects.Graphics, col: GooColorFn, x: number, y: number, sz: number, raise: number, look: number, a: number): void {
-  const swing = -0.2 + raise * 1.3;
-  const dir = Math.cos(look) >= 0 ? 1 : -1;
-  const hx = x + Math.sin(swing) * 6 * sz * dir;
-  const hy = y - 4 * sz - raise * 6 * sz;
-  g.lineStyle(3 * sz, col(GOO.handle), a);
-  g.lineBetween(x, y + 2 * sz, hx, hy);
-  g.fillStyle(col(GOO.hammer), a);
-  g.fillRoundedRect(hx - 8 * sz, hy - 5 * sz, 16 * sz, 9 * sz, 2 * sz);
-  g.fillStyle(col(GOO.hammerLit), a);
-  g.fillRect(hx - 7 * sz, hy - 4 * sz, 14 * sz, 2.2 * sz);
-  g.fillStyle(col(GOO.slammyDark), a);
-  g.fillRect(hx - 8 * sz, hy - 5 * sz, 2.4 * sz, 9 * sz);
-  g.fillRect(hx + 5.6 * sz, hy - 5 * sz, 2.4 * sz, 9 * sz);
-}
-
-/** What a mutation adds on top: a frost cap, a flame, a heart, steam. */
-function drawMutation(g: Phaser.GameObjects.Graphics, col: GooColorFn, x: number, y: number, sz: number, s: SlimeLook, t: number): void {
-  const m = s.mut;
-  if (!m) return;
-  const a = s.alpha;
-  const top = y - (s.kind === 'stocky' ? (22 + (s.puff ?? 0) * 30) * sz - 10 * sz : 14 * sz);
-  if (m === 'frosty') {
-    g.fillStyle(col(GOO.frosty), 0.85 * a);
-    for (let i = -2; i <= 2; i++) {
-      g.fillTriangle(x + i * 4 * sz - 2 * sz, top, x + i * 4 * sz + 2 * sz, top, x + i * 4 * sz, top + (3 + (i % 2 ? 2 : 4)) * sz);
-    }
-    g.lineStyle(1, col(GOO.white), 0.9 * a);
-    const fx = x + 9 * sz;
-    const fy = top - 5 * sz;
-    for (let i = 0; i < 3; i++) {
-      const ang = (i * Math.PI) / 3 + t * 0.6;
-      g.lineBetween(fx - Math.cos(ang) * 3 * sz, fy - Math.sin(ang) * 3 * sz, fx + Math.cos(ang) * 3 * sz, fy + Math.sin(ang) * 3 * sz);
-    }
-  } else if (m === 'fiery') {
-    const fl = Math.sin(t * 14 + s.seed) * 1.5 * sz;
-    g.fillStyle(col(GOO.fiery), 0.9 * a);
-    g.fillTriangle(x - 6 * sz, top + 2 * sz, x + 6 * sz, top + 2 * sz, x + fl, top - 12 * sz);
-    g.fillStyle(col(GOO.fieryLit), 0.95 * a);
-    g.fillTriangle(x - 3 * sz, top + 2 * sz, x + 3 * sz, top + 2 * sz, x + fl * 0.6, top - 6 * sz);
-    for (let i = 0; i < 2; i++) {
-      const k = (t * 1.4 + i * 0.5 + s.seed) % 1;
-      g.fillStyle(col(GOO.fieryLit), 0.8 * a * (1 - k));
-      g.fillCircle(x + (i ? 5 : -5) * sz, top - k * 16 * sz, 1.2 * sz);
-    }
-  } else if (m === 'friendly') {
-    const k = (t * 0.8 + s.seed) % 1;
-    drawHeart(g, col(GOO.friendly), x + 8 * sz, top - 4 * sz - k * 8 * sz, 3.4 * sz, a * (1 - k * 0.7));
-  } else {
-    // Furious: puffs of steam off the crown, and a red flush.
-    for (let i = 0; i < 2; i++) {
-      const k = (t * 1.6 + i * 0.5 + s.seed) % 1;
-      g.fillStyle(col(GOO.white), 0.55 * a * (1 - k));
-      g.fillCircle(x + (i ? 8 : -8) * sz + (i ? k : -k) * 4 * sz, top - k * 10 * sz, (1.6 + k * 2) * sz);
-    }
-    g.fillStyle(col(GOO.furious), 0.22 * a);
-    g.fillCircle(x, y, 15 * sz);
   }
 }
 
@@ -537,9 +363,8 @@ export function drawSpit(g: Phaser.GameObjects.Graphics, col: GooColorFn, x: num
 
 /** The slime shield: a jelly dome over the caretaker in the shield slime's colour. */
 export function drawShieldDome(
-  g: Phaser.GameObjects.Graphics, col: GooColorFn, x: number, y: number, kind: SlimeKind, frac: number, t: number, hurt: number,
+  g: Phaser.GameObjects.Graphics, col: GooColorFn, x: number, y: number, k: { body: number; lit: number; dark: number }, frac: number, t: number, hurt: number,
 ): void {
-  const k = KIND_COLORS[kind];
   const r = 30 + Math.sin(t * 4) * 1.2 + hurt * 3;
   g.fillStyle(col(k.body), 0.16 + 0.1 * hurt);
   g.fillCircle(x, y, r);
@@ -581,118 +406,4 @@ export function drawRainSky(g: Phaser.GameObjects.Graphics, col: GooColorFn, w: 
     const cx = ((i * 137 + t * 30) % (w + 200)) - 100;
     g.fillEllipse(cx, 18 + (i % 3) * 12, 160, 40);
   }
-}
-
-// ── The slime strip (under the top health bar) ──────────────────────────────
-
-export interface StripSlot {
-  kind: SlimeKind;
-  mut: SlimeMut | null;
-  /** 'ready' | 'out' | 'shield' | 'ride' | 'tired' */
-  state: string;
-  /** 0…1 left of the exhaustion, when tired. */
-  tired: number;
-  /** 0…1 left of the mutation. */
-  mutLeft: number;
-}
-
-export const STRIP = { slotW: 40, slotH: 34, gap: 6 };
-
-/** The slots' rects, left to right, centred on cx. */
-export function stripRects(cx: number, top: number, n: number): Phaser.Geom.Rectangle[] {
-  const w = n * STRIP.slotW + (n - 1) * STRIP.gap;
-  const left = cx - w / 2;
-  return Array.from({ length: n }, (_, i) => new Phaser.Geom.Rectangle(left + i * (STRIP.slotW + STRIP.gap), top, STRIP.slotW, STRIP.slotH));
-}
-
-export function drawStrip(
-  g: Phaser.GameObjects.Graphics, col: GooColorFn, rects: Phaser.Geom.Rectangle[], slots: StripSlot[], t: number,
-  dragIndex: number, dragX: number, dragY: number, hoverIndex: number,
-): void {
-  const first = rects[0];
-  const last = rects[rects.length - 1];
-  // A wet green tray.
-  g.fillStyle(0x0b1a0d, 0.78);
-  g.fillRoundedRect(first.x - 6, first.y - 4, last.right - first.x + 12, first.height + 8, 9);
-  g.lineStyle(1.5, col(GOO.limeDark), 0.9);
-  g.strokeRoundedRect(first.x - 6, first.y - 4, last.right - first.x + 12, first.height + 8, 9);
-  let firstReady = true;
-  slots.forEach((s, i) => {
-    const r = rects[i];
-    const ready = s.state === 'ready';
-    const isNext = ready && firstReady;
-    if (ready) firstReady = false;
-    g.fillStyle(isNext ? 0x1f4a22 : 0x142a16, 0.95);
-    g.fillRoundedRect(r.x, r.y, r.width, r.height, 6);
-    g.lineStyle(isNext ? 2 : 1, col(i === hoverIndex && dragIndex >= 0 ? GOO.treat : isNext ? GOO.limeLit : GOO.limeDark), 0.95);
-    g.strokeRoundedRect(r.x, r.y, r.width, r.height, 6);
-    if (i === dragIndex) return;
-    const look: SlimeLook = {
-      kind: s.kind, mut: s.mut, size: 0.85, squash: ready ? Math.sin(t * 4 + i) * 0.08 : 0.2, look: Math.PI / 2,
-      alpha: ready ? 1 : 0.35, seed: i * 2.1,
-    };
-    drawSlime(g, col, r.centerX, r.centerY + 3, look, t);
-    stripState(g, col, r, s, t);
-  });
-  if (dragIndex >= 0 && slots[dragIndex]) {
-    const s = slots[dragIndex];
-    drawSlime(g, col, dragX, dragY, { kind: s.kind, mut: s.mut, size: 1, squash: -0.15, look: Math.PI / 2, alpha: 0.95, seed: 1 }, t);
-  }
-}
-
-function stripState(g: Phaser.GameObjects.Graphics, col: GooColorFn, r: Phaser.Geom.Rectangle, s: StripSlot, t: number): void {
-  if (s.state === 'tired') {
-    // A sleepy dial counting down the exhaustion.
-    g.fillStyle(0x000000, 0.45);
-    g.fillRoundedRect(r.x, r.y, r.width, r.height, 6);
-    g.lineStyle(3, col(GOO.limeLit), 0.9);
-    g.beginPath();
-    g.arc(r.centerX, r.centerY, 11, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - s.tired));
-    g.strokePath();
-    g.fillStyle(col(GOO.white), 0.8);
-    const z = (t * 0.8) % 1;
-    g.fillRect(r.right - 9, r.y + 6 - z * 4, 5, 1.2);
-    g.fillRect(r.right - 9, r.y + 6 - z * 4 + 3.6, 5, 1.2);
-    g.lineBetween(r.right - 4, r.y + 6 - z * 4 + 1.2, r.right - 9, r.y + 6 - z * 4 + 3.6);
-  } else if (s.state === 'out') {
-    // Out on the field: an arrow up and away.
-    g.fillStyle(col(GOO.limeLit), 0.9);
-    g.fillTriangle(r.right - 10, r.y + 10, r.right - 3, r.y + 10, r.right - 6.5, r.y + 4);
-  } else if (s.state === 'shield') {
-    g.lineStyle(1.6, col(GOO.stockyLit), 0.95);
-    g.beginPath();
-    g.moveTo(r.right - 11, r.y + 4);
-    g.lineTo(r.right - 3, r.y + 4);
-    g.lineTo(r.right - 3, r.y + 9);
-    g.lineTo(r.right - 7, r.y + 13);
-    g.lineTo(r.right - 11, r.y + 9);
-    g.closePath();
-    g.strokePath();
-  } else if (s.state === 'ride') {
-    g.lineStyle(1.6, col(GOO.limeLit), 0.95);
-    g.lineBetween(r.x + 3, r.bottom - 4, r.x + 13, r.bottom - 4);
-    g.lineBetween(r.x + 5, r.bottom - 8, r.x + 13, r.bottom - 8);
-  }
-  if (s.mut) {
-    // The mutation's remaining time along the slot's base.
-    g.fillStyle(col(MUT_COLOR[s.mut]), 0.95);
-    g.fillRect(r.x + 3, r.bottom - 3, (r.width - 6) * Math.max(0, s.mutLeft), 2);
-  }
-}
-
-/** The three pips under a Slime user's own world health bar (both sides). */
-export function drawPips(g: Phaser.GameObjects.Graphics, col: GooColorFn, x: number, y: number, slots: StripSlot[]): void {
-  slots.forEach((s, i) => {
-    const px = x + (i - 1) * 10;
-    const kc = KIND_COLORS[s.kind];
-    const ready = s.state === 'ready';
-    g.fillStyle(0x111111, 0.85);
-    g.fillCircle(px, y, 4.2);
-    g.fillStyle(col(kc.body), ready ? 1 : 0.3);
-    g.fillCircle(px, y, 3.2);
-    if (s.mut) {
-      g.lineStyle(1.2, col(MUT_COLOR[s.mut]), 1);
-      g.strokeCircle(px, y, 4.4);
-    }
-  });
 }

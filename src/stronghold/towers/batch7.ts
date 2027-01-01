@@ -5,7 +5,7 @@ import { ab, path, up } from './helpers';
 export const BATCH7_TOWERS: Record<string, TowerDef> = {
   bind: {
     cost: 195, range: 180, role: 'control', body: { kind: 'ground' },
-    blurb: 'Soul binder. Chains the pack in place and sends the drained dead back down the road.',
+    blurb: 'Soul binder. Hangs the pack from its claws and sends wrathful dead back down the road.',
     signature: { name: 'Lost Souls', desc: 'Its chains hold husks in place while its daggers bleed them.' },
     traits: {},
     attacks: {
@@ -13,46 +13,46 @@ export const BATCH7_TOWERS: Record<string, TowerDef> = {
     },
     paths: [
       path('Shackles', 'Chain the pack in place', [
-        up('Bind', 200, 'Adds Bind: a chain through four husks that stuns them for 1s.', 'chains', {
-          add: { bind: ab(12, 4000, { kind: 'chain', jumps: 3, jumpRange: 100, color: 0xa9a2b8 }, 'Bind: a chain through the pack that holds them.', { name: 'Bind', rider: { stun: 1000 }, gesture: 'e' }) },
+        up('Chain Claw', 200, 'Adds Chain Claw: a chain through four husks that stuns them for 1s.', 'chains', {
+          add: { bind: ab(12, 4000, { kind: 'chain', jumps: 3, jumpRange: 100, color: 0xa9a2b8 }, 'Chain Claw: a chain through the pack that holds them.', { name: 'Chain Claw', rider: { stun: 1000 }, gesture: 'e' }) },
         }),
-        up('Heavy Links', 380, 'Bind reaches two more husks, holds 1.5s, and recasts 20% sooner.', 'chains', {
+        up('Heavy Links', 380, 'Chain Claw reaches two more husks, holds 1.5s, and recasts 20% sooner.', 'chains', {
           mods: { bind: { countAdd: 2, cooldownMult: 0.8, rider: { stun: 1500 } } },
         }),
         up('Iron Maiden', 1300, 'Held husks take ×1.5 from this tower. Daggers hit ×2.5.', 'spikes', {
           traits: { bully: 1.5 },
           mods: { dagger: { damageMult: 2.5 } },
         }),
-        up('Chain Gang', 3600, 'Bind hits ×6 and stitches its prisoners: each shares 30% of its hurt.', 'chains', {
+        up('Chain Gang', 3600, 'Chain Claw hits ×6 and stitches its prisoners: each shares 30% of its hurt.', 'chains', {
           mods: { bind: { damageMult: 6, rider: { link: 4000 } }, dagger: { damageMult: 1.6, rider: { brittle: { add: 6, ms: 3000 } } } },
         }),
-        up('Eternal Bondage', 9500, 'Bind chains four more, holds 2s, recasts 40% sooner, hits ×3. Daggers ×2.5. Bosses ×1.3.', 'horns', {
+        up('Eternal Bondage', 9500, 'Chain Claw holds four more, holds 2s, recasts 40% sooner, hits ×3. Daggers ×2.5. Bosses ×1.3.', 'horns', {
           mods: { bind: { countAdd: 4, cooldownMult: 0.6, damageMult: 3, rider: { stun: 2000 } }, dagger: { damageMult: 2.5 } },
           traits: { bossBane: 1.3 },
         }),
       ]),
-      path('Soulcatcher', 'Drained souls run back through the pack', [
-        up('Siphon', 250, 'Adds Siphon: a revenant runs up the road through five husks.', 'motes', {
-          add: { siphon: ab(16, 7000, { kind: 'minion', hits: 5, speed: 150, ms: 8000, color: 0xd8202a, look: 'ghost' }, 'Siphon: a revenant runs through the pack.', { name: 'Siphon', gesture: 'f' }) },
+      path('Soulcatcher', 'Angry souls run back through the pack', [
+        up('Wrathful Revenant', 250, 'Adds Wrathful Revenant: a red soul runs up the road through five husks.', 'motes', {
+          add: { siphon: ab(16, 7000, { kind: 'minion', hits: 5, speed: 150, ms: 8000, color: 0xd8202a, look: 'ghost' }, 'Wrathful Revenant: a red soul runs through the pack.', { name: 'Wrathful Revenant', gesture: 'f' }) },
         }),
         up('Lost Souls', 500, 'Revenants strike 3 more and come 25% sooner. 20% of husks dying in range rise as ghosts.', 'motes', {
           mods: { siphon: { pierceAdd: 3, cooldownMult: 0.75 } },
           traits: { raiseDead: { chance: 0.2, hits: 3 } },
         }),
-        up('Ritual', 1500, 'ABILITY — Ritual: everything within 220px takes 300 and is stunned 1.5s.', 'runes', {
-          active: { name: 'Ritual', desc: 'A 220px judgement: 300 damage and a 1.5s stun.', cooldown: 30000, cast: ab(300, 0, { kind: 'nova', radius: 220, color: 0xd8202a }, 'The god answers.', { rider: { stun: 1500 } }) },
+        up('Final Bind', 1500, 'ABILITY — Final Bind: everything within 220px takes 300 and is stunned 1.5s.', 'runes', {
+          active: { name: 'Final Bind', desc: 'A 220px judgement: 300 damage and a 1.5s stun.', cooldown: 30000, cast: ab(300, 0, { kind: 'nova', radius: 220, color: 0xd8202a }, 'The blood pulls tight.', { rider: { stun: 1500 } }) },
         }),
         up('Revenant Host', 3800, 'Revenants ×6 through 4 more, daggers ×1.5. 40% of the dead rise. Six deaths charge a ×3 cast.', 'skull', {
           mods: { siphon: { damageMult: 6, pierceAdd: 4 }, dagger: { damageMult: 1.5 } },
           traits: { raiseDead: { chance: 0.4, hits: 6 }, reap: { need: 6, mult: 3 } },
         }),
-        up('False God', 11000, 'ABILITY — Judgement: every husk on the map takes 1200, is stunned 1.5s, 15% banished. Siphon ×3.', 'eye', {
+        up('Bound God', 11000, 'ABILITY — Judgement: every husk on the map takes 1200, is stunned 1.5s, 15% banished. Revenants ×3.', 'eye', {
           mods: { siphon: { damageMult: 3 }, dagger: { damageMult: 2 } },
-          active: { name: 'Judgement', desc: 'Every husk takes 1200, is stunned 1.5s; 15% are thrown back to the breach.', cooldown: 50000, global: true, cast: ab(1200, 0, { kind: 'field', color: 0xd8202a }, 'The false god judges the road.', { rider: { stun: 1500, banish: 0.15 } }) },
+          active: { name: 'Judgement', desc: 'Every husk takes 1200, is stunned 1.5s; 15% are thrown back to the breach.', cooldown: 50000, global: true, cast: ab(1200, 0, { kind: 'field', color: 0xd8202a }, 'The Bound God judges the road.', { rider: { stun: 1500, banish: 0.15 } }) },
         }),
       ]),
-      path('Blackened Eyes', 'See every soul and curse it', [
-        up('Blackened Eyes', 150, 'Sees hidden husks; daggers reveal what they hit for 3s.', 'lantern', {
+      path('Curse Bearer', 'See every soul and curse it', [
+        up('Open Eyes', 150, 'Sees hidden husks; daggers reveal what they hit for 3s.', 'lantern', {
           traits: { detect: true },
           mods: { dagger: { rider: { reveal: 3000 } } },
         }),

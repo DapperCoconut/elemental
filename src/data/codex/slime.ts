@@ -284,7 +284,7 @@ const slime: ElementCodex = {
         'No cooldown. Each acidification milestone (20%, 40%, 60% and 80%) banks one Test Subject, so a match '
         + 'holds at most four. It is a sickly copy of the nearest enemy, grown out of your acid, that stands '
         + 'still for 10 seconds. Poison it and the real one catches the same thing for half as long.',
-      cast: 'SHIFT. Aim at the acid you want it to grow from. Does nothing without one banked.',
+      cast: 'C. Aim at the acid you want it to grow from. Does nothing without one banked.',
       effects: [
         { tag: 'utility', label: 'Charges', detail: '1 at each of 20%, 40%, 60% and 80% coverage: four per match at most, no cooldown between them.' },
         { tag: 'summon', label: 'The copy', detail: 'Grows from your acid nearest the cursor (within 420px) and stands for 10s, then falls into a 30px pool. A new one replaces the old.' },

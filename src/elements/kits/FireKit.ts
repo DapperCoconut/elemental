@@ -211,7 +211,7 @@ export interface FireArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly nukeChanneling: boolean;
   readonly width: number;
   readonly height: number;
@@ -705,8 +705,8 @@ export class FireKit {
         this.playerAvatar?.setHold(null);
       }
 
-      // ── SHIFT: Heatwave (mastery) ──
-      if (heatwave && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryCastHeatwave(time, mouseX, mouseY);
+      // ── C: Heatwave (mastery) ──
+      if (heatwave && Phaser.Input.Keyboard.JustDown(this.arena.masteryKey)) this.tryCastHeatwave(time, mouseX, mouseY);
 
       // ── E: Flame Dash ─────────────────────────────────────────────
       const eJustDown = Phaser.Input.Keyboard.JustDown(eKey);

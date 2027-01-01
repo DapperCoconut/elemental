@@ -44,6 +44,7 @@ export const HAZARD_ROWS: Row[] = [
   { kit: 'arena', field: 'geysers', r: 'radius', dmg: 6, every: 500 },
   { kit: 'fireKit', field: 'flamePools', r: 'radius', dmg: (o) => Number(o.damage) || 3, every: 400 },
   { kit: 'fireKit', field: 'boozePuddles', r: 'radius', dmg: 4, every: 500, when: (o) => !!o.ignited },
+  { kit: 'justiceKit', field: 'blazes', r: 'r', dmg: 3, every: 500 },
   { kit: 'lifeKit', field: 'puddles', r: 'radius', dmg: 2, every: 250 },
   { kit: 'oilKit', field: 'playerOilPuddles', r: 'radius', dmg: 2, every: 300, when: (o) => !!o.ignited },
   { kit: 'oilKit', field: 'npcOilPuddles', r: 'radius', dmg: 2, every: 300, when: (o) => !!o.ignited },
@@ -69,8 +70,13 @@ export const HAZARD_ROWS: Row[] = [
   { kit: 'alcohol', field: 'puddles', r: 'r', dmg: 4, every: 500, when: (o) => Number(o.burnAt) > 0 },
   { kit: 'adrenaline', field: 'fires', r: 15, dmg: 3, every: 400 },
   { kit: 'authority', field: 'gases', r: 'r', dmg: 2, every: 500, when: (o, now) => now >= Number(o.landAt) },
+  { kit: 'void', field: 'trails', r: 'r', dmg: 3, every: 500 },
   { kit: 'laser', field: 'fields', r: 'r', dmg: 2, every: 500 },
+  { kit: 'laser', field: 'traps', r: 'r', dmg: 6, every: 0 },
+  { kit: 'copper', field: 'fields', r: 'r', dmg: 3, every: 500 },
   { kit: 'gunpowder', field: 'fires', r: 'r', dmg: 2, every: 500 },
+  { kit: 'dune', field: 'tombs', r: 'r', dmg: 9, every: 400 },
+  { kit: 'leather', field: 'scraps', r: 'r', dmg: 5, every: 400 },
   { kit: 'creation', field: 'fields', r: 'r', dmg: (o) => Number(o.dmg) || 3, every: 400 },
 ];
 

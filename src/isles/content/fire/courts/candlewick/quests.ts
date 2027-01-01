@@ -311,4 +311,81 @@ export const CANDLEWICK_QUESTS: QuestDef[] = [
     ],
     reward: { orbs: 5, coins: 100, crate: 'treasure-common' },
   },
+  {
+    id: 'candlewick-honeyed-wick', area: 'candlewick', name: 'Best Before Dawn', giver: 'candlewick-bettony',
+    offer: [
+      'No comb, no honey. No honey, no loaf. No loaf, and I\'m a woman with a hot oven and no reason.',
+      'Hob\'s let two hives go wild by the east yard. Nobody\'s dared pull them. They need a steady hand.',
+      'Fetch me four combs. And lead the bees to something in flower on your way, they\'re starved for it.',
+    ],
+    accept: [
+      'Draw it slow, and stop when they get loud. Loud bees are the last thing you hear before running.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'comb', count: 4 }, hint: 'Take 4 combs from the hives by the east yard' },
+      { objective: { kind: 'trade', what: 'bees', count: 1 }, hint: 'Lead the bees to a plant growing in the wax beds' },
+      {
+        objective: {
+          kind: 'duel', area: 'candlewick',
+          foe: {
+            id: 'candlewick-honeyed-wick-duel', court: 'candlewick', name: 'Bake-Off', foeName: 'Pastry-Knight Custard',
+            foeElement: 'gum', difficulty: 3, gimmick: '',
+            at: { x: 1720, y: 880 },
+            look: { body: 0xf4dca0, accent: 0xc05a5a, hat: 'helmet', traits: ['apron', 'tool'], size: 1.2 },
+            challenge: [
+              'The palace bakes with sugar. Honey is for people who cannot afford sugar.',
+              'If the street smells that loaf, nobody will buy a palace bun again. Surrender the comb.',
+            ],
+            beaten: ['May I... may I have a slice? A small one. Tell nobody.'],
+            coins: 50,
+          },
+        },
+        hint: 'See off Pastry-Knight Custard on Wick Street',
+      },
+    ],
+    complete: [
+      'Smell that. That\'s the whole street waking up.',
+      'A jar for you. Not the bread jar. The other jar.',
+    ],
+    reward: { orbs: 4, coins: 40, potions: ['mead:l'] },
+  },
+  {
+    id: 'candlewick-long-live', area: 'candlewick', name: 'Long Live the Queen', giver: 'candlewick-hob',
+    requires: { questDone: Q_HIVE },
+    offer: [
+      'Those two wild hives have gone and raised a queen of their own. A big one.',
+      'She\'s not cruel. She\'s just never been told no. Take too much comb and she\'ll come out and discuss it.',
+      'Tell her no for me. Kindly. I\'d do it, but she\'d know I didn\'t mean it.',
+    ],
+    accept: [
+      'Keep drawing after they\'re loud. That\'ll bring her. Then mind your ankles.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'queen', count: 1 }, hint: 'Draw a hive until its queen comes out, and beat her' },
+      { objective: { kind: 'trade', what: 'harvest', count: 2 }, hint: 'Harvest 2 plants from the wax beds, or any others' },
+      {
+        objective: {
+          kind: 'duel', area: 'candlewick',
+          foe: {
+            id: 'candlewick-long-live-duel', court: 'candlewick', name: 'Smoked Out', foeName: 'Smoker-Sergeant Fumel',
+            foeElement: 'gas', difficulty: 3, gimmick: '',
+            at: { x: 1780, y: 820 },
+            look: { body: 0x8a8a7a, accent: 0x3a3a2a, hat: 'hood', traits: ['mask', 'tool'], size: 1.1 },
+            challenge: [
+              'A loose queen, out of palace glass, and nobody\'s smoked her yet. Untidy.',
+              'I\'ve a full can and a quiet afternoon. You first.',
+            ],
+            beaten: ['Can\'s empty. And there\'s one in my hood. Get it out. Get it OUT.'],
+            coins: 50,
+          },
+        },
+        hint: 'Drive Smoker-Sergeant Fumel off the wild hives',
+      },
+    ],
+    complete: [
+      'She came by after. Sat on my hat a while. I think we understand each other.',
+      'She left this. I\'ve never seen a queen give it up on purpose.',
+    ],
+    reward: { orbs: 5, coins: 60, crate: 'treasure-rare' },
+  },
 ];

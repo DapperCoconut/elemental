@@ -143,7 +143,7 @@ export interface OilArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get wKey(): Phaser.Input.Keyboard.Key;
   get aKey(): Phaser.Input.Keyboard.Key;
   get sKey(): Phaser.Input.Keyboard.Key;
@@ -2876,7 +2876,7 @@ export class OilKit {
     if (!this.hasTurret()) return;
 
     // Cast: straight into the seat. Recast: climb out, and the turret comes apart.
-    if (Phaser.Input.Keyboard.JustDown(this.arena.shiftKey) && !this.playerTrainActive) {
+    if (Phaser.Input.Keyboard.JustDown(this.arena.masteryKey) && !this.playerTrainActive) {
       if (this.turret) this.destroyTurret('Dismount', '#2fd6c0');
       else this.trySummonTurret(time);
     }

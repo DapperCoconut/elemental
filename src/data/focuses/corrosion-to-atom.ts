@@ -93,7 +93,7 @@ export const corrosionToAtom: FocusSet = {
       showcase: 'copper-chain',
       gains: [
         'Chain wires every pylon to the three nearest it, not in one line through them all',
-        'It stays live for 3.5 seconds instead of 2',
+        'It stays live for 4.5 seconds instead of 3',
       ],
       costs: ['Short Circuit deals 7 instead of 11', 'Electromagnetic Pulse stuns for 0.4 seconds instead of 0.9'],
       stats: {},

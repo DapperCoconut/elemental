@@ -182,7 +182,7 @@ const earth: ElementCodex = {
         + 'either side of your aim. Click becomes a flurry: hold it to strike every 0.17s for 6 in front of '
         + 'you, alternating hands. E throws both halves in a tight V. Your front is open between them, and a '
         + 'broken half takes 12s to grow back. Press again to rejoin them.',
-      cast: 'SHIFT. A toggle, 1.2s between presses.',
+      cast: 'C. A toggle, 1.2s between presses.',
       effects: [
         { tag: 'shield', label: 'Two halves', detail: 'Each half has half the plate\'s HP and guards 46° either side of itself, leaving ±17° in front open.' },
         { tag: 'damage', label: 'Flurry', detail: 'Hold Click: a strike every 0.17s, 6 damage to enemies within 72px in front.' },

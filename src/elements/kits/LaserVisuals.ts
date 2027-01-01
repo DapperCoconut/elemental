@@ -156,7 +156,8 @@ export class LaserAvatar extends BaseAvatar {
 
 // ── Beams ───────────────────────────────────────────────────────────────────
 
-export interface BeamSeg { x0: number; y0: number; x1: number; y1: number; refl: number }
+/** `power`: how many pulsers (Click+) have charged it by then. */
+export interface BeamSeg { x0: number; y0: number; x1: number; y1: number; refl: number; power?: number }
 
 /**
  * A fired beam, fading over `k` 0…1. Later segments (more reflections) are drawn thicker and
@@ -175,7 +176,7 @@ export function drawBeam(
       g.lineBetween(s.x0, s.y0, s.x1, s.y1);
       continue;
     }
-    const w = (heavy ? 9 : 4) + pow * (heavy ? 3 : 1.4);
+    const w = (heavy ? 9 : 4) + pow * (heavy ? 3 : 1.4) + (s.power ?? 0) * 6;
     g.lineStyle(w * 2.2, col(LZ.red), 0.22 * fade);
     g.lineBetween(s.x0, s.y0, s.x1, s.y1);
     g.lineStyle(w, col(LZ.red), 0.85 * fade);
@@ -208,7 +209,7 @@ export function drawAimLine(g: Phaser.GameObjects.Graphics, col: LaserColorFn, s
     if (len < 1) continue;
     const ux = (s.x1 - s.x0) / len;
     const uy = (s.y1 - s.y0) / len;
-    g.lineStyle(1 + Math.min(4, s.refl) * 0.5, col(s.refl > 0 ? LZ.redLit : LZ.red), a * (1 - Math.min(0.4, s.refl * 0.08)));
+    g.lineStyle(1 + Math.min(4, s.refl) * 0.5 + (s.power ?? 0) * 2, col(s.refl > 0 ? LZ.redLit : LZ.red), a * (1 - Math.min(0.4, s.refl * 0.08)));
     for (let d = -phase; d < len; d += dash + gap) {
       const d0 = Math.max(0, d);
       const d1 = Math.min(len, d + dash);
@@ -274,8 +275,9 @@ export function drawLaserField(
 }
 
 /**
- * Molecular Splicer's railgun, mounted on the back and swung round with the beam: twin rails with
- * coil bands, a breech block behind the shoulder and a muzzle glowing at `len` along `ang`.
+ * Molecular Splicer's railgun, worn over the shoulder and swung round with the beam: a finned power cell
+ * sticking out behind, a breech with a gauge, two long rails with coil rings between them, and a
+ * shrouded muzzle at `len` along `ang`. Big on purpose: it is the ultimate, and it is drawn over the rig.
  */
 export function drawRailgun(
   g: Phaser.GameObjects.Graphics, col: LaserColorFn, x: number, y: number, ang: number, len: number, t: number,
@@ -285,42 +287,69 @@ export function drawRailgun(
   if (a <= 0) return;
   const ca = Math.cos(ang);
   const sa = Math.sin(ang);
-  const pt = (along: number, side: number): [number, number] => [x + ca * along - sa * side, y + sa * along + ca * side];
-  const L = len * (0.55 + 0.45 * rise);
-  // The breech block behind the shoulder.
-  const br = [pt(-16, -8), pt(-2, -8), pt(-2, 8), pt(-16, 8)];
-  g.fillStyle(col(LZ.metalDark), a);
-  g.fillPoints(br.map(([px, py]) => ({ x: px, y: py })), true);
-  g.lineStyle(1, col(LZ.metalLit), 0.8 * a);
-  g.strokePoints(br.map(([px, py]) => ({ x: px, y: py })), true);
-  // Twin rails with the charged gap between them.
-  for (const side of [-4.5, 4.5]) {
-    const [ax, ay] = pt(-4, side);
-    const [bx, by] = pt(L, side);
-    g.lineStyle(4, col(LZ.metal), a);
-    g.lineBetween(ax, ay, bx, by);
-    g.lineStyle(1, col(LZ.steel), 0.8 * a);
-    g.lineBetween(ax, ay, bx, by);
-  }
-  const [gx0, gy0] = pt(0, 0);
-  const [gx1, gy1] = pt(L, 0);
-  g.lineStyle(3, col(LZ.red), (0.6 + 0.3 * Math.sin(t * 30)) * a);
-  g.lineBetween(gx0, gy0, gx1, gy1);
-  // Coil bands, a pulse running up them toward the muzzle.
+  const pt = (along: number, side: number): { x: number; y: number } => ({ x: x + ca * along - sa * side, y: y + sa * along + ca * side });
+  const box = (a0: number, a1: number, s0: number, s1: number, fill: number, edge: number | null = LZ.metalDark): void => {
+    const c = [pt(a0, s0), pt(a1, s0), pt(a1, s1), pt(a0, s1)];
+    g.fillStyle(col(fill), a);
+    g.fillPoints(c, true);
+    if (edge !== null) { g.lineStyle(1.2, col(edge), a); g.strokePoints(c, true); }
+  };
+  const L = len * (0.5 + 0.5 * rise);
+  const kick = 2 * Math.sin(t * 38) * rise;
+  // The power cell behind, with cooling fins and a hot core showing between them.
+  box(-40, -14, -9, 9, LZ.metalDark, LZ.metalLit);
   for (let i = 0; i < 4; i++) {
-    const along = 6 + i * (L - 10) / 3;
-    const hot = Math.max(0, 1 - Math.abs(((t * 3) % 1) * 4 - i));
-    const [c0x, c0y] = pt(along, -7);
-    const [c1x, c1y] = pt(along, 7);
-    g.lineStyle(3, col(hot > 0.2 ? LZ.redLit : LZ.metalLit), a);
-    g.lineBetween(c0x, c0y, c1x, c1y);
+    const hot = 0.5 + 0.5 * Math.sin(t * 14 - i * 1.4);
+    const p = pt(-36 + i * 6, -7);
+    const q = pt(-36 + i * 6, 7);
+    g.lineStyle(3, col(hot > 0.5 ? LZ.redLit : LZ.red), a);
+    g.lineBetween(p.x, p.y, q.x, q.y);
   }
-  // The muzzle.
-  const [mx, my] = pt(L, 0);
-  g.fillStyle(col(LZ.red), 0.45 * a);
-  g.fillCircle(mx, my, 9 + 2 * Math.sin(t * 25));
+  for (const s of [-1, 1]) box(-37, -18, s * 9, s * 13, LZ.metal);
+  // The rails, a charged gap between them.
+  const g0 = pt(8, 0);
+  const g1 = pt(L, 0);
+  g.lineStyle(9, col(LZ.redDeep), a);
+  g.lineBetween(g0.x, g0.y, g1.x, g1.y);
+  g.lineStyle(4, col(LZ.red), (0.75 + 0.25 * Math.sin(t * 30)) * a);
+  g.lineBetween(g0.x, g0.y, g1.x, g1.y);
+  g.lineStyle(1.5, col(LZ.core), a);
+  g.lineBetween(g0.x, g0.y, g1.x, g1.y);
+  for (const s of [-1, 1]) {
+    box(6, L, s * 5, s * 11, LZ.metal);
+    const p = pt(8, s * 9.5);
+    const q = pt(L - 2, s * 9.5);
+    g.lineStyle(1.5, col(s < 0 ? LZ.steel : LZ.metalLit), a);
+    g.lineBetween(p.x, p.y, q.x, q.y);
+  }
+  // Coil rings across the rails, a pulse running up them to the muzzle.
+  for (let i = 0; i < 5; i++) {
+    const at = 16 + i * (L - 30) / 4;
+    const hot = Math.max(0, 1 - Math.abs(((t * 2.6) % 1) * 5 - i));
+    box(at - 2.5, at + 2.5, -13.5, 13.5, LZ.metalLit);
+    const p = pt(at, -11);
+    const q = pt(at, 11);
+    g.lineStyle(2, col(hot > 0.2 ? LZ.core : LZ.red), a);
+    g.lineBetween(p.x, p.y, q.x, q.y);
+  }
+  // The breech over the shoulder, with a round gauge.
+  box(-16, 10, -14, 14, LZ.metal, LZ.steel);
+  box(-13, 7, -11, -5, LZ.metalLit, null);
+  const d = pt(-3, 2);
+  g.fillStyle(col(LZ.visor), a);
+  g.fillCircle(d.x, d.y, 6);
+  g.lineStyle(2, col(LZ.red), a);
+  g.beginPath();
+  g.arc(d.x, d.y, 4.2, t * 6, t * 6 + 4.2);
+  g.strokePath();
+  // The muzzle shroud and its glow.
+  box(L - 8, L + kick, -16, -4, LZ.metalDark, LZ.steel);
+  box(L - 8, L + kick, 4, 16, LZ.metalDark, LZ.steel);
+  const m = pt(L + 2, 0);
+  g.fillStyle(col(LZ.red), 0.4 * a);
+  g.fillCircle(m.x, m.y, 17 + 3 * Math.sin(t * 25));
   g.fillStyle(col(LZ.core), a);
-  g.fillCircle(mx, my, 4);
+  g.fillCircle(m.x, m.y, 6.5);
 }
 
 /** Molecular Splicer's beam: huge, flickering, sparks shearing off where it meets the wall. */

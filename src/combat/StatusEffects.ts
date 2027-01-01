@@ -331,11 +331,6 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     write: (f, t) => { f.shroomedUntil = t; },
   },
   {
-    id: 'void-hollow', name: 'Hollowed', emoji: '🕳️', color: 0x9b5cff, priority: 35.58, kind: 'amount',
-    description: 'Part of your health has been hollowed out by the Void (the purple slice of your bar). It drains into real damage, except inside the crystal\'s shadow, and the Void user can collapse it all at once.',
-    read: (f) => (f.voidHollow >= 1 ? Math.round(f.voidHollow) : 0),
-  },
-  {
     id: 'arcana-algae', name: 'Algae', emoji: '🦠', color: 0x3a8a3a, priority: 35.7, kind: 'timer',
     description: 'Algae has grown on you from the salt sea: every blast reaches you from further away and hits half again as hard.',
     read: (f) => f.arcanaAlgaeUntil,
@@ -409,6 +404,12 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     description: 'Sun energy has you half out of phase. Light loses less speed by ramming you, and each stack gives your shots a 20% chance to pass through a Light user who is moving fast.',
     read: (f) => f.lightPhase,
     readUntil: (f) => f.lightPhaseUntil,
+  },
+  {
+    id: 'myth-stone-slow', name: 'Half Stone', emoji: '🗿', color: 0x5dff7a, priority: 41.55, kind: 'timer',
+    description: 'The Gorgon\'s gaze is still in your legs. 40% slower until it wears off.',
+    read: (f) => f.mythStoneSlowUntil,
+    write: (f, t) => { f.mythStoneSlowUntil = t; },
   },
   {
     id: 'jeered', name: 'Jeered', emoji: '👎', color: 0xff4a5e, priority: 41.6, kind: 'timer',

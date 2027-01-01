@@ -4,7 +4,7 @@ import { ElementCodex } from '../AbilityCodex';
  * Gas — a body of glass and steel full of gas.
  *
  * Verified against `src/elements/gas.ts` and `kits/GasKit.ts`; every number is a constant at the top
- * of the kit. No upgrades, mastery or perks yet.
+ * of the kit. One upgrade (Q); no mastery yet.
  */
 const gas: ElementCodex = {
   identity:
@@ -83,6 +83,17 @@ const gas: ElementCodex = {
         { tag: 'utility', label: 'Barrage', detail: '10 small clouds, +1 per 4 gas (35 at full), each 80px from the next.' },
         { tag: 'area', label: 'Spaced out', detail: 'They never touch: one match lights one. Link them with Ghouls or Full of Gas.' },
       ],
+      upgrade: {
+        basics:
+          'Doomsday: the release also cracks the floor open in front of you, toward your cursor. Throw a match into the fissure for a '
+          + 'massive explosion that lights every cloud it reaches and breaks the arena into a small round island of seven slabs. Nobody '
+          + 'can walk over the cracks; dodges, dashes and knockbacks carry you across. Gas lands closer together on the smaller floor.',
+        effects: [
+          { tag: 'utility', label: 'Fissure', detail: '150px long, open for 12s.' },
+          { tag: 'damage', label: 'Explosion', detail: '80 near the middle, down to 40 at 230px. Counts toward the 110 cap of the chain it starts.' },
+          { tag: 'area', label: 'Broken arena', detail: 'Lasts the rest of the match, once per match. In boss fights, invasions and mapped arenas only the explosion happens.' },
+        ],
+      },
     },
   },
 };

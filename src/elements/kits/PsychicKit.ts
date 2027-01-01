@@ -354,7 +354,7 @@ export interface PsychicArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -732,7 +732,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
 
     const bound = this.hasPremove('player');
-    if (bound && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryCastPremove('player');
+    if (bound && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryCastPremove('player');
 
     if (pressed) {
       this.pressMode = 'spent';

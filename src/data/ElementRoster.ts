@@ -384,7 +384,7 @@ export const QUEST_ELEMENTS: ElementDef[] = [
   { id: 'spore', name: 'Spore', emoji: '🍄', color: 0x9a5cc8, available: true },
   // A body of glass and steel full of gas: a gas bar, clouds that chain-explode off a flicked match, gas ghouls, a gas-jet sprint and a dome emptied all at once.
   { id: 'gas', name: 'Gas', emoji: '🫙', color: 0x9cc94a, available: true },
-  // A being of dark energy that can't be hurt: a shadow crystal takes its hits, hollow shards, projectile-hunting horn creatures, a soul-stealing march
+  // A being of dark energy that can't be hurt: a shadow crystal on its own side takes its hits, guarded by void fish bought with the remnant of enemy shots; a tentacle mouth, and a sea that sends the fish on the attack
   { id: 'void', name: 'Void', emoji: '🕳️', color: 0x3a1a5c, available: true },
   // A gunmetal sniper with a red visor: lasers that bounce off walls and hit harder each time, prisms, a tripwire, a photon blink and a charged splice.
   { id: 'laser', name: 'Laser', emoji: '🔴', color: 0xff2a4a, available: true },

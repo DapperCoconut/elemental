@@ -1,3 +1,4 @@
+import { wildness } from '../../isles/trades/Catch';
 import Phaser from 'phaser';
 import { Sfx } from '../../audio';
 import { drawFish } from '../../isles/art/FishArt';
@@ -18,16 +19,17 @@ import { type BagHost, bagHit, bagText } from './Bag';
 let picked = FISH[0].id;
 export function fishBookWheel(dir: number): void { const i = FISH.findIndex((f) => f.id === picked); picked = FISH[Phaser.Math.Clamp(i + dir, 0, FISH.length - 1)].id; }
 
-const HOME: Record<FishDef['home'], string> = { any: 'COMMON', ocean: 'SEA', isle: 'ISLE', rare: 'RARE' };
+const HOME: Record<FishDef['home'], string> = { any: 'COMMON', ocean: 'SEA', isle: 'ISLE', rare: 'RARE', court: 'COURT' };
 
 /** Where to go for one, a line for each way. */
 function waters(f: FishDef): string[] {
-  if (f.home === 'any') return ['Every water there is, and the Hub\'s pool.'];
+  if (f.home === 'any') return ['Every water there is but lava, and the Hub\'s pool.'];
+  if (f.home === 'court') return [`${FISHERIES.find((w) => w.id === f.water)?.name}, and nowhere else.`, ...(wildness(f) >= 1 ? ['It will not be landed without a fight.'] : [])];
   if (f.home === 'ocean') return [`Off any port: ${FISHERIES.filter((w) => w.ocean).slice(0, 3).map((w) => w.name).join(', ')} and seven more.`, 'In the Hub\'s pool while any isle\'s Sea Potion is in it.'];
   return [`${ISLE_NAMES[f.isle!]}: ${FISHERIES.filter((w) => w.isle === f.isle).map((w) => w.name).join(', ')}.`, `In the Hub's pool with a ${bottleName(bottleKey(['sea'], 'b', f.isle))} in it.`];
 }
 /** Out of a hundred bites in its best water, with a plain rod and nothing drunk. */
-function odds(f: FishDef): number { const pool = fishIn(f.isle ?? 'fire', f.home === 'ocean'); return (f.weight / pool.reduce((n, x) => n + x.weight, 0)) * 100; }
+function odds(f: FishDef): number { const pool = fishIn(f.isle ?? 'fire', f.home === 'ocean', f.water); return (f.weight / pool.reduce((n, x) => n + x.weight, 0)) * 100; }
 
 export function renderFishBook(h: BagHost): void {
   const { x, y, w, h: ht } = h.box, log = Save.hasActive() ? Save.S().fishLog : {}, got = FISH.filter((f) => log[f.id]).length;
@@ -40,14 +42,14 @@ export function renderFishBook(h: BagHost): void {
   bagText(h, L + 16, top + 10, 'THE FISHING BOOK', 17, ink, { display: true });
   bagText(h, spine - 16, top + 12, `${got} of ${FISH.length} caught`, 13, faint, { display: true, ox: 1 });
 
-  const cols = 5, cw = (spine - L - 24) / cols, rh = (ph - 48) / Math.ceil(FISH.length / cols);
+  const cols = 6, cw = (spine - L - 24) / cols, rh = (ph - 48) / Math.ceil(FISH.length / cols);
   FISH.forEach((f, i) => {
     const e = log[f.id], cx = L + 12 + (i % cols) * cw, cy = top + 40 + Math.floor(i / cols) * rh, mine = f.id === picked;
     if (mine) { g.fillStyle(0x4a9ad8, 0.2); g.fillRoundedRect(cx + 1, cy + 1, cw - 3, rh - 3, 6); g.lineStyle(2, 0x2a6a9a, 0.9); g.strokeRoundedRect(cx + 1, cy + 1, cw - 3, rh - 3, 6); }
     else { g.lineStyle(1, 0xb8a480, 0.55); g.strokeRoundedRect(cx + 1, cy + 1, cw - 3, rh - 3, 6); }
     drawFish(g, e ? f : { ...f, color: 0xc8b898, fin: 0xb8a480 }, cx + cw / 2, cy + rh * 0.4, Math.min(25, rh * 0.34));
     bagText(h, cx + cw / 2, cy + rh - 13, e ? f.name : f.home === 'any' || f.home === 'ocean' ? HOME[f.home].toLowerCase() : `${ISLE_NAMES[f.isle!]}`, e ? 10 : 9, e ? ink : faint, { ox: 0.5, oy: 0.5 });
-    if (f.home === 'rare') { g.fillStyle(0xd8a030, 1); g.fillCircle(cx + 10, cy + 10, 3.4); }
+    if (f.home === 'rare' || f.wild === 1) { g.fillStyle(0xd8a030, 1); g.fillCircle(cx + 10, cy + 10, 3.4); }
     bagHit(h, cx, cy, cw - 2, rh - 2, () => { picked = f.id; Sfx.play('ui-click'); h.render(); });
   });
 

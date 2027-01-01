@@ -9,6 +9,7 @@ export class HealthBar {
   private readonly offsetY = -38;
   private readonly chargeBarH = 4;
   public visible = true;
+  get gfx(): Phaser.GameObjects.Graphics { return this.graphics; }
 
   constructor(scene: Phaser.Scene, maxHp: number) {
     this.graphics = scene.add.graphics();

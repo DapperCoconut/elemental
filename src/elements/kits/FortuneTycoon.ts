@@ -10,7 +10,15 @@
  * The class is a plain state machine in strip-local coordinates (origin at the strip's top-left
  * corner), so the arena kit and the codex previews run exactly the same one. It pays out through
  * the callbacks handed to `update`; it never touches a purse itself.
+ *
+ * Gold's mastery, the Battle Pass (`FortunePass`), bolts on machines of its own (`machines`): they
+ * stand in the gaps, on the roof and in the pad row, and like the glory machines survive a rebirth.
  */
+
+import {
+  CANNON_PIECES, CAT_CHANCE, CAT_MULT, COUPON_OFF, GOOSE_MS, GOOSE_VALUE, JET_BELT, METEOR_MS, METEOR_VALUE,
+  MINER_CHANCE, OVERCLOCK_STEP, PORTAL_CHANCE, POLISH_STEP, PassMachine, TESLA_FLAT, TESLA_MS, VAULT_MS, mk,
+} from './FortunePass';
 
 /** The eight things gold buys. All eight bought = complete. */
 export type PartId = 'drop2' | 'drop3' | 'drop4' | 'up1' | 'up2' | 'up3' | 'ref2' | 'ref3';
@@ -18,7 +26,7 @@ export type PartId = 'drop2' | 'drop3' | 'drop4' | 'up1' | 'up2' | 'up3' | 'ref2
 export type GloryId = 'midas' | 'drill' | 'dragon' | 'tunnel' | 'shredder' | 'furnace';
 export type DropperId = 'base' | 'drop2' | 'drop3' | 'drop4' | 'midas' | 'drill';
 export type UpgraderId = 'up1' | 'up2' | 'up3' | 'dragon' | 'tunnel';
-export type OreKind = 'ore' | 'big' | 'midas' | 'drill';
+export type OreKind = 'ore' | 'big' | 'midas' | 'drill' | 'egg' | 'meteor';
 /** A pad is one of the eight parts, or the Click+ shard pad under the first dropper. */
 export type PadId = PartId | 'shard';
 
@@ -70,6 +78,18 @@ export const UPGRADER_X: Record<UpgraderId, number> = {
   up1: 228, up2: 262, up3: 296, dragon: 334, tunnel: 372,
 };
 
+// Battle Pass machines: the goose walks the roof over the droppers, the rest stand still.
+export const GOOSE_X0 = 24;
+export const GOOSE_X1 = 200;
+const GOOSE_SPEED = 26;
+export const MINER_X = 206;
+export const CAT_X = 340;
+export const VAULT_X = 378;
+export const TESLA_X = 396;
+export const CANNON_X = 414;
+/** The first upgraders' worth of a rebirth that Head Start leaves standing. */
+export const HEAD_START: PartId[] = ['drop2', 'drop3', 'up1'];
+
 // ── Numbers ──────────────────────────────────────────────────────────────────
 export const BELT_SPEED = 78;
 const FALL_MS = 160;
@@ -116,6 +136,9 @@ export interface Ore {
   /** Upgraders already passed, by x, so each touches a piece once. */
   passed: number;
   seed: number;
+  /** Battle Pass: the miner has had his swing at it, and the portal has sent it round once. */
+  mined?: boolean;
+  looped?: boolean;
 }
 
 export interface TycoonPad {
@@ -134,6 +157,10 @@ export interface TycoonEvents {
   dropped?(id: DropperId): void;
   upgraded?(id: UpgraderId, ore: Ore): void;
   burned?(x: number): void;
+  /** Battle Pass: the vault's interest is due, the cannon is loaded, the cat's paw came up. */
+  interest?(): void;
+  cannon?(): void;
+  jackpot?(value: number): void;
 }
 
 export class Tycoon {
@@ -155,13 +182,33 @@ export class Tycoon {
   refineFlash = 0;
   private seed = 1;
 
+  // ── Battle Pass ──
+  /** Pass machines by level; absent = not built. */
+  machines: Partial<Record<PassMachine, number>> = {};
+  jet = false;
+  coupon = false;
+  overclocks = 0;
+  polishes = 0;
+  gooseX = GOOSE_X0;
+  gooseDir: 1 | -1 = 1;
+  /** Flashes for the painter, 0–1, decaying. */
+  passFlash: Partial<Record<PassMachine, number>> = {};
+  /** Pieces the cannon has been fed since it last fired. */
+  cannonLoad = 0;
+  private passClocks: Partial<Record<PassMachine, number>> = {};
+
   /** Rebirth: everything gold bought is gone. The glory machines and the shard dropper stay. */
-  rebirth(keepDroppers = false): void {
+  rebirth(keepDroppers = false, headStart = false): void {
     for (const id of [...this.owned]) if (!keepDroppers || !id.startsWith('drop')) this.owned.delete(id);
+    if (headStart) for (const id of HEAD_START) this.owned.add(id);
     this.ores = [];
     this.clocks = {};
     this.heat = 0;
   }
+
+  level(id: PassMachine): number { return this.machines[id] ?? 0; }
+  get beltSpeed(): number { return BELT_SPEED * (this.jet ? JET_BELT : 1); }
+  price(id: PartId): number { return Math.max(1, Math.round(PART_PRICE[id] * (this.coupon ? 1 - COUPON_OFF : 1))); }
 
   get refinerLevel(): number { return this.owned.has('ref3') ? 3 : this.owned.has('ref2') ? 2 : 1; }
   get complete(): boolean { return this.owned.size >= PARTS.length; }
@@ -192,7 +239,7 @@ export class Tycoon {
       if (!next) continue;
       const x = next.startsWith('drop') ? DROPPER_X[next as DropperId]
         : next.startsWith('up') ? UPGRADER_X[next as UpgraderId] : REFINER_X;
-      out.push({ id: next, x, y: PAD_Y, price: PART_PRICE[next], currency: 'gold', name: PART_NAME[next] });
+      out.push({ id: next, x, y: PAD_Y, price: this.price(next), currency: 'gold', name: PART_NAME[next] });
     }
     if (shardPadOffered && !this.shardDropper) {
       out.push({ id: 'shard', x: DROPPER_X.base, y: PAD_Y, price: SHARD_PAD_PRICE, currency: 'shards', name: 'Triple Dropper' });
@@ -216,7 +263,7 @@ export class Tycoon {
 
   private interval(id: DropperId): number {
     const base = id === 'drop4' ? HEAVY_MS : id === 'drill' ? DRILL_MS : DROP_MS;
-    return base / ((this.lifeSupport ? LIFE_SUPPORT_RATE : 1) * this.rate);
+    return base / ((this.lifeSupport ? LIFE_SUPPORT_RATE : 1) * this.rate * (1 + OVERCLOCK_STEP * this.overclocks));
   }
 
   private spawn(id: DropperId): void {
@@ -225,8 +272,7 @@ export class Tycoon {
       : id === 'midas' ? MIDAS_VALUE
         : id === 'drill' ? DRILL_VALUE
           : DROP_VALUE * (id === 'base' && this.shardDropper ? SHARD_DROPPER_MULT : 1);
-    this.seed = (this.seed * 16807) % 2147483647;
-    this.ores.push({ kind, x: DROPPER_X[id], age: 0, value, raw: true, tier: 0, passed: 0, seed: this.seed % 997 });
+    this.push(kind, DROPPER_X[id], value);
     this.dropFlash[id] = 1;
   }
 
@@ -250,14 +296,66 @@ export class Tycoon {
 
   /** What the refiner makes of a piece worth `o.value`. */
   refine(o: Ore): number {
-    let v = o.value * REFINER_MULT[this.refinerLevel - 1];
+    let v = o.value * REFINER_MULT[this.refinerLevel - 1] * (1 + POLISH_STEP * this.polishes);
     if (this.glory.has('shredder') && o.raw) v *= SHREDDER_RAW_MULT;
     if (this.glory.has('furnace')) v *= 1 + this.heat * FURNACE_MAX_BONUS;
     return v;
   }
 
+  private push(kind: OreKind, x: number, value: number): Ore {
+    this.seed = (this.seed * 16807) % 2147483647;
+    const o: Ore = { kind, x, age: 0, value, raw: true, tier: 0, passed: 0, seed: this.seed % 997 };
+    this.ores.push(o);
+    return o;
+  }
+
+  /** True each time `id`'s clock comes round. Only ever asked of a machine that is built. */
+  private due(id: PassMachine, every: number, dtMs: number): boolean {
+    const left = (this.passClocks[id] ?? every) - dtMs;
+    this.passClocks[id] = left > 0 ? left : left + every;
+    if (left <= 0) this.passFlash[id] = 1;
+    return left <= 0;
+  }
+
+  /** The pass machines that run on a clock. */
+  private updateMachines(dtMs: number, ev: TycoonEvents): void {
+    const dt = dtMs / 1000;
+    for (const k of Object.keys(this.passFlash) as PassMachine[]) this.passFlash[k] = Math.max(0, (this.passFlash[k] ?? 0) - dt * 3);
+    const goose = this.level('goose');
+    if (goose) {
+      this.gooseX += this.gooseDir * GOOSE_SPEED * dt;
+      if (this.gooseX >= GOOSE_X1) { this.gooseX = GOOSE_X1; this.gooseDir = -1; }
+      if (this.gooseX <= GOOSE_X0) { this.gooseX = GOOSE_X0; this.gooseDir = 1; }
+      if (this.due('goose', GOOSE_MS, dtMs)) this.push('egg', this.gooseX, GOOSE_VALUE * mk(goose));
+    }
+    const meteor = this.level('meteor');
+    if (meteor && this.due('meteor', METEOR_MS, dtMs)) {
+      this.push('meteor', GOOSE_X0 + Math.random() * (GOOSE_X1 - GOOSE_X0), METEOR_VALUE * mk(meteor));
+    }
+    const tesla = this.level('tesla');
+    if (tesla && this.due('tesla', TESLA_MS, dtMs)) {
+      // The zap leaves a piece raw: it is not an upgrader, so the Shredder still wants it.
+      for (const o of this.ores) {
+        if (o.age < FALL_MS) continue;
+        o.value += TESLA_FLAT * mk(tesla) * (o.kind === 'drill' ? DRILL_FLAT_SHARE : 1);
+        o.tier++;
+      }
+    }
+    if (this.level('vault') && this.due('vault', VAULT_MS, dtMs)) ev.interest?.();
+  }
+
+  /** The Hired Miner's swing at a piece going by: sometimes it comes away as two. */
+  private mine(o: Ore): void {
+    o.mined = true;
+    if (Math.random() >= MINER_CHANCE * mk(this.level('miner'))) return;
+    this.passFlash.miner = 1;
+    const half = this.push(o.kind, o.x - 7, o.value);
+    Object.assign(half, { age: FALL_MS, raw: o.raw, tier: o.tier, passed: o.passed, looped: o.looped, mined: true });
+  }
+
   update(dtMs: number, ev: TycoonEvents): void {
     const dt = dtMs / 1000;
+    this.updateMachines(dtMs, ev);
     for (const k of Object.keys(this.dropFlash) as DropperId[]) this.dropFlash[k] = Math.max(0, (this.dropFlash[k] ?? 0) - dt * 4);
     for (const k of Object.keys(this.upFlash) as UpgraderId[]) this.upFlash[k] = Math.max(0, (this.upFlash[k] ?? 0) - dt * 4);
     this.refineFlash = Math.max(0, this.refineFlash - dt * 4);
@@ -291,7 +389,8 @@ export class Tycoon {
       o.age += dtMs;
       if (o.age < FALL_MS) continue;
       const from = o.x;
-      o.x += BELT_SPEED * dt;
+      o.x += this.beltSpeed * dt;
+      if (!o.mined && this.level('miner') && o.x >= MINER_X) this.mine(o);
       let gone = false;
       for (let u = 0; u < ups.length; u++) {
         const id = ups[u];
@@ -310,17 +409,43 @@ export class Tycoon {
       }
       if (gone) { this.ores.splice(i, 1); continue; }
       if (o.x < BELT_X1) continue;
+      // Second Pass: back to the start of the belt, and under every upgrader again. Once a piece.
+      if (!o.looped && this.level('portal') && Math.random() < PORTAL_CHANCE) {
+        Object.assign(o, { looped: true, x: BELT_X0 + 4, passed: 0 });
+        this.passFlash.portal = 1;
+        continue;
+      }
       this.ores.splice(i, 1);
       if (this.glory.has('furnace')) this.heat = Math.min(1, this.heat + FURNACE_HEAT_PER_ORE);
       this.refineFlash = 1;
-      ev.paid(this.refine(o));
+      let pays = this.refine(o);
+      const cat = this.level('cat');
+      if (cat && Math.random() < CAT_CHANCE * mk(cat)) {
+        pays *= CAT_MULT;
+        this.passFlash.cat = 1;
+        ev.jackpot?.(pays);
+      }
+      ev.paid(pays);
+      if (this.level('cannon')) {
+        // Drill grit is a quarter of a load.
+        this.cannonLoad += o.kind === 'drill' ? DRILL_FLAT_SHARE : 1;
+        if (this.cannonLoad >= CANNON_PIECES) {
+          this.cannonLoad = 0;
+          this.passFlash.cannon = 1;
+          ev.cannon?.();
+        }
+      }
     }
   }
+
+  static falling(o: Ore): boolean { return o.age < FALL_MS; }
 
   /** Where a piece is drawn, strip-local: falling from the spout, then riding the belt. */
   static orePos(o: Ore): { x: number; y: number } {
     if (o.age >= FALL_MS) return { x: o.x, y: BELT_Y - 4 };
     const u = o.age / FALL_MS;
-    return { x: o.x, y: SPOUT_Y + (BELT_Y - 4 - SPOUT_Y) * u * u };
+    // An egg falls from the roof the goose walks on, a meteor from well above it.
+    const from = o.kind === 'egg' ? 4 : o.kind === 'meteor' ? -46 : SPOUT_Y;
+    return { x: o.x + (o.kind === 'meteor' ? (1 - u) * 26 : 0), y: from + (BELT_Y - 4 - from) * u * u };
   }
 }

@@ -65,3 +65,19 @@ export function cloneProjectile(
   c.launch(Math.cos(ang) * speed, Math.sin(ang) * speed);
   return c;
 }
+
+/** The kit's own extras on a shot as they are now: a hit writes on the original ("already spent"), and its later copies must not inherit that. */
+export function shotExtras(scene: Phaser.Scene, src: Projectile): Record<string, unknown> {
+  const base = projectileBaseKeys(scene, src);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(src as unknown as Record<string, unknown>)) {
+    if (base.has(k) || k.startsWith('_') || v instanceof Phaser.GameObjects.GameObject || v instanceof Phaser.Time.TimerEvent || v instanceof Phaser.Tweens.Tween) continue;
+    out[k] = v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? [...v] : v;
+  }
+  return out;
+}
+
+export function applyShotExtras(to: Projectile, extras: Record<string, unknown>): void {
+  const out = to as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(extras)) out[k] = v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? [...v] : v;
+}

@@ -38,7 +38,7 @@ export interface SoundArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly width: number;
   readonly height: number;
   readonly isOnline: boolean;
@@ -700,8 +700,8 @@ export class SoundKit {
       if (autotuneOn) s.autotuneHoldUntil = 0;
       return;
     }
-    // Mastery: Forte Piano, on SHIFT.
-    const pianoKey = this.hasPiano('player') ? this.arena.shiftKey : null;
+    // Mastery: Forte Piano, on C.
+    const pianoKey = this.hasPiano('player') ? this.arena.masteryKey : null;
     if (s.piano?.phase === 'play') {
       if (justDown) this.pianoClick('player', mouseX, mouseY);
       if (pianoKey && Phaser.Input.Keyboard.JustDown(pianoKey)) this.flingPiano('player');
@@ -1859,7 +1859,7 @@ export class SoundKit {
   // ── Forte Piano ──
 
   /**
-   * Forte Piano, from SHIFT, the bot, or an online peer's replay. It never goes through
+   * Forte Piano, from C, the bot, or an online peer's replay. It never goes through
    * `castAbility` (the enhancement is not in the element's ability list), so the refusals that
    * gate every other key are repeated here.
    */
@@ -2124,7 +2124,7 @@ export class SoundKit {
 
   /**
    * The bot's half of Forte Piano, fired here rather than from `NpcOpponent` (the rotation only
-   * has to leave SHIFT alone and stand down while it is seated). The synergy it is cast
+   * has to leave C alone and stand down while it is seated). The synergy it is cast
    * for: a player the bot has already slammed out of tune — the crash makes it a double stack,
    * Dissonance. Its own recast is kit-fired too, held while the Dissonance bleed works.
    */

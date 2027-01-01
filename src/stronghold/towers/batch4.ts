@@ -357,9 +357,9 @@ export const BATCH4_TOWERS: Record<string, TowerDef> = {
         up('Swift Verdict', 600, 'Spears 25% faster.', 'spikes', {
           mods: { spear: { cooldownMult: 0.75 } },
         }),
-        up('Judgement Day', 2000, 'Spears ×1.4; every 8s a verdict executes a husk under 30%.', 'book', {
+        up('Judge, Jury', 2000, 'Spears ×1.4; every 8s a verdict executes a husk under 30%.', 'book', {
           mods: { spear: { damageMult: 1.4 } },
-          add: { judgement: ab(150, 8000, { kind: 'execute', thresholdFrac: 0.3, color: 0xffd700 }, 'Judgement Day: executes a husk under 30%.', { name: 'Judgement Day', gesture: 'q' }) },
+          add: { judgement: ab(150, 8000, { kind: 'execute', thresholdFrac: 0.3, color: 0xffd700 }, 'Judge, Jury: executes a husk under 30%.', { name: 'Judge, Jury', gesture: 'q' }) },
         }),
         up('Tribunal', 5000, 'Everything ×2.2; bosses take ×1.8.', 'book', {
           mods: { '*': { damageMult: 2.2 } },
@@ -395,7 +395,7 @@ export const BATCH4_TOWERS: Record<string, TowerDef> = {
           traits: { plunder: 0.25 },
         }),
         up('Vengeance', 2200, 'A spear from heaven every 6s; 20% of hits crit ×2.', 'pennant', {
-          add: { vengeance: ab(180, 6000, { kind: 'splash', radius: 90, color: 0xffd700, delayMs: 700, shape: 'strike' }, 'Vigilante Vengeance: a spear from heaven.', { name: 'Vengeance', gesture: 'q' }) },
+          add: { vengeance: ab(180, 6000, { kind: 'splash', radius: 90, color: 0xffd700, delayMs: 700, shape: 'strike' }, 'Vengeance: a spear from heaven.', { name: 'Vengeance', gesture: 'q' }) },
           traits: { crit: { chance: 0.2, mult: 2 } },
         }),
         up('Wanted Poster', 4500, 'Each hit pays 1 gold (up to 60 a wave); everything ×2.', 'coins', {

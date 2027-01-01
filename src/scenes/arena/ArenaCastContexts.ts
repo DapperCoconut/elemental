@@ -28,6 +28,7 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     airColor: (base) => arena.skinsKit.airColor('player', base),
     splash: (radius) => splashOf(arena.player, radius),
     dealAoeDamage: (cx, cy, radius, damage) => {
+      arena.kits.noteBlast(cx, cy, radius, 'player', damage);
       for (const t of arena.reachableEnemies) {
         if (!t.active || t.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(cx, cy, t.x, t.y) <= radius) {
@@ -260,11 +261,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     ruinSkewer: (tx, ty) => arena.ruinKit.doSkewer('player', tx, ty),
     ruinSpikes: () => arena.ruinKit.doSpikes('player'),
     ruinDecay: () => arena.ruinKit.doDecay('player'),
-    duneStriker: (tx, ty) => arena.sandKit.doStriker('player', tx, ty),
-    duneRuins: () => arena.sandKit.doRuins('player'),
-    dunePyramid: () => arena.sandKit.doPyramid('player'),
-    duneSandwalk: (tx, ty) => arena.sandKit.doSandwalk('player', tx, ty),
-    duneFinalTrail: () => arena.sandKit.doFinalTrail('player'),
     deathStyxShot: (tx, ty) => arena.deathKit.doStyxShot('player', tx, ty),
     deathDisarm: (tx, ty) => arena.deathKit.doDisarm('player', tx, ty),
     deathRiposte: (tx, ty) => arena.deathKit.doRiposte('player', tx, ty),
@@ -290,10 +286,10 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     tempestFront: (tx, ty) => arena.tempestKit.doFront('player', tx, ty),
     tempestUpdraft: () => arena.tempestKit.doUpdraft('player'),
     tempestForecast: (tx, ty) => arena.tempestKit.doForecast('player', tx, ty),
-    mythWhip: (tx, ty) => arena.mythKit.doWhip('player', tx, ty),
-    mythTruth: (tx, ty) => arena.mythKit.doTruth('player', tx, ty),
-    mythDetermination: () => arena.mythKit.doParry('player'),
-    mythBeast: (tx, ty) => arena.mythKit.doBeast('player', tx, ty),
+    mythMjolnir: (tx, ty) => arena.mythKit.doMjolnir('player', tx, ty),
+    mythExcalibur: (tx, ty) => arena.mythKit.doExcalibur('player', tx, ty),
+    mythGorgon: (tx, ty) => arena.mythKit.doGorgon('player', tx, ty),
+    mythHorus: () => arena.mythKit.doHorus('player'),
     mythDestiny: (tx, ty) => arena.mythKit.doDestiny('player', tx, ty),
     mythPistol: (tx, ty) => arena.mythKit.doPistol('player', tx, ty),
     mythShotgun: (tx, ty) => arena.mythKit.doShotgun('player', tx, ty),
@@ -313,11 +309,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     radiationBaton: (tx, ty) => arena.radiationKit.doBaton('player', tx, ty),
     soundCast: (id, tx, ty) => arena.soundKit.cast('player', id, tx, ty),
     radiationExtermination: () => arena.radiationKit.doExtermination('player'),
-    bindDaggers: (tx, ty) => arena.bindKit.doDaggers('player', tx, ty),
-    bindChain: (tx, ty) => arena.bindKit.doChain('player', tx, ty),
-    bindEyes: () => arena.bindKit.doEyes('player'),
-    bindSiphon: (tx, ty) => arena.bindKit.doSiphon('player', tx, ty),
-    bindRitual: () => arena.bindKit.doRitual('player'),
     // Slime
     // Wood (id `gluttony`)
     pressurePunch: (tx, ty) => arena.pressureKit.doPunch('player', tx, ty),
@@ -389,6 +380,7 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     airColor: (base) => arena.skinsKit.airColor('npc', base),
     splash: (radius) => splashOf(arena.npc, radius),
     dealAoeDamage: (cx, cy, radius, damage) => {
+      arena.kits.noteBlast(cx, cy, radius, 'npc', damage);
       if (Phaser.Math.Distance.Between(cx, cy, arena.player.x, arena.player.y) <= radius) {
         arena.player.takeDamage(damage);
       }
@@ -603,11 +595,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     ruinSkewer: (tx, ty) => arena.ruinKit.doSkewer('npc', tx, ty),
     ruinSpikes: () => arena.ruinKit.doSpikes('npc'),
     ruinDecay: () => arena.ruinKit.doDecay('npc'),
-    duneStriker: (tx, ty) => arena.sandKit.doStriker('npc', tx, ty),
-    duneRuins: () => arena.sandKit.doRuins('npc'),
-    dunePyramid: () => arena.sandKit.doPyramid('npc'),
-    duneSandwalk: (tx, ty) => arena.sandKit.doSandwalk('npc', tx, ty),
-    duneFinalTrail: () => arena.sandKit.doFinalTrail('npc'),
     deathStyxShot: (tx, ty) => arena.deathKit.doStyxShot('npc', tx, ty),
     deathDisarm: (tx, ty) => arena.deathKit.doDisarm('npc', tx, ty),
     deathRiposte: (tx, ty) => arena.deathKit.doRiposte('npc', tx, ty),
@@ -633,10 +620,10 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     tempestFront: (tx, ty) => arena.tempestKit.doFront('npc', tx, ty),
     tempestUpdraft: () => arena.tempestKit.doUpdraft('npc'),
     tempestForecast: (tx, ty) => arena.tempestKit.doForecast('npc', tx, ty),
-    mythWhip: (tx, ty) => arena.mythKit.doWhip('npc', tx, ty),
-    mythTruth: (tx, ty) => arena.mythKit.doTruth('npc', tx, ty),
-    mythDetermination: () => arena.mythKit.doParry('npc'),
-    mythBeast: (tx, ty) => arena.mythKit.doBeast('npc', tx, ty),
+    mythMjolnir: (tx, ty) => arena.mythKit.doMjolnir('npc', tx, ty),
+    mythExcalibur: (tx, ty) => arena.mythKit.doExcalibur('npc', tx, ty),
+    mythGorgon: (tx, ty) => arena.mythKit.doGorgon('npc', tx, ty),
+    mythHorus: () => arena.mythKit.doHorus('npc'),
     mythDestiny: (tx, ty) => arena.mythKit.doDestiny('npc', tx, ty),
     mythPistol: (tx, ty) => arena.mythKit.doPistol('npc', tx, ty),
     mythShotgun: (tx, ty) => arena.mythKit.doShotgun('npc', tx, ty),
@@ -656,11 +643,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     radiationBaton: (tx, ty) => arena.radiationKit.doBaton('npc', tx, ty),
     soundCast: (id, tx, ty) => arena.soundKit.cast('npc', id, tx, ty),
     radiationExtermination: () => arena.radiationKit.doExtermination('npc'),
-    bindDaggers: (tx, ty) => arena.bindKit.doDaggers('npc', tx, ty),
-    bindChain: (tx, ty) => arena.bindKit.doChain('npc', tx, ty),
-    bindEyes: () => arena.bindKit.doEyes('npc'),
-    bindSiphon: (tx, ty) => arena.bindKit.doSiphon('npc', tx, ty),
-    bindRitual: () => arena.bindKit.doRitual('npc'),
     // Slime
     // Wood (id `gluttony`)
     pressurePunch: (tx, ty) => arena.pressureKit.doPunch('npc', tx, ty),
@@ -730,6 +712,7 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
 
     splash: (radius) => splashOf(raidNpc, radius),
     dealAoeDamage: (cx, cy, radius, damage) => {
+      arena.kits.noteBlast(cx, cy, radius, 'npc', damage);
       if (Phaser.Math.Distance.Between(cx, cy, arena.player.x, arena.player.y) <= radius) {
         arena.player.takeDamage(damage);
       }
@@ -897,11 +880,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     ruinSkewer: () => {},
     ruinSpikes: () => {},
     ruinDecay: () => {},
-    duneStriker: () => {},
-    duneRuins: () => {},
-    dunePyramid: () => {},
-    duneSandwalk: () => {},
-    duneFinalTrail: () => {},
     paperStorybook: () => {},
     paperPlane: () => {},
     paperShuriken: () => {},
@@ -932,10 +910,10 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     tempestFront: () => {},
     tempestUpdraft: () => {},
     tempestForecast: () => {},
-    mythWhip: () => {},
-    mythTruth: () => {},
-    mythDetermination: () => {},
-    mythBeast: () => {},
+    mythMjolnir: () => {},
+    mythExcalibur: () => {},
+    mythGorgon: () => {},
+    mythHorus: () => {},
     mythDestiny: () => {},
     mythPistol: () => {},
     mythShotgun: () => {},
@@ -954,11 +932,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     radiationBaton: () => {},
     soundCast: () => {},
     radiationExtermination: () => {},
-    bindDaggers: () => {},
-    bindChain: () => {},
-    bindEyes: () => {},
-    bindSiphon: () => {},
-    bindRitual: () => {},
     pressurePunch: () => {},
     pressureSlam: () => {},
     pressurePoint: () => {},

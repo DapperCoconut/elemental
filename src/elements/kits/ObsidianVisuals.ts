@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {
   AvatarSpec, BaseAvatar, ColorFn, TAU,
 } from './ElementVisuals';
+import { Tip, drawCrowMask, drawHybridTail, drawTip, drawWings } from './ObsidianUpgradeVisuals';
 
 /**
  * Obsidian — an archer of black volcanic glass with a carved bow and a woven sash, and the eagle of
@@ -57,6 +58,12 @@ export class ObsidianAvatar extends BaseAvatar {
   pull = 0;
   /** 0…1: the speed boost after Become — glass motes stream off. */
   rush = 0;
+  /** 0…1: Animorph's wings. */
+  wings = 0;
+  /** 0…1: the crow mask (Crow's Cry). */
+  mask = 0;
+  /** The arrowhead on the string. */
+  tip: Tip = 'plain';
 
   constructor(scene: Phaser.Scene, tint: ObsidianColorFn, depth = 6) {
     super(scene, tint, depth, OBSIDIAN_AVATAR);
@@ -64,6 +71,7 @@ export class ObsidianAvatar extends BaseAvatar {
 
   update(delta: number, x: number, y: number, alpha: number): void {
     this.flare = Math.max(0, this.flare - delta / 300);
+    this.eyesHidden = this.mask > 0.5;
     super.update(delta, x, y, alpha);
   }
 
@@ -75,6 +83,12 @@ export class ObsidianAvatar extends BaseAvatar {
     const col = this.tint;
     g.fillStyle(col(OB.shadow), 0.32 * alpha);
     g.fillEllipse(x, y + 21, 42, 9);
+    if (this.mastered) {
+      // A ruff of crow feathers, mask or no mask.
+      for (let i = 0; i < 11; i++) { const a = Math.PI * (0.08 + (0.84 * i) / 10); drawShard(g, col, x + Math.cos(a) * 17, y + 1 + Math.sin(a) * 15, a, 14 - Math.abs(i - 5) * 0.5, alpha); }
+    }
+    drawHybridTail(g, col, x, y, this.wings, alpha);
+    drawWings(g, col, x, y, Math.sin(this.t * 7), this.wings, alpha);
     const glow = Math.max(this.flare, this.rush * 0.6);
     if (glow > 0) {
       g.fillStyle(col(OB.sheen), 0.12 * glow * alpha);
@@ -145,6 +159,8 @@ export class ObsidianAvatar extends BaseAvatar {
     }
     // The bow, held out along the aim.
     drawBow(g, col, x + Math.cos(a) * 17, y + Math.sin(a) * 17, a, 1, this.pull, alpha);
+    if (this.pull > 0.02) { const d = 17 - (4 + 12 * this.pull) + 21; drawTip(g, col, this.tip, x + Math.cos(a) * d, y + Math.sin(a) * d, a, 0.85, this.t, alpha); }
+    drawCrowMask(g, col, x, y, a, this.mask, this.t, alpha);
     if (this.rush > 0.05) {
       for (let i = 0; i < 4; i++) {
         const k = (this.t * 2.2 + i / 4) % 1;

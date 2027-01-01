@@ -15,7 +15,7 @@ export interface Inscription { element: string; sign: string; tier: number; at: 
 interface Record_ { v: 1; slots: (Run | null)[]; sky: Inscription[]; tier: number; bestDepth: number }
 
 /** A run begun when there were items and artifacts: each becomes a potion of the rank it had, here and on every foe and card. */
-/** Runs saved when the mastery ability took an R, F or Q slot: it is on SHIFT now. */
+/** Runs saved when the mastery ability took an R, F or Q slot: it is on C now. */
 function rebind(run: Run | null): Run | null {
   if (run?.build.masteryOn) run.build.binds = masteryBinds(run.element);
   return run;

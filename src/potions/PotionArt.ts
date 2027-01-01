@@ -142,8 +142,8 @@ export function drawChalice(g: G, x: number, y: number, r: number, t: number): v
 }
 
 /** A crate, `w` wide, standing on `y`. `open` 0–1 throws the lid back; `shake` in pixels. */
-export function drawCrate(g: G, id: CrateId, x: number, y: number, w: number, o: { open?: number; shake?: number; t?: number } = {}): void {
-  const d = CRATES[id], open = o.open ?? 0, h = w * 0.62, c = d.color, dark = mix(c, 0x140a08, 0.6), lit = mix(c, 0xffffff, 0.35), band = d.kind === 'item' ? 0xc8d0de : d.kind === 'vile' ? 0x3a2a4a : 0xe0b050;
+export function drawCrate(g: G, id: CrateId, x: number, y: number, w: number, o: { open?: number; shake?: number; t?: number; dark?: boolean } = {}): void {
+  const d = CRATES[id], open = o.open ?? 0, h = w * 0.62, c = o.dark ? mix(d.color, 0x1c0838, 0.72) : d.color, dark = mix(c, 0x140a08, 0.6), lit = mix(c, 0xffffff, 0.35), band = d.kind === 'item' ? 0xc8d0de : d.kind === 'vile' ? 0x3a2a4a : 0xe0b050;
   const sx = x + (o.shake ?? 0), top = y - h, L = sx - w / 2, lidH = w * 0.2, rich = d.tier === 'legend' || d.tier === 'epic';
   if (rich && !open) { const p = 0.5 + 0.5 * Math.sin((o.t ?? 0) / 400); g.fillStyle(c, 0.08 + 0.06 * p); g.fillCircle(sx, y - h * 0.6, w * 0.8); }
   g.fillStyle(0x000000, 0.3); g.fillEllipse(sx, y, w * 1.12, w * 0.16);
@@ -168,4 +168,18 @@ export function drawCrate(g: G, id: CrateId, x: number, y: number, w: number, o:
   g.lineStyle(w * 0.045, band, 1); for (const f of [0.18, 0.82]) g.lineBetween(L + w * f + lean, ly - lidH * k, L + w * f, ly + 2);
   g.fillStyle(lit, 0.6); g.fillRect(L + lean + 4, ly - lidH * k + 2, w - 8, 2);
   if (!open) { g.fillStyle(band, 1); g.fillRoundedRect(sx - w * 0.07, top - w * 0.05, w * 0.14, w * 0.15, 2); g.fillStyle(0x201418, 1); g.fillCircle(sx, top + w * 0.02, w * 0.022); }
+  if (o.dark) corrupt(g, sx, top, y, w, h, open, o.t ?? 0);
+}
+
+/** Won as Void: goop running down the planks, a crack of violet through them, and feelers out from under the lid. */
+function corrupt(g: G, x: number, top: number, y: number, w: number, h: number, open: number, t: number): void {
+  const L = x - w / 2, k = 0.5 + 0.5 * Math.sin(t / 300);
+  for (let i = 0; i < 9; i++) { const px = L + w * (0.06 + i * 0.11), l = h * (0.24 + 0.34 * ((i * 0.618) % 1)) * (0.94 + 0.06 * Math.sin(t / 500 + i)); g.fillStyle(0x07030e, 1); g.fillRect(px - w * 0.026, top, w * 0.052, l); g.fillCircle(px, top + l, w * 0.036); g.fillStyle(0x9b5cff, 0.8); g.fillCircle(px - w * 0.01, top + l - w * 0.01, w * 0.011); }
+  const crack = [[0.2, 0.98], [0.32, 0.72], [0.27, 0.56], [0.45, 0.4], [0.42, 0.24]].map(([a, b]) => new Phaser.Math.Vector2(L + w * a, top + h * b));
+  g.lineStyle(w * 0.045, 0x07030e, 1); g.strokePoints(crack, false, false); g.lineStyle(w * 0.018, 0xd9b8ff, 0.6 + 0.4 * k); g.strokePoints(crack, false, false);
+  for (let i = 0; i < 6; i++) {
+    const s = i % 2 ? 1 : -1, bx = x + s * w * (0.2 + 0.13 * i / 2), n = 6;
+    for (let j = 0; j <= n; j++) { const q = j / n; g.fillStyle(i % 3 ? 0x07030e : 0x2a1450, 1); g.fillCircle(bx + s * q * w * 0.24 + Math.sin(t / 260 + i * 2 + j * 0.7) * w * 0.03 * q, top - Math.sin(q * 2.4) * w * (0.2 + 0.1 * open) + q * w * 0.1, w * 0.034 * (1.15 - q)); }
+  }
+  g.lineStyle(2, 0x9b5cff, 0.25 + 0.2 * k); g.strokeEllipse(x, y, w * (1.2 + 0.05 * k), w * 0.2);
 }

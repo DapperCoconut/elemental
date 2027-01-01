@@ -6,8 +6,8 @@ import { ownerOf } from './kits/KitModule';
 const spore = (ctx: CastContext): SporeKit => ctx.kit<SporeKit>('spore');
 
 /**
- * Spore — a living mushroom warrior. Passives: Sporefield (a field of big mushrooms covers the
- * arena) and the spore drone (a little spider-legged mushroom that plants itself and hides in the
+ * Spore — a living mushroom warrior. Passives: Sporefield (patches of mushrooms stand about
+ * the arena) and the spore drone (a little spider-legged mushroom that plants itself and hides in the
  * field; right-click and drag to move it). Everything lives in `SporeKit`.
  */
 
@@ -32,7 +32,7 @@ const shell: Ability = {
 const mine: Ability = {
   id: 'spore-mine',
   name: 'Loaded Spore',
-  description: 'Without a sound, plant a tiny spore mine under your feet that hides in the field. An enemy who steps on it sets off a damaging cloud of spores that Shrooms them.',
+  description: 'Without a sound, plant a spore mine with a glowing orange cap under your feet. Under a mushroom, only a faint glow gives it away. An enemy who steps on it sets off a damaging cloud of spores that Shrooms them.',
   displayKey: 'R',
   cooldown: 6500,
   cast(ctx: CastContext) { spore(ctx).doMine(ownerOf(ctx)); },

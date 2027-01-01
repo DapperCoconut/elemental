@@ -12,7 +12,7 @@ Files: `FearKit.ts` (state, rules, bot, relays), `FearVisuals.ts` + `FearDreadVi
 | R+ Chain Drag | `capturesPointer` takes a press on the cage. Under 150ms it is still a Jumpscare |
 | F+ Phantom Flicker | `doPanic` while hidden. 20 damage or any cast breaks it. Survived: the creep goes on and `trap` waits for the next real `uncloak` (a Stalk that hides you again does not spring it) |
 | Q+ | the night, below |
-| Banshee Wail (SHIFT) | `beginWail` / `updateWail` / `tear`. A soul is a `BodySection` at half damage: enemy body or player part. Body and soul struck within 130ms pay 50% of the body's half again |
+| Banshee Wail (C) | `beginWail` / `updateWail` / `tear`. A soul is a `BodySection` at half damage: enemy body or player part. Body and soul struck within 130ms pay 50% of the body's half again |
 | The Only Thing to Fear | `updateDread`: distance to the nearest enemy, 130 to 520px, drives `Fighter.fearIncomingMult`, damage and the rig |
 
 A panicked fighter is silenced (`silencedUntil`): nothing works but the click.

@@ -26,6 +26,7 @@ export interface PairArenaApi {
   removeEnemy(f: Fighter): void;
   spawnHitFlash(x: number, y: number, color: number): void;
   spawnDamageNumber(x: number, y: number, amount: number): void;
+  spawnHealNumber(x: number, y: number, amount: number): void;
   /** End everything the fallen lead foe still has running. */
   clearNpc(): void;
   win(): void;
@@ -98,7 +99,7 @@ class Second extends CompanionKit {
       else {
         // In range: sidestep rather than stand and be shot.
         if (time > this.strafeFlipAt) { this.strafe *= -1; this.strafeFlipAt = time + Phaser.Math.Between(900, 2000); }
-        const a = Math.atan2(target.y - c.y, target.x - c.x) + (Math.PI / 2) * this.strafe, v = c.speed * 0.5;
+        const a = Math.atan2(target.y - c.y, target.x - c.x) + (Math.PI / 2) * this.strafe, v = c.speed * c.woodSpeedMult * 0.5;
         body.setVelocity(Math.cos(a) * v, Math.sin(a) * v);
       }
     } else body.setVelocity(0, 0);
@@ -158,6 +159,9 @@ export class PairKit {
   leadOut = false;
   private eyeOnAlly = false;
   private lookAgainAt = 0;
+  /** Healing not shown yet, in batches like the duellists' own. */
+  private healed = new Map<Companion, number>();
+  private healShownAt = 0;
   private press: { at: number; hp: number } | null = null;
 
   constructor(private api: PairArenaApi) {}
@@ -165,6 +169,8 @@ export class PairKit {
   get active(): boolean { return this.ally !== null; }
   /** The player's second, for whoever can heal or raise it (Wood). Null outside a 2V2. */
   get allies(): Companion[] | null { return this.ally?.list ?? null; }
+  /** The lead foe's second, for the same. */
+  get foes(): Companion[] | null { return this.foe?.list ?? null; }
   get playerDowned(): boolean { return this.ally?.isPlayerDowned ?? false; }
   owns(f: Fighter): boolean { return !!this.foe?.owns(f); }
   revive(f: Fighter, frac: number): void { this.ally?.revive(f, frac); }
@@ -174,6 +180,8 @@ export class PairKit {
     this.ally = this.foe = null;
     this.rings = null;
     this.press = null;
+    this.healed.clear();
+    this.healShownAt = 0;
     this.striking = this.leadOut = this.eyeOnAlly = false;
     this.lookAgainAt = 0;
     if (!setup) return;
@@ -187,6 +195,7 @@ export class PairKit {
     // Only foes ever hurt the ally: the credit is always theirs.
     a.lastDamageOwner = 'npc';
     api.addEnemy(f);
+    for (const c of [a, f]) c.onHeal = (n) => this.healed.set(c, (this.healed.get(c) ?? 0) + n);
     for (const c of [a, f]) c.on('damaged', (n: number) => { if (n > 0 && c.active) api.spawnDamageNumber(c.x, c.y - 34, n); });
     api.scene.physics.add.overlap(a, api.projectiles, (_a, b) => this.shotAtAlly(b as Projectile));
   }
@@ -302,6 +311,10 @@ export class PairKit {
     ally.clamp();
     foe.update(time, delta);
     foe.clamp();
+    if (time >= this.healShownAt) {
+      this.healShownAt = time + 300;
+      for (const [c, n] of this.healed) if (n >= 1) { if (c.active) api.spawnHealNumber(c.x, c.y - 20, Math.round(n)); this.healed.delete(c); }
+    }
 
     const f = foe.body;
     if (f && f.hp <= 0) {

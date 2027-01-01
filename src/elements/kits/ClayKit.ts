@@ -234,7 +234,7 @@ export interface ClayArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -412,7 +412,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     if (s.drawing) { if (pointer.isDown) this.feedDrawing('player', mouseX, mouseY); return; }
     if (s.fusing || s.leap) return;
 
-    if (this.mastered('player') && this.hasGiveLife('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) { this.tryGiveLife('player', mouseX, mouseY); return; }
+    if (this.mastered('player') && this.hasGiveLife('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) { this.tryGiveLife('player', mouseX, mouseY); return; }
 
     // Recasts end a form rather than starting the ability again, so they bypass the cooldown
     // the first press stamped.

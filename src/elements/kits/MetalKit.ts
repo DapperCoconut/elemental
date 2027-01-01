@@ -1445,7 +1445,7 @@ export class MetalKit implements KitModule {
     if (just(rKey) && !p.castAbility(METAL_ID.r, ctx())) denied();
     if (just(fKey) && !p.castAbility(METAL_ID.f, ctx())) denied();
     if (just(qKey) && !p.castAbility(METAL_ID.q, ctx())) denied();
-    if (spear && just(this.api.shiftKey)) {
+    if (spear && just(this.api.masteryKey)) {
       if (this.spearReady('player') && Date.now() >= p.disarmedUntil) this.doSpear('player', Math.atan2(mouseY - p.y, mouseX - p.x));
       else denied();
     }

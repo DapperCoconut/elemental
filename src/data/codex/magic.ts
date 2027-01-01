@@ -150,7 +150,7 @@ const magic: ElementCodex = {
       basics:
         'Cuts a slice out of your graph at the cursor and integrates it alone, between two lines that slow '
         + 'whoever touches or crosses them. Puts Integrate on cooldown.',
-      cast: 'SHIFT, at the cursor. 11s cooldown.',
+      cast: 'C, at the cursor. 11s cooldown.',
       effects: [
         { tag: 'area', label: 'The slice', detail: '190px wide, one step above the rest of the graph, for 7s. On x⁴/24 it reaches x⁵/120.' },
         { tag: 'damage', label: 'Rate of Pain inside', detail: 'The higher step\'s burn and half again: 4.5 a tick over y = 1, then 9, 14, 20 and 26 (rounded).' },

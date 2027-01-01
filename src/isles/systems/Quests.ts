@@ -20,7 +20,9 @@ export type QuestEvent =
   | { kind: 'fish'; fish: string }
   | { kind: 'brew'; potion: string }
   | { kind: 'visit'; area: string; x: number; y: number }
-  | { kind: 'collect'; quest: string; spot: number };
+  | { kind: 'collect'; quest: string; spot: number }
+  /** A court's trade (`trades/Deeds.ts`). */
+  | { kind: 'trade'; what: string; n: number };
 
 export function state(id: string): Save.QuestState | undefined {
   return Save.hasActive() ? Save.S().quests[id] : undefined;
@@ -43,7 +45,7 @@ export function objective(q: QuestDef): QuestObjective | null {
   if (!s || s.done || s.stage >= q.stages.length) return null;
   const o = q.stages[s.stage].objective;
   // Vile Potions: the counted tasks ask for half as much again, each.
-  return s.vile && (o.kind === 'fish' || (o.kind === 'deliver' && !o.item.startsWith('potion-'))) ? { ...o, count: Math.ceil(o.count * (1 + 0.5 * s.vile)) } : o;
+  return s.vile && (o.kind === 'fish' || (o.kind === 'trade' && o.count > 1) || (o.kind === 'deliver' && !o.item.startsWith('potion-'))) ? { ...o, count: Math.ceil(o.count * (1 + 0.5 * s.vile)) } : o;
 }
 
 // ── Potions poured on a quest ──────────────────────────────────────────
@@ -55,8 +57,10 @@ export function pourBlocker(id: string, potion: 'vile' | 'swift'): string | null
   if (!q || !s || s.done) return 'Only a quest you are on.';
   if (potion === 'vile') return (s.vile ?? 0) >= VILE_MAX ? 'It cannot take any more.' : isReady(q) ? 'It is already done.' : null;
   if (s.skipped) return 'One Swift-Skip a quest.';
-  return objective(q)?.kind === 'fish' ? null : 'It only works on a task that is counted.';
+  return counted(objective(q)) ? null : 'It only works on a task that is counted.';
 }
+/** The tasks a Swift-Skip can shorten. */
+const counted = (o: QuestObjective | null): o is Extract<QuestObjective, { kind: 'fish' | 'trade' }> => o?.kind === 'fish' || (o?.kind === 'trade' && o.count > 1);
 /** Pour one. Returns what to say, or null. */
 export function pour(id: string, key: string): string | null {
   const potion = key.startsWith('vile') ? 'vile' : 'swift', x = key.endsWith(':x');
@@ -64,7 +68,7 @@ export function pour(id: string, key: string): string | null {
   const q = getQuest(id)!, s = state(id)!;
   if (potion === 'vile') { s.vile = Math.min(VILE_MAX, (s.vile ?? 0) + (x ? 2 : 1)); Save.persist(); return `${q.name} asks for more, and pays more.`; }
   const o = objective(q);
-  if (o?.kind !== 'fish') return null;
+  if (!counted(o)) return null;
   s.skipped = true;
   s.n = Math.min(o.count, (s.n ?? 0) + Math.max(1, Math.round(o.count * (x ? 0.4 : 0.2))));
   Save.persist();
@@ -175,6 +179,14 @@ export function notify(ev: QuestEvent): string[] {
           else out.push(`📜 ${q.name}: ${st.n}/${o.count} ${getFish(o.fish)?.name ?? o.fish}`);
         }
         break;
+      case 'trade':
+        if (o.kind === 'trade' && o.what === ev.what) {
+          st.n = (st.n ?? 0) + ev.n;
+          Save.persist();
+          if (st.n >= o.count) out.push(advance(q));
+          else out.push(`📜 ${q.name}: ${st.n}/${o.count}`);
+        }
+        break;
       case 'visit':
         if (o.kind === 'visit' && o.area === ev.area && Math.hypot(ev.x - o.at.x, ev.y - o.at.y) <= o.r) out.push(advance(q));
         break;
@@ -239,6 +251,7 @@ export function tracker(area: string): { id: string; name: string; hint: string;
     const ready = st.stage >= q.stages.length;
     let hint = ready ? `Return to ${giverName(q)}` : q.stages[st.stage].hint;
     const o = objective(q);
+    if (o?.kind === 'trade' && o.count > 1) hint += ` (${st.n ?? 0}/${o.count})`;
     if (o?.kind === 'fish') hint += ` (${st.n ?? 0}/${o.count})`;
     if (o?.kind === 'collect') hint += ` (${st.took?.length ?? 0}/${o.spots.length})`;
     if (o?.kind === 'deliver') hint += ` (${Math.min(Save.holding(o.item), o.count)}/${o.count})`;

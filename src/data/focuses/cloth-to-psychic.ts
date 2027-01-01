@@ -147,34 +147,34 @@ export const clothToPsychic: FocusSet = {
 
     // ── Myth ────────────────────────────────────────────────────────
     {
-      id: 'myth-morningstar', elementId: 'myth', name: 'Morningstar', emoji: '🌟', tint: 0xf0b428,
-      description: 'Stand at exactly the right distance. Stay there.',
-      showcase: 'myth-whip',
+      id: 'myth-morningstar', elementId: 'myth', name: 'Stormcaller', emoji: '🌩️', tint: 0x4aa8ff,
+      description: 'The sky answers the hammer. Everything else can wait.',
+      showcase: 'myth-mjolnir',
       gains: [
-        'A star mace hit leaves a phantom mace circling there, no Echo Shard needed (three at most)',
-        'Phantom maces circle for 5 seconds instead of 3',
-        'The star mace deals 30 instead of 24',
+        'Mjolnir deals 20 on the way out instead of 16',
+        'Its lightning reaches 130px instead of 90',
+        'Mjolnir is ready again 20% sooner',
       ],
       costs: [
-        'Truth Breaker\'s slash deals 14 instead of 22',
+        'Excalibur can be held for 1.5 seconds instead of 2.5',
         'Final Destiny costs 30% more to charge',
       ],
-      stats: { cooldowns: { 'myth-destiny': 1.3 } },
+      stats: { cooldowns: { 'myth-mjolnir': 0.8, 'myth-destiny': 1.3 } },
     },
     {
       id: 'myth-duelist', elementId: 'myth', name: 'Duelist', emoji: '🤺', tint: 0x30c8a0,
       description: 'Let them swing first.',
-      showcase: 'myth-determination',
+      showcase: 'myth-excalibur',
       gains: [
-        'Parry holds for 0.8 seconds instead of 0.5',
-        'Every hit you parry earns an Echo Shard',
-        'The riposte deals 50 instead of 35',
+        'Excalibur can be held for 3.5 seconds instead of 2.5',
+        'Each cut of the flurry deals 12 instead of 9',
+        'Blocking a hit earns an Echo Shard, once every 0.6 seconds',
       ],
       costs: [
-        'The star mace deals 16 instead of 24 and stuns for half as long',
-        'Beast of Myth takes 40% longer to come back',
+        'Mjolnir deals 11 on the way out instead of 16',
+        'Eye of Horus takes 40% longer to come back',
       ],
-      stats: { cooldowns: { 'myth-beast': 1.4 } },
+      stats: { cooldowns: { 'myth-horus': 1.4 } },
     },
     {
       id: 'myth-highnoon', elementId: 'myth', name: 'High Noon', emoji: '🔫', tint: 0xf05038,
@@ -186,10 +186,10 @@ export const clothToPsychic: FocusSet = {
         'Pistol hits stack up to 30% vulnerability instead of 20%',
       ],
       costs: [
-        'Truth Breaker takes 40% longer to come back',
-        'Beast of Myth takes 40% longer to come back',
+        'Excalibur takes 40% longer to come back',
+        'Eye of Horus takes 40% longer to come back',
       ],
-      stats: { cooldowns: { 'myth-destiny': 0.75, 'myth-truth': 1.4, 'myth-beast': 1.4 } },
+      stats: { cooldowns: { 'myth-destiny': 0.75, 'myth-excalibur': 1.4, 'myth-horus': 1.4 } },
     },
 
     // ── Psychic ────────────────────────────────────────────────────────

@@ -349,7 +349,7 @@ export interface RadiationArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -692,7 +692,7 @@ export class RadiationKit {
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     if (pointer.isDown) p.castAbility('radiation-railgun', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('radiation-barrage', ctx);
-    if (this.hasDummy('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryTestDummy('player', mouseX, mouseY);
+    if (this.hasDummy('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryTestDummy('player', mouseX, mouseY);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('radiation-bunker', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('radiation-baton', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('radiation-extermination', ctx);
@@ -1623,7 +1623,7 @@ export class RadiationKit {
   }
 
   /**
-   * Test Dummy, from SHIFT, the bot, or an online peer's replay. It never goes through
+   * Test Dummy, from C, the bot, or an online peer's replay. It never goes through
    * `castAbility` (the enhancement is not in the element's ability list), so the refusals that
    * gate every other key are repeated here.
    */

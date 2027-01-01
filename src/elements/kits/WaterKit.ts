@@ -118,7 +118,7 @@ export interface WaterArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly geysers: Geyser[];
   readonly puddles: WaterPuddleLike[];
   readonly nukeChanneling: boolean;
@@ -422,7 +422,7 @@ export class WaterKit {
       const qDown = Phaser.Input.Keyboard.JustDown(qKey);
 
       // Water Mastery — Bubble Barrage.
-      if (this.arena.masteryActive && this.hasBubbles() && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) {
+      if (this.arena.masteryActive && this.hasBubbles() && Phaser.Input.Keyboard.JustDown(this.arena.masteryKey)) {
         this.tryCastMasteryBubbles(time, aim, mouseX, mouseY);
       }
 

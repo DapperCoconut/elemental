@@ -567,7 +567,7 @@ export interface PaperArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get rightPointerWasDown(): boolean;
   get elementId(): string;
@@ -586,7 +586,7 @@ export interface PaperArenaApi {
   get npcMasteryActive(): boolean;
   /** Which mastery enhancement the player dropped on a slot, so Restructure can take that key. */
   masteryBindFor(slot: string): string | null;
-  /** …and the online opponent's, so their SHIFT is dead on this sim too. */
+  /** …and the online opponent's, so their C is dead on this sim too. */
   npcMasteryBindFor(slot: string): string | null;
   /** Mastery progress. Recorded unconditionally; the adapter gates it on the element. */
   recordMasteryStat(key: string, amount: number): void;
@@ -884,12 +884,12 @@ export class PaperKit implements SummonPurgeTarget {
       Phaser.Input.Keyboard.JustDown(this.api.rKey);
       Phaser.Input.Keyboard.JustDown(this.api.fKey);
       Phaser.Input.Keyboard.JustDown(this.api.qKey);
-      Phaser.Input.Keyboard.JustDown(this.api.shiftKey);
+      Phaser.Input.Keyboard.JustDown(this.api.masteryKey);
       return;
     }
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    if (this.hasRestructure('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryRestructure('player');
+    if (this.hasRestructure('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryRestructure('player');
 
     // Right-click cycles the book. Free and instant on purpose: the cost of Storybook Summoning
     // is that only one of its three attacks is available at a time, not that switching is slow.
@@ -1330,7 +1330,7 @@ export class PaperKit implements SummonPurgeTarget {
   // ── Mastery — Restructure ──────────────────────────────────────────────────
 
   /**
-   * SHIFT, or the bot's own decision. Answers whether the body actually came apart.
+   * C, or the bot's own decision. Answers whether the body actually came apart.
    *
    * Nothing here goes through `castAbility`: the ability lives on a private timer because it is not one of
    * the element's own abilities.

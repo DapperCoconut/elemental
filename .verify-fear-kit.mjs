@@ -61,8 +61,8 @@ if (PART === 'wail') {
   await shot('w-mid'); const far = await ask(80); await shot('w-far'); const near = await ask(780); await shot('w-near'); check('passive: tough far away, not beside them', far.dread > 0.98 && far.took < 70 && near.dread < 0.02 && near.took >= 95, { far, near });
   // The wail, by its key.
   await sc((sc, k) => { sc.player.setPosition(300, 320); sc.npc.setPosition(520, 320); sc.input.activePointer.worldX = 520; k.victims.clear(); });
-  await page.mouse.move(520, 320); await step(2); await page.keyboard.down('Shift'); await step(2); await page.keyboard.up('Shift');
-  check('wail: SHIFT starts it, and you are rooted', await sc((sc, k) => !!k.sides.player.wail && k.isPlayerControlLost())); await sc((sc, k) => { k.sides.player.wail.ang = 0; }); await step(120); await shot('w-charge');
+  await page.mouse.move(520, 320); await step(2); await page.keyboard.down('c'); await step(2); await page.keyboard.up('c');
+  check('wail: C starts it, and you are rooted', await sc((sc, k) => !!k.sides.player.wail && k.isPlayerControlLost())); await sc((sc, k) => { k.sides.player.wail.ang = 0; }); await step(120); await shot('w-charge');
   const h0 = await sc((sc) => sc.npc.hp); await step(74); await shot('w-cone'); const w = await sc((sc, k) => { const q = k.sides.player.souls[0]; return { dmg: 0, hp: sc.npc.hp, fear: k.fearOf(sc.npc), soul: q && { x: q.x, y: q.y }, n: sc.enemies.length }; }); check('wail: damage, fear and a soul out behind them', w.hp < h0 && w.fear > 45 && w.soul?.x > 600 && w.n === 2, { ...w, dmg: h0 - w.hp });
   const hits = await sc((sc, k) => { sc.player.setPosition(300, 320); const q = k.sides.player.souls[0], a = sc.npc.hp; q.body.takeDamage(100, { source: sc.player }); return a - sc.npc.hp; }); check('soul: takes half', hits >= 45 && hits <= 70, hits); await step(30);
   const alone = await sc((sc) => { const a = sc.npc.hp; sc.npc.takeDamage(40, { source: sc.player }); return a - sc.npc.hp; }); await step(30);

@@ -427,7 +427,7 @@ export interface DreamArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -831,8 +831,8 @@ export class DreamKit {
         this.deny('💤 NOBODY ASLEEP NEARBY');
       }
     }
-    // Mastery: SHIFT winds the music box.
-    if (this.hasMusicBox('player')) this.handleBoxKey(this.api.shiftKey);
+    // Mastery: C winds the music box.
+    if (this.hasMusicBox('player')) this.handleBoxKey(this.api.masteryKey);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('dream-pillow-fight', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('dream-sleep-tight', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
@@ -2424,7 +2424,7 @@ export class DreamKit {
     const boxed = playerIs && !!this.hasMusicBox('player') && !this.winds.player && !this.boxReady('player');
     this.api.setStatusIndicator('dream-box', boxed ? {
       name: 'Music-box', emoji: '🎶', color: DRM.purple,
-      description: 'Winding up again. Hold SHIFT to wind it — the longer, the longer it plays — and let go to throw it.',
+      description: 'Winding up again. Hold C to wind it — the longer, the longer it plays — and let go to throw it.',
       until: this.boxLastAt.player + BOX_CD_MS, priority: 108,
     } : null);
 

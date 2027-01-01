@@ -183,7 +183,7 @@ const WEAK_DMG_MULT = 2;
 /** The pup itself is `HuntBeastling.ts`. What it brings back is a red grenade: this much more of one. */
 const RED_DMG_MULT = 2;
 const RED_RADIUS_MULT = 1.5;
-/** Beast form while the pup is out and SHIFT is held: the hunter waits, crouched. */
+/** Beast form while the pup is out and C is held: the hunter waits, crouched. */
 const PUP_HOLD_SPEED = 0.45;
 
 /** Alpha's coat: the beast that came out on purpose is ash-grey, not blood-red. */
@@ -377,7 +377,7 @@ export interface HuntArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -1678,15 +1678,15 @@ export class HuntKit {
     // The spirit has the wheel. Nothing you press matters for three seconds.
     if (s.spiritUntil > time) return;
 
-    // Mastery: send the beastling. In beast form SHIFT is held, and nothing else is cast until the reunion.
-    if (this.hasPupAbility() && Phaser.Input.Keyboard.JustDown(this.api.shiftKey) && this.pack.send('player', mouseX, mouseY)) {
-      Sfx.ability('beastling', 'hunt', 'SHIFT', { isPlayer: true, x: p.x });
+    // Mastery: send the beastling. In beast form C is held, and nothing else is cast until the reunion.
+    if (this.hasPupAbility() && Phaser.Input.Keyboard.JustDown(this.api.masteryKey) && this.pack.send('player', mouseX, mouseY)) {
+      Sfx.ability('beastling', 'hunt', 'C', { isPlayer: true, x: p.x });
       // The kit's own timer, so it never goes through onCastStamp: broadcast it by hand.
       this.api.broadcastMasteryCast('beastling');
       this.avatar('player')?.play('sweep', Math.atan2(mouseY - p.y, mouseX - p.x));
     }
     if (this.pack.isChanneling('player')) {
-      if (!this.api.shiftKey.isDown && !this.pack.isReleased('player')) {
+      if (!this.api.masteryKey.isDown && !this.pack.isReleased('player')) {
         this.pack.release('player');
         this.api.broadcastMasteryCast('beastling-leap');
       }
@@ -2363,14 +2363,14 @@ export class HuntKit {
   replayNet(id: string, tx: number, ty: number): void {
     if (id === 'beastling') {
       if (!this.pack.send('npc', tx, ty, true)) return;
-      Sfx.ability('beastling', 'hunt', 'SHIFT', { isPlayer: false, x: this.api.npc.x });
+      Sfx.ability('beastling', 'hunt', 'C', { isPlayer: false, x: this.api.npc.x });
     } else if (id === 'beastling-leap') this.pack.release('npc');
     else if (id === 'beastling-blood') this.pack.bloodUp('npc');
     else if (id === 'beastling-grenade') this.throwRed(tx, ty, 'npc');
   }
 
   /**
-   * The bot's SHIFT. What it is for, in order: throw back the red grenade it was brought; fetch a frag
+   * The bot's C. What it is for, in order: throw back the red grenade it was brought; fetch a frag
    * that is about to go off on nobody; maul a body with bolts in it; and, as the beast, close a gap.
    */
   private updateNpcPup(time: number, dt: number): void {
@@ -2393,7 +2393,7 @@ export class HuntKit {
       if (wasted && Phaser.Math.Distance.Between(npc.x, npc.y, wasted.x, wasted.y) < 380) aim = wasted;
       else if (d < 380 && Math.random() < dt * (this.stuckCount(player) > 0 ? 3 : 0.3)) aim = player;
     }
-    if (aim && this.pack.send('npc', aim.x, aim.y)) Sfx.ability('beastling', 'hunt', 'SHIFT', { isPlayer: false, x: npc.x });
+    if (aim && this.pack.send('npc', aim.x, aim.y)) Sfx.ability('beastling', 'hunt', 'C', { isPlayer: false, x: npc.x });
   }
 
   /** Grenade explosions that caught somebody — feeds the "Frag Out" requirement. */

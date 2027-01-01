@@ -1,4 +1,5 @@
 import * as PlayerData from '../data/PlayerData';
+import { addVoidCrystals, takeCorruption } from '../data/VoidSigils';
 import { bottleKey, COMMON, ISLE_POTION, PotionSize, TIMED } from './PotionDefs';
 import { CrateId, earned, givePotion, JourneyIsle, takeCrate } from './PotionSave';
 
@@ -44,6 +45,8 @@ export const CRATE_ORDER = Object.keys(CRATES) as CrateId[];
 
 export type Prize =
   | { kind: 'shards' | 'corrupt' | 'nuclei' | 'divine' | 'fuel' | 'coins' | 'orbs'; n: number }
+  /** Out of a crate corrupted by a win as Void (`VoidCrate.ts`). */
+  | { kind: 'voidcrystal'; n: number }
   | { kind: 'potion'; key: string; n: number }
   | { kind: 'element'; id: string };
 
@@ -110,6 +113,7 @@ export function payPrize(p: Prize): void {
     case 'coins': campaignPay?.coins(p.n); break;
     case 'orbs': campaignPay?.orbs(p.n); break;
     case 'potion': givePotion(p.key, p.n); break;
+    case 'voidcrystal': addVoidCrystals(p.n); break;
     case 'element': PlayerData.unlockElement(p.id); break;
   }
 }
@@ -117,9 +121,10 @@ export function payPrize(p: Prize): void {
 /** Opens one from the bag. The prizes are paid here, before any of the show, so closing the game loses nothing. */
 export function openCrate(id: CrateId, campaign: boolean): Prize[] | null {
   if (!takeCrate(id)) return null;
-  const prizes = rollCrate(id, Math.random, campaign);
+  const prizes = rollCrate(id, Math.random, campaign), dark = takeCorruption();
+  if (dark) prizes.push({ kind: 'voidcrystal', n: dark });
   for (const p of prizes) {
-    if ('n' in p && p.kind !== 'potion' && p.kind !== 'divine' && p.kind !== 'nuclei') p.n = earned(p.n, campaign);
+    if ('n' in p && p.kind !== 'potion' && p.kind !== 'voidcrystal' && p.kind !== 'divine' && p.kind !== 'nuclei') p.n = earned(p.n, campaign);
     payPrize(p);
   }
   return prizes;

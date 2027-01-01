@@ -28,6 +28,10 @@ export const GARDENER: Pt = { x: 2086, y: 1230 };
 /** Beds in the order they are cleared: the row by the gate's path first. */
 export const BED_AT: readonly Pt[] = [1290, 1212, 1368].flatMap((y) => [2212, 2312, 2412, 2512].map((x) => ({ x, y })));
 
+/** The Nexus, a great computer between the pitch and the garden. The point is the middle of its front edge. */
+export const NEXUS = { x: 1862, y: 968, w: 188, d: 46 };
+export const byNexus = (x: number, y: number): boolean => Math.abs(x - NEXUS.x) < NEXUS.w / 2 + 16 && y > NEXUS.y - 14 && y < NEXUS.y + 66;
+
 /** Perfect Void's four platforms round the shrine, in the order of `VOID_ELS`: money, tree, mountain, bolt. Nothing blocks them. */
 export const VOID_PADS: readonly Pt[] = [{ x: 122, y: 352 }, { x: 404, y: 352 }, { x: 122, y: 552 }, { x: 402, y: 476 }];
 
@@ -40,7 +44,7 @@ export const byBlock = (x: number, y: number): boolean => Math.abs(x - BLOCK.x) 
 /** Places worth standing about in. */
 export const HAUNTS: readonly Pt[] = [
   { x: 950, y: 720 }, { x: 1160, y: 700 }, { x: 1050, y: 560 }, { x: 830, y: 640 }, { x: 1290, y: 650 }, { x: 790, y: 470 }, { x: 1310, y: 470 }, { x: 620, y: 850 }, { x: 1100, y: 850 }, { x: 420, y: 660 },
-  { x: 330, y: 500 }, { x: 1640, y: 660 }, { x: 1040, y: 60 }, { x: 860, y: 40 }, { x: 1250, y: 20 }, { x: 1050, y: 1060 }, { x: 720, y: 1040 }, { x: 1240, y: 1170 }, { x: 1560, y: 1290 }, { x: 1860, y: 1210 },
+  { x: 330, y: 500 }, { x: 1640, y: 660 }, { x: 1040, y: 60 }, { x: 860, y: 40 }, { x: 1250, y: 20 }, { x: 1050, y: 1060 }, { x: 720, y: 1040 }, { x: 1240, y: 1170 }, { x: 1560, y: 1290 }, { x: 1860, y: 1210 }, { x: 1800, y: 1012 }, { x: 1916, y: 1016 },
 ];
 
 /** Stall plots: the foot of each counter. Two rows across the market, and two at its west end. */
@@ -106,6 +110,7 @@ export function walkable(x: number, y: number, stalls: ReadonlySet<number>): boo
   if (inEllipse(x, y, POOL, 10) || (Math.abs(x - ANGLER.x) < 26 && Math.abs(y - ANGLER.y) < 14)) return false;
   if (gardenBlocks(x, y)) return false;
   if (Math.abs(x - BLOCK.x) < BLOCK.w / 2 + 14 && y > BLOCK.y - BLOCK.d - 12 && y < BLOCK.y + 12) return false;
+  if (Math.abs(x - NEXUS.x) < NEXUS.w / 2 + 12 && y > NEXUS.y - NEXUS.d - 10 && y < NEXUS.y + 10) return false;
   // The pit, but for its steps.
   if (inEllipse(x, y, PIT, 10) && !(Math.abs(x - CAVE.x) < 34 && y < CAVE.y + 10)) return false;
   if (inEllipse(x, y, { x: FOUNTAIN.x, y: FOUNTAIN.y, rx: FOUNTAIN.r + 14, ry: FOUNTAIN.r * 0.62 + 10 })) return false;

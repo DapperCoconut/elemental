@@ -113,7 +113,7 @@ function weigh<K>(rng: Rng, w: readonly (readonly [K, number])[]): K {
 const SUNDRY = 0.45;
 const ODD_POTIONS = [...Object.values(ISLE_POTION), ...TIMED];
 /** Not worth carrying to market under this. */
-const DEALT_FISH = FISH.filter((f) => f.sell >= 14);
+const DEALT_FISH = FISH.filter((f) => f.sell >= 14 && f.home !== 'court');
 const DEALT_CRATES: readonly (readonly [CrateId, number])[] = [['item-common', 26], ['item-rare', 24], ['item-epic', 12], ['item-legend', 4], ['treasure-rare', 18], ['treasure-epic', 10], ['treasure-legend', 2], ['vile', 4]];
 /**
  * A potion, crate, fish, seed or currency. Left out is whatever is meant to be got one way only: seasonal potions, The Cure, golden and

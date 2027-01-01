@@ -23,7 +23,7 @@ export interface EchoArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get spaceKey(): Phaser.Input.Keyboard.Key;
   get projectiles(): Phaser.Physics.Arcade.Group;
   /** Everything the player can hit: the opponent in a duel, the husks in reach in an Invasion. */
@@ -195,7 +195,7 @@ const BLOOM_COOLDOWN_MS = 12000;
 /** Blooms one owner may keep planted. Planting past this replaces the oldest. */
 const BLOOM_MAX = 3;
 const BLOOM_SEED_SPEED = 540;
-/** Hold SHIFT this long to open the bloom's eye instead of planting a seed. */
+/** Hold C this long to open the bloom's eye instead of planting a seed. */
 const BLOOM_HOLD_MS = 220;
 /** A bloom sees by a thin beam at your cursor, with a glimmer round its own petals. */
 const BLOOM_BEAM = 300, TERROR_BEAM = 210;
@@ -1962,7 +1962,7 @@ export class EchoKit {
     mx: number,
     my: number,
   ): void {
-    const key = this.arena.shiftKey;
+    const key = this.arena.masteryKey;
 
     if (Phaser.Input.Keyboard.JustDown(key)) {
       this.bloomKeyDownAt = time;

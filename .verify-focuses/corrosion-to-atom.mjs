@@ -64,8 +64,8 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
       const g = await C((sc, k) => { for (const [x, y] of [[-80, -80], [80, -80], [80, 80], [-80, 80]]) k.doPylon('player', 600 + x, 320 + y); return k.pylons.length; });
       await step(22); const g0 = await hp();
       const l = await C((sc, k) => { k.doChain('player'); return [k.links('player').length, k.wiring(k.mine('player')).length, k.side('player').chainUntil - sc.time.now]; });
-      await step(30); await shot('copper-grid-live'); await step(200);
-      check('6 links where there were 3, the middle burns for 3.5s', g === 4 && l.join() === '6,3,3500' && g0 - await hp() >= 64 && g0 - await hp() <= 76, [l, g0 - await hp()]);
+      await step(30); await shot('copper-grid-live'); await step(260);
+      check('6 links where there were 3, the middle burns for 4.5s', g === 4 && l.join() === '6,3,4500' && g0 - await hp() >= 82 && g0 - await hp() <= 96, [l, g0 - await hp()]);
 
       await begin('copper', 'copper-bankshot');
       const p0 = await hp();

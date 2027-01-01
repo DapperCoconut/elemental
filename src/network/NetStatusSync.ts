@@ -46,7 +46,7 @@ const MIRRORED_TIMERS = new Set([
   'ink-slip', 'ink-flat', 'gravity-flat', 'shadow-sick',
   'sound-dance', 'sound-dissonant', 'dream-nightmare', 'dream-clawed', 'dream-paralysis', 'turned-around',
   'gas-haze', 'shroomed',
-  'arcana-algae', 'arcana-caught', 'math-headache',
+  'arcana-algae', 'arcana-caught', 'math-headache', 'myth-stone-slow',
 ]);
 
 const TIMER_DESCRIPTORS: StatusDescriptor[] = STATUS_DESCRIPTORS

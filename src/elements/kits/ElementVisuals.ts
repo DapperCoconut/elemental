@@ -181,6 +181,8 @@ export abstract class BaseAvatar {
   private anchorX = NaN;
   private anchorY = NaN;
   private anchorShown = false;
+  /** What the last `update` painted with, so {@link posedFor} can paint again. */
+  private painted = { x: 0, y: 0, alpha: 1, rs: 1 };
 
   /**
    * The two hands of whichever visible rig in `scene` is standing on `(x, y)`, or null if no rig
@@ -194,6 +196,30 @@ export abstract class BaseAvatar {
       return [a.handPos(0), a.handPos(1)];
     }
     return null;
+  }
+
+  /**
+   * The layers of every rig standing on `(x, y)`, repainted as someone looking along `yaw` sees them: a
+   * character facing the camera shows its face, one facing away shows none. `undo` puts the pose back
+   * (the layers themselves are repainted by the next `update`). For first-person views.
+   */
+  static posedFor(scene: Phaser.Scene, x: number, y: number, yaw: number): { layers: Phaser.GameObjects.GameObject[]; undo: () => void } {
+    const layers: Phaser.GameObjects.GameObject[] = [], undos: (() => void)[] = [];
+    const turn = -(yaw + Math.PI / 2), c = Math.cos(turn), s = Math.sin(turn);
+    for (const a of BaseAvatar.rigs) {
+      if (a.scene !== scene || !a.anchorShown || Math.abs(a.anchorX - x) > 6 || Math.abs(a.anchorY - y) > 6) continue;
+      const was = { facing: a.facing, gesture: a.gestureAngle, hold: a.holdAngle, armX: [...a.armX], armY: [...a.armY], hidden: a.eyesHidden };
+      undos.push(() => { a.facing = was.facing; a.gestureAngle = was.gesture; a.holdAngle = was.hold; a.armX = was.armX; a.armY = was.armY; a.eyesHidden = was.hidden; });
+      a.facing += turn; a.gestureAngle += turn; a.holdAngle += turn;
+      const p = a.painted;
+      a.armX = was.armX.map((ax, i) => p.x + (ax - p.x) * c - (was.armY[i] - p.y) * s);
+      a.armY = was.armX.map((ax, i) => p.y + (ax - p.x) * s + (was.armY[i] - p.y) * c);
+      if (Math.sin(a.facing) < -0.45) a.eyesHidden = true;
+      a.armObjs.forEach((o, i) => o.setPosition(a.armX[i], a.armY[i]));
+      a.paintRig(p.x, p.y, p.alpha, true, p.rs);
+      a.captureInto((o) => { layers.push(o); });
+    }
+    return { layers, undo: () => undos.forEach((u) => u()) };
   }
 
   /** Every object any live rig in `scene` is drawn with, for a kit taking a picture of the field without its fighters. */
@@ -404,6 +430,12 @@ export abstract class BaseAvatar {
     this.blinkAt -= delta;
     if (this.blinkAt <= 0) { this.blinkUntil = 110; this.blinkAt = 2200 + Math.random() * 3400; }
     if (this.blinkUntil > 0) this.blinkUntil -= delta;
+    this.painted = { x, y, alpha, rs };
+    this.paintRig(x, y, alpha, visible, rs);
+  }
+
+  /** Eyes and the three element-owned layers, for the pose as it stands. */
+  private paintRig(x: number, y: number, alpha: number, visible: boolean, rs: number): void {
     // Narrowed while casting: the cheapest read on "this character is doing something".
     const open = this.eyesShut || this.blinkUntil > 0 ? 0.12 : (this.gesture || this.hold ? 0.72 : 1);
 

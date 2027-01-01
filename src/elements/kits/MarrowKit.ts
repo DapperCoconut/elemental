@@ -445,7 +445,7 @@ export interface MarrowArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   /** WASD — only read while Brainstem has the player driving a cell instead of the host. */
   get wKey(): Phaser.Input.Keyboard.Key;
   get aKey(): Phaser.Input.Keyboard.Key;
@@ -784,13 +784,13 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     if (!this.alive(p)) return;
 
     // Mastery — Brainstem. While the host is a flower, the keyboard and the click belong to the
-    // cell it is riding: WASD walks it, Click is its attack, and SHIFT lets go early.
+    // cell it is riding: WASD walks it, Click is its attack, and C lets go early.
     const brainstem = this.hasBrainstem('player');
     if (s.brain) {
       s.steerX = (this.api.dKey.isDown ? 1 : 0) - (this.api.aKey.isDown ? 1 : 0);
       s.steerY = (this.api.sKey.isDown ? 1 : 0) - (this.api.wKey.isDown ? 1 : 0);
       if (pointer.isDown) this.brainAttack(s.brain);
-      if (brainstem && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.endBrainstem('player');
+      if (brainstem && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.endBrainstem('player');
       return;
     }
 
@@ -804,7 +804,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       p.castAbility('marrow-antibody', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('marrow-macrosma', ctx);
-    if (brainstem && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryBrainstem('player', mouseX, mouseY);
+    if (brainstem && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryBrainstem('player', mouseX, mouseY);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
       p.castAbility('marrow-neutralize', ctx);
     }
@@ -2085,7 +2085,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
   // ── Brainstem (bindable) ──
 
   /**
-   * Brainstem, from SHIFT, the bot, or an online peer's replay. Takes the cell nearest
+   * Brainstem, from C, the bot, or an online peer's replay. Takes the cell nearest
    * `tx, ty`. It never goes through `castAbility` — the enhancement is not in the element's
    * ability list — so the refusals that gate every other key are repeated here. A replica pays
    * nothing: its cooldown lives on its own machine.
@@ -2136,7 +2136,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     Sfx.playAt('bone', f.x, { volume: 0.6, rate: 0.8 });
   }
 
-  /** The ride is over — the cell died, the clock ran out, or SHIFT let go. */
+  /** The ride is over — the cell died, the clock ran out, or C let go. */
   private endBrainstem(owner: Owner, announce = true): void {
     const s = this.side(owner);
     if (!s.brain) return;
@@ -2681,7 +2681,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     this.api.setStatusIndicator('marrow-brainstem', playerIs && s.brain ? {
       name: 'Brainstem', emoji: '🧠', color: MRW.mastLit,
       description: `You are riding your ${KIND_NAME[s.brain.kind]}: WASD walks it, Click is its attack, `
-        + 'and SHIFT lets go. Your body is a bone flower until it ends — rooted, and nothing '
+        + 'and C lets go. Your body is a bone flower until it ends — rooted, and nothing '
         + 'can hurt it. It ends when the cell dies.',
       until: s.brainUntil, priority: 132,
     } : null);

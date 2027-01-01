@@ -268,7 +268,7 @@ export interface FearArenaApi extends KitArenaApi {
  * Upgrades: **Phantom** (a double stays and shoots, you walk on), **Stalk** (E again beside somebody hides you
  * anew), **Chain Drag** (pull the cage about), **Phantom Flicker** (F while hidden: 2s in plain sight buys a scream
  * trap), and a Haunt that sits them down in the real night game while Fear moves the monsters (`night/duel/`).
- * Mastery: **Banshee Wail** on SHIFT (`FearSoul`), and *The only thing to fear*, stronger the farther away.
+ * Mastery: **Banshee Wail** on C (`FearSoul`), and *The only thing to fear*, stronger the farther away.
  *
  * Each side has its own state. Online the owner's sim decides every hit; what the other machine
  * cannot derive travels as `fear-*` pseudo-casts (see `applyNet`). Haunt is played on the victim's
@@ -1043,7 +1043,7 @@ export class FearKit implements KitModule {
     for (const f of [this.api.player, this.api.npc]) if (!f.netGhost) f.applyDisarm(200);
   }
 
-  // ── Banshee Wail (SHIFT) ───────────────────────────────────────────────
+  // ── Banshee Wail (C) ───────────────────────────────────────────────
 
   private wailReady(owner: Owner): boolean {
     const s = this.side(owner);
@@ -1263,10 +1263,10 @@ export class FearKit implements KitModule {
     if (!this.alive(p)) return;
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
-    const { eKey, rKey, fKey, qKey, shiftKey } = this.api;
+    const { eKey, rKey, fKey, qKey, masteryKey } = this.api;
     const s = this.sides.player;
     if (this.night || s.wail) return;
-    if (this.hasWail('player') && just(shiftKey)) { this.doWail('player', mouseX, mouseY); return; }
+    if (this.hasWail('player') && just(masteryKey)) { this.doWail('player', mouseX, mouseY); return; }
     if (this.isCreeping('player') && this.up('player', 'e') && just(eKey)) { if (this.free(p)) this.doStalk('player'); return; }
     if (pointer.leftButtonDown() && !this.sides.player.scare) p.castAbility(FEAR_ID.scare, ctx());
     if (just(eKey)) p.castAbility(FEAR_ID.creep, ctx());

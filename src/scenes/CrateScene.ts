@@ -5,6 +5,7 @@ import { CRATES, CRATE_ORDER, openCrate, type Prize } from '../potions/Crates';
 import { drawBottle, drawCrate } from '../potions/PotionArt';
 import { bottleColors, bottleName } from '../potions/PotionDefs';
 import { crates, type CrateId } from '../potions/PotionSave';
+import { drawVoidCrystal } from '../ui/SigilPicker';
 import { drawIcon, FONT_DISPLAY, FONT_UI, hex, mix, type IconName } from '../ui';
 
 /**
@@ -19,6 +20,7 @@ const CASH: Record<string, { icon: IconName; color: number; one: string; many: s
   shards: { icon: 'shard', color: 0xffd36a, one: 'Shard', many: 'Shards' }, corrupt: { icon: 'corrupt', color: 0xd85a7a, one: 'Corrupt Shard', many: 'Corrupt Shards' },
   nuclei: { icon: 'nucleus', color: 0x7df9ff, one: 'Nucleus', many: 'Nuclei' }, divine: { icon: 'star', color: 0xc98aff, one: 'Divine Nucleus', many: 'Divine Nuclei' },
   fuel: { icon: 'moon', color: 0xa66ae0, one: 'Nightmare Fuel', many: 'Nightmare Fuel' }, coins: { icon: 'coin', color: 0xffc44d, one: 'Coin', many: 'Coins' }, orbs: { icon: 'portal', color: 0xb07aff, one: 'Orb', many: 'Orbs' },
+  voidcrystal: { icon: 'portal', color: 0xb06cff, one: 'Void Crystal', many: 'Void Crystals' },
 };
 const colorOf = (p: Prize): number => (p.kind === 'potion' ? bottleColors(p.key)[0] ?? 0xffffff : p.kind === 'element' ? findElementDef(p.id)?.color ?? 0xffffff : CASH[p.kind].color);
 const wordOf = (p: Prize): string => (p.kind === 'potion' ? `${bottleName(p.key)}${p.n > 1 ? ` ×${p.n}` : ''}` : p.kind === 'element' ? `${findElementDef(p.id)?.name.toUpperCase()}\nnew element` : `${p.n} ${p.n === 1 ? CASH[p.kind].one : CASH[p.kind].many}`);
@@ -64,6 +66,8 @@ export class CrateScene extends Phaser.Scene {
     this.start();
   }
 
+  /** Won as Void: something else has been at it. */
+  private get dark(): boolean { return this.prizes.some((p) => p.kind === 'voidcrystal'); }
   private get left(): number { return Object.values(crates()).reduce((a, b) => a + b, 0); }
   private get each(): number { return Math.min(340, 2400 / Math.max(1, this.prizes.length)); }
 
@@ -75,13 +79,13 @@ export class CrateScene extends Phaser.Scene {
     let got: Prize[] = [];
     if (all) { for (const c of next) while (crates()[c]) got.push(...openCrate(c, this.campaign)!); got = addUp(got); } else got = openCrate(this.crate, this.campaign)!;
     // The best thing in it comes out last.
-    const weight = (p: Prize): number => (p.kind === 'element' ? 9 : p.kind === 'divine' ? 8 : p.kind === 'potion' ? 3 + 'lbgx'.indexOf(p.key.slice(-1)) : p.kind === 'nuclei' ? 5 : 1);
+    const weight = (p: Prize): number => (p.kind === 'element' ? 9 : p.kind === 'divine' ? 8 : p.kind === 'potion' ? 3 + 'lbgx'.indexOf(p.key.slice(-1)) : p.kind === 'voidcrystal' ? 7 : p.kind === 'nuclei' ? 5 : 1);
     this.prizes = got.sort((a, b) => weight(a) - weight(b));
     for (const w of this.words) w.destroy();
     this.words = []; this.sparks = [];
     this.t = 0; this.beat = 0; this.landed = 0; this.burst = false; this.rumble = 0;
-    const d = CRATES[this.crate];
-    this.title.setText(n > 1 ? `${n} CRATES` : d.name.toUpperCase()).setColor(hex(mix(d.color, 0xffffff, 0.45)));
+    const d = CRATES[this.crate], dark = this.dark;
+    this.title.setText(n > 1 ? `${n} CRATES` : `${dark ? 'CORRUPTED ' : ''}${d.name.toUpperCase()}`).setColor(hex(mix(d.color, 0xffffff, 0.45)));
     this.hint.setText('');
     Sfx.play('whoosh');
   }
@@ -139,7 +143,7 @@ export class CrateScene extends Phaser.Scene {
     if (t >= at) this.boom();
     const settle = Phaser.Math.Clamp((t - at - BURST) / 300, 0, 1);
     // A haul that fills the screen needs the crate out of its way.
-    if (this.prizes.length <= ROW || settle < 1) drawCrate(g, this.crate, CX, y - hop + settle * 60, SIZE * (1 - settle * 0.25), { open: Phaser.Math.Easing.Back.Out(open), shake, t });
+    if (this.prizes.length <= ROW || settle < 1) drawCrate(g, this.crate, CX, y - hop + settle * 60, SIZE * (1 - settle * 0.25), { open: Phaser.Math.Easing.Back.Out(open), shake, t, dark: this.dark });
 
     // Prizes, thrown up out of it and across to their places.
     this.prizes.forEach((p, i) => {
@@ -150,7 +154,7 @@ export class CrateScene extends Phaser.Scene {
       if (special) for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4 - t / 900; g.fillStyle(c, 0.16); g.fillTriangle(x, py, x + Math.cos(a - 0.14) * r * 2.1, py + Math.sin(a - 0.14) * r * 2.1, x + Math.cos(a + 0.14) * r * 2.1, py + Math.sin(a + 0.14) * r * 2.1); }
       for (let j = 3; j > 0; j--) { g.fillStyle(c, 0.09); g.fillCircle(x, py, r * (0.7 + j * 0.22)); }
       if (p.kind === 'potion') drawBottle(g, p.key, x, py, r, { t });
-      else { g.fillStyle(0x0c0814, 0.9); g.fillCircle(x, py, r * 0.8); g.lineStyle(3, c, 1); g.strokeCircle(x, py, r * 0.8); if (p.kind === 'element') { g.fillStyle(c, 1); g.fillCircle(x, py, r * 0.55); g.fillStyle(0xffffff, 0.45); g.fillCircle(x - r * 0.18, py - r * 0.2, r * 0.15); } else drawIcon(g, CASH[p.kind].icon, x, py, r * 0.46, c); }
+      else { g.fillStyle(0x0c0814, 0.9); g.fillCircle(x, py, r * 0.8); g.lineStyle(3, c, 1); g.strokeCircle(x, py, r * 0.8); if (p.kind === 'element') { g.fillStyle(c, 1); g.fillCircle(x, py, r * 0.55); g.fillStyle(0xffffff, 0.45); g.fillCircle(x - r * 0.18, py - r * 0.2, r * 0.15); } else if (p.kind === 'voidcrystal') drawVoidCrystal(g, x, py, r * 0.55, t / 1000); else drawIcon(g, CASH[p.kind].icon, x, py, r * 0.46, c); }
       if (u >= 1 && i >= this.landed) {
         this.landed = i + 1;
         if (!this.finished) Sfx.play(special ? 'star' : p.kind === 'potion' ? 'crystal-chime' : 'shard-gain');

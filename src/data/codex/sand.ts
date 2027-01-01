@@ -187,7 +187,7 @@ const sand: ElementCodex = {
     },
     'time-bomb': {
       basics:
-        'A bomb on SHIFT, in three presses: throw, '
+        'A bomb on C, in three presses: throw, '
         + 'arm, detonate. It flies 430 px/s and sticks to anything within 26px, dying unspent after '
         + '560px. Once stuck it ripens from 10 damage to 50 over 30 seconds, drawn live in the '
         + 'victim\'s status tray, and detonates for a 72px blast centred on their body. Arming closes a '
@@ -196,7 +196,7 @@ const sand: ElementCodex = {
         + 'the bomb goes off by itself for normal damage — waiting costs the bonus, not the bomb. 14s '
         + 'cooldown from the throw, one bomb per side.',
       cast:
-        'SHIFT. Three presses: '
+        'C. Three presses: '
         + 'throw, arm, detonate.',
       effects: [
         { tag: 'damage', label: 'Ripening', detail: '10 damage the moment it sticks, climbing linearly to 50 damage after 30 seconds on the victim. The number is drawn live in their status tray.' },
@@ -205,7 +205,7 @@ const sand: ElementCodex = {
         { tag: 'utility', label: 'The throw', detail: '430 px/s, sticking to anything it passes within 26px of. It dies unspent after 560px of travel.' },
         { tag: 'utility', label: 'Arming', detail: 'The ring starts at 130px and closes onto the 13px casing over 1.4 seconds. Left alone it lands and the bomb goes off by itself for normal damage — waiting costs you the bonus, not the bomb.' },
         { tag: 'utility', label: 'Availability', detail: '14 second cooldown, counted from the throw. A bomb left to ripen for half a minute is free.' },
-        { tag: 'cost', label: 'One at a time', detail: 'One bomb per side. While yours is live SHIFT arms and detonates it instead of throwing another.' },
+        { tag: 'cost', label: 'One at a time', detail: 'One bomb per side. While yours is live C arms and detonates it instead of throwing another.' },
       ],
       notes: [
         'The bomb dies with its victim. Killing somebody wearing a ripe bomb wastes it.',

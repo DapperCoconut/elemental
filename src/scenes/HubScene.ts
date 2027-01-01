@@ -14,9 +14,10 @@ import { Duels, enterMine, fightBot, HubReturn } from '../hub/HubDuel';
 import { bedAt, bedsOpen, harvest, hasten, pollinate, ripeCount, timeText } from '../hub/HubGarden';
 import { crowdOf } from '../hub/HubLots';
 import { goodsName, shardId } from '../hub/HubGoods';
-import { ANGLER, BED_AT, bedNear, BLOCK, byBlock, byPool, CAVE, EXIT, FIELD, GARDENER, isBotPlot, nearestWalkable, onField, PIT, NORTH, PLOT_AT, POOL, Pt, SHRINE, SPAWN, STALL_W, walkable, WORLD } from '../hub/HubMap';
+import { ANGLER, BED_AT, bedNear, BLOCK, byBlock, byNexus, byPool, NEXUS, CAVE, EXIT, FIELD, GARDENER, isBotPlot, nearestWalkable, onField, PIT, NORTH, PLOT_AT, POOL, Pt, SHRINE, SPAWN, STALL_W, walkable, WORLD } from '../hub/HubMap';
 import { myCard, myPlot, setMyPlot } from '../hub/HubMe';
 import { Hub, HubListener } from '../hub/HubNet';
+import { Nexus } from '../hub/Nexus';
 import { installHubPay } from '../hub/HubPay';
 import { hubElement, hubName, setHubElement } from '../hub/HubSave';
 import type { HubCard, Stall } from '../hub/HubTypes';
@@ -24,7 +25,8 @@ import { Strollers } from '../hub/HubStroll';
 import { animateShrine, RITUAL_MS } from '../hub/ShrineArt';
 import { FISHERIES } from '../isles/content/stores';
 import type { FisheryDef } from '../isles/IslesTypes';
-import { Fishing, WATER_TINT } from '../isles/world/Fishing';
+import { WATER_TINT } from '../isles/art/FishArt';
+import { Fishing } from '../isles/world/Fishing';
 import { drawRing, RING as MARK } from '../isles/world/Rings';
 import { CRATES } from '../potions/Crates';
 import { bottleName, GROW_HOURS, typeOf, X_GROW_HOURS } from '../potions/PotionDefs';
@@ -147,12 +149,14 @@ export class HubScene extends Phaser.Scene {
 
     Hub.listeners.add(this.listener);
     Hub.enter(myCard(), this.pos());
+    Nexus.open();
     Duels.scene = this;
     this.lobby = new VoidLobby((id, slots) => this.go(() => startVoid(this, id, slots)));
     this.pitch = new PitchView(this);
     Football.open((id, slots) => this.kickOff(id, slots), () => !this.going && onField(this.me.x, this.me.y));
     this.events.once('shutdown', () => {
       Football.close();
+      Nexus.close();
       last = { ...this.me };
       Hub.listeners.delete(this.listener);
       this.ui.events.off('said', this.said);
@@ -299,6 +303,7 @@ export class HubScene extends Phaser.Scene {
     drawRing(this.groundFx, ANGLER.x, ANGLER.y + 8, 34, MARK.angler, t);
     drawRing(this.groundFx, GARDENER.x, GARDENER.y + 8, 34, MARK.angler, t);
     drawRing(this.groundFx, BLOCK.x, BLOCK.y + 42, 40, 0xe0566a, t);
+    drawRing(this.groundFx, NEXUS.x, NEXUS.y + 34, 40, 0xffd34a, t);
     drawRing(this.groundFx, EXIT.x, EXIT.y, 62, MARK.ship, t);
     this.pitch.update(time, delta, Math.abs(cam.scrollX + 480 - FIELD.x) < 860 && Math.abs(cam.scrollY + 320 - FIELD.y) < 640);
     this.shrine(time, delta);
@@ -551,6 +556,7 @@ export class HubScene extends Phaser.Scene {
     const caller = this.strollers.all.filter((w) => Calls.waiting(w.bot.id) && Math.hypot(w.x - x, w.y - y) < 110).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     if (caller) return { label: `Talk to ${caller.bot.name}`, run: () => this.ui.openVisit(caller.bot.id) };
     if (byBlock(x, y)) return { label: !Hub.lot ? 'Auction something off' : Auction.isMine ? 'See your lot' : `Bid on the ${goodsName(Hub.lot.it.id)}`, run: () => this.ui.openAuction() };
+    if (byNexus(x, y)) return { label: 'Use the Nexus', run: () => this.ui.openNexus() };
     const bed = bedNear(x, y);
     if (bed >= 0) return this.useBed(bed);
     if (byPool(x, y)) return { label: 'Fish', run: () => this.cast() };
@@ -584,6 +590,7 @@ export class HubScene extends Phaser.Scene {
     for (const [uid, a] of this.actors) { const d = Math.hypot(a.x - p.worldX, a.y - 16 - p.worldY); if (d < bd) { bd = d; best = uid; } }
     if (best) { if (Calls.waiting(best)) this.ui.openVisit(best); else this.ui.openProfile(best); return; }
     if (Math.abs(p.worldX - BLOCK.x) < BLOCK.w / 2 && p.worldY > BLOCK.y - 200 && p.worldY < BLOCK.y + 24) { this.ui.openAuction(); return; }
+    if (Math.abs(p.worldX - NEXUS.x) < NEXUS.w / 2 && p.worldY > NEXUS.y - 170 && p.worldY < NEXUS.y + 14) { this.ui.openNexus(); return; }
     for (const [i, art] of this.stalls) { const q = PLOT_AT[i]; if (Math.abs(p.worldX - q.x) < STALL_W / 2 + 10 && p.worldY > q.y - 124 && p.worldY < q.y + 6) { this.ui.openStall(art.uid); return; } }
   }
 }

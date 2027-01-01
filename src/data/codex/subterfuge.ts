@@ -318,7 +318,7 @@ const subterfuge: ElementCodex = {
         + 'you drive, hits land on the ride instead of you, and when its health runs out it explodes '
         + 'for 25 in 115px without harming you; parked, it stops enemy shots while yours pass through. '
         + 'From the driver\'s seat you can Spray and nothing else. 15s cooldown from the theft.',
-      cast: 'SHIFT: tap for the car (1 money), hold 0.45s / 0.95s / 1.5s for the motorcycle (2), sports car (3) or tank (4), and release to steal it. Space within 66px gets in and out. WASD drives; in the tank, Click fires the gun. 15s cooldown.',
+      cast: 'C: tap for the car (1 money), hold 0.45s / 0.95s / 1.5s for the motorcycle (2), sports car (3) or tank (4), and release to steal it. Space within 66px gets in and out. WASD drives; in the tank, Click fires the gun. 15s cooldown.',
       effects: [
         { tag: 'resource', label: 'The price', detail: '1 money for a tap. Held, the ride steps up at 0.45s, 0.95s and 1.5s and costs 2, 3 and 4 — never more than the wallet holds. The charge is drawn over your head as 4 slots.' },
         { tag: 'summon', label: 'Car', detail: '1 money. 75 HP, 330 px/s, 1 seat for a recruit.' },

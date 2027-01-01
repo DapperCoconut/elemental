@@ -173,7 +173,7 @@ export const BOILERWORKS_QUESTS: QuestDef[] = [
     id: Q_GREASE, area: AREA, name: 'Grease Run', giver: NPC_PIP,
     offer: [
       'Psst. Ida needs a message carried, and I\'ve got grease to fetch, and I can\'t do both.',
-      'Can you take her this note? She\'s round the back of the end bunkhouse. Don\'t read it.',
+      'Can you take her this note? She\'s round the back of the end bunkhouse. Don\'t read it. It says "Undercroft".',
     ],
     accept: ['Thanks! Don\'t let Crankshaw see you, nor his earwigs! They see everything! Except under the gantries.'],
     stages: [
@@ -182,19 +182,13 @@ export const BOILERWORKS_QUESTS: QuestDef[] = [
           kind: 'talk', npc: NPC_IDA,
           lines: [
             'A note from Pip? ...Right. Tonight, then.',
-            'We\'re meeting after second shift. Forty of us. But the bunkhouse back gate screams like a kettle.',
-            'Pip stashes oil cans under the gantries where the overseer never looks. Fetch four, grease the gate.',
+            'We\'re meeting after second shift. Forty of us, down the Undercroft. No overseer\'s been past the lift in years.',
+            'Take a drill down to the second floor and see it still stands. Then grease the bunkhouse back gate. It screams.',
           ],
         },
         hint: 'Take Pip\'s note to Ida Gasket behind the end bunkhouse',
       },
-      {
-        objective: {
-          kind: 'collect', area: AREA, label: 'Oil can', emoji: '🛢️', color: 0x3a3a3a,
-          spots: [{ x: 480, y: 1015 }, { x: 860, y: 990 }, { x: 1760, y: 880 }, { x: 1735, y: 1160 }],
-        },
-        hint: 'Collect 4 oil cans hidden under the overhead gantries',
-      },
+      { objective: { kind: 'trade', what: 'depth:boilerworks:2', count: 1 }, hint: 'Dig down to the second floor of the Undercroft' },
       {
         objective: { kind: 'visit', area: AREA, at: { x: 2210, y: 1360 }, r: 60, label: 'Bunkhouse back gate' },
         hint: 'Grease the bunkhouse back gate',
@@ -270,5 +264,43 @@ export const BOILERWORKS_QUESTS: QuestDef[] = [
       'The yard\'s ours now. Not the King\'s, not the Prince\'s. Ours. Thank you, stoker.',
     ],
     reward: { orbs: 6, coins: 80, crate: 'treasure-rare' },
+  },
+  {
+    id: 'boilerworks-old-thumper', area: 'boilerworks', name: 'Old Thumper', giver: NPC_WENDEL,
+    offer: [
+      'You hear it at night. Thump. Thump. Under the Great Boiler, where there\'s nothing to thump.',
+      'Forty years I\'ve told the lads it\'s the pipes. It\'s not the pipes.',
+      'Go down the Undercroft and make it stop. And bring some brasslode up. The drills are down to their nubs.',
+    ],
+    accept: [
+      'Keep the needle in the green. Everybody thinks they can hold it in the red. We\'ve a wall with their names on.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'ore:brasslode', count: 6 }, hint: 'Dig up 6 lumps of Brasslode in the Undercroft' },
+      { objective: { kind: 'trade', what: 'guard:boilerworks:3', count: 1 }, hint: 'Beat what is thumping on the third floor of the Undercroft' },
+      {
+        objective: {
+          kind: 'duel', area: 'boilerworks',
+          foe: {
+            id: 'boilerworks-old-thumper-duel', court: 'boilerworks', name: 'Mineral Rights', foeName: 'Scrap-Agent Verdy',
+            foeElement: 'copper', difficulty: 2, gimmick: '',
+            at: { x: 880, y: 820 },
+            look: { body: 0x8ab09a, accent: 0x7a4a22, hat: 'cap', traits: ['satchel', 'glasses'], size: 1 },
+            challenge: [
+              'Brasslode, from under a company boiler. The company owns down. All the way down.',
+              'Hand it over, or I\'ll have you melted for the buttons.',
+            ],
+            beaten: ['All the way down, except the bit you\'re standing on. Understood.'],
+            coins: 40,
+          },
+        },
+        hint: 'Stop Scrap-Agent Verdy from taking the brasslode (yard below the Great Boiler)',
+      },
+    ],
+    complete: [
+      'Quiet. First quiet night in forty years. I don\'t think I\'ll sleep.',
+      'That\'s yours, off the top shelf. I was keeping it for when I retired. Look at me.',
+    ],
+    reward: { orbs: 4, coins: 50, crate: 'item-rare' },
   },
 ];

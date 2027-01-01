@@ -490,7 +490,7 @@ export interface GrowthArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly spaceKey: Phaser.Input.Keyboard.Key;
   readonly pointerWasDown: boolean;
   readonly nukeChanneling: boolean;
@@ -882,7 +882,7 @@ export class GrowthKit {
   }
 
   // ── Mastery: Plague Pal ──────────────────────────────────────────────
-  // A virus pet that tags along behind you. SHIFT sends it dashing ahead, where it
+  // A virus pet that tags along behind you. C sends it dashing ahead, where it
   // throws every tentacle out at once. Its own Evolve tab upgrades it; those levels are the
   // player's only (a remote growth player's Pal is the base one, like their other trees).
 
@@ -1502,7 +1502,7 @@ export class GrowthKit {
     }
 
     // Plague Pal (mastery).
-    if (this.arena.masteryActive && this.hasPal() && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryCastPal(time, mouseX, mouseY);
+    if (this.arena.masteryActive && this.hasPal() && Phaser.Input.Keyboard.JustDown(this.arena.masteryKey)) this.tryCastPal(time, mouseX, mouseY);
 
     // Cached for the avatar rig, which runs in update() and has no pointer of its own.
     this.aimX = mouseX;

@@ -44,7 +44,7 @@ so the click is refused and nothing is used up) and `land`. Never in a fight: a 
 - **Vile Potions** and **Swift-Skip** are poured on a quest in the Campaign tab, not drunk. Swift-Skip needs a counted stage.
 - Escaping an isle in Invasion pays that isle's own Vile Crate (`ISLE_CRATES`), which holds an element (`INVASION_ELEMENTS`) until you own it.
 - Online, the drunk potions ride in `sel` (`potions`) for show. The numbers travel the way charms do.
-- Fish have one of four homes: `any`, `ocean`, `isle`, `rare`. A `fish` quest step cannot ask for a particular water.
+- Fish have one of five homes: `any`, `ocean`, `isle`, `rare`, `court` (one court's own water, see `court-trades.md`). A `fish` quest step cannot ask for a particular water.
 - `data/Items`, `data/Artifacts`, `ItemsKit` and `ArtifactsKit` remain only for genes and the unlisted City map.
 
 ## Checks
@@ -54,3 +54,9 @@ so the click is refused and nothing is used up) and `land`. Never in a fight: a 
 `node .check-potions.mjs` (rules, crate averages), `node .check-isles.mjs` (anglers, recipes, rewards), and
 `.verify-potions.mjs <fight|respite|isle|hub|legend|invasion|lobby|menus|save|crown|crates>` in the real game (start a fresh dev server first).
 - Two rods (`rod-dredge`, `rod-depths`) come only from Depths' quests and can bring up crates and potions: see `quests.md`.
+
+## Corrupted crates (Void)
+
+A win as Void with Void Market (E+) calls `corruptWin(element, crate)` right after `giveCrate` (duel results, isles results, Hub duels). It rolls void crystals by the
+crate's tier and queues them in Void's own save; the next `openCrate` adds them as a `voidcrystal` prize, and `CrateScene` draws the crate dripping. A new screen that pays a crate for
+a won fight should call it too.

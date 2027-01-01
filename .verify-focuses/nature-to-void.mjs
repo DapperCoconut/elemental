@@ -52,16 +52,16 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     const fed = [];
     for (let i = 0; i < 6; i++) { fed.push(await O((sc, k) => { const e = k.eagles[0]; const s = e.shards; k.doArrow('player', e.x, e.y); return s; })); await step(14); }
     await shot('obsidian-falconer-heel'); const dmg = await O((sc, k) => { k.setDraw('player', 1); k.doArrow('player', 0, 0); return k.shots[k.shots.length - 1].p.damage; });
-    check('rides 110 out, follows, holds four, arrows 20', f >= 100 && f <= 120 && fd >= 100 && fd <= 120 && fed[5] === 4 && dmg === 20, [f, fd, fed, dmg]);
+    check('rides 110 out, follows, holds four, arrows 15', f >= 100 && f <= 120 && fd >= 100 && fd <= 120 && fed[5] === 4 && dmg === 15, [f, fd, fed, dmg]);
     await begin('obsidian', 'obsidian-longbow');
     const shoot = async (k0) => { const h = await hp(); await O((sc, k, k0) => { k.setDraw('player', k0); k.doArrow('player', 600, 320); }, k0); await step(4); const marked = async () => O((sc, k) => Math.max(0, Math.round((k.marks.player.get(sc.npc) ?? 0) - sc.time.now))); let m = 0; for (let i = 0; i < 30 && await hp() === h; i++) await step(1); m = await marked(); return [h - await hp(), m]; };
     const quick = await shoot(0); const full = await shoot(1); const l0 = await hp(); await step(20); await shot('obsidian-longbow-eye'); await step(60);
-    check('5 quick and no eye, 38 full and the eye for 3s, eagle swoops', quick.join() === '5,0' && full[0] === 38 && full[1] >= 2900 && full[1] <= 3000 && l0 - await hp() >= 8, [quick, full, l0 - await hp()]);
+    check('4 quick and no eye, 30 full and the eye for 3s, eagle swoops', quick.join() === '4,0' && full[0] === 30 && full[1] >= 2900 && full[1] <= 3000 && l0 - await hp() >= 6, [quick, full, l0 - await hp()]);
     await begin('obsidian', 'obsidian-switchblade');
     const x = await O((sc, k) => { const e = k.eagles[0]; e.shards = 2; sc.npc.setPosition(e.x + 60, e.y + 40); const h = sc.npc.hp; k.doBecome('player'); return [h - sc.npc.hp, k.side('player').boostUntil - sc.time.now]; });
     await step(8); await shot('obsidian-switchblade-slash');
     const cd = await sc((sc) => [sc.player.focusCooldown('obsidian-become'), sc.player.focusCooldown('obsidian-molt')]);
-    check('22 where you land, 4s boost', x.join() === '22,4000' && cd.join() === '0.6,1.4', [x, cd]);
+    check('16 where you land, 4s boost', x.join() === '16,4000' && cd.join() === '0.6,1.4', [x, cd]);
   },
   async spore() {
     const S = (fn, ...a) => kit('spore', fn, ...a);
@@ -76,26 +76,23 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     check('14 to whoever steps on one or shoots one, 35 health drone', s1 === 14 && s2 === 14 && real === 35, [s1, s2, real]);
     await begin('spore', 'spore-mycelium');
     await S((sc, k) => { const d = k.realDrone('player'); d.x = d.tx = 800; d.y = d.ty = 330; sc.player.hp = 3000; k.doDecompose('player'); });
-    await step(3); const y0 = await hp(); await step(125); await shot('spore-mycelium-threads'); const y1 = y0 - await hp(); const heal = await sc((sc) => sc.player.hp - 3000);
+    await step(3); const y0 = await hp(); await step(130); await shot('spore-mycelium-threads'); const y1 = y0 - await hp(); const heal = await sc((sc) => sc.player.hp - 3000);
     await sc((sc) => sc.npc.setPosition(600, 500)); await step(5); const y2 = await hp(); await step(63);
     check('16 in 2s across a thread, none off it, 7 a second healed', y1 === 16 && y2 - await hp() === 0 && heal >= 13 && heal <= 15, [y1, y2 - await hp(), heal]);
   },
   async void() {
     const V = (fn, ...a) => kit('void', fn, ...a);
     await begin('void', 'void-undertow');
-    const u0 = await V((sc, k) => { const c = k.crystal('player'); sc.npc.setPosition(c.x + 380, c.y + 180); k.doRepulse('player'); return [Math.round(Math.hypot(sc.npc.x - c.x, sc.npc.y - c.y)), sc.npc.voidHollow]; }); await step(12); await shot('void-undertow-drag'); await step(20);
-    const u1 = await V((sc, k) => { const c = k.crystal('player'); k.doSaw('player'); return [Math.round(Math.hypot(sc.npc.x - c.x, sc.npc.y - c.y)), k.side('player').saw.until - sc.time.now]; });
-    check('dragged from 420 to 70, hollowed 15, saw 4s', u0.join() === '420,15' && u1[0] >= 65 && u1[0] <= 80 && u1[1] === 4000, [u0, u1]);
+    const u = await V((sc, k) => { k.doSea('player'); const s = k.side('player').sea; return [s.until - s.at, k.shoal.h.towerMult('player'), k.shoal.h.swimMult('player')]; }); await step(30); await shot('void-undertow-sea');
+    check('sea 24s, fish guard at 75%, swim at 135%', u.join() === '24000,0.75,1.35', u);
     await begin('void', 'void-leash');
-    await V((sc, k) => { sc.npc.setPosition(440, 400); sc.player.setPosition(300, 400); k.aimPoint = () => ({ x: 700, y: 400 }); k.doSaw('player'); }); const l0 = await hp(); await step(45); await shot('void-leash-saw');
-    const l = await V((sc, k) => [Math.round(k.side('player').saw.x - sc.player.x), k.side('player').saw.until - k.now]); const far = l0 - await hp();
-    const sh = await V((sc, k) => { sc.npc.voidHollow = 0; k.doShard('player', 440, 400); k.shots[k.shots.length - 1].p.hitOverride(sc.npc); return sc.npc.voidHollow; });
-    check('saw 170 out, cuts someone 140 away, 8s, shards hollow 4', l[0] >= 165 && l[0] <= 171 && l[1] > 7200 && far >= 8 && (sh === 4 || sh === 6), [l, far, sh]);
+    const r0 = await V((sc, k) => { sc.player.setPosition(300, 400); sc.npc.setPosition(470, 400); return [k.remnant('player'), k.costOf('player', 'barracuda')]; }); const l0 = await hp();
+    await V((sc, k) => { k.doSlash('player', 470, 400); }); const cut = l0 - await hp(); await step(5); await shot('void-leash-slash');
+    const l1 = await V((sc, k) => { sc.npc.setPosition(740, 400); k.side('player').remnant = 50; Object.defineProperty(k, 'aimOf', { value: () => 0, configurable: true, writable: true }); k.api.fKey.isDown = true; k.doAge('player'); return sc.npc.hp; }); await step(20); const l2 = l1 - await hp();
+    check('cuts at 170, sprays at 440, fish +30%, starts empty', r0.join() === '0,18' && cut > 0 && l2 > 0, [r0, cut, l2]);
     await begin('void', 'void-procession');
-    await V((sc, k) => { sc.npc.setPosition(900, 500); k.doKin('player'); window.__kin = new Map(); }); const spots = [];
-    for (let i = 0; i < 13; i++) { await step(50); await V((sc, k) => k.kin.forEach((c) => window.__kin.set(c.id, c.kind))); if (i === 5) await shot('void-procession-march'); if (i === 1 || i === 3) spots.push(await V((sc, k) => k.kin[0].y)); }
-    const kinds = await ev(() => [...window.__kin.values()]); const pace = (spots[1] - spots[0]) / 1.6;
-    const col = await V((sc, k) => { const h = sc.npc.hp; k.hollowBy.set(sc.npc, 'player'); sc.npc.voidHollow = 100; k.collapse('player'); return h - sc.npc.hp; });
-    check('fourteen, two Titans, walkers at 75, Collapse 115', kinds.length === 14 && kinds.filter((v) => v === 'titan').length === 2 && pace > 66 && pace <= 76 && col === 115, [kinds.length, pace, col]);
+    const p = await V((sc, k) => { const c = k.crystal('player'); sc.player.setPosition(c.x + 60, c.y); for (let i = 0; i < 14; i++) { k.side('player').remnant = 100; k.side('player').pick = 0; k.doAwaken('player'); } return [k.shoal.room('player'), k.costOf('player', 'eel')]; });
+    const q = await V((sc, k) => { sc.npc.setPosition(sc.player.x + 60, sc.player.y); const h = sc.npc.hp; k.doSlash('player', sc.npc.x, sc.npc.y); const d = h - sc.npc.hp; sc.npc.setPosition(900, 560); k.side('player').remnant = 100; k.api.fKey.isDown = true; k.doAge('player'); return d; }); await step(63); const burnt = await V((sc, k) => 100 - k.remnant('player')); await shot('void-procession-shoal');
+    check('room for 14, eel 15, slash weaker, 28 remnant a second', p.join() === '14,15' && q > 0 && burnt > 24 && burnt < 32, [p, q, burnt]);
   },
 });

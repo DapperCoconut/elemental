@@ -28,7 +28,7 @@ export interface LightArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly npcCastId: string | null;
   readonly width: number;
   readonly height: number;
@@ -2095,7 +2095,7 @@ export class LightKit {
     // Mastery — Killer Kebab.
     const kebab = this.arena.masteryActive ? this.hasKebab() : null;
     if (kebab) {
-      const kk = this.arena.shiftKey;
+      const kk = this.arena.masteryKey;
       if (Phaser.Input.Keyboard.JustDown(kk)) this.tryCastKebab(time);
     }
 

@@ -74,16 +74,16 @@ export const CALDERA_QUESTS: QuestDef[] = [
     giver: 'caldera-ferro',
     offer: [
       'People say you cannot fish lava. People say a lot of things right before I prove them wrong.',
-      'The fish swim in it, the line holds if you are quick, and the rest is nerve.',
-      'Bring in two carp, then something with real teeth: a pike. I will make it worth it.',
+      'You need a rod that will not melt. The board on the jetty road sells a clinker one. It is ugly and it works.',
+      'Bring in two Slag Carp, then something with real teeth: an Ember Eel. I will make it worth it.',
     ],
     accept: [
-      'Cast long, reel slow, and do not lean over the edge. The lake has eaten better anglers than us.',
-      'And watch for Hookjaw Mott. He poaches for the keep kitchen, and he can smell a pike on a line.',
+      'Watch for their shadows and drop the line beside one, not on it. Reel before the line cooks. And do not lean over.',
+      'And watch for Hookjaw Mott. He poaches for the keep kitchen, and he can smell an eel on a line.',
     ],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-carp', count: 2 }, hint: 'Catch 2 Carp in the Caldera Lake' },
-      { objective: { kind: 'fish', fish: 'fish-pike', count: 1 }, hint: 'Catch 1 Pike in the Caldera Lake' },
+      { objective: { kind: 'fish', fish: 'fish-slag-carp', count: 2 }, hint: 'Catch 2 Slag Carp in the Caldera Lake (it takes a heatproof rod)' },
+      { objective: { kind: 'fish', fish: 'fish-ember-eel', count: 1 }, hint: 'Catch 1 Ember Eel in the Caldera Lake' },
       {
         objective: {
           kind: 'duel', area: 'caldera',
@@ -98,18 +98,18 @@ export const CALDERA_QUESTS: QuestDef[] = [
             at: { x: 1600, y: 1000 },
             look: { body: 0x6a4a34, accent: 0x3a2e22, hand: 0x4a3426, hat: 'hood', traits: ['rod', 'satchel', 'eyepatch'], size: 1.05, eye: 0xffb347 },
             challenge: [
-              'That is a pike on your hook. The Prince\'s cook pays a week\'s water for a lava pike.',
+              'That is an eel on your hook. The Prince\'s cook pays a week\'s water for an Ember Eel.',
               'I have been tracking that fish since spring. You just pulled it out from under me. Hand it over.',
             ],
             beaten: ['Keep it. Tell Ferro he still owes me a rod. He knows which one.'],
             coins: 65,
           },
         },
-        hint: 'Hookjaw Mott wants the pike — beat him on the jetty road',
+        hint: 'Hookjaw Mott wants the eel — beat him on the jetty road',
       },
     ],
     complete: [
-      'A pike! Look at those teeth — like a row of glazier\'s knives. And Mott ran off with an empty sack? Good.',
+      'An eel! Look at those teeth — like a row of glazier\'s knives. And Mott ran off with an empty sack? Good.',
       'Forty years on this jetty and you are the second person I have seen land one. The first was me. Have a bottle on it.',
     ],
     reward: { orbs: 4, coins: 80, potions: ['burning:b'] },
@@ -260,5 +260,44 @@ export const CALDERA_QUESTS: QuestDef[] = [
       'There is one door left in this crater. Up on the rim. I do not envy you it.',
     ],
     reward: { orbs: 6, coins: 150, crate: 'treasure-rare' },
+  },
+  {
+    id: 'caldera-fights-back', area: 'caldera', name: 'It Fights Back', giver: 'caldera-ferro',
+    requires: { questDone: 'caldera-hooked' },
+    offer: [
+      'The big ones down there do not come up to be eaten. They come up to eat.',
+      'Hook one and it will drag you to the shore and settle it there. I am too old to be settled.',
+      'Beat one. Then tell the whole crater that Ferro taught you.',
+    ],
+    accept: [
+      'Rays, mostly. The size of a cart. If the shadow is wide and you feel sick, that is the one.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'lava', count: 4 }, hint: 'Catch 4 more fish out of the lava' },
+      { objective: { kind: 'trade', what: 'fishfight', count: 1 }, hint: 'Win a fight against a fish. The big shadows pull back' },
+      {
+        objective: {
+          kind: 'duel', area: 'caldera',
+          foe: {
+            id: 'caldera-fights-back-duel', court: 'caldera', name: 'Kitchen Property', foeName: 'Larder-Master Suet',
+            foeElement: 'oil', difficulty: 4, gimmick: '',
+            at: { x: 1600, y: 580 },
+            look: { body: 0xd8b8a0, accent: 0x5a2a1a, hand: 0xe8c8b0, hat: 'cap', traits: ['apron', 'tool'], size: 1.3 },
+            challenge: [
+              'A fish that size is a banquet. The keep has first call on banquets.',
+              'My pan is hot, and you are standing between it and supper.',
+            ],
+            beaten: ['The pan has gone cold. Eat it yourself, then. See if I care.'],
+            coins: 65,
+          },
+        },
+        hint: 'Beat Larder-Master Suet on the lake road',
+      },
+    ],
+    complete: [
+      'You beat it with your HANDS? I tell people that story about me, and in mine I had a harpoon.',
+      'Here. Somebody left this on the jetty in a boot. I looked for the foot for a week.',
+    ],
+    reward: { orbs: 5, coins: 90, crate: 'treasure-rare' },
   },
 ];

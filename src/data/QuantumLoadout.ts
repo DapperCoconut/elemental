@@ -18,7 +18,7 @@ import * as PlayerData from './PlayerData';
  * - Plain Quantum carries abilities only — no upgrades, no perks, no masteries.
  * - Third State (Quantum's one shop upgrade) lets each slot's upgrade be switched on, when the
  *   player owns that upgrade for that element, and makes Quantum's own kit slottable.
- * - Quantum Mastery adds one borrowed mastery passive, a sixth key (SHIFT) carrying any mastery
+ * - Quantum Mastery adds one borrowed mastery passive, a sixth key (C) carrying any mastery
  *   ability, and an alternate-ultimate mode for the Q slot.
  *
  * The raw choices live in the save (`PlayerData.getQuantumSlots` and friends); this module
@@ -29,7 +29,7 @@ export type QuantumSlot = 'click' | 'e' | 'r' | 'f' | 'q';
 export const QUANTUM_SLOTS: QuantumSlot[] = ['click', 'e', 'r', 'f', 'q'];
 
 /** The sixth slot's key, as the tray and the customization page print it. */
-export const SIXTH_SLOT_KEY = 'SHIFT';
+export const SIXTH_SLOT_KEY = 'C';
 
 export interface QuantumSixth {
   elementId: string;

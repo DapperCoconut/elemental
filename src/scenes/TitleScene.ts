@@ -5,7 +5,7 @@ import * as Cheats from '../data/Cheats';
 import { GUIDED_FIGHT, type Door, fightsUntil, needsGuide, newlyOpen, openEverything } from '../data/FirstSteps';
 import { drawCrack } from '../reality/RealityArt';
 import { REALITY_BLUE, CRACK_RED } from '../reality/RealityTypes';
-import { createCheatSave, verifyCheatSave, applyKonamiCheat } from '../data/CheatSave';
+import { createCheatSave, topUpCheatSave, verifyCheatSave, applyKonamiCheat } from '../data/CheatSave';
 import { GAUNTLET_COST } from '../data/GauntletData';
 // Straight from their modules: the `../ui` index brings in the ability codex and half the kits, and this screen is the first download.
 import { C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix } from '../ui/Theme';
@@ -53,6 +53,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    topUpCheatSave();
     Music.play('title');
     const { width, height } = this.scale;
     const cx = width / 2;
@@ -202,7 +203,7 @@ export class TitleScene extends Phaser.Scene {
           },
           {
             label: 'QUESTS', door: 'quests', fighter: 'hunt', icon: 'scroll', accent: 0xe0a060,
-            blurb: hunter ? 'The hunter has something for you.' : 'Seven quest givers, named targets, new elements to earn.',
+            blurb: hunter ? 'The hunter has something for you.' : 'Eight quest givers, named targets, new elements to earn.',
             alert: hunter,
             badge: ready ? `${ready} DONE` : undefined,
             action: () => this.scene.start('QuestScene'),

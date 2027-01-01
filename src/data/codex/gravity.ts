@@ -179,7 +179,7 @@ const gravity: ElementCodex = {
         'The first use plans a sky: a budget of 100 appears, Click places a meteor and the scroll wheel '
         + 'picks its size. Press again, run out, or wait 12 seconds, and they all fall. Every later use '
         + 'drops the same pattern centred on the cursor. Right-click plans a new one.',
-      cast: 'SHIFT. 12s cooldown.',
+      cast: 'C. 12s cooldown.',
       effects: [
         { tag: 'resource', label: 'Budget', detail: '100 to spend each time you plan. Repeating the pattern costs nothing more.' },
         { tag: 'damage', label: 'Sizes', detail: 'Cost 6: 42px, 12 damage · 10: 60px, 18 · 18: 85px, 28 · 30: 120px, 42 · 50: 170px, 64.' },

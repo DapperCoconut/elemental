@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { TAU } from './ElementVisuals';
 import { FOR, FortuneColorFn, jitter, mix } from './FortuneVisuals';
 import {
-  BELT_SPEED, BELT_X0, BELT_X1, BELT_Y, DROPPER_X, DropperId, Ore, PAD_H, PAD_W, REFINER_X, SPOUT_Y,
+  BELT_X0, BELT_X1, BELT_Y, DROPPER_X, DropperId, Ore, PAD_H, PAD_W, REFINER_X, SPOUT_Y,
   TYCOON_H, TYCOON_W, Tycoon, TycoonPad, UPGRADER_X, UpgraderId, PadId,
 } from './FortuneTycoon';
+import { eggPiece, meteorPiece, passBehind, passFront } from './FortunePassVisuals';
 
 /**
  * Gold's tycoon, billiards and blood, drawn.
@@ -52,7 +53,9 @@ function glint(g: G, color: number, x: number, y: number, r: number, alpha: numb
 
 /** One piece of ore: a faceted nugget, brighter with every upgrader it has been under. */
 export function orePiece(g: G, tint: FortuneColorFn, x: number, y: number, o: Ore, t: number, alpha: number): void {
-  const r = o.kind === 'big' ? 5 : o.kind === 'midas' ? 4.6 : o.kind === 'drill' ? 1.9 : 3.5;
+  if (o.kind === 'egg') { eggPiece(g, tint, x, y, alpha); return; }
+  if (o.kind === 'meteor' && Tycoon.falling(o)) { meteorPiece(g, tint, x, y, t, alpha); return; }
+  const r = o.kind === 'big' ? 5 : o.kind === 'meteor' ? 5.6 : o.kind === 'midas' ? 4.6 : o.kind === 'drill' ? 1.9 : 3.5;
   const k = Math.min(1, o.tier / 3);
   const dark = mix(FOR.soot, FOR.brass, 0.4 + k * 0.6);
   const body = o.kind === 'midas' ? FOR.goldLit : mix(FOR.brass, FOR.goldLit, 0.25 + k * 0.75);
@@ -98,7 +101,7 @@ function baseplate(g: G, tint: FortuneColorFn, x: number, y: number, alpha: numb
   g.strokeRoundedRect(x, y, TYCOON_W, TYCOON_H, 6);
 }
 
-function conveyor(g: G, tint: FortuneColorFn, x: number, y: number, t: number, alpha: number): void {
+function conveyor(g: G, tint: FortuneColorFn, x: number, y: number, t: number, speed: number, alpha: number): void {
   const x0 = x + BELT_X0;
   const w = BELT_X1 - BELT_X0;
   const by = y + BELT_Y;
@@ -110,7 +113,7 @@ function conveyor(g: G, tint: FortuneColorFn, x: number, y: number, t: number, a
   g.fillStyle(tint(TY.beltLit), alpha);
   g.fillRect(x0 + 2, by, w - 4, 1.6);
   // Chevrons that run with the belt.
-  const off = (t * BELT_SPEED) % 14;
+  const off = (t * speed) % 14;
   g.lineStyle(1.2, tint(TY.steel), alpha * 0.75);
   for (let cx = x0 + 4 + off; cx < x0 + w - 6; cx += 14) {
     g.beginPath();
@@ -125,7 +128,7 @@ function conveyor(g: G, tint: FortuneColorFn, x: number, y: number, t: number, a
     g.fillCircle(rx, by + 4, 4.4);
     g.fillStyle(tint(TY.belt), alpha);
     g.fillCircle(rx, by + 4, 2.4);
-    const a = t * (BELT_SPEED / 4.4);
+    const a = t * (speed / 4.4);
     g.lineStyle(1, tint(TY.steelLit), alpha);
     g.lineBetween(rx - Math.cos(a) * 2.2, by + 4 - Math.sin(a) * 2.2, rx + Math.cos(a) * 2.2, by + 4 + Math.sin(a) * 2.2);
   }
@@ -486,7 +489,8 @@ export function paintTycoon(
 ): void {
   if (alpha <= 0.01) return;
   baseplate(g, tint, x, y, alpha);
-  conveyor(g, tint, x, y, t, alpha);
+  conveyor(g, tint, x, y, t, ty.beltSpeed, alpha);
+  passBehind(g, tint, ty, x, y, t, alpha);
   // Ore first, so it passes *under* the arches and into the refiner's mouth.
   for (const o of ty.ores) {
     const p = Tycoon.orePos(o);
@@ -497,6 +501,7 @@ export function paintTycoon(
   }
   for (const id of ty.upgraders()) upgrader(g, tint, x + UPGRADER_X[id], y, id, ty.upFlash[id] ?? 0, t, alpha);
   refiner(g, tint, x, y, ty, t, alpha);
+  passFront(g, tint, ty, x, y, t, alpha);
   for (const pad of pads) buyPad(g, tint, x + pad.x, y + pad.y, pad, canPay(pad), hover === pad.id, t, alpha);
 }
 

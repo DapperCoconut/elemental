@@ -173,7 +173,7 @@ const gunpowder: ElementCodex = {
       basics:
         'Dash forward with glowing hands. The first object you touch becomes a bomb: it glows orange, turns red and explodes. '
         + 'If you touch nothing, the floor in front of you does.',
-      cast: 'SHIFT, aimed at the cursor. 11s cooldown.',
+      cast: 'C, aimed at the cursor. 11s cooldown.',
       effects: [
         { tag: 'movement', label: 'Dash', detail: 'About 240px, stopping at the first object.' },
         { tag: 'damage', label: 'Blast', detail: '42 damage to every enemy within 150px, 2.2 seconds later.' },

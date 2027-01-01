@@ -2,58 +2,56 @@ import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
 
 /**
- * Myth — the ultimate element. A test element, reachable only from a cheat-mode save for now.
+ * Myth. A test element, reachable only from a cheat-mode save for now.
  *
- * A black void pricked with stars, holding Excalibur behind its back. A crowd rings the arena
- * and pays out **Echo Shards** for a good show: every ability can be recast with a shard for a
- * stronger second act (right-click for the whip), as many times as there are shards to spend.
- * Truth Breaker is **true damage** — nothing on the other side can block it. The ultimate drops
- * you into a first-person view for fifteen seconds with five guns on the five keys.
+ * An amalgam of the world's legends: Mjolnir from the Norse, Excalibur from the knights, the Gorgon's
+ * head from the Greeks and the Eye of Horus from Egypt, carried by a black void pricked with stars.
+ * A crowd rings the arena and pays out **Echo Shards** for a good show; one buys back E, R or F while
+ * it is on cooldown. The ultimate drops you into first person for fifteen seconds with five guns.
  *
- * Every `cast` below is a one-line delegate; the whole simulation lives in MythKit.
+ * Every `cast` below is a one-line delegate; the simulation lives in MythKit and MythArms.
  */
 
-const cosmicWhip: Ability = {
-  id: 'myth-whip',
-  name: 'Cosmic Whip',
-  description: 'Lash a 180px whip along your aim: 12 damage to everyone it crosses. The star mace at the very tip (last 36px) does 24 instead and stuns 0.6s. Right-click spends an Echo Shard: for 8 seconds every lash leaves a phantom mace circling where the tip landed.',
+const mjolnir: Ability = {
+  id: 'myth-mjolnir',
+  name: 'Mjolnir',
+  description: 'Hurl Mjolnir through your cursor on a boomerang arc and back to your hand. 16 damage on the way out and 10 on the way home, and each hit calls down lightning: 10 more to every other foe within 90px.',
   displayKey: 'Click',
-  cooldown: 650,
-  cast(ctx: CastContext) { ctx.mythWhip(ctx.targetX, ctx.targetY); },
+  cooldown: 900,
+  cast(ctx: CastContext) { ctx.mythMjolnir(ctx.targetX, ctx.targetY); },
 };
 
-const truthBreaker: Ability = {
-  id: 'myth-truth',
-  name: 'Truth Breaker',
-  description: 'Slash Excalibur through a 150px arc in front of you for 22 TRUE damage: no shield, armour, absorber, dodge or extra health can stop it. Recast within 3s with an Echo Shard to dash 240px and cut everyone you pass for 32 more true damage — again and again while the shards last.',
+const excalibur: Ability = {
+  id: 'myth-excalibur',
+  name: 'Excalibur',
+  description: 'Hold E to hold the blade out for up to 2.5s: everything that hits you from the front is blocked and stored in it, and you walk at 55% speed. Let go to surge forward with a flurry, 9 damage a cut: one cut, plus one for every 12 damage blocked, up to 8.',
   displayKey: 'E',
-  cooldown: 6000,
-  cast(ctx: CastContext) { ctx.mythTruth(ctx.targetX, ctx.targetY); },
+  cooldown: 8000,
+  cast(ctx: CastContext) { ctx.mythExcalibur(ctx.targetX, ctx.targetY); },
 };
 
-// Id kept from the Determination era (2026-10-15) so saves, relays and the codex keys stay put.
-const parry: Ability = {
-  id: 'myth-determination',
-  name: 'Parry',
-  description: 'Hold Excalibur out for 0.5s. The next hit in that time is turned aside: whoever dealt it is stunned for 2 seconds and you turn Indomitable for 8 — stuns and slows do nothing to you. R again with an Echo Shard after a parry lands to slash that foe for 35 true damage.',
+const gorgon: Ability = {
+  id: 'myth-gorgon',
+  name: "Gorgon's Head",
+  description: 'Hold up the head for 3s: a green cone 260px long that follows your aim. Look at it for 0.9s in all and you are stone, stunned for up to 3.5s. Deal 25 damage to the statue and it shatters for 20, throwing shards all round for 7 each. R again puts the head away early. Anyone who gets away half turned is slowed 40% for 2.6s.',
   displayKey: 'R',
-  cooldown: 9000,
-  cast(ctx: CastContext) { ctx.mythDetermination(); },
+  cooldown: 11000,
+  cast(ctx: CastContext) { ctx.mythGorgon(ctx.targetX, ctx.targetY); },
 };
 
-const beastOfMyth: Ability = {
-  id: 'myth-beast',
-  name: 'Beast of Myth',
-  description: 'A portal opens behind you and a beast pours out of it toward your cursor, grabbing everyone in its path and gnawing them for 8 every half second until it hits a wall. If it runs through you, you flip over it for 20% speed for 4s. Recast with an Echo Shard to call it back to its portal, dragging its catch with it — and flip again on the way past.',
+const horus: Ability = {
+  id: 'myth-horus',
+  name: 'Eye of Horus',
+  description: 'The golden eye opens: every negative effect on you is purged, and ten suns burst out and circle you on a slowly widening spiral for 4.2s, 8 damage each to the first foe they touch.',
   displayKey: 'F',
-  cooldown: 16000,
-  cast(ctx: CastContext) { ctx.mythBeast(ctx.targetX, ctx.targetY); },
+  cooldown: 14000,
+  cast(ctx: CastContext) { ctx.mythHorus(); },
 };
 
 const finalDestiny: Ability = {
   id: 'myth-destiny',
   name: 'Final Destiny',
-  description: 'See the fight through your own eyes for 15 seconds: the arena in first person, with a pistol, a shotgun, grenades, a hunter rifle and a shadow rocket on the five keys. The mouse turns the camera and the crosshair stays in the centre; WASD walks where you look.',
+  description: 'See the fight through your own eyes for 15 seconds: the arena in 3D, with a pistol, a shotgun, grenades, a hunter rifle and a shadow rocket on the five keys. The mouse turns the camera and the crosshair stays in the centre; WASD walks where you look.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 30000,
@@ -114,5 +112,5 @@ export const mythElement: Element = {
   emoji: '🌠',
   // The first five are the tray. 5–9 are the Final Destiny guns: kept in the array so
   // `castAbility` owns their cooldowns, sounds and online relay like any other ability.
-  abilities: [cosmicWhip, truthBreaker, parry, beastOfMyth, finalDestiny, pistol, shotgun, grenades, hunterRifle, shadowRocket],
+  abilities: [mjolnir, excalibur, gorgon, horus, finalDestiny, pistol, shotgun, grenades, hunterRifle, shadowRocket],
 };

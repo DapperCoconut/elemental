@@ -11,6 +11,7 @@ type Cam = Phaser.Cameras.Scene2D.Camera;
  *   blood stays red: a second camera renders *only* the `keep` objects, on top, in colour.
  * - **Zones** — a third camera renders the scene again through a grayscale ColorMatrix, masked
  *   to the circles, over the main camera. HUD layers (depth ≥ `hudDepth`) are left out of it.
+ * - **`top`** — what always keeps its colours and is drawn over everything (the golden relics, the contracts).
  *
  * The extra cameras pick what they render through each object's `cameraFilter` bit, refreshed
  * every frame (objects come and go); the bits are cleared again when a camera is dropped.
@@ -28,7 +29,7 @@ export class SilenceLens {
     return this.scene.sys.renderer?.type === Phaser.WEBGL;
   }
 
-  update(amount: number, keep: Phaser.GameObjects.GameObject[], zones: { x: number; y: number; r: number }[]): void {
+  update(amount: number, keep: Phaser.GameObjects.GameObject[], zones: { x: number; y: number; r: number }[], top: Phaser.GameObjects.GameObject[] = []): void {
     if (!this.isGrey) return;
     const main = this.scene.cameras.main;
     if (!main) return;
@@ -37,13 +38,14 @@ export class SilenceLens {
     if (amount > 0.001) {
       if (!this.mainFx) this.mainFx = main.postFX.addColorMatrix();
       this.mainFx.grayscale(Math.min(1, amount));
+    } else if (this.mainFx) { main.postFX.remove(this.mainFx as unknown as Phaser.FX.Controller); this.mainFx = null; }
+    // With the whole screen grey the blood is drawn again in colour. In a circle it stays on the floor, grey, under whoever is on it.
+    const kept = amount > 0.001 ? keep : [];
+    if (kept.length || (zones.length && top.length)) {
       if (!this.colorCam) this.colorCam = this.scene.cameras.add(0, 0, undefined, undefined, false, 'silence-color');
-      this.colorCam.setScroll(main.scrollX, main.scrollY);
-      this.filter(this.colorCam, (o) => keep.includes(o));
-    } else {
-      if (this.mainFx) { main.postFX.remove(this.mainFx as unknown as Phaser.FX.Controller); this.mainFx = null; }
-      this.dropCam('colorCam');
-    }
+      this.colorCam.setScroll(main.scrollX, main.scrollY).setZoom(main.zoom);
+      this.filter(this.colorCam, (o) => kept.includes(o) || top.includes(o));
+    } else this.dropCam('colorCam');
 
     // ── Zones ──
     if (zones.length) {
@@ -63,7 +65,7 @@ export class SilenceLens {
       for (const z of zones) g.fillCircle(z.x, z.y, z.r);
       const hud = this.hudDepth;
       this.filter(this.zoneCam, (o) => (o as unknown as { depth?: number }).depth === undefined
-        || ((o as unknown as { depth: number }).depth < hud && !keep.includes(o)));
+        || ((o as unknown as { depth: number }).depth < hud && !kept.includes(o) && !top.includes(o)));
     } else {
       this.dropCam('zoneCam');
     }

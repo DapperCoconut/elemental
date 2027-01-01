@@ -305,7 +305,7 @@ const ruin: ElementCodex = {
         + 'a stun. Then the rust it shook loose settles on you for 10 seconds: every enemy within 150px '
         + 'wears a rotting blade, and while any of them is inside 90px of you, you take 40% less. '
         + '16s cooldown.',
-      cast: 'SHIFT. Instant, no aim — the shriek is a full circle centred on you. Usable while stunned. 16 second cooldown.',
+      cast: 'C. Instant, no aim — the shriek is a full circle centred on you. Usable while stunned. 16 second cooldown.',
       effects: [
         { tag: 'control', label: 'The throw', detail: 'Everybody within 190px is shoved straight away from you at up to 640 px/s, decaying to nothing over 0.38s — half of that at the edge of the shriek. Skewer riders stay on the skewer.' },
         { tag: 'shield', label: 'Shake loose', detail: 'Clears a stun and a disarm on cast, then 3s immune to every stun, freeze, root and slow.' },

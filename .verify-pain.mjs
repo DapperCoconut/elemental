@@ -196,7 +196,7 @@ if (PART.includes('c')) {
   const after = await sc((sc) => sc.player.getCooldownRatio('pain-stand'));
   check('Damnation: 50 health, keeps pain and charge', ready >= 1 && s.hp === 50 && s.damned && s.pain >= 40 && after >= 1, JSON.stringify({ ...s, ready, after }));
 
-  // Mastery on, on SHIFT.
+  // Mastery on, on C.
   await setup();
   await sc((sc) => { sc.painMasteryOn = true; const k = sc.kits.get('sugar'); k.api.masteryBind = (x) => (x === 'shift' ? 'pain-amplifier' : null); });
   await set({ hp: 300, max: 300, pain: 0 }); await step(2); await shot('c4-mastered');

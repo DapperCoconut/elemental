@@ -66,7 +66,7 @@ const WALKER = {
   elder: { speed: 52, near: 158, wind: 640, dmg: 48 },
 } as const;
 
-const SLOWS = ['magnetSlowMult', 'tempestSlowMult', 'dreamSlowMult', 'snowSlowMult', 'leatherSlowMult', 'authoritySlowMult', 'gooSlowMult', 'amberSlowMult', 'corrosionSlowMult', 'eclipseSlowMult', 'copperSlowMult', 'atomSlowMult', 'timeSlowMult', 'gravitySlowMult', 'depthsSlowMult', 'fearSlowMult', 'shadowSlowMult', 'mathSlowMult', 'codeSlowMult', 'mercurySlowMult', 'adrenalineSlowMult', 'alkalineSlowMult', 'forsakeSlowMult', 'paintSlowMult', 'voltSlowMult'] as const;
+const SLOWS = ['bindSlowMult', 'magnetSlowMult', 'tempestSlowMult', 'dreamSlowMult', 'snowSlowMult', 'leatherSlowMult', 'obsidianSlowMult', 'duneSlowMult', 'authoritySlowMult', 'gooSlowMult', 'amberSlowMult', 'corrosionSlowMult', 'eclipseSlowMult', 'copperSlowMult', 'voidSlowMult', 'atomSlowMult', 'timeSlowMult', 'gravitySlowMult', 'depthsSlowMult', 'fearSlowMult', 'shadowSlowMult', 'mathSlowMult', 'magmaSlowMult', 'codeSlowMult', 'mercurySlowMult', 'adrenalineSlowMult', 'alkalineSlowMult', 'forsakeSlowMult', 'paintSlowMult', 'voltSlowMult', 'mythSlowMult', 'immortalitySlowMult'] as const;
 /** What the player's kit has done to a body's legs. Floored, so nothing can be parked for good. */
 export const slowOf = (f: Fighter): number => Math.max(0.2, SLOWS.reduce((m, k) => m * f[k], 1));
 

@@ -36,6 +36,7 @@ import { giveCrate } from '../../potions/PotionSave';
 import { CRATES } from '../../potions/Crates';
 import { drawWeakened, SplashHand, splashReach } from '../../potions/SplashHand';
 import { Fishing } from './Fishing';
+import { TradeWorld } from '../trades/TradeWorld';
 import { CheatTravel } from './CheatTravel';
 import * as Quests from '../systems/Quests';
 import { openCrest } from '../../scenes/CrestScene';
@@ -175,6 +176,7 @@ export class IsleWorldScene extends Phaser.Scene {
   private dialogue!: WorldDialogue;
   private ledger!: LedgerPanel;
   private fishing!: Fishing;
+  private trade!: TradeWorld;
   /** Throws a Splash Weakening Potion at somebody before you fight them. */
   splashHand: SplashHand | null = null;
 
@@ -272,12 +274,20 @@ export class IsleWorldScene extends Phaser.Scene {
     this.dialogue = new WorldDialogue(this);
     this.ledger = new LedgerPanel(this);
     this.fishing = new Fishing(this);
+    this.trade = new TradeWorld({
+      scene: this, def, ledger: this.ledger, at: () => ({ x: this.px, y: this.py }), say: (m) => { this.toastAll(m); this.refreshHud(); },
+      party: () => Coop.together || Coop.isGuest,
+      fight: (p, element, difficulty, boss) => this.launchFight({ kind: 'trade', ...p }, element, difficulty, undefined, undefined, false, boss),
+      leave: (key, data) => this.leaveFor(key, data),
+    });
+    this.interactables.push(...this.trade.spots());
     this.splashHand = new SplashHand({
       scene: this, depth: 9300,
       from: () => ({ x: this.px, y: this.py }),
-      why: (key) => (/^(grow|pollen)/.test(key) ? 'It is for the plants in the Hub\'s garden.' : !key.startsWith('weaken') ? 'It is for the rocks of the Hub\'s mine.' : this.leaving || this.hudBusy() ? 'Not right now.' : null),
-      waste: (_key, x, y) => { const near = this.foesNear(x, y); return !near.length ? 'No foe there' : near.every((f) => Save.isWeak(f.id)) ? 'Already weakened' : null; },
-      land: (_key, x, y) => {
+      why: (key) => (/^(grow|pollen)/.test(key) && !def.pois.some((p) => p.kind === 'trade' && p.id.startsWith('bed:')) ? 'It is for plants. There are none here.' : /^(grow|pollen)/.test(key) ? (this.leaving || this.hudBusy() ? 'Not right now.' : null) : !key.startsWith('weaken') ? 'It is for the rocks of the Hub\'s mine.' : this.leaving || this.hudBusy() ? 'Not right now.' : null),
+      waste: (key, x, y) => { if (/^(grow|pollen)/.test(key)) return this.trade.splashed(key, x, y, splashReach(key)).length ? null : 'Nothing here it would help'; const near = this.foesNear(x, y); return !near.length ? 'No foe there' : near.every((f) => Save.isWeak(f.id)) ? 'Already weakened' : null; },
+      land: (key, x, y) => {
+        if (/^(grow|pollen)/.test(key)) { this.trade.splash(key, this.trade.splashed(key, x, y, splashReach(key))); return; }
         const hit = this.foesNear(x, y).filter((f) => !Save.isWeak(f.id));
         for (const f of hit) Save.weaken(f.id);
         if (hit.length) this.toast(`${hit.map((f) => f.name).join(' and ')}: 20% less damage in your next fight`);
@@ -301,7 +311,7 @@ export class IsleWorldScene extends Phaser.Scene {
       redraw: () => { if (!this.leaving) { this.leaving = true; this.scene.restart({ area: this.def.id, pos: { x: Math.round(this.px), y: Math.round(this.py) } }); } },
       home: (why) => { this.leaving = true; this.scene.start('IsleWorldScene', { note: why }); },
       toast: (s) => this.toast(s),
-      busy: () => this.leaving || this.dialogue.isOpen || this.ledger.isOpen || this.fishing.busy,
+      busy: () => this.leaving || this.hudBusy(),
     }, HUD_Z + 1);
     // Scene events outlive a restart — unhook so returning to an area doesn't stack handlers.
     this.events.once('shutdown', () => { this.events.off('resume', onResume); this.coop?.destroy(); this.coop = null; });
@@ -603,6 +613,15 @@ export class IsleWorldScene extends Phaser.Scene {
 
   /** What belongs to the secret bosses. Kept apart: each may have nothing to offer just now. */
   private secretSpots: Interactable[] = [];
+
+  /** Out of the world and into a scene that will bring the player back. */
+  private leaveFor(key: string, data: object): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    Save.setPlace(this.def.id, { x: Math.round(this.px), y: Math.round(this.py) });
+    this.cameras.main.fadeOut(400, 0, 0, 0);
+    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start(key, data));
+  }
 
   private secretWorld(): SecretWorld {
     const here = { area: this.def.id, pos: { x: Math.round(this.px), y: Math.round(this.py) } };
@@ -932,7 +951,7 @@ export class IsleWorldScene extends Phaser.Scene {
     this.launchFight({ kind: call.kind, id: call.id, court: call.court }, call.foeElement, call.difficulty, enc, asked ? undefined : call, call.weak);
   }
 
-  private launchFight(p: { kind: IslesFightPayload['kind']; id: string; court?: string }, foeElement: string, difficulty: number, enc?: EncounterDef, called?: FightCall, askedWeak = false): void {
+  private launchFight(p: { kind: IslesFightPayload['kind']; id: string; court?: string; trade?: IslesFightPayload['trade'] }, foeElement: string, difficulty: number, enc?: EncounterDef, called?: FightCall, askedWeak = false, bossId?: string): void {
     const s = Save.S();
     // In a party a fight is everybody's. A guest asks the host for it; the host calls it for all.
     let call = called;
@@ -946,12 +965,12 @@ export class IsleWorldScene extends Phaser.Scene {
     Save.setPlace(this.def.id, { x: this.px, y: this.py });
     const weak = Save.spendWeak(p.id) || askedWeak;
     const payload: IslesFightPayload = {
-      slot: Save.activeIndex(), kind: p.kind, id: p.id, court: p.court, area: this.def.id,
+      slot: Save.activeIndex(), kind: p.kind, id: p.id, court: p.court, area: this.def.id, ...(p.trade ? { trade: p.trade } : {}),
       pos: { x: Math.round(this.px), y: Math.round(this.py) }, hard: s.hard,
       ...(call && call.n > 1 ? { coop: { n: call.n, seed: call.seed, guest: Coop.isGuest } } : {}),
       ...(weak ? { weak } : {}),
     };
-    const boss = p.kind === 'prince' || p.kind === 'monarch';
+    const boss = p.kind === 'prince' || p.kind === 'monarch' || !!bossId;
     this.leaving = true;
     Sfx.play('boss-intro');
     this.cameras.main.flash(200, 255, 140, 60);
@@ -962,7 +981,7 @@ export class IsleWorldScene extends Phaser.Scene {
         enemyElementId: foeElement,
         difficulty: Math.min(5, difficulty + (s.hard ? 1 : 0)),
         mode: boss ? 'worldboss' : undefined,
-        bossId: boss ? bossIdFor(p.id) : undefined,
+        bossId: boss ? bossId ?? bossIdFor(p.id) : undefined,
         isles: payload,
         playerFocus: PlayerData.getEquippedFocus(s.element),
         // A rebel of the unrest: as many upgrades as its `loadout` says, and (a ringleader) a focus.
@@ -1100,7 +1119,7 @@ export class IsleWorldScene extends Phaser.Scene {
     const d = Math.hypot(dx, dy) || 1;
     const to = clampInRect(p.shape, { x: q.x + (dx / d) * 50, y: q.y + (dy / d) * 50 });
     this.facing = Math.atan2(dy, dx);
-    this.fishing.start(p.fishery, { x: this.px, y: this.py }, to, (msg) => { this.toastAll(msg); this.refreshHud(); });
+    this.fishing.start(p.fishery, { x: this.px, y: this.py }, to, (msg) => { this.toastAll(msg); this.refreshHud(); }, true, { shape: p.shape, say: (m) => { this.toastAll(m); this.refreshHud(); }, fight: this.trade.fishFight() });
   }
 
   private openMap(): void {
@@ -1117,8 +1136,8 @@ export class IsleWorldScene extends Phaser.Scene {
 
   /** TAB belongs to whatever is open over the world. */
   /** A crate bought at a counter opens right over it. */
-  crateWait(): boolean { return this.leaving || this.dialogue.isOpen || this.fishing.busy || this.fishing.hauling; }
-  ownsTab(): boolean { return this.dialogue.isOpen || this.ledger.isOpen || this.fishing.busy; }
+  crateWait(): boolean { return this.leaving || this.dialogue.isOpen || this.fishing.busy || this.trade.busy || this.fishing.hauling; }
+  ownsTab(): boolean { return this.dialogue.isOpen || this.ledger.isOpen || this.fishing.busy || this.trade.busy; }
 
   private openOverlay(key: string): void {
     Save.setPlace(this.def.id, { x: this.px, y: this.py });
@@ -1128,7 +1147,7 @@ export class IsleWorldScene extends Phaser.Scene {
 
   private cheatTravelTo(id: string): void {
     const a = getArea(id);
-    if (!a || this.dialogue.isOpen || this.ledger.isOpen || this.fishing.busy) return;
+    if (!a || this.hudBusy()) return;
     const ws = a.pois.find((p) => p.kind === 'waystone');
     this.travel(id, { pos: ws && 'at' in ws ? { x: ws.at.x, y: ws.at.y + 46 } : { ...a.spawn } });
   }
@@ -1187,6 +1206,11 @@ export class IsleWorldScene extends Phaser.Scene {
     }
     if (this.fishing.busy) {
       this.fishing.update(dt, act || lClick, k.E.isDown || k.SPACE.isDown || this.input.activePointer.leftButtonDown(), back || rClick);
+      this.animateWorld(now, dt, false);
+      return;
+    }
+    if (this.trade.busy) {
+      this.trade.play(dt, act || lClick, k.E.isDown || k.SPACE.isDown || this.input.activePointer.leftButtonDown(), back || rClick, lClick);
       this.animateWorld(now, dt, false);
       return;
     }
@@ -1285,6 +1309,7 @@ export class IsleWorldScene extends Phaser.Scene {
       this.piecesCheckAt = now + 500;
       for (const p of this.pieces) if (p.when) p.ok = Save.test(p.when);
     }
+    this.trade.draw(dt, view);
     for (const p of this.pieces) p.g.setVisible(p.ok && !(p.x1 < view.x || p.x0 > view.x + view.w || p.y1 < view.y || p.y0 > view.y + view.h));
 
     this.gAnim.clear(); this.gOver.clear();
@@ -4164,7 +4189,7 @@ export class IsleWorldScene extends Phaser.Scene {
   }
 
   private hudBusy(): boolean {
-    return this.dialogue.isOpen || this.ledger.isOpen || this.fishing.busy;
+    return this.dialogue.isOpen || this.ledger.isOpen || this.fishing.busy || this.trade.busy;
   }
 
   private updateHud(now: number): void {
@@ -4211,6 +4236,7 @@ export class IsleWorldScene extends Phaser.Scene {
     }
     for (const p of Quests.pickupsIn(this.def.id)) { g.fillStyle(p.color, 1); g.fillCircle(x0 + p.x * sx, y0 + p.y * sy, 2); }
     for (const p of this.def.pois) {
+      if (p.kind === 'trade' && !p.id.startsWith('bellows')) { const bed = p.id.startsWith('bed'); g.fillStyle(bed ? 0x7ac04a : 0xffc43a, 1); g.fillCircle(x0 + p.at.x * sx, y0 + p.at.y * sy, bed ? 1.6 : 2.6); }
       if (p.kind === 'waystone') { g.fillStyle(0x7ad8ff, 1); g.fillCircle(x0 + p.at.x * sx, y0 + p.at.y * sy, 3); }
       if (p.kind === 'water') { g.fillStyle(0x4a9ad8, 0.6); g.fillRect(x0 + p.shape.x * sx, y0 + p.shape.y * sy, p.shape.w * sx, p.shape.h * sy); }
     }

@@ -1,868 +1,326 @@
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
-import { CastContext } from '../Ability';
-import type { CustomStatus } from './StatusHudKit';
+import type { DamageOpts } from '../../entities/Fighter';
+import { BodySection } from '../../entities/BodySection';
+import { TroopBody } from '../../entities/TroopBody';
+import type { Projectile } from '../../combat/Projectile';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
+import type { CastContext } from '../Ability';
+import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import { Sfx } from '../../audio';
 import {
-  BND, BindAvatar, BindColorFn, BindFx, SoulKind, boundPlaque, chainDagger, chainRun, chainShard,
-  cosmicVeil, cultistFigure, darkMark, faithRing, favourBeads, hexWard, idolStatue, lostSoul,
-  oblivionShard, patronEye, revenant, shackle, siphonStream, soulColor, soulCore, tithePlaque,
+  BND, BindAvatar, BindColorFn, BindFx, boundPlaque, chainDagger, chainRun, chainShard, lostSoul, revenant, shackle, soulCore,
 } from './BindVisuals';
+import {
+  BondLook, RITE, drawBindIdol, drawBond, drawClaw, drawCorpse, drawCorpseSlam, drawFaithBar, drawFlogSwing, drawSoulBar,
+} from './BindRiteVisuals';
+import { BindGod } from './BindGod';
 import { FONT_DISPLAY } from '../../ui/Theme';
-
-type Owner = 'player' | 'npc';
 
 const BOTH: Owner[] = ['player', 'npc'];
 const TAU = Math.PI * 2;
 
-// ── Bound (passive) ──────────────────────────────────────────────────────────
+export const BIND_ID = { daggers: 'bind-daggers', link: 'bind-link', claw: 'bind-claw', flog: 'bind-flog', final: 'bind-final', offer: 'bind-offer' };
+
+// ── Bound (passive) ───────────────────────────────────────────────────────────
 type CurseId = 'shackled' | 'brittle' | 'feeble' | 'sluggish';
-const CURSES: Record<CurseId, { name: string; emoji: string; what: string }> = {
-  shackled: { name: 'Shackled', emoji: '⛓️', what: 'slower movement' },
-  brittle: { name: 'Brittle', emoji: '💔', what: 'more damage taken' },
-  feeble: { name: 'Feeble', emoji: '🥀', what: 'less damage dealt' },
-  sluggish: { name: 'Sluggish', emoji: '⏳', what: 'longer cooldowns' },
+const CURSES: Record<CurseId, { name: string; emoji: string; what: string; blessed: string; good: string }> = {
+  shackled: { name: 'Shackled', emoji: '⛓️', what: 'slower movement', blessed: 'Loosed', good: 'faster movement' },
+  brittle: { name: 'Brittle', emoji: '💔', what: 'more damage taken', blessed: 'Tempered', good: 'less damage taken' },
+  feeble: { name: 'Feeble', emoji: '🥀', what: 'less damage dealt', blessed: 'Exalted', good: 'more damage dealt' },
+  sluggish: { name: 'Sluggish', emoji: '⏳', what: 'longer cooldowns', blessed: 'Quickened', good: 'shorter cooldowns' },
 };
 const CURSE_IDS = Object.keys(CURSES) as CurseId[];
-/** The curse at full strength: 25% of whatever it touches. */
 const CURSE_MAX = 0.25;
-/** Strength a second of siphoning takes off it, for good. A whole soul is about 0.18. */
-const CURSE_SIPHON_RATE = 0.03;
 
-// ── Lost souls ───────────────────────────────────────────────────────────────
-const SOUL_WILD_MAX = 6;
-const SOUL_SPAWN_MS = 3500;
-const SOUL_DRIFT = 34;
-const SOUL_BOUND_MAX = 6;
-/** Seconds of siphoning a full soul holds before it is overdrained. */
-const SOUL_DRAIN_S = 6;
+// ── Souls ─────────────────────────────────────────────────────────────────────
+const SOUL_MAX = 5, SOUL_SPAWN_MS = 3000, SOUL_FIRST_MS = 700, SOUL_DRIFT = 34, SOUL_HP = 60;
+const CORPSE_MS = 5000, CORPSE_MAX = 14;
 
-// ── Chainbound Daggers (Click) ───────────────────────────────────────────────
-const DAGGER_SPEED = 640;
-const DAGGER_DAMAGE = 11;
-const DAGGER_HIT_PAD = 5;
-const DAGGER_STICK_MS = 5000;
-const DAGGER_STUCK_MAX = 6;
-const STUCK_SPRAY_MS = 1500;
-const STUCK_SPRAY_COUNT = 3;
-const STUCK_SPRAY_RANGE = 540;
-const FRAG_DAMAGE = 5;
-const FRAG_SPRAY_DAMAGE = 4;
-const FRAG_SPEED = 820;
-const FRAG_LIFE_MS = 420;
-const DETONATE_FRAGS = 7;
-/** Half-width of the detonation's shotgun cone. */
-const DETONATE_CONE = 0.34;
-const DETONATE_GUARD_MS = 300;
-const CULT_DAGGER_DAMAGE = 7;
+// ── Chainbound Daggers (Click) ────────────────────────────────────────────────
+const DAGGER_SPEED = 640, DAGGER_DAMAGE = 11, DAGGER_HIT_PAD = 5, DAGGER_STICK_MS = 5000, DAGGER_STUCK_MAX = 6;
+const SPRAY_MS = 1500, SPRAY_COUNT = 3, SPRAY_RANGE = 540, SPRAY_DAMAGE = 4;
+const FRAG_DAMAGE = 5, FRAG_SPEED = 820, FRAG_LIFE_MS = 420, DETONATE_FRAGS = 7, DETONATE_CONE = 0.34, DETONATE_GUARD_MS = 300;
+/** Eternity Bind (Click+). */
+const SLAM_PICK_R = 48, SLAM_REACH = 460, SLAM_OUT = 95, SLAM_R = 82, SLAM_DMG = 28, SLAM_MS = 280, SLAM_GAP_MS = 700;
 
-// ── Inspirit (Click+) ────────────────────────────────────────────────────────
-const INSPIRIT_R = 18;
-const INSPIRIT_STEP = 0.3;
-/** How close to a body's centre counts as finding its soul. */
-const CORE_R = 9;
-const CORE_STEP = 0.5;
+// ── Soul Link (E) ─────────────────────────────────────────────────────────────
+/** What is left of a shared hit, split evenly between you and every soul on you. */
+const LINK_TAKEN = 0.7, LINK_TAKEN_HOT = 0.5;
+const LINK_DRAIN = 5, LINK_HEAL = 4, LINK_HEAL_HOT = 1.7, LINK_LEASH = 115;
+/** Linked Force (E+). */
+const SHIELD_OUT = 66, SHIELD_HALF = 62, SHIELD_DRAIN = 2.5, SHIELD_MAX = 2, SHIELD_BITE = 0.6;
 
-// ── Bind (E) ─────────────────────────────────────────────────────────────────
-const BIND_FOE_RANGE = 150;
-const BIND_SOUL_RANGE = 130;
-const BIND_REV_RANGE = 170;
-const BIND_FEED_RANGE = 150;
-const TETHER_LEN = 150;
-const TETHER_MS = 5000;
-const TETHER_CD_MULT = 1.2;
+// ── Chain Claw (R) ────────────────────────────────────────────────────────────
+const CLAW_MS = 8000, CLAW_MAX = 2, CLAW_ARM_MS = 220, CLAW_R = 30, TRAP_MS = 3000, TRAP_MS_HOT = 4500, TRAP_SLACK = 20, TRAP_DMG = 8, TRAP_REST_MS = 4000;
+const GRIP_MS = 4000, REGRAB_MS = 550, FLY_SPEED = 1050, LAUNCH_SPEED = 1080, LAUNCH_MS = 420;
+/** Whisp Heart (R+). */
+const HEART_PULL_R = 125, HEART_SOULS = 3, HEART_DRAIN = 14, WHISP_DMG = 4, WHISP_TICK_MS = 400, WHISP_VULN = 1.25;
+const WEAVE_MS = 6000, WEAVE_SPEED = 1.35, WEAVE_WHISPS = 6, WEAVE_R = 52;
 
-// ── Bind the Hatred (E+) ─────────────────────────────────────────────────────
-const HATRED_HOLD_MS = 5000;
-const HATRED_DMG_MULT = 1.6;
+// ── Positional Bind (F) ───────────────────────────────────────────────────────
+const FLOG_REACH = 170, FLOG_HALF = 0.78, FLOG_DMG = 20, FLOG_MS = 4000, FLOG_SWING_MS = 300, FLOG_OWN_SPEED = 0.45;
+/** However it is stretched (taut, overlapping), nobody is held longer than this. */
+const FLOG_CAP_MS = 7000;
+/** Further than this in one frame is a teleport, which drags nobody. */
+const DRAG_MAX = 42;
+/** Vile Flog (F+). */
+const TAUT_LEN = 150, TAUT_MS = 3500, TAUT_OWN_SPEED = 0.12, TAUT_DAMP = 0.6, TAUT_MAX_V = 1000, WALL_DMG = 10, WALL_DMG_MAX = 26, WALL_V = 240, BALL_DMG = 14;
+const VILE_SOUL_DMG = 22, VILE_HEAL = 6;
 
-// ── Blackened Eyes (R) ───────────────────────────────────────────────────────
-const EYES_MS = 8000;
-/** The body shrinks to its inner soul. */
-const SOUL_HITBOX = 0.35;
+// ── Final Bind (Q) ────────────────────────────────────────────────────────────
+const FINAL_MS = 6000, FINAL_REACH = 620, FINAL_HOT = 1.25;
+/** Wrathful Revenant (Q+). */
+const REV_MS = 10_000, REV_KEEP = 150, REV_SPEED = 210, REV_EVERY_MS = 1500, REV_WIND_MS = 380, REV_DASH = 860, REV_OVER = 95, REV_DMG = 18, REV_HIT_R = 30;
+const REV_VOLLEY_MS = 950, REV_VOLLEY = 4, REV_SHOT_DMG = 4, REV_HURT_MS = 1200, REV_HURT_SPEED = 0.4;
 
-// ── Choice Souls (R+) ────────────────────────────────────────────────────────
-const KIND_HEAL_PS = 4;
-const SAD_SPEED_PS = 0.05;
-const SAD_SPEED_MAX = 0.3;
+// ── Mastery ───────────────────────────────────────────────────────────────────
+const IDOL_MAX = 3, IDOL_EVERY_MS = 6500, IDOL_LIFE_MS = 26_000, IDOL_USE_R = 72, IDOL_LEASH = 135;
+/** Overlapping binds run down this fast, and burn whoever walks through them. */
+const HOT_CLOCK = 0.5, HOT_DMG = 7, HOT_TICK_MS = 400, HOT_R = 13;
+const OFFER_CD_MS = 5000, OFFER_R = 210, OFFER_DMG = 10, OFFER_PER = 7, FAITH_PER = 0.1, FAITH_DRIFT = 0.06, FAITH_AFTER = 0.5;
 
-// ── Siphon (F) ───────────────────────────────────────────────────────────────
-const SIPHON_RANGE = 340;
-const SIPHON_BREAK = 420;
-const SIPHON_GAIN_PS = 0.1;
-const SIPHON_GAIN_MAX = 0.5;
-const ANGRY_GAIN_PS = 0.16;
-const ANGRY_GAIN_MAX = 0.8;
-const SIPHON_LINGER_MS = 3000;
+// ── Focuses ───────────────────────────────────────────────────────────────────
+const MAIDEN_STICK_MS = 9000, MAIDEN_STUCK_MAX = 9, MAIDEN_SPRAY = 5, MAIDEN_HEAL = 0.5;
+const CHOKE_MS = 6000, CHOKE_TICK_MS = 500, CHOKE_TICK_DMG = 4, CHOKE_CURSE = 1.5, CHOKE_DAGGER = 8;
+const HATE_FINAL_MS = 8000, HATE_FINAL_MULT = 1.25, HATE_LASH_DMG = 15, HATE_LASH_R = 320, HATE_SOUL_TAKEN = 2;
 
-// ── Revenants ────────────────────────────────────────────────────────────────
-const REV_MAX = 3;
-const REV_KEEP = 210;
-const REV_SPEED = 260;
-const REV_CHARGE_EVERY = 3200;
-const REV_CHARGE_MS = 900;
-/** The wind-up's line stops tracking this long before the dash, so a step aside clears it. */
-const REV_LOCK_MS = 450;
-const REV_DASH_SPEED = 1000;
-const REV_OVERSHOOT = 300;
-const REV_HIT_R = 50;
-/** Drawn size of a revenant. */
-const REV_SCALE = 1.8;
-/** Stalking revenants fan out this far (radians) either side of straight behind. */
-const REV_FAN = 0.55;
-const REV_SELF_DAMAGE = 12;
-const REV_FOE_DAMAGE = 30;
+const NET_MS = 110;
 
-// ── Trial by Faith (F+) ──────────────────────────────────────────────────────
-const FURY_S = 4;
-const CULT_MAX = 3;
-const CULT_FAITH_MS = 12_000;
-const CULT_FEED_MS = 6000;
-const CULT_FAITH_CAP_MS = 18_000;
-const CULT_THROW_MS = 1100;
-const CULT_THROW_RANGE = 480;
-const CULT_BIND_MS = 4500;
-const CULT_BIND_RANGE = 200;
-const CULT_TETHER_MS = 2000;
-const CULT_TETHER_LEN = 140;
-const CULT_SPEED = 120;
-
-// ── Ritual (Q) ───────────────────────────────────────────────────────────────
-const GOD_SHORT_MS = 5000;
-const GOD_MID_MS = 8000;
-const GOD_LONG_MS = 12_000;
-const LIFT_LONG_MS = 15_000;
-const WRATHFUL_MS_PER = 3000;
-const WARD_CHARGES = 3;
-const EYE_Y = 70;
-const GOD_VOLLEY_MS = 1200;
-const GOD_VOLLEY_SHARDS = 7;
-const GOD_SHARD_DAMAGE = 10;
-const GOD_SHARD_SPREAD = 68;
-const GOD_SHARD_SPEED = 720;
-const GOD_SHARD_BLAST_R = 34;
-const GOD_SWIPE_MS = 2100;
-const GOD_SWIPE_DAMAGE = 24;
-const GOD_SWIPE_R = 96;
-const GOD_LASER_MS = 620;
-const GOD_LASER_DAMAGE = 8;
-const GOD_LASER_HIT_R = 20;
-const GOD_BLAST_MS = 3000;
-const GOD_BLAST_TELL_MS = 900;
-const GOD_BLAST_R = 122;
-const GOD_BLAST_DAMAGE = 38;
-const SACRIFICE_MS = 900_000;
-const SACRIFICE_GRACE_MS = 800;
-const SACRIFICE_SLOTS: { id: string; key: string }[] = [
-  { id: 'bind-daggers', key: 'Click' },
-  { id: 'bind-chain', key: 'E' },
-  { id: 'bind-eyes', key: 'R' },
-  { id: 'bind-siphon', key: 'F' },
-];
-
-// ── Mastery: False Idol ──────────────────────────────────────────────────────
-const IDOL_ID = 'false-idol';
-const IDOL_COOLDOWN = 18_000;
-const IDOL_R = 110;
-const IDOL_FAVOUR_S = 8;
-const IDOL_FADE_S = 12;
-const IDOL_PATIENCE_MS = 4000;
-const IDOL_ZAP_MS = 1200;
-const IDOL_ZAP_DAMAGE = 8;
-const IDOL_SOUL_S = 15;
-const IDOL_DMG = 0.35;
-const IDOL_SPEED = 0.2;
-const IDOL_ARMOUR = 0.25;
-
-// ── Focuses ──────────────────────────────────────────────────────────────────
-/** Iron Maiden: the walls do the fighting. */
-const MAIDEN_STICK_MS = 9000;
-const MAIDEN_STUCK_MAX = 9;
-const MAIDEN_SPRAY_COUNT = 5;
-const MAIDEN_GAIN_MAX = 0.25;
-/** Choke Chain: a short leash that hurts anyone at the end of it. */
-const CHOKE_LEN = 110;
-const CHOKE_CD_MULT = 1.4;
-const CHOKE_TICK_MS = 400;
-const CHOKE_TICK_DAMAGE = 3;
-/** This close to the chain's full length counts as pulling on it. */
-const CHOKE_SLACK = 8;
-const CHOKE_DAGGER_DAMAGE = 8;
-/** Hatred: souls turn twice as fast, and more of them come for you. */
-const HATE_DRAIN_S = 3;
-const HATE_GAIN_MULT = 2;
-const HATE_REV_MAX = 5;
-const HATE_CHARGE_EVERY = 2000;
-const HATE_SELF_DAMAGE = 18;
-
-// ── World objects ────────────────────────────────────────────────────────────
-
-interface Soul {
-  id: number;
-  x: number;
-  y: number;
-  heading: number;
-  kind: SoulKind;
-  essence: number;
-  /** Who it follows, or null while it still wanders. */
-  boundTo: Owner | null;
-  /** Mastery: standing in a False Idol's ring on its owner's behalf. */
-  onIdol: boolean;
-  seed: number;
-  /** Online: a stand-in for one of the opponent's bound souls, drawn and nothing else. */
-  ghost: boolean;
+// ── What is on the field ──────────────────────────────────────────────────────
+interface Soul { id: number; x: number; y: number; heading: number; hp: number; seed: number; hurtAt: number; /** R+: the claw it is stuck on. */ claw: number; nx: number; ny: number }
+interface Corpse { id: number; x: number; y: number; until: number; seed: number }
+/** Every bind can hang from an idol (`idol`) instead of from you, and overlap another (`hot`). */
+interface Link { soul: number; idol: number; hot: boolean }
+interface Shield { a: number; b: number; hot: boolean }
+interface Claw { id: number; x: number; y: number; born: number; left: number; whisp: boolean; hot: boolean; trap: { f: Fighter; left: number; tickAt: number } | null }
+interface Flog { f: Fighter; left: number; /** How long it has held them. */ held: number; taut: boolean; idol: number; len: number; hot: boolean; px: number; py: number; vx: number; vy: number; tickAt: number; wallAt: number }
+interface Final { f: Fighter; left: number; idol: number; hot: boolean }
+interface Idol { id: number; x: number; y: number; born: number; until: number }
+interface Rev {
+  body: TroopBody | null; x: number; y: number; nx: number; ny: number; ang: number; left: number; state: 'stalk' | 'wind' | 'dash'; at: number;
+  tx: number; ty: number; hit: Set<Fighter>; hurtUntil: number; volleyAt: number; volleys: number; seed: number;
 }
-
-interface Dagger {
-  owner: Owner;
-  x: number;
-  y: number;
-  ang: number;
-  /** 0 while flying; the game-clock time it falls out of the wall once stuck. */
-  stuckUntil: number;
-  nextSprayAt: number;
-  /** Inspirit (Click+): souls it has passed through. */
-  stacks: number;
-  passed: Set<number>;
-  /** A cultist's throw: it never sticks, it just breaks on the wall. */
-  cult: boolean;
-  seed: number;
-}
-
-interface Frag {
-  owner: Owner;
-  x: number;
-  y: number;
-  ang: number;
-  damage: number;
-  dieAt: number;
-  soul: boolean;
-}
-
-interface Revenant {
-  id: number;
-  owner: Owner;
-  x: number;
-  y: number;
-  ang: number;
-  state: 'stalk' | 'charge' | 'dash' | 'held';
-  stateUntil: number;
-  nextChargeAt: number;
-  dash: { x0: number; y0: number; tx: number; ty: number; hit: Fighter[] } | null;
-  /** Where the wind-up locked on — set for the last REV_LOCK_MS of a charge. */
-  lockX?: number;
-  lockY?: number;
-  /** Trial by Faith (F+): how far it has been wrung, 0–1. */
-  fury: number;
-  /** Bind the Hatred (E+): its next dash comes out of the hold harder. */
-  empowered: boolean;
-  seed: number;
-}
-
-interface Cultist {
-  owner: Owner;
-  x: number;
-  y: number;
-  until: number;
-  nextThrowAt: number;
-  nextBindAt: number;
-  seed: number;
-}
-
-interface Tether {
-  owner: Owner;
-  victim: Fighter;
-  /** Null while the chain still runs back to its caster; set once it is anchored to the floor. */
-  anchor: { x: number; y: number } | null;
-  until: number;
-  len: number;
-  /** The caster's E chain (recastable) rather than a cultist's. */
-  main: boolean;
-}
-
-interface Shard {
-  owner: Owner;
-  x: number;
-  y: number;
-  tx: number;
-  ty: number;
-  ang: number;
-  liveAt: number;
-  turned: boolean;
-}
-
-interface Mark {
-  owner: Owner;
-  x: number;
-  y: number;
-  landsAt: number;
-  turned: boolean;
-}
-
-interface Spray {
-  owner: Owner;
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  until: number;
-  turned: boolean;
-}
-
-interface Ward {
-  charges: number;
-  prev: ((amount: number) => boolean) | null;
-}
-
-interface Idol {
-  x: number;
-  y: number;
-  favour: number;
-  lastHeldAt: number;
-  nextZapAt: number;
-}
+interface Dagger { owner: Owner; x: number; y: number; ang: number; stuckUntil: number; nextSprayAt: number; seed: number }
+interface Frag { owner: Owner; x: number; y: number; ang: number; damage: number; dieAt: number; red: boolean }
+interface Slam { owner: Owner; x0: number; y0: number; x: number; y: number; start: number; seed: number }
+interface Line { bind: { hot: boolean }; look: BondLook | 'claw'; a: { x: number; y: number }; b: { x: number; y: number }; idol: number; /** Who is on the end of it. */ on: Fighter | null }
 
 interface Side {
-  aimX: number;
-  aimY: number;
-
-  curse: CurseId | null;
-  /** 0–1. Only siphoning ever lowers it. */
-  strength: number;
-  /** Game-clock time the ritual's lifting of the curse runs out. */
-  liftedUntil: number;
-  lastSentCurse: string;
-
-  eyesUntil: number;
-
-  siphonSoul: number;
-  siphonRev: number;
-  siphonColor: number;
-  /** Damage the siphon has pumped in, as a fraction. Lingers a moment after it stops. */
-  gain: number;
-  speedGain: number;
-  gainUntil: number;
-  healDebt: number;
-  /** Online: the opponent is siphoning something on their own sim. */
-  ghostSiphon: boolean;
-
-  godUntil: number;
-  godMs: number;
-  wrathUntil: number;
-  wrathMs: number;
-  nextVolleyAt: number;
-  nextSwipeAt: number;
-  nextLaserAt: number;
-  nextBlastAt: number;
-
-  ward: Ward | null;
-
-  pendingSacrifice: boolean;
-  sacrificeAskedAt: number;
-  sacrificed: string[];
-
-  lastRefusalAt: number;
-  lastDetonateAt: number;
-  revSecs: number;
-
-  idol: Idol | null;
-  idolReadyAt: number;
-
-  /** Online: how many souls the opponent says it has bound. */
-  ghostSouls: number;
-
-  // Bot
-  nextBotDetonateAt: number;
-  nextBotIdolAt: number;
+  curse: CurseId | null; strength: number; faith: number; godWas: boolean;
+  souls: Soul[]; corpses: Corpse[]; links: Link[]; shields: Shield[]; claws: Claw[]; idols: Idol[]; flogs: Flog[]; final: Final | null; rev: Rev | null;
+  grip: { claw: Claw; since: number } | null; fly: { claw: Claw; until: number } | null; launch: { vx: number; vy: number; born: number } | null; regrabAt: number;
+  weaveUntil: number; whisps: number;
+  swing: { ang: number; at: number } | null;
+  nextSoulAt: number; nextIdolAt: number; offerAt: number; slamAt: number; popAt: number; denyAt: number; healDebt: number;
+  aimX: number; aimY: number; lastX: number; lastY: number; hotAt: Map<Fighter, number>; trapRest: Map<Fighter, number>;
 }
 
-function makeSide(): Side {
-  return {
-    aimX: 0, aimY: 0, curse: null, strength: 1, liftedUntil: 0, lastSentCurse: '',
-    eyesUntil: 0, siphonSoul: -1, siphonRev: -1, siphonColor: BND.soul,
-    gain: 0, speedGain: 0, gainUntil: 0, healDebt: 0, ghostSiphon: false,
-    godUntil: 0, godMs: 0, wrathUntil: 0, wrathMs: 0,
-    nextVolleyAt: 0, nextSwipeAt: 0, nextLaserAt: 0, nextBlastAt: 0,
-    ward: null, pendingSacrifice: false, sacrificeAskedAt: 0, sacrificed: [],
-    lastRefusalAt: 0, lastDetonateAt: 0, revSecs: 0,
-    idol: null, idolReadyAt: 0, ghostSouls: 0,
-    nextBotDetonateAt: 0, nextBotIdolAt: 0,
-  };
+const makeSide = (): Side => ({
+  curse: null, strength: 1, faith: 0, godWas: false,
+  souls: [], corpses: [], links: [], shields: [], claws: [], idols: [], flogs: [], final: null, rev: null,
+  grip: null, fly: null, launch: null, regrabAt: 0, weaveUntil: 0, whisps: 0, swing: null,
+  nextSoulAt: 0, nextIdolAt: 0, offerAt: 0, slamAt: 0, popAt: 0, denyAt: 0, healDebt: 0,
+  aimX: 0, aimY: 0, lastX: NaN, lastY: NaN, hotAt: new Map(), trapRest: new Map(),
+});
+
+type Pick = { soul: Soul; claw?: undefined } | { claw: Claw; soul?: undefined };
+
+export interface BindArenaApi extends KitArenaApi {
+  masteryOn(): boolean;
+  npcMasteryOn(): boolean;
+  npcMasteryBind(slot: string): string | null;
+  addMasteryStat(key: string, amount: number): void;
+  addEnemyBody(f: Fighter): void;
+  removeEnemyBody(f: Fighter): void;
+  addPlayerPart(f: Fighter): void;
+  removePlayerPart(f: Fighter): void;
 }
-
-type BindPick =
-  | { kind: 'foe'; f: Fighter; x: number; y: number }
-  | { kind: 'soul'; soul: Soul; x: number; y: number }
-  | { kind: 'rev'; rev: Revenant; x: number; y: number }
-  | { kind: 'cult'; cult: Cultist; x: number; y: number }
-  | { kind: 'idol'; x: number; y: number };
-
-// ── Arena API ────────────────────────────────────────────────────────────────
-
-export interface BindArenaApi {
-  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
-  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
-  get scene(): Phaser.Scene;
-  get player(): Fighter;
-  get npc(): Fighter;
-  /** Everything the player is allowed to hurt — husks in Invasion, the npc in a plain 1v1. */
-  get enemies(): Fighter[];
-  get eKey(): Phaser.Input.Keyboard.Key;
-  get rKey(): Phaser.Input.Keyboard.Key;
-  get fKey(): Phaser.Input.Keyboard.Key;
-  get qKey(): Phaser.Input.Keyboard.Key;
-  /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
-  get elementId(): string;
-  get npcElementId(): string;
-  /** The arena's walls — daggers stick in them. */
-  get bounds(): Phaser.Geom.Rectangle;
-  get isOnline(): boolean;
-  /** Invasion: the npc slot is a placeholder or a co-op ally, never an enemy. */
-  get isInvasion(): boolean;
-  /** Mirror an x across the arena — positions online are seen from the other side. */
-  get worldW(): number;
-  isTargetable(f: Fighter): boolean;
-  /** Skins: maps a Bind visual colour through that side's equipped skin. */
-  bindColor(owner: Owner, base: number): number;
-  spawnHitFlash(x: number, y: number, color: number): void;
-  buildPlayerContext(x: number, y: number): CastContext;
-  setStatusIndicator(id: string, status: CustomStatus | null): void;
-  /** Online: relay something only the owner's sim decides as a pseudo-cast. */
-  broadcast(id: string): void;
-  get masteryActive(): boolean;
-  get npcMasteryActive(): boolean;
-  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
-  masteryBindFor(slot: string): string | null;
-  /** …and the opponent's, for a bot or remote player running the mastery. */
-  npcMasteryBindFor(slot: string): string | null;
-  recordMasteryStat(key: string, amount: number): void;
-  /** Shop upgrades: the local player's equipped slots. */
-  hasUpgrade(slot: string): boolean;
-  /** …and the online opponent's / a Hard+ bot's. */
-  hasNpcUpgrade(slot: string): boolean;
-}
-
-// ── BindKit ──────────────────────────────────────────────────────────────────
 
 /**
- * Bind — something in chains, born under a curse, that makes its living off the dead.
+ * Bind — something in chains, born under a curse, that ties everything to everything else.
  *
- * - **Bound** (passive) — every match starts with one random curse: slower, softer, weaker or
- *   slower to recover. It is printed at the top of the screen and only siphoning wears it down.
- *   The ancient god is not here any more; it only comes when the Ritual calls it.
- * - **Lost souls** wander every arena a Bind fights in, invisible until Blackened Eyes (R) shows
- *   them. Bound (E), they follow you and are visible to everyone; they are the fuel for Siphon (F)
- *   and the price of the Ritual (Q). Drain one dry and it comes back as a **revenant** that stalks
- *   and dashes at you — and through anybody in the way.
- * - **Chainbound Daggers** (Click) fly on a short chain and stick in walls; right click blows
- *   every one of them into shotgun sprays of chain.
+ * - **Bound**: one random curse, a quarter off something, all match. Nothing but faith (mastery) touches it.
+ * - **Souls** wander the arena in plain sight, each with a bar. One that dies leaves a corpse for a few seconds.
+ * - **Chainbound Daggers** (click) stick in walls; right click blows them all up. **Soul Link** (E) shares your hits with a
+ *   soul and heals you as it fades. **Chain Claw** (R) is your grapple and their trap. **Positional Bind** (F) ties their
+ *   steps to yours. **Final Bind** (Q) sends every hit you take to them.
+ * - Upgrades: corpses as hammers, two souls as a shield (`shields`), souls dying on a claw (`whisp`, `weaveUntil`), the
+ *   flog pulled taut (`Flog.taut`), a soul as a revenant (`rev`).
+ * - Mastery: binds that overlap (`markOverlaps`) are stronger and burn, idols hold binds for you, and Offer turns corpses
+ *   into faith, which turns the curse round and at last wakes the god (`BindGod.ts`).
  *
- * Online, the owner's sim decides everything; tethers, souls, revenants, cultists and the ritual
- * are relayed as `bind-*` pseudo-casts and the other sim only draws them.
+ * `linesOf` is the one list of every bind as a line: overlaps, burning and drawing all read it. Art: `BindRiteVisuals.ts`.
+ *
+ * Online each machine runs its own Bind; the other gets the whole picture several times a second (`bnd-w`, `wire` / `hear`)
+ * and only draws it, except what is tied to its own player's body, which it moves itself. `bnd-rh` is a hit on the other
+ * side's revenant. A co-op ally gets the same picture, unmirrored, and nothing of it touches anyone. Damage taken goes through `Fighter.bindHitFilter`, after armour and before shields.
  */
-export class BindKit {
-  private api: BindArenaApi;
-
+export class BindKit implements KitModule {
+  readonly id = 'bind';
   private readonly pcol: BindColorFn;
   private readonly ncol: BindColorFn;
   private readonly pfx: BindFx;
   private readonly nfx: BindFx;
-  private playerAvatar: BindAvatar | null = null;
-  private npcAvatar: BindAvatar | null = null;
-  /** Idol rings, runes, the god's marks — under the fighters. */
+  private readonly avatars: Record<Owner, BindAvatar | null> = { player: null, npc: null };
   private groundGfx: Phaser.GameObjects.Graphics | null = null;
-  /** Souls, daggers, revenants, cultists, chains — over them. */
   private airGfx: Phaser.GameObjects.Graphics | null = null;
-  /** The god, when it has been called — over everything. */
-  private godGfx: Phaser.GameObjects.Graphics | null = null;
-  /** The Bound plaque, pinned to the screen. */
   private hudGfx: Phaser.GameObjects.Graphics | null = null;
-  private hudText: Phaser.GameObjects.Text | null = null;
-  private hudFoeText: Phaser.GameObjects.Text | null = null;
-  private prompt: Phaser.GameObjects.Text | null = null;
-  private promptGfx: Phaser.GameObjects.Graphics | null = null;
-  private promptKeys = '';
-  private promptReady = false;
-  private sacrificeClickArmed = false;
-  private vizT = 0;
+  private hudText: Record<Owner, Phaser.GameObjects.Text | null> = { player: null, npc: null };
 
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
-  private souls: Soul[] = [];
   private daggers: Dagger[] = [];
   private frags: Frag[] = [];
-  private revenants: Revenant[] = [];
-  private cultists: Cultist[] = [];
-  private chokeAt = new Map<Fighter, number>();
-  private tethers: Tether[] = [];
-  private shards: Shard[] = [];
-  private marks: Mark[] = [];
-  private sprays: Spray[] = [];
-  private nextSoulAt = 0;
-  private nextId = 1;
-  private rightWasDown = false;
-  private inverted = false;
+  private slams: Slam[] = [];
+  private readonly god: BindGod;
+  /** Hits to pass on, dealt after the one being taken has finished. */
+  private pending: Array<() => void> = [];
+  private passing = false;
+  private touched = new Set<Fighter>();
+  private speeds = new Map<Fighter, number>();
+  private seq = 1;
+  private netAt = 0;
+  private rmbWas = false;
+  private lmbSpent = false;
+  private t = 0;
 
-  /** What this kit last wrote onto each body's shared outgoing multiplier. */
-  private appliedOut = new Map<Fighter, number>();
-  /** Bodies whose hitbox currently carries the soul-only factor. */
-  private shrunk = new Set<Fighter>();
-  /** Speed this kit wants on each body this frame, pulled by ArenaScene. */
-  private speedOf = new Map<Fighter, number>();
-
-  constructor(api: BindArenaApi) {
-    this.api = api;
-    this.pcol = (base) => api.bindColor('player', base);
-    this.ncol = (base) => api.bindColor('npc', base);
+  constructor(private readonly api: BindArenaApi) {
+    this.pcol = (base) => api.color('player', base);
+    this.ncol = (base) => api.color('npc', base);
     this.pfx = new BindFx(api.scene, this.pcol);
     this.nfx = new BindFx(api.scene, this.ncol);
-    // The inverted screen is a CSS filter on the canvas — it must not survive into the menus.
-    api.scene.events.on('shutdown', () => this.setInverted(false));
+    const kit = this;
+    this.god = new BindGod({
+      get scene() { return api.scene; }, get now() { return kit.now; }, get bounds() { return api.bounds; },
+      simulates: (o) => this.simulates(o), targetsOf: (o) => this.targetsOf(o), fighter: (o) => this.fighter(o), bodyR: (f) => this.bodyR(f),
+      hurt: (o, t, dmg, x, y, dot) => this.hurt(o, t, dmg, x, y, dot), fx: (o) => this.fx(o),
+    });
   }
 
   // ── Small helpers ──────────────────────────────────────────────────────────
 
   private get now(): number { return this.api.scene.time.now; }
+  private get duelOnline(): boolean { return this.api.isOnline && !this.api.isInvasion; }
   private side(owner: Owner): Side { return this.sides[owner]; }
   private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
+  private other(owner: Owner): Owner { return owner === 'player' ? 'npc' : 'player'; }
   private fx(owner: Owner): BindFx { return owner === 'player' ? this.pfx : this.nfx; }
   private col(owner: Owner): BindColorFn { return owner === 'player' ? this.pcol : this.ncol; }
-  private avatar(owner: Owner): BindAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
-  private other(owner: Owner): Owner { return owner === 'player' ? 'npc' : 'player'; }
-  private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.radius || 20; }
-  private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
-  private hex(color: number): string { return `#${color.toString(16).padStart(6, '0')}`; }
-  private dist(ax: number, ay: number, bx: number, by: number): number { return Math.hypot(bx - ax, by - ay); }
-
-  private isBind(owner: Owner): boolean {
-    return owner === 'player' ? this.api.elementId === 'bind' : this.api.npcElementId === 'bind';
+  private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
+  private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+  private dist(a: { x: number; y: number }, b: { x: number; y: number }): number { return Math.hypot(a.x - b.x, a.y - b.y); }
+  private isBind(owner: Owner): boolean { return (owner === 'player' ? this.api.elementId : this.api.npcElementId) === 'bind'; }
+  /** Whether this machine decides what that side does; an online opponent is only drawn here. */
+  private simulates(owner: Owner): boolean { return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion); }
+  private up(owner: Owner, slot: string): boolean { return this.isBind(owner) && this.api.hasUpgrade(owner, slot); }
+  private mastered(owner: Owner): boolean { return this.isBind(owner) && (owner === 'player' ? this.api.masteryOn() : this.api.npcMasteryOn()); }
+  private hasOffer(owner: Owner): boolean {
+    return this.mastered(owner) && (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === BIND_ID.offer;
   }
-
-  /** Whether this sim decides what that side's things do. A remote side is only drawn here. */
-  private simulates(owner: Owner): boolean {
-    return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
-  }
-
-  private relay(owner: Owner, id: string): void {
-    if (owner === 'player' && this.api.isOnline) this.api.broadcast(id);
-  }
-
-  private up(owner: Owner, slot: string): boolean {
-    if (!this.isBind(owner)) return false;
-    return owner === 'player' ? this.api.hasUpgrade(slot) : this.api.hasNpcUpgrade(slot);
-  }
-
-  private masteryOn(owner: Owner): boolean {
-    if (!this.isBind(owner)) return false;
-    return owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive;
-  }
-
-  /** This side has False Idol, the mastery ability on SHIFT. */
-  private hasIdol(owner: Owner): boolean {
-    if (!this.masteryOn(owner)) return false;
-    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === IDOL_ID;
-  }
+  private focus(owner: Owner, name: 'maiden' | 'choke' | 'hatred'): boolean { return this.isBind(owner) && this.api.hasFocus(owner, `bind-${name}`); }
+  private stat(owner: Owner, key: string, n = 1): void { if (owner === 'player' && this.isBind('player')) this.api.addMasteryStat(key, n); }
+  private relay(owner: Owner, id: string): void { if (owner === 'player' && this.api.isOnline) this.api.broadcast(id); }
+  private sfx(name: string, x: number, rate = 1, volume = 0.6): void { Sfx.playAt(name, x, { rate, volume }); }
+  private canAct(f: Fighter): boolean { const w = Date.now(); return w >= Math.max(f.disarmedUntil, f.stunnedUntil, f.chickenUntil, f.silencedUntil); }
 
   private targetsOf(owner: Owner): Fighter[] {
     if (owner === 'npc' && this.api.isInvasion) return [];
-    const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
-    return list.filter((f) => this.alive(f) && this.api.isTargetable(f));
+    return (owner === 'player' ? this.api.enemies : this.api.player.bodies()).filter((f) => this.alive(f) && this.api.isTargetable(f));
   }
-
-  private nearestTarget(owner: Owner, x: number, y: number, range = Infinity): Fighter | null {
-    let best: Fighter | null = null;
-    let bestD = range;
-    for (const t of this.targetsOf(owner)) {
-      const d = this.dist(x, y, t.x, t.y);
-      if (d < bestD) { bestD = d; best = t; }
-    }
+  /** Bodies a bind can hold: people, not their parts and not their soldiers. */
+  private bindable(owner: Owner): Fighter[] {
+    if (owner === 'npc') return this.api.isInvasion || !this.alive(this.api.player) ? [] : [this.api.player];
+    return this.targetsOf(owner).filter((f) => !(f instanceof TroopBody) && !(f instanceof BodySection));
+  }
+  private nearest(owner: Owner, x: number, y: number, within = Infinity): Fighter | null {
+    let best: Fighter | null = null, bd = within;
+    for (const f of this.targetsOf(owner)) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } }
     return best;
   }
-
-  private allFighters(): Fighter[] {
-    const out: Fighter[] = [];
-    for (const f of [this.api.player, this.api.npc, ...this.api.enemies]) {
-      if (f && !out.includes(f)) out.push(f);
-    }
-    return out;
-  }
-
-  private record(key: string, amount = 1): void {
-    if (this.isBind('player')) this.api.recordMasteryStat(key, amount);
-  }
-
-  private canAct(f: Fighter): boolean {
-    const wall = Date.now();
-    return !(wall < f.disarmedUntil || wall < f.stunnedUntil || wall < f.chickenUntil);
-  }
-
-  private segDist(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len2 = dx * dx + dy * dy;
-    if (len2 < 0.0001) return this.dist(px, py, x0, y0);
-    const t = Phaser.Math.Clamp(((px - x0) * dx + (py - y0) * dy) / len2, 0, 1);
-    return this.dist(px, py, x0 + dx * t, y0 + dy * t);
-  }
-
-  private clampIn(x: number, y: number, pad = 24): { x: number; y: number } {
+  private clamp(x: number, y: number, pad = 24): { x: number; y: number } {
     const b = this.api.bounds;
     return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
   }
-
-  private announce(_x: number, _y: number, _text: string, _color: number, _size = 12): void {
-    // Battle text pop-ups are disabled — they cluttered every attack.
+  private segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+    const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey, u = l2 > 0 ? Phaser.Math.Clamp(((px - ax) * ex + (py - ay) * ey) / l2, 0, 1) : 0;
+    return Math.hypot(px - ax - ex * u, py - ay - ey * u);
+  }
+  /** Where two segments cross, well clear of either one's ends. */
+  private crosses(p: Line, q: Line, margin = 0.03): boolean {
+    const rx = p.b.x - p.a.x, ry = p.b.y - p.a.y, sx = q.b.x - q.a.x, sy = q.b.y - q.a.y, d = rx * sy - ry * sx;
+    if (Math.abs(d) < 1e-6) return false;
+    const qx = q.a.x - p.a.x, qy = q.a.y - p.a.y, u = (qx * sy - qy * sx) / d, v = (qx * ry - qy * rx) / d;
+    return u > margin && u < 1 - margin && v > margin && v < 1 - margin;
   }
 
-  /** A refusal: the label, a sound, rate-limited so a held key does not spam it. */
-  private deny(owner: Owner, why: string): void {
+  /** Every Bind hit goes through here, and only on the machine that decides it. */
+  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number, dot = false): void {
+    if (!this.simulates(owner) || !this.alive(t) || dmg <= 0) return;
+    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, dot });
+  }
+
+  private deny(owner: Owner): void {
     const s = this.side(owner);
-    if (this.now - s.lastRefusalAt < 700) return;
-    s.lastRefusalAt = this.now;
-    const f = this.fighter(owner);
-    if (owner !== 'player' || !this.alive(f)) return;
-    this.announce(f.x, f.y - 50, why, BND.chainLit, 11);
-    Sfx.playAt('ui-denied', f.x, { rate: 0.7, volume: 0.7 });
+    if (owner !== 'player' || this.now - s.denyAt < 500) return;
+    s.denyAt = this.now;
+    this.sfx('ui-denied', this.api.player.x, 0.7, 0.7);
   }
 
-  /** Every Bind hit goes through here — and only on the sim that decides it. */
-  private hit(owner: Owner, t: Fighter, dmg: number, flash: number, dot = false): void {
-    if (!this.simulates(owner) || !this.alive(t)) return;
-    const f = this.fighter(owner);
-    t.takeDamage(Math.round(dmg), { source: f, sourceX: f.x, sourceY: f.y, dot });
-    this.api.spawnHitFlash(t.x, t.y, this.col(owner)(flash));
-  }
-
-  /** Something of yours turning on you — never credited to anybody, but still a real hit. */
-  private hurtSelf(owner: Owner, dmg: number, flash: number): void {
-    if (!this.simulates(owner)) return;
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    Fighter.asNonAllyDamage(() => f.takeDamage(Math.round(dmg)));
-    this.api.spawnHitFlash(f.x, f.y, this.col(owner)(flash));
-  }
-
-  private setOutgoing(f: Fighter, mult: number): void {
-    const prev = this.appliedOut.get(f) ?? 1;
-    if (Math.abs(prev - mult) < 0.0005) return;
-    f.outgoingDamageMult = (f.outgoingDamageMult / prev) * mult;
-    if (Math.abs(mult - 1) < 0.0005) this.appliedOut.delete(f);
-    else this.appliedOut.set(f, mult);
-  }
-
-  private setInverted(on: boolean): void {
-    if (this.inverted === on) return;
-    this.inverted = on;
-    const canvas = this.api.scene.game.canvas as HTMLCanvasElement | undefined;
-    if (!canvas) return;
-    if (on) canvas.style.filter = 'invert(1)';
-    else if (canvas.style.filter.includes('invert')) canvas.style.filter = '';
-  }
-
-  private eyesOpen(owner: Owner): boolean { return this.now < this.side(owner).eyesUntil; }
-  private lifted(owner: Owner): boolean { return this.now < this.side(owner).liftedUntil; }
-  private godAwake(owner: Owner): boolean { return this.now < this.side(owner).godUntil; }
-  private turned(owner: Owner): boolean { return this.now < this.side(owner).wrathUntil; }
-  private siphoning(owner: Owner): boolean {
-    const s = this.side(owner);
-    return s.siphonSoul >= 0 || s.siphonRev >= 0 || s.ghostSiphon;
-  }
-
-  private boundSouls(owner: Owner): Soul[] {
-    return this.souls.filter((so) => so.boundTo === owner && !so.onIdol);
-  }
-
-  private soulCount(owner: Owner): number {
-    if (!this.simulates(owner)) return this.side(owner).ghostSouls;
-    return this.boundSouls(owner).length;
-  }
-
-  /**
-   * Where a side is looking: the player's cursor, a remote player's synced facing, a bot's target.
-   */
-  private lookAngle(owner: Owner): number {
-    const f = this.fighter(owner);
-    if (owner === 'player') {
-      const p = this.api.scene.input.activePointer;
-      return Math.atan2(p.worldY - f.y, p.worldX - f.x);
-    }
-    if (this.api.isOnline) return f.facingAngle;
-    const t = this.nearestTarget(owner, f.x, f.y);
-    return t ? Math.atan2(t.y - f.y, t.x - f.x) : f.facingAngle;
-  }
-
-  private revsOf(owner: Owner): Revenant[] {
-    return this.revenants.filter((r) => r.owner === owner);
-  }
-
-  private cultOf(owner: Owner): Cultist[] {
-    return this.cultists.filter((c) => c.owner === owner);
-  }
-
-  private focus(owner: Owner, name: 'maiden' | 'choke' | 'hatred'): boolean {
-    return this.api.hasFocus(owner, `bind-${name}`);
-  }
-  private gainMax(owner: Owner): number { return this.focus(owner, 'maiden') ? MAIDEN_GAIN_MAX : SIPHON_GAIN_MAX; }
-  private revMax(owner: Owner): number { return this.focus(owner, 'hatred') ? HATE_REV_MAX : REV_MAX; }
-  private revChargeEvery(owner: Owner): number { return this.focus(owner, 'hatred') ? HATE_CHARGE_EVERY : REV_CHARGE_EVERY; }
-  private tetherLen(owner: Owner): number { return this.focus(owner, 'choke') ? CHOKE_LEN : TETHER_LEN; }
-  private tetherCd(owner: Owner): number { return this.focus(owner, 'choke') ? CHOKE_CD_MULT : TETHER_CD_MULT; }
-
-  /** Whether a soul can be seen — and so bound or siphoned — by that side. */
-  private visibleTo(so: Soul, owner: Owner): boolean {
-    if (so.ghost) return false;
-    if (so.boundTo === owner) return true;
-    return so.boundTo === null && this.eyesOpen(owner);
+  private moveBody(f: Fighter, x: number, y: number): void {
+    const p = this.clamp(x, y, this.bodyR(f));
+    f.x = p.x; f.y = p.y;
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   reset(): void {
-    for (const owner of BOTH) this.dropWard(owner);
-    for (const [f] of this.appliedOut) this.setOutgoing(f, 1);
-    this.appliedOut.clear();
-    for (const f of this.shrunk) {
-      f.hitboxMult /= SOUL_HITBOX;
-      if (f.active) f.applySizeMult();
-    }
-    this.shrunk.clear();
-    for (const f of this.allFighters()) {
-      f.bindIncomingMult = 1;
-      f.bindCooldownMult = 1;
-      f.soulWalking = false;
-    }
-    this.speedOf.clear();
-    this.setInverted(false);
-
+    for (const o of BOTH) { this.endRev(o, true); this.avatars[o]?.destroy(); this.avatars[o] = null; this.hudText[o]?.destroy(); this.hudText[o] = null; }
+    for (const f of this.touched) this.clearBody(f);
+    for (const f of [this.api.player, this.api.npc]) if (f) { this.clearBody(f); f.bindHitFilter = null; }
+    this.touched.clear(); this.speeds.clear();
     this.sides = { player: makeSide(), npc: makeSide() };
-    this.souls = [];
-    this.daggers = [];
-    this.frags = [];
-    this.revenants = [];
-    this.cultists = [];
-    this.chokeAt.clear();
-    this.tethers = [];
-    this.shards = [];
-    this.marks = [];
-    this.sprays = [];
-    this.nextSoulAt = 0;
-    this.rightWasDown = false;
-    this.sacrificeClickArmed = false;
-    this.vizT = 0;
-
-    this.playerAvatar?.destroy(); this.playerAvatar = null;
-    this.npcAvatar?.destroy(); this.npcAvatar = null;
-    this.groundGfx?.destroy(); this.groundGfx = null;
-    this.airGfx?.destroy(); this.airGfx = null;
-    this.godGfx?.destroy(); this.godGfx = null;
-    this.hudGfx?.destroy(); this.hudGfx = null;
-    this.hudText?.destroy(); this.hudText = null;
-    this.hudFoeText?.destroy(); this.hudFoeText = null;
-    this.hidePrompt();
-
-    for (const id of ['bind-curse', 'bind-souls', 'bind-siphon', 'bind-eyes', 'bind-lifted', 'bind-ward',
-      'bind-god', 'bind-wrath', 'bind-revenants', 'bind-chained', 'bind-bond', 'bind-idol', 'bind-cult']) {
-      this.api.setStatusIndicator(id, null);
-    }
+    this.daggers = []; this.frags = []; this.slams = []; this.pending = []; this.passing = false;
+    this.god.reset();
+    this.netAt = 0; this.rmbWas = false; this.lmbSpent = false; this.t = 0;
+    for (const k of ['groundGfx', 'airGfx', 'hudGfx'] as const) { this[k]?.destroy(); this[k] = null; }
+    for (const id of ['curse', 'link', 'weave', 'final', 'rev', 'faith', 'flogged', 'trapped', 'marked']) this.api.setStatusIndicator(`bind-${id}`, null);
   }
 
-  private ensureLayers(): void {
+  private clearBody(f: Fighter): void { f.bindIncomingMult = 1; f.bindOutgoingMult = 1; f.bindCooldownMult = 1; f.bindSlowMult = 1; }
+
+  private ensure(): void {
     const { scene } = this.api;
-    if (!this.groundGfx) this.groundGfx = scene.add.graphics().setDepth(4);
-    if (!this.airGfx) this.airGfx = scene.add.graphics().setDepth(16);
-    if (!this.godGfx) this.godGfx = scene.add.graphics().setDepth(18);
-  }
-
-  private ensureAvatars(): void {
-    const { scene } = this.api;
-    if (this.isBind('player') && !this.playerAvatar) this.playerAvatar = new BindAvatar(scene, this.pcol);
-    if (this.isBind('npc') && !this.npcAvatar) this.npcAvatar = new BindAvatar(scene, this.ncol);
-  }
-
-  /** Bound: the curse is rolled the first frame a side is seen playing Bind. */
-  private ensureCurse(owner: Owner): void {
-    const s = this.side(owner);
-    if (s.curse || !this.isBind(owner) || !this.simulates(owner)) return;
-    s.curse = CURSE_IDS[Math.floor(Math.random() * CURSE_IDS.length)];
-    s.strength = 1;
-    const f = this.fighter(owner);
-    if (this.alive(f)) this.announce(f.x, f.y - 60, `⛓ BOUND · ${CURSES[s.curse].name.toUpperCase()}`, BND.rune, 13);
+    this.groundGfx ??= scene.add.graphics().setDepth(4);
+    this.airGfx ??= scene.add.graphics().setDepth(16);
+    this.hudGfx ??= scene.add.graphics().setScrollFactor(0).setDepth(29);
+    for (const o of BOTH) if (this.isBind(o)) this.avatars[o] ??= new BindAvatar(scene, this.col(o));
   }
 
   // ── Input ──────────────────────────────────────────────────────────────────
 
-  handleInput(time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
-    void time;
-    if (this.api.elementId !== 'bind') return;
-    const s = this.sides.player;
-    s.aimX = mouseX;
-    s.aimY = mouseY;
-    const p = this.api.player;
+  handleInput(_time: number, pointer: Phaser.Input.Pointer, mx: number, my: number): void {
+    const s = this.sides.player, p = this.api.player, K = Phaser.Input.Keyboard;
+    s.aimX = mx; s.aimY = my;
+    const right = pointer.rightButtonDown(), rightHit = right && !this.rmbWas;
+    this.rmbWas = right;
+    const left = pointer.leftButtonDown();
+    if (!left) this.lmbSpent = false;
+    const e = K.JustDown(this.api.eKey), r = K.JustDown(this.api.rKey), f = K.JustDown(this.api.fKey), q = K.JustDown(this.api.qKey), c = this.hasOffer('player') && K.JustDown(this.api.masteryKey);
     if (!this.alive(p)) return;
+    if (rightHit && !this.trySlam('player', mx, my)) this.detonate('player');
 
-    // Right click: every dagger you have out blows apart. Edge-triggered.
-    const right = pointer.rightButtonDown();
-    if (right && !this.rightWasDown) this.detonate('player');
-    this.rightWasDown = right;
-
-    // The ritual's price is paid before anything else can happen.
-    if (s.pendingSacrifice) {
-      const ready = this.now - s.sacrificeAskedAt >= SACRIFICE_GRACE_MS;
-      this.setPromptReady(ready);
-      if (!pointer.isDown) this.sacrificeClickArmed = ready;
-      for (const slot of SACRIFICE_SLOTS) {
-        const pressed = slot.key === 'Click'
-          ? (pointer.leftButtonDown() && this.sacrificeClickArmed)
-          : Phaser.Input.Keyboard.JustDown(this.keyFor(slot.key));
-        if (!ready || !pressed || s.sacrificed.includes(slot.key)) continue;
-        this.takeSacrifice('player', slot.id, slot.key);
-        return;
-      }
-      return;
+    // Hanging off a claw, the click is the jump.
+    if (s.grip) {
+      if (left && !this.lmbSpent) { this.lmbSpent = true; this.launch('player', mx, my); }
+      else if (this.api.spaceKey.isDown) this.letGo('player');
     }
-
-    const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    if (this.hasIdol('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryIdol('player', mouseX, mouseY);
-
-    if (pointer.leftButtonDown()) p.castAbility('bind-daggers', ctx);
-
-    // E: a recast while the chain is still on its caster drops it on the floor where you stand.
-    if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) {
-      const main = this.tethers.find((t) => t.owner === 'player' && t.main && !t.anchor);
-      if (main) {
-        this.anchorChain('player', main);
-      } else if (p.getCooldownRatio('bind-chain') >= 1) {
-        if (this.pickBind('player', mouseX, mouseY)) p.castAbility('bind-chain', ctx);
-        else this.deny('player', '⛓ NOTHING TO BIND');
-      }
-    }
-
-    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
-      p.castAbility('bind-eyes', ctx);
-    }
-
-    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
-      if (this.siphoning('player')) this.stopSiphon('player', true);
-      else if (p.getCooldownRatio('bind-siphon') >= 1) {
-        if (this.pickSiphon('player', mouseX, mouseY)) p.castAbility('bind-siphon', ctx);
-        else this.deny('player', '⛓ NO SOUL TO DRINK');
-      }
-    }
-
-    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
-      if (p.getCooldownRatio('bind-ritual') >= 1) {
-        if (this.offeringSize('player') > 0) p.castAbility('bind-ritual', ctx);
-        else this.deny('player', '⛓ NO SOULS TO OFFER');
-      }
-    }
-  }
-
-  private keyFor(displayKey: string): Phaser.Input.Keyboard.Key {
-    switch (displayKey) {
-      case 'E': return this.api.eKey;
-      case 'R': return this.api.rKey;
-      default: return this.api.fKey;
-    }
+    const ctx = (): CastContext => this.api.buildPlayerContext(mx, my);
+    if (left && !this.lmbSpent && !s.grip) p.castAbility(BIND_ID.daggers, ctx());
+    if (e && !this.tieToIdol('player') && p.getCooldownRatio(BIND_ID.link) >= 1) { if (this.pickLink('player', mx, my)) p.castAbility(BIND_ID.link, ctx()); else this.deny('player'); }
+    if (r) p.castAbility(BIND_ID.claw, ctx());
+    if (f && !this.pullTaut('player')) p.castAbility(BIND_ID.flog, ctx());
+    if (q && p.getCooldownRatio(BIND_ID.final) >= 1) { if (this.pickFinal('player', mx, my)) p.castAbility(BIND_ID.final, ctx()); else this.deny('player'); }
+    if (c && !this.offer('player')) this.deny('player');
   }
 
   // ── Click: Chainbound Daggers ──────────────────────────────────────────────
@@ -870,1746 +328,1065 @@ export class BindKit {
   doDaggers(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
-    this.ensureLayers();
-    this.ensureAvatars();
-    const s = this.side(owner);
-    s.aimX = tx;
-    s.aimY = ty;
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    this.throwDagger(owner, f.x + Math.cos(ang) * 18, f.y + Math.sin(ang) * 18, ang, false);
-    this.avatar(owner)?.play('punch', ang, 160);
-    if (owner === 'npc' && !this.api.isOnline) Sfx.playAt('chain', f.x, { rate: 1.6, volume: 0.35 });
+    const s = this.side(owner), ang = Math.atan2(ty - f.y, tx - f.x);
+    s.aimX = tx; s.aimY = ty;
+    this.daggers.push({ owner, x: f.x + Math.cos(ang) * 18, y: f.y + Math.sin(ang) * 18, ang, stuckUntil: 0, nextSprayAt: 0, seed: Math.random() * 999 });
+    this.avatars[owner]?.play('punch', ang, 160);
   }
 
-  private throwDagger(owner: Owner, x: number, y: number, ang: number, cult: boolean): void {
-    this.daggers.push({
-      owner, x, y, ang, stuckUntil: 0, nextSprayAt: 0, stacks: 0, passed: new Set(), cult,
-      seed: Math.random() * 999,
-    });
+  private frag(owner: Owner, x: number, y: number, ang: number, damage: number, life = FRAG_LIFE_MS, red = false): void {
+    this.frags.push({ owner, x, y, ang, damage, dieAt: this.now + life, red });
   }
 
-  /** Right click: every dagger of yours in the air or in a wall becomes a shotgun of chain. */
+  /** Right click: every dagger of yours, in the air or in a wall, becomes a shotgun of chain. */
   private detonate(owner: Owner): void {
-    const s = this.side(owner);
-    if (this.now - s.lastDetonateAt < DETONATE_GUARD_MS) return;
-    const mine = this.daggers.filter((d) => d.owner === owner && !d.cult);
-    if (!mine.length) return;
-    s.lastDetonateAt = this.now;
-    this.relay(owner, 'bind-pop');
+    const s = this.side(owner), mine = this.daggers.filter((d) => d.owner === owner);
+    if (!mine.length || this.now - s.popAt < DETONATE_GUARD_MS) return;
+    s.popAt = this.now;
+    this.relay(owner, 'bnd-pop');
     for (const d of mine) {
-      let ang = d.ang;
-      if (d.stuckUntil) {
-        // A stuck blade fires back out of the wall — at the nearest foe, or straight back out.
-        const t = this.nearestTarget(owner, d.x, d.y, STUCK_SPRAY_RANGE);
-        ang = t ? Math.atan2(t.y - d.y, t.x - d.x) : d.ang + Math.PI;
-      }
-      const bonus = 1 + d.stacks * INSPIRIT_STEP * 0.5;
-      for (let i = 0; i < DETONATE_FRAGS; i++) {
-        const u = DETONATE_FRAGS > 1 ? i / (DETONATE_FRAGS - 1) - 0.5 : 0;
-        const a = ang + u * 2 * DETONATE_CONE + (Math.random() - 0.5) * 0.08;
-        this.frags.push({
-          owner, x: d.x, y: d.y, ang: a, damage: FRAG_DAMAGE * bonus,
-          dieAt: this.now + FRAG_LIFE_MS * (0.85 + Math.random() * 0.3), soul: d.stacks > 0,
-        });
-      }
+      const t = d.stuckUntil ? this.nearest(owner, d.x, d.y, SPRAY_RANGE) : null, ang = t ? Math.atan2(t.y - d.y, t.x - d.x) : d.stuckUntil ? d.ang + Math.PI : d.ang;
+      for (let i = 0; i < DETONATE_FRAGS; i++) this.frag(owner, d.x, d.y, ang + (i / (DETONATE_FRAGS - 1) - 0.5) * 2 * DETONATE_CONE + (Math.random() - 0.5) * 0.08, FRAG_DAMAGE, FRAG_LIFE_MS * (0.85 + Math.random() * 0.3));
       this.fx(owner).daggerBurst(d.x, d.y, ang);
     }
-    this.daggers = this.daggers.filter((d) => !mine.includes(d));
-    const f = this.fighter(owner);
-    Sfx.playAt('crystal-shatter', f.x, { rate: 1.3, volume: 0.6 });
-    Sfx.playAt('chain', f.x, { rate: 0.8, volume: 0.6 });
+    this.daggers = this.daggers.filter((d) => d.owner !== owner);
+    const x = this.fighter(owner).x;
+    this.sfx('crystal-shatter', x, 1.3); this.sfx('chain', x, 0.8);
   }
 
   private updateDaggers(dt: number): void {
-    const b = this.api.bounds;
-    for (let i = this.daggers.length - 1; i >= 0; i--) {
-      const d = this.daggers[i];
+    const b = this.api.bounds, now = this.now;
+    this.daggers = this.daggers.filter((d) => {
+      const maiden = this.focus(d.owner, 'maiden');
       if (d.stuckUntil) {
-        if (this.now >= d.stuckUntil) { this.daggers.splice(i, 1); continue; }
-        if (!d.cult && this.now >= d.nextSprayAt) {
-          d.nextSprayAt = this.now + STUCK_SPRAY_MS;
-          const t = this.nearestTarget(d.owner, d.x, d.y, STUCK_SPRAY_RANGE);
+        if (now >= d.stuckUntil) return false;
+        if (now >= d.nextSprayAt) {
+          d.nextSprayAt = now + SPRAY_MS;
+          const t = this.nearest(d.owner, d.x, d.y, SPRAY_RANGE), n = maiden ? MAIDEN_SPRAY : SPRAY_COUNT;
           if (t) {
             const ang = Math.atan2(t.y - d.y, t.x - d.x);
-            const count = this.focus(d.owner, 'maiden') ? MAIDEN_SPRAY_COUNT : STUCK_SPRAY_COUNT;
-            for (let k = 0; k < count; k++) {
-              const a = ang + (k - (count - 1) / 2) * 0.13 + (Math.random() - 0.5) * 0.06;
-              this.frags.push({
-                owner: d.owner, x: d.x, y: d.y, ang: a,
-                damage: FRAG_SPRAY_DAMAGE * (1 + d.stacks * INSPIRIT_STEP * 0.5),
-                dieAt: this.now + FRAG_LIFE_MS * 1.4, soul: d.stacks > 0,
-              });
-            }
+            for (let k = 0; k < n; k++) this.frag(d.owner, d.x, d.y, ang + (k - (n - 1) / 2) * 0.13 + (Math.random() - 0.5) * 0.06, SPRAY_DAMAGE, FRAG_LIFE_MS * 1.4);
             this.fx(d.owner).daggerBurst(d.x, d.y, ang);
           }
         }
-        continue;
+        return true;
       }
-
-      const x0 = d.x;
-      const y0 = d.y;
-      d.x += Math.cos(d.ang) * DAGGER_SPEED * dt;
-      d.y += Math.sin(d.ang) * DAGGER_SPEED * dt;
-
-      // Inspirit (Click+): every soul the blade passes through lends it some of itself.
-      if (!d.cult && this.up(d.owner, 'click')) {
-        for (const so of this.souls) {
-          if (so.ghost || d.passed.has(so.id)) continue;
-          if (this.segDist(so.x, so.y, x0, y0, d.x, d.y) > INSPIRIT_R) continue;
-          d.passed.add(so.id);
-          d.stacks++;
-          this.fx(d.owner).soulBound(so.x, so.y, soulColor(so.kind));
-        }
-      }
-
-      // A body in the way.
-      let landed = false;
+      const x0 = d.x, y0 = d.y;
+      d.x += Math.cos(d.ang) * DAGGER_SPEED * dt; d.y += Math.sin(d.ang) * DAGGER_SPEED * dt;
+      const dmg = this.focus(d.owner, 'choke') ? CHOKE_DAGGER : DAGGER_DAMAGE;
+      if (this.stopsShot(this.other(d.owner), x0, y0, d.x, d.y, 4, dmg)) return false;
       for (const t of this.targetsOf(d.owner)) {
-        const sd = this.segDist(t.x, t.y, x0, y0, d.x, d.y);
-        if (sd > this.bodyR(t) + DAGGER_HIT_PAD) continue;
-        let dmg = d.cult ? CULT_DAGGER_DAMAGE : (this.focus(d.owner, 'choke') ? CHOKE_DAGGER_DAMAGE : DAGGER_DAMAGE) * (1 + d.stacks * INSPIRIT_STEP);
-        const core = d.stacks > 0 && sd <= CORE_R;
-        if (core) {
-          dmg *= 1 + d.stacks * CORE_STEP;
-          this.fx(d.owner).coreHit(t.x, t.y);
-          if (d.owner === 'player') this.announce(t.x, t.y - 44, 'SOUL STRUCK', BND.soul, 11);
-        }
-        this.hit(d.owner, t, dmg, core ? BND.soul : BND.gold);
-        this.fx(d.owner).daggerHit(t.x, t.y, d.ang, d.stacks > 0);
-        landed = true;
-        break;
+        if (this.segDist(t.x, t.y, x0, y0, d.x, d.y) > this.bodyR(t) + DAGGER_HIT_PAD) continue;
+        this.hurt(d.owner, t, dmg, x0, y0);
+        this.fx(d.owner).daggerHit(t.x, t.y, d.ang, false);
+        return false;
       }
-      if (landed) { this.daggers.splice(i, 1); continue; }
-
-      // The wall.
       if (d.x <= b.left + 4 || d.x >= b.right - 4 || d.y <= b.top + 4 || d.y >= b.bottom - 4) {
-        d.x = Phaser.Math.Clamp(d.x, b.left + 4, b.right - 4);
-        d.y = Phaser.Math.Clamp(d.y, b.top + 4, b.bottom - 4);
-        if (d.cult) { this.daggers.splice(i, 1); continue; }
-        d.stuckUntil = this.now + (this.focus(d.owner, 'maiden') ? MAIDEN_STICK_MS : DAGGER_STICK_MS);
-        d.nextSprayAt = this.now + STUCK_SPRAY_MS * 0.6;
-        Sfx.playAt('shield-block', d.x, { rate: 1.5, volume: 0.35 });
-        const stuck = this.daggers.filter((o) => o.owner === d.owner && o.stuckUntil && !o.cult);
-        if (stuck.length > (this.focus(d.owner, 'maiden') ? MAIDEN_STUCK_MAX : DAGGER_STUCK_MAX)) {
-          const oldest = stuck.reduce((a, c) => (c.stuckUntil < a.stuckUntil ? c : a));
-          this.daggers.splice(this.daggers.indexOf(oldest), 1);
-        }
+        Object.assign(d, this.clamp(d.x, d.y, 4));
+        d.stuckUntil = now + (maiden ? MAIDEN_STICK_MS : DAGGER_STICK_MS);
+        d.nextSprayAt = now + SPRAY_MS * 0.6;
+        this.sfx('shield-block', d.x, 1.5, 0.35);
       }
+      return true;
+    });
+    for (const o of BOTH) {
+      const stuck = this.daggers.filter((d) => d.owner === o && d.stuckUntil).sort((x, y) => x.stuckUntil - y.stuckUntil);
+      const drop = stuck.slice(0, Math.max(0, stuck.length - (this.focus(o, 'maiden') ? MAIDEN_STUCK_MAX : DAGGER_STUCK_MAX)));
+      if (drop.length) this.daggers = this.daggers.filter((d) => !drop.includes(d));
     }
-
-    for (let i = this.frags.length - 1; i >= 0; i--) {
-      const fr = this.frags[i];
-      if (this.now >= fr.dieAt) { this.frags.splice(i, 1); continue; }
-      const x0 = fr.x;
-      const y0 = fr.y;
-      fr.x += Math.cos(fr.ang) * FRAG_SPEED * dt;
-      fr.y += Math.sin(fr.ang) * FRAG_SPEED * dt;
-      if (fr.x < b.left || fr.x > b.right || fr.y < b.top || fr.y > b.bottom) { this.frags.splice(i, 1); continue; }
-      for (const t of this.targetsOf(fr.owner)) {
-        if (this.segDist(t.x, t.y, x0, y0, fr.x, fr.y) > this.bodyR(t) + 3) continue;
-        this.hit(fr.owner, t, fr.damage, fr.soul ? BND.soul : BND.chainLit);
-        this.frags.splice(i, 1);
-        break;
-      }
-    }
+    this.frags = this.frags.filter((fr) => {
+      if (now >= fr.dieAt) return false;
+      const x0 = fr.x, y0 = fr.y;
+      fr.x += Math.cos(fr.ang) * FRAG_SPEED * dt; fr.y += Math.sin(fr.ang) * FRAG_SPEED * dt;
+      if (fr.x < b.left || fr.x > b.right || fr.y < b.top || fr.y > b.bottom || this.stopsShot(this.other(fr.owner), x0, y0, fr.x, fr.y, 3, fr.damage)) return false;
+      const t = this.targetsOf(fr.owner).find((k) => this.segDist(k.x, k.y, x0, y0, fr.x, fr.y) <= this.bodyR(k) + 3);
+      if (t) this.hurt(fr.owner, t, fr.damage, x0, y0);
+      return !t;
+    });
   }
 
-  // ── E: Bind ────────────────────────────────────────────────────────────────
+  // ── Click+: Eternity Bind ──────────────────────────────────────────────────
 
-  /** What a bind at this cursor would take: whatever in reach is nearest the cursor. */
-  private pickBind(owner: Owner, tx: number, ty: number): BindPick | null {
+  private corpseAt(owner: Owner, x: number, y: number): Corpse | null {
     const f = this.fighter(owner);
-    if (!this.alive(f)) return null;
-    const cands: BindPick[] = [];
-    for (const t of this.targetsOf(owner)) {
-      if (this.dist(f.x, f.y, t.x, t.y) <= BIND_FOE_RANGE + this.bodyR(t)) cands.push({ kind: 'foe', f: t, x: t.x, y: t.y });
-    }
-    if (this.boundSouls(owner).length < SOUL_BOUND_MAX) {
-      for (const so of this.souls) {
-        if (so.boundTo !== null || !this.visibleTo(so, owner)) continue;
-        if (this.dist(f.x, f.y, so.x, so.y) <= BIND_SOUL_RANGE) cands.push({ kind: 'soul', soul: so, x: so.x, y: so.y });
-      }
-    }
-    if (this.up(owner, 'e')) {
-      for (const r of this.revsOf(owner)) {
-        if (r.state === 'held' || r.state === 'dash') continue;
-        if (this.dist(f.x, f.y, r.x, r.y) <= BIND_REV_RANGE) cands.push({ kind: 'rev', rev: r, x: r.x, y: r.y });
-      }
-    }
-    if (this.boundSouls(owner).length > 0) {
-      for (const c of this.cultOf(owner)) {
-        if (this.dist(f.x, f.y, c.x, c.y) <= BIND_FEED_RANGE) cands.push({ kind: 'cult', cult: c, x: c.x, y: c.y });
-      }
-      const idol = this.side(owner).idol;
-      if (idol && !this.souls.some((so) => so.boundTo === owner && so.onIdol)
-        && this.dist(f.x, f.y, idol.x, idol.y) <= BIND_FEED_RANGE) {
-        cands.push({ kind: 'idol', x: idol.x, y: idol.y });
-      }
-    }
-    if (!cands.length) return null;
-    let best = cands[0];
-    let bestD = Infinity;
-    for (const c of cands) {
-      const d = this.dist(tx, ty, c.x, c.y);
-      if (d < bestD) { bestD = d; best = c; }
-    }
+    let best: Corpse | null = null, bd = SLAM_PICK_R;
+    for (const c of this.side(owner).corpses) { const d = Math.hypot(c.x - x, c.y - y); if (d < bd && this.dist(c, f) <= SLAM_REACH) { bd = d; best = c; } }
     return best;
   }
 
-  doChain(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    this.ensureLayers();
-    this.ensureAvatars();
-    this.side(owner).aimX = tx;
-    this.side(owner).aimY = ty;
-    // A remote caster's chain arrives as a `bind-tether` relay; the cast itself is only the throw.
-    if (!this.simulates(owner)) { this.avatar(owner)?.play('punch', Math.atan2(ty - f.y, tx - f.x), 200); return; }
-    const pick = this.pickBind(owner, tx, ty);
-    if (!pick) { f.resetCooldown('bind-chain'); return; }
-    this.avatar(owner)?.play('punch', Math.atan2(pick.y - f.y, pick.x - f.x), 220);
-    Sfx.playAt('chain', f.x, { rate: 0.9, volume: 0.9 });
-
-    if (pick.kind === 'foe') {
-      const len = this.tetherLen(owner);
-      this.startTether(owner, pick.f, null, TETHER_MS, len, true);
-      this.relay(owner, `bind-tether:${TETHER_MS}:${len}:f`);
-      if (owner === 'player') this.announce(pick.f.x, pick.f.y - 46, 'BOUND', BND.chainLit, 12);
-    } else if (pick.kind === 'soul') {
-      pick.soul.boundTo = owner;
-      this.fx(owner).soulBound(pick.soul.x, pick.soul.y, soulColor(pick.soul.kind));
-      if (owner === 'player') {
-        this.record('soulsBound');
-        this.announce(pick.soul.x, pick.soul.y - 24, 'SOUL BOUND', soulColor(pick.soul.kind), 11);
-      }
-      this.sendSouls(owner);
-    } else if (pick.kind === 'rev') {
-      // Bind the Hatred (E+): held still five seconds, then straight at you, harder.
-      const r = pick.rev;
-      r.state = 'held';
-      r.stateUntil = this.now + HATRED_HOLD_MS;
-      r.empowered = true;
-      r.dash = null;
-      this.relay(owner, `bind-rhold:${r.id}`);
-      if (owner === 'player') this.announce(r.x, r.y - 34, 'HATRED BOUND', BND.rune, 11);
-    } else if (pick.kind === 'cult') {
-      const so = this.boundSouls(owner).pop();
-      if (so) {
-        this.fx(owner).soulOffered(so.x, so.y, pick.cult.x, pick.cult.y, soulColor(so.kind));
-        this.removeSoul(so);
-        pick.cult.until = Math.min(this.now + CULT_FAITH_CAP_MS, Math.max(pick.cult.until, this.now) + CULT_FEED_MS);
-        this.sendSouls(owner);
-        if (owner === 'player') this.announce(pick.cult.x, pick.cult.y - 40, 'FAITH RESTORED', BND.goldLit, 11);
-      }
-    } else {
-      const idol = this.side(owner).idol;
-      const so = this.boundSouls(owner).pop();
-      if (idol && so) {
-        so.onIdol = true;
-        this.fx(owner).soulBound(idol.x, idol.y, soulColor(so.kind));
-        this.relay(owner, 'bind-fsoul');
-        this.sendSouls(owner);
-      }
-    }
+  /** Right click on a corpse: over the shoulder and down in front of you. `aim` is where "in front" is, if not the cursor. */
+  private trySlam(owner: Owner, x: number, y: number, aim?: { x: number; y: number }): boolean {
+    const s = this.side(owner), f = this.fighter(owner), c = this.up(owner, 'click') ? this.corpseAt(owner, x, y) : null;
+    if (!c || !this.canAct(f)) return false;
+    if (this.now < s.slamAt) return true;
+    s.slamAt = this.now + SLAM_GAP_MS;
+    s.corpses = s.corpses.filter((k) => k !== c);
+    const ang = Math.atan2((aim?.y ?? y) - f.y, (aim?.x ?? x) - f.x), to = this.clamp(f.x + Math.cos(ang) * SLAM_OUT, f.y + Math.sin(ang) * SLAM_OUT, 10);
+    this.throwSlam(owner, c.x, c.y, to.x, to.y);
+    this.relay(owner, `bnd-sl:${Math.round(c.x)}:${Math.round(c.y)}:${Math.round(to.x)}:${Math.round(to.y)}`);
+    return true;
   }
 
-  private startTether(owner: Owner, victim: Fighter, anchor: { x: number; y: number } | null, ms: number, len: number, main: boolean): void {
-    if (main) this.tethers = this.tethers.filter((t) => !(t.owner === owner && t.main));
-    this.tethers = this.tethers.filter((t) => !(t.victim === victim && t.owner === owner && !t.main && !main));
-    this.tethers.push({ owner, victim, anchor, until: this.now + ms, len, main });
+  private throwSlam(owner: Owner, x0: number, y0: number, x: number, y: number): void {
+    this.slams.push({ owner, x0, y0, x, y, start: this.now, seed: Math.random() * 99 });
+    this.avatars[owner]?.play('slam', Math.atan2(y - this.fighter(owner).y, x - this.fighter(owner).x), SLAM_MS);
+    this.sfx('chain', x0, 1.2, 0.8);
   }
 
-  private anchorChain(owner: Owner, t: Tether): void {
-    const f = this.fighter(owner);
-    t.anchor = { x: f.x, y: f.y };
-    this.relay(owner, `bind-anchor:${Math.round(f.x)}:${Math.round(f.y)}`);
-    Sfx.playAt('chain', f.x, { rate: 0.6, volume: 0.8 });
-    if (owner === 'player') this.announce(f.x, f.y - 44, 'ANCHORED', BND.chainLit, 11);
-  }
-
-  /** Every chain holding: the victim is put back inside its reach, after it has already moved. */
-  private updateTethers(): void {
-    for (let i = this.tethers.length - 1; i >= 0; i--) {
-      const t = this.tethers[i];
-      const caster = this.fighter(t.owner);
-      if (this.now >= t.until || !this.alive(t.victim) || (!t.anchor && !this.alive(caster))) {
-        this.tethers.splice(i, 1);
-        continue;
-      }
-      const ax = t.anchor ? t.anchor.x : caster.x;
-      const ay = t.anchor ? t.anchor.y : caster.y;
-      const d = this.dist(ax, ay, t.victim.x, t.victim.y);
-      // Choke Chain focus: pulling on the end of it hurts.
-      if (t.main && d >= t.len - CHOKE_SLACK && this.focus(t.owner, 'choke') && this.now >= (this.chokeAt.get(t.victim) ?? 0)) {
-        this.chokeAt.set(t.victim, this.now + CHOKE_TICK_MS);
-        this.hit(t.owner, t.victim, CHOKE_TICK_DAMAGE, BND.chainLit, true);
-      }
-      // The victim's own sim decides where it stands — a replica is moved by its owner.
-      if (t.victim.netGhost) continue;
-      if (d <= t.len) continue;
-      const k = t.len / d;
-      const nx = ax + (t.victim.x - ax) * k;
-      const ny = ay + (t.victim.y - ay) * k;
-      t.victim.x = nx;
-      t.victim.y = ny;
-      const body = t.victim.body as Phaser.Physics.Arcade.Body | null;
-      if (body) {
-        // Kill only the outward part of the velocity, so it can still walk around the circle.
-        const ux = (t.victim.x - ax) / t.len, uy = (t.victim.y - ay) / t.len;
-        const out = body.velocity.x * ux + body.velocity.y * uy;
-        if (out > 0) body.setVelocity(body.velocity.x - ux * out, body.velocity.y - uy * out);
-      }
-    }
-  }
-
-  // ── R: Blackened Eyes ──────────────────────────────────────────────────────
-
-  doEyes(owner: Owner): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    this.ensureLayers();
-    this.ensureAvatars();
-    this.side(owner).eyesUntil = this.now + EYES_MS;
-    this.fx(owner).eyesOpen(f.x, f.y);
-    this.avatar(owner)?.play('flex');
-    Sfx.playAt('ghost-wail', f.x, { rate: 1.2, volume: 0.6 });
-    if (owner === 'player') this.announce(f.x, f.y - 56, 'BLACKENED EYES', BND.soul, 12);
-  }
-
-  // ── F: Siphon ──────────────────────────────────────────────────────────────
-
-  private pickSiphon(owner: Owner, tx: number, ty: number): { soul?: Soul; rev?: Revenant } | null {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return null;
-    let best: { soul?: Soul; rev?: Revenant } | null = null;
-    let bestD = Infinity;
-    for (const so of this.souls) {
-      if (so.onIdol || !this.visibleTo(so, owner)) continue;
-      if (this.dist(f.x, f.y, so.x, so.y) > SIPHON_RANGE) continue;
-      const d = this.dist(tx, ty, so.x, so.y);
-      if (d < bestD) { bestD = d; best = { soul: so }; }
-    }
-    if (this.up(owner, 'f')) {
-      for (const r of this.revsOf(owner)) {
-        if (this.dist(f.x, f.y, r.x, r.y) > SIPHON_RANGE) continue;
-        const d = this.dist(tx, ty, r.x, r.y);
-        if (d < bestD) { bestD = d; best = { rev: r }; }
-      }
-    }
-    return best;
-  }
-
-  doSiphon(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    this.ensureLayers();
-    this.ensureAvatars();
-    const s = this.side(owner);
-    if (!this.simulates(owner)) { s.ghostSiphon = true; return; }
-    const pick = this.pickSiphon(owner, tx, ty);
-    if (!pick) { f.resetCooldown('bind-siphon'); return; }
-    s.siphonSoul = pick.soul ? pick.soul.id : -1;
-    s.siphonRev = pick.rev ? pick.rev.id : -1;
-    s.siphonColor = pick.soul ? soulColor(this.up(owner, 'r') ? pick.soul.kind : 'plain') : BND.rune;
-    this.avatar(owner)?.setHold('draw', Math.atan2(ty - f.y, tx - f.x));
-    Sfx.playAt('beam-charge', f.x, { rate: 0.6, volume: 0.6 });
-    if (owner === 'player') this.announce(f.x, f.y - 52, 'SIPHON', s.siphonColor, 11);
-  }
-
-  private stopSiphon(owner: Owner, announce: boolean): void {
-    const s = this.side(owner);
-    const was = this.siphoning(owner);
-    s.siphonSoul = -1;
-    s.siphonRev = -1;
-    s.ghostSiphon = false;
-    if (!was) return;
-    s.gainUntil = this.now + SIPHON_LINGER_MS;
-    this.avatar(owner)?.setHold(null);
-    this.relay(owner, 'bind-siphoff');
-    const f = this.fighter(owner);
-    if (announce && owner === 'player' && this.alive(f) && s.gain > 0.05) {
-      this.announce(f.x, f.y - 52, `+${Math.round(s.gain * 100)}% DAMAGE`, BND.goldLit, 11);
-    }
-  }
-
-  private updateSiphons(dt: number): void {
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      const f = this.fighter(owner);
-      if (s.ghostSiphon) continue;
-      if (!this.siphoning(owner)) {
-        if (s.gainUntil && this.now >= s.gainUntil) { s.gain = 0; s.speedGain = 0; s.gainUntil = 0; }
-        continue;
-      }
-      if (!this.alive(f) || !this.canAct(f)) { this.stopSiphon(owner, false); continue; }
-      const so = s.siphonSoul >= 0 ? this.souls.find((x) => x.id === s.siphonSoul) : undefined;
-      const rev = s.siphonRev >= 0 ? this.revenants.find((x) => x.id === s.siphonRev) : undefined;
-      const tgt = so ?? rev;
-      if (!tgt || this.dist(f.x, f.y, tgt.x, tgt.y) > SIPHON_BREAK) { this.stopSiphon(owner, true); continue; }
-
-      // The pay: damage that builds the longer you drink. Choice Souls (R+) temper it.
-      // Tempers only pay out with Choice Souls (R+); without it every soul is plain. A revenant is
-      // always angry — that is all it has left.
-      const kind: SoulKind = so ? (this.up(owner, 'r') ? so.kind : 'plain') : 'angry';
-      const angry = kind === 'angry';
-      s.gain = Math.min(angry ? ANGRY_GAIN_MAX * (this.gainMax(owner) / SIPHON_GAIN_MAX) : this.gainMax(owner), s.gain + (angry ? ANGRY_GAIN_PS : SIPHON_GAIN_PS) * (this.focus(owner, 'hatred') ? HATE_GAIN_MULT : 1) * dt);
-      if (kind === 'sad') s.speedGain = Math.min(SAD_SPEED_MAX, s.speedGain + SAD_SPEED_PS * dt);
-      if (kind === 'kind') {
-        // Healed in whole points, so the drink reads as a steady trickle rather than a blur of popups.
-        s.healDebt += KIND_HEAL_PS * dt;
-        if (s.healDebt >= 1) {
-          const whole = Math.floor(s.healDebt);
-          s.healDebt -= whole;
-          if (f.hp < f.maxHp) f.heal(whole);
-        }
-      }
-      s.gainUntil = 0;
-      // And every second of it wears the curse down for good.
-      if (s.curse && s.strength > 0) s.strength = Math.max(0, s.strength - CURSE_SIPHON_RATE * dt);
-
-      if (so) {
-        so.essence -= dt / (this.focus(owner, 'hatred') ? HATE_DRAIN_S : SOUL_DRAIN_S);
-        if (so.essence <= 0) {
-          this.fx(owner).soulPop(so.x, so.y, soulColor(so.kind));
-          const wasBound = so.boundTo === owner;
-          this.removeSoul(so);
-          if (wasBound) this.sendSouls(owner);
-          this.stopSiphon(owner, true);
-          if (this.revsOf(owner).length < this.revMax(owner)) this.spawnRevenant(owner, so.x, so.y);
-        }
-      } else if (rev) {
-        // Trial by Faith (F+): the revenant gets worse and worse, and then it kneels.
-        rev.fury = Math.min(1, rev.fury + dt / FURY_S);
-        if (rev.fury >= 1) {
-          this.removeRevenant(rev);
-          this.stopSiphon(owner, true);
-          if (this.cultOf(owner).length < CULT_MAX) this.spawnCultist(owner, rev.x, rev.y);
-        }
-      }
-    }
+  private updateSlams(): void {
+    this.slams = this.slams.filter((m) => {
+      if (this.now < m.start + SLAM_MS) return true;
+      const r = splashOf(this.fighter(m.owner), SLAM_R);
+      this.fx(m.owner).ritualDrive(m.x, m.y, r);
+      this.fx(m.owner).soulPop(m.x, m.y, BND.soul);
+      this.api.scene.cameras.main.shake(140, 0.006);
+      this.sfx('quake', m.x, 1.1, 0.7);
+      for (const t of this.targetsOf(m.owner)) if (this.dist(t, m) <= r + this.bodyR(t) * 0.5) this.hurt(m.owner, t, SLAM_DMG, m.x, m.y);
+      if (this.simulates(m.owner)) this.api.notifyAoe(m.x, m.y, r, m.owner, SLAM_DMG);
+      return false;
+    });
   }
 
   // ── Souls ──────────────────────────────────────────────────────────────────
 
-  private spawnSoul(): void {
-    const b = this.api.bounds;
-    const pad = 60;
-    const kinds: SoulKind[] = ['kind', 'angry', 'sad'];
-    this.souls.push({
-      id: this.nextId++,
-      x: Phaser.Math.Between(b.left + pad, b.right - pad),
-      y: Phaser.Math.Between(b.top + pad, b.bottom - pad),
-      heading: Math.random() * TAU,
-      kind: kinds[Math.floor(Math.random() * kinds.length)],
-      essence: 1, boundTo: null, onIdol: false, seed: Math.random() * 999, ghost: false,
-    });
-  }
-
-  private removeSoul(so: Soul): void {
-    const i = this.souls.indexOf(so);
-    if (i >= 0) this.souls.splice(i, 1);
-    for (const owner of BOTH) {
-      if (this.side(owner).siphonSoul === so.id) this.stopSiphon(owner, false);
-    }
-  }
-
-  /** Online: tell the other sim how many souls trail us, so it can draw them. */
-  private sendSouls(owner: Owner): void {
-    this.relay(owner, `bind-souls:${this.boundSouls(owner).length}`);
-  }
-
-  private updateSouls(dt: number): void {
-    // Lost souls only wander an arena a simulated Bind is fighting in.
-    const wants = BOTH.some((o) => this.isBind(o) && this.simulates(o));
-    const wild = this.souls.filter((so) => so.boundTo === null).length;
-    if (wants && wild < SOUL_WILD_MAX && this.now >= this.nextSoulAt) {
-      this.nextSoulAt = this.now + SOUL_SPAWN_MS;
-      this.spawnSoul();
-    }
-    // Online: keep the opponent's stand-in souls matching what it says it has.
-    const ghostOwner: Owner = 'npc';
-    if (!this.simulates(ghostOwner)) {
-      const ghosts = this.souls.filter((so) => so.ghost);
-      const want = this.isBind(ghostOwner) ? this.side(ghostOwner).ghostSouls : 0;
-      const nf = this.fighter(ghostOwner);
-      while (ghosts.length < want) {
-        const so: Soul = {
-          id: this.nextId++, x: nf?.x ?? 0, y: nf?.y ?? 0, heading: 0, kind: 'plain', essence: 1,
-          boundTo: ghostOwner, onIdol: false, seed: Math.random() * 999, ghost: true,
-        };
-        this.souls.push(so);
-        ghosts.push(so);
-      }
-      while (ghosts.length > want) this.removeSoul(ghosts.pop()!);
-    }
-
-    const b = this.api.bounds;
-    const trail: Record<Owner, number> = { player: 0, npc: 0 };
-    const counts: Record<Owner, number> = {
-      player: this.souls.filter((so) => so.boundTo === 'player' && !so.onIdol).length,
-      npc: this.souls.filter((so) => so.boundTo === 'npc' && !so.onIdol).length,
-    };
-    for (const so of [...this.souls]) {
-      const prevX = so.x;
-      const prevY = so.y;
-      if (so.boundTo === null) {
-        so.heading += (Math.sin(this.vizT * 0.7 + so.seed) * 0.9 + (Math.random() - 0.5) * 0.6) * dt;
-        so.x += Math.cos(so.heading) * SOUL_DRIFT * dt;
-        so.y += Math.sin(so.heading) * SOUL_DRIFT * dt;
-        if (so.x < b.left + 40 || so.x > b.right - 40) so.heading = Math.PI - so.heading;
-        if (so.y < b.top + 40 || so.y > b.bottom - 40) so.heading = -so.heading;
-        so.x = Phaser.Math.Clamp(so.x, b.left + 40, b.right - 40);
-        so.y = Phaser.Math.Clamp(so.y, b.top + 40, b.bottom - 40);
-        continue;
-      }
-      if (so.onIdol) {
-        const idol = this.side(so.boundTo).idol;
-        if (!idol) { so.onIdol = false; continue; }
-        const p = this.vizT * 0.8 + so.seed;
-        so.x += (idol.x + Math.cos(p) * 30 - so.x) * Math.min(1, dt * 3);
-        so.y += (idol.y + 18 + Math.sin(p) * 12 - so.y) * Math.min(1, dt * 3);
-        so.essence -= dt / IDOL_SOUL_S;
-        if (so.essence <= 0) {
-          this.fx(so.boundTo).soulPop(so.x, so.y, soulColor(so.kind));
-          this.removeSoul(so);
-        }
-        continue;
-      }
-      // Bound: a slow ring trailing the owner.
-      const f = this.fighter(so.boundTo);
-      if (!f) continue;
-      const n = Math.max(1, counts[so.boundTo]);
-      const i = trail[so.boundTo]++;
-      const p = (i / n) * TAU + this.vizT * 0.6;
-      const tx = f.x + Math.cos(p) * 38;
-      const ty = f.y + Math.sin(p) * 26 - 6;
-      so.x += (tx - so.x) * Math.min(1, dt * 4);
-      so.y += (ty - so.y) * Math.min(1, dt * 4);
-      if (Math.abs(so.x - prevX) + Math.abs(so.y - prevY) > 0.3) so.heading = Math.atan2(so.y - prevY, so.x - prevX);
-    }
-  }
-
-  // ── Revenants ──────────────────────────────────────────────────────────────
-
-  private spawnRevenant(owner: Owner, x: number, y: number, id = this.nextId++): void {
-    this.revenants.push({
-      id, owner, x, y, ang: 0, state: 'stalk', stateUntil: 0,
-      nextChargeAt: this.now + this.revChargeEvery(owner), dash: null, fury: 0, empowered: false,
-      seed: Math.random() * 999,
-    });
-    this.fx(owner).revenantRise(x, y);
-    Sfx.playAt('nightmare', x, { rate: 1.1, volume: 0.7 });
-    this.relay(owner, `bind-rev:${id}:${Math.round(x)}:${Math.round(y)}`);
-    const f = this.fighter(owner);
-    if (owner === 'player' && this.alive(f)) this.announce(x, y - 36, 'A REVENANT RISES', BND.rune, 12);
-  }
-
-  private removeRevenant(r: Revenant): void {
-    const i = this.revenants.indexOf(r);
-    if (i >= 0) this.revenants.splice(i, 1);
-    this.relay(r.owner, `bind-revgone:${r.id}`);
-    for (const owner of BOTH) {
-      if (this.side(owner).siphonRev === r.id) this.stopSiphon(owner, false);
-    }
-  }
-
-  private startDash(r: Revenant, tx: number, ty: number): void {
-    const ang = Math.atan2(ty - r.y, tx - r.x);
-    r.state = 'dash';
-    r.ang = ang;
-    r.lockX = r.lockY = undefined;
-    r.dash = {
-      x0: r.x, y0: r.y,
-      tx: tx + Math.cos(ang) * REV_OVERSHOOT, ty: ty + Math.sin(ang) * REV_OVERSHOOT,
-      hit: [],
-    };
-    Sfx.playAt('space-slash', r.x, { rate: 0.6, volume: 0.6 });
-    this.relay(r.owner, `bind-rdash:${r.id}:${Math.round(tx)}:${Math.round(ty)}`);
-  }
-
-  private updateRevenants(dt: number): void {
-    const b = this.api.bounds;
-    for (const r of [...this.revenants]) {
-      const f = this.fighter(r.owner);
-      if (!this.alive(f)) continue;
-      const sim = this.simulates(r.owner);
-      const fury = r.fury;
-      if (r.state === 'stalk') {
-        // Keep its distance behind you — opposite where you are looking — the pack fanned out.
-        const pack = this.revsOf(r.owner);
-        const fan = (pack.indexOf(r) - (pack.length - 1) / 2) * REV_FAN;
-        const a = this.lookAngle(r.owner) + Math.PI + fan + Math.sin(this.vizT * 0.5 + r.seed) * 0.12;
-        const wx = Phaser.Math.Clamp(f.x + Math.cos(a) * REV_KEEP, b.left + 12, b.right - 12);
-        const wy = Phaser.Math.Clamp(f.y + Math.sin(a) * REV_KEEP, b.top + 12, b.bottom - 12);
-        const d = this.dist(r.x, r.y, wx, wy);
-        if (d > 2) {
-          const step = Math.min(d, REV_SPEED * (1 + fury * 0.4) * dt);
-          r.x += ((wx - r.x) / d) * step;
-          r.y += ((wy - r.y) / d) * step;
-        }
-        r.ang = Math.atan2(f.y - r.y, f.x - r.x);
-        if (sim && this.now >= r.nextChargeAt) {
-          r.state = 'charge';
-          r.stateUntil = this.now + REV_CHARGE_MS * (1 - fury * 0.4);
-          Sfx.playAt('beam-charge', r.x, { rate: 0.8, volume: 0.45 });
-        }
-      } else if (r.state === 'charge') {
-        if (r.lockX === undefined && this.now >= r.stateUntil - REV_LOCK_MS) { r.lockX = f.x; r.lockY = f.y; }
-        const lx = r.lockX ?? f.x;
-        const ly = r.lockY ?? f.y;
-        r.ang = Math.atan2(ly - r.y, lx - r.x);
-        if (sim && this.now >= r.stateUntil) this.startDash(r, lx, ly);
-      } else if (r.state === 'held') {
-        if (sim && this.now >= r.stateUntil) this.startDash(r, f.x, f.y);
-      } else if (r.state === 'dash' && r.dash) {
-        const dsh = r.dash;
-        const x0 = r.x;
-        const y0 = r.y;
-        const rem = this.dist(r.x, r.y, dsh.tx, dsh.ty);
-        const step = Math.min(rem, REV_DASH_SPEED * (1 + fury * 0.3) * (r.empowered ? 1.2 : 1) * dt);
-        if (rem > 0.5) {
-          r.x += ((dsh.tx - r.x) / rem) * step;
-          r.y += ((dsh.ty - r.y) / rem) * step;
-        }
-        const mult = (1 + fury) * (r.empowered ? HATRED_DMG_MULT : 1);
-        // Its summoner, if they did not keep walking…
-        if (!dsh.hit.includes(f) && this.segDist(f.x, f.y, x0, y0, r.x, r.y) <= REV_HIT_R + this.bodyR(f) * 0.5) {
-          dsh.hit.push(f);
-          this.hurtSelf(r.owner, (this.focus(r.owner, 'hatred') ? HATE_SELF_DAMAGE : REV_SELF_DAMAGE) * mult, BND.rune);
-        }
-        // …and anybody else who happened to be standing in the line.
-        for (const t of this.targetsOf(r.owner)) {
-          if (dsh.hit.includes(t)) continue;
-          if (this.segDist(t.x, t.y, x0, y0, r.x, r.y) > REV_HIT_R + this.bodyR(t) * 0.5) continue;
-          dsh.hit.push(t);
-          this.hit(r.owner, t, REV_FOE_DAMAGE * mult, BND.rune);
-          if (r.owner === 'player') this.announce(t.x, t.y - 46, 'RAN THROUGH', BND.rune, 12);
-        }
-        const out = r.x <= b.left + 10 || r.x >= b.right - 10 || r.y <= b.top + 10 || r.y >= b.bottom - 10;
-        if (rem <= 1 || out) {
-          this.fx(r.owner).revenantStreak(dsh.x0, dsh.y0, r.x, r.y);
-          r.x = Phaser.Math.Clamp(r.x, b.left + 12, b.right - 12);
-          r.y = Phaser.Math.Clamp(r.y, b.top + 12, b.bottom - 12);
-          r.state = 'stalk';
-          r.dash = null;
-          r.empowered = false;
-          r.nextChargeAt = this.now + this.revChargeEvery(r.owner) * (1 - fury * 0.5);
-        }
-      }
-    }
-
-    // Mastery requirement: time spent with something angry on your heels.
-    if (this.isBind('player') && this.revsOf('player').length) {
-      const s = this.sides.player;
-      s.revSecs += dt;
-      if (s.revSecs >= 1) {
-        const whole = Math.floor(s.revSecs);
-        s.revSecs -= whole;
-        this.record('revenantSeconds', whole);
-      }
-    }
-  }
-
-  // ── Cultists (F+) ──────────────────────────────────────────────────────────
-
-  private spawnCultist(owner: Owner, x: number, y: number): void {
-    this.cultists.push({
-      owner, x, y, until: this.now + CULT_FAITH_MS,
-      nextThrowAt: this.now + 600, nextBindAt: this.now + 1500, seed: Math.random() * 99,
-    });
-    this.fx(owner).cultistRise(x, y);
-    Sfx.playAt('holy-chord', x, { rate: 0.7, volume: 0.8 });
-    this.relay(owner, `bind-cult:${Math.round(x)}:${Math.round(y)}`);
-    if (owner === 'player') {
-      this.record('cultistsMade');
-      this.announce(x, y - 44, 'A CULTIST KNEELS', BND.goldLit, 12);
-    }
-  }
-
-  private updateCultists(dt: number): void {
-    for (let i = this.cultists.length - 1; i >= 0; i--) {
-      const c = this.cultists[i];
-      const f = this.fighter(c.owner);
-      if (this.now >= c.until || !this.alive(f)) {
-        this.fx(c.owner).cultistStab(c.x, c.y);
-        this.cultists.splice(i, 1);
-        continue;
-      }
-      const sim = this.simulates(c.owner);
-      const t = this.nearestTarget(c.owner, c.x, c.y);
-      // Walk toward a spot a little short of the foe, on your side of it.
-      if (t) {
-        const a = Math.atan2(t.y - f.y, t.x - f.x) + (i - 1) * 0.6;
-        const wx = t.x - Math.cos(a) * 170;
-        const wy = t.y - Math.sin(a) * 170;
-        const d = this.dist(c.x, c.y, wx, wy);
-        if (d > 4) {
-          const step = Math.min(d, CULT_SPEED * dt);
-          c.x += ((wx - c.x) / d) * step;
-          c.y += ((wy - c.y) / d) * step;
-        }
-        const p = this.clampIn(c.x, c.y, 30);
-        c.x = p.x;
-        c.y = p.y;
-        const d2 = this.dist(c.x, c.y, t.x, t.y);
-        if (this.now >= c.nextThrowAt && d2 <= CULT_THROW_RANGE) {
-          c.nextThrowAt = this.now + CULT_THROW_MS;
-          const ang = Math.atan2(t.y - c.y, t.x - c.x) + (Math.random() - 0.5) * 0.12;
-          this.throwDagger(c.owner, c.x + Math.cos(ang) * 14, c.y - 6 + Math.sin(ang) * 14, ang, true);
-        }
-        if (sim && this.now >= c.nextBindAt && d2 <= CULT_BIND_RANGE) {
-          c.nextBindAt = this.now + CULT_BIND_MS;
-          this.startTether(c.owner, t, { x: c.x, y: c.y }, CULT_TETHER_MS, CULT_TETHER_LEN, false);
-          this.relay(c.owner, `bind-tether:${CULT_TETHER_MS}:${CULT_TETHER_LEN}:c:${Math.round(c.x)}:${Math.round(c.y)}`);
-          Sfx.playAt('chain', c.x, { rate: 1.1, volume: 0.7 });
-        }
-      }
-    }
-  }
-
-  // ── Q: Ritual ──────────────────────────────────────────────────────────────
-
-  /** What the ritual would be paid with: bound souls, and with Wrathful God (Q+) revenants too. */
-  private offeringSize(owner: Owner): number {
-    return this.soulCount(owner) + (this.up(owner, 'q') ? this.revsOf(owner).length : 0);
-  }
-
-  doRitual(owner: Owner): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    this.ensureLayers();
-    this.ensureAvatars();
-    // A remote ritual arrives as `bind-ritual:<souls>:<revenants>`, priced on its own sim.
-    if (!this.simulates(owner)) return;
-    const souls = this.boundSouls(owner);
-    const revs = this.up(owner, 'q') ? this.revsOf(owner) : [];
-    const n = souls.length + revs.length;
-    if (n <= 0) { f.resetCooldown('bind-ritual'); this.deny(owner, '⛓ NO SOULS TO OFFER'); return; }
-    for (const so of souls) {
-      this.fx(owner).soulOffered(so.x, so.y, f.x, f.y, soulColor(so.kind));
-      this.removeSoul(so);
-    }
-    for (const r of revs) {
-      this.fx(owner).soulOffered(r.x, r.y, f.x, f.y, BND.rune);
-      this.removeRevenant(r);
-    }
-    this.sendSouls(owner);
-    this.relay(owner, `bind-ritual:${n}:${revs.length}`);
-    this.beginRitual(owner, n, revs.length);
-  }
-
-  private beginRitual(owner: Owner, n: number, revs: number): void {
-    const f = this.fighter(owner);
+  private soul(owner: Owner, id: number): Soul | undefined { return this.side(owner).souls.find((x) => x.id === id); }
+  private isTied(owner: Owner, id: number): boolean {
     const s = this.side(owner);
-    const godMs = n <= 2 ? GOD_SHORT_MS : n <= 4 ? GOD_MID_MS : GOD_LONG_MS;
-    s.godUntil = this.now + godMs;
-    s.godMs = godMs;
-    s.wrathMs = revs * WRATHFUL_MS_PER;
-    s.wrathUntil = 0;
-    s.nextVolleyAt = this.now + 400;
-    s.nextSwipeAt = this.now + 900;
-    s.nextLaserAt = this.now + 300;
-    s.nextBlastAt = this.now + 1400;
+    return s.links.some((l) => l.soul === id) || s.shields.some((h) => h.a === id || h.b === id);
+  }
 
-    this.fx(owner).ritualDrive(f.x, f.y, 70);
-    this.fx(owner).wrath(this.eyeX, EYE_Y);
-    this.avatar(owner)?.play('slam', Math.PI / 2, 360);
-    this.api.scene.cameras.main.shake(600, 0.007);
-    Sfx.playAt('judgement', f.x, { rate: 0.7, volume: 0.9 });
-    Sfx.playAt('ghost-wail', f.x, { rate: 0.5, volume: 0.9 });
-    if (owner === 'player') {
-      this.record('godSummons');
-      this.announce(f.x, f.y - 70, `THE GOD ANSWERS · ${n} SOUL${n === 1 ? '' : 'S'}`, BND.runeLit, 14);
+  private hurtSoul(so: Soul | undefined, n: number): void {
+    if (!so) return;
+    so.hp -= n;
+    so.hurtAt = this.now;
+  }
+
+  private spawnSoul(owner: Owner): void {
+    const b = this.api.bounds, x = Phaser.Math.Between(b.left + 60, b.right - 60), y = Phaser.Math.Between(b.top + 90, b.bottom - 60);
+    this.side(owner).souls.push({ id: this.seq++, x, y, nx: x, ny: y, heading: Math.random() * TAU, hp: SOUL_HP, seed: Math.random() * 999, hurtAt: -1e9, claw: 0 });
+  }
+
+  /** It is over for this one. What is left of it lies there. */
+  private killSoul(owner: Owner, so: Soul): void {
+    const s = this.side(owner), linked = s.links.some((l) => l.soul === so.id);
+    s.souls = s.souls.filter((k) => k !== so);
+    s.corpses.push({ id: so.id, x: so.x, y: so.y, seed: so.seed, until: this.mastered(owner) ? Infinity : this.now + CORPSE_MS });
+    if (s.corpses.length > CORPSE_MAX) s.corpses.shift();
+    this.fx(owner).soulPop(so.x, so.y, BND.soul);
+    this.sfx('ghost-wail', so.x, 1.6, 0.4);
+    if (linked && this.focus(owner, 'hatred')) {
+      const t = this.nearest(owner, so.x, so.y, HATE_LASH_R);
+      if (t) { this.fx(owner).revenantStreak(so.x, so.y, t.x, t.y); this.hurt(owner, t, HATE_LASH_DMG, so.x, so.y); }
     }
-
-    if (n >= 3) {
-      s.liftedUntil = this.now + (n >= 5 ? LIFT_LONG_MS : godMs);
-      if (owner === 'player') this.announce(f.x, f.y - 52, 'UNBOUND', BND.goldLit, 12);
-    }
-    if (n >= 5) this.giveWard(owner);
-    if (n <= 2) this.askSacrifice(owner);
+    const claw = s.claws.find((c) => c.id === so.claw);
+    if (!claw) return;
+    claw.whisp = true;
+    if (s.grip?.claw === claw) this.weave(owner, claw);
   }
 
-  private get eyeX(): number { return this.api.bounds.centerX; }
-
-  private askSacrifice(owner: Owner): void {
-    const s = this.side(owner);
-    const left = SACRIFICE_SLOTS.filter((slot) => !s.sacrificed.includes(slot.key));
-    if (!left.length) return;
-    if (owner === 'player') {
-      s.pendingSacrifice = true;
-      s.sacrificeAskedAt = this.now;
-      this.sacrificeClickArmed = false;
-      this.showPrompt(left);
-    } else if (this.simulates('npc')) {
-      const slot = left[Math.floor(Math.random() * left.length)];
-      this.takeSacrifice('npc', slot.id, slot.key);
-    }
-  }
-
-  private takeSacrifice(owner: Owner, abilityId: string, key: string): void {
-    const s = this.side(owner);
-    s.pendingSacrifice = false;
-    if (!s.sacrificed.includes(key)) s.sacrificed.push(key);
-    this.hidePrompt();
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    f.lockAbility(abilityId, SACRIFICE_MS);
-    if (abilityId === 'bind-siphon') this.stopSiphon(owner, false);
-    this.fx(owner).shardBurst(f.x, f.y, true);
-    Sfx.playAt('chain', f.x, { rate: 0.6, volume: 1 });
-    if (owner === 'player') this.announce(f.x, f.y - 56, `⛓ ${key} TAKEN`, BND.wrath, 13);
-  }
-
-  private showPrompt(left: { id: string; key: string }[]): void {
-    this.hidePrompt();
-    const { width, height } = this.api.scene.scale;
-    this.promptKeys = left.map((slot) => slot.key).join(' / ');
-    this.promptReady = false;
-    this.prompt = this.api.scene.add.text(width / 2, height - 96, this.promptText(false), {
-      fontFamily: FONT_DISPLAY, fontSize: '16px',
-      color: this.hex(BND.goldLit), stroke: '#080415', strokeThickness: 4,
-      padding: { x: 4, y: 4 },
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(30);
-    this.promptGfx = this.api.scene.add.graphics().setScrollFactor(0).setDepth(29.9);
-  }
-
-  private promptText(ready: boolean): string {
-    return ready
-      ? `THE GOD TAKES A LIMB — press ${this.promptKeys} to give one up`
-      : 'THE GOD TAKES A LIMB — it is deciding what to ask for…';
-  }
-
-  private setPromptReady(ready: boolean): void {
-    if (!this.prompt || ready === this.promptReady) return;
-    this.promptReady = ready;
-    this.prompt.setText(this.promptText(ready));
-  }
-
-  private hidePrompt(): void {
-    this.prompt?.destroy();
-    this.prompt = null;
-    this.promptGfx?.destroy();
-    this.promptGfx = null;
-    this.promptReady = false;
-  }
-
-  /** The old prophet's protection: three hexes that eat three hits whole. */
-  private giveWard(owner: Owner): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    this.dropWard(owner);
-    const ward: Ward = { charges: WARD_CHARGES, prev: f.damageAbsorber };
-    this.side(owner).ward = ward;
-    f.damageAbsorber = () => {
-      if (ward.charges <= 0) return false;
-      ward.charges--;
-      this.fx(owner).wardBlock(f.x, f.y);
-      Sfx.playAt('shield-block', f.x, { rate: 0.75, volume: 0.9 });
-      if (ward.charges <= 0) this.dropWard(owner);
-      return true;
-    };
-    if (owner === 'player') this.announce(f.x, f.y - 40, "PROPHET'S PROTECTION", BND.goldLit, 11);
-  }
-
-  private dropWard(owner: Owner): void {
-    const s = this.side(owner);
-    const ward = s.ward;
-    if (!ward) return;
-    s.ward = null;
-    const f = this.fighter(owner);
-    if (f) f.damageAbsorber = ward.prev;
-  }
-
-  private godVictims(owner: Owner, turned: boolean): Fighter[] {
-    if (!turned) return this.targetsOf(owner);
-    const f = this.fighter(owner);
-    return this.alive(f) ? [f] : [];
-  }
-
-  private godHurt(owner: Owner, victim: Fighter, amount: number, turned: boolean, flash: number): void {
-    if (turned) {
-      if (victim === this.fighter(owner)) this.hurtSelf(owner, amount, BND.wrath);
+  private updateSouls(owner: Owner, dt: number): void {
+    const s = this.side(owner), f = this.fighter(owner), now = this.now, b = this.api.bounds;
+    s.corpses = s.corpses.filter((c) => now < c.until);
+    if (!this.simulates(owner)) {
+      const k = Math.min(1, dt * 9);
+      for (const so of s.souls) { so.x += (so.nx - so.x) * k; so.y += (so.ny - so.y) * k; }
       return;
     }
-    this.hit(owner, victim, amount, flash);
-  }
-
-  private updateGods(): void {
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      if (this.godAwake(owner)) {
-        this.runGod(owner, false);
-      } else if (s.godUntil) {
-        s.godUntil = 0;
-        // Wrathful God (Q+): every revenant thrown on the fire costs three seconds of it turned on you.
-        if (s.wrathMs > 0) {
-          s.wrathUntil = this.now + s.wrathMs;
-          s.wrathMs = 0;
-          s.nextVolleyAt = this.now + 150;
-          s.nextSwipeAt = this.now + 500;
-          s.nextLaserAt = this.now;
-          s.nextBlastAt = this.now + 800;
-          this.fx(owner).wrath(this.eyeX, EYE_Y);
-          this.api.scene.cameras.main.flash(220, 190, 40, 30);
-          const f = this.fighter(owner);
-          if (owner === 'player' && this.alive(f)) this.announce(f.x, f.y - 70, 'THE GOD IS WRATHFUL', BND.wrath, 14);
-          Sfx.playAt('nightmare', this.eyeX, { rate: 0.7, volume: 0.9 });
-        }
-      }
-      if (this.turned(owner)) this.runGod(owner, true);
-      else if (s.wrathUntil && this.now >= s.wrathUntil) s.wrathUntil = 0;
+    if (this.isBind(owner) && this.alive(f) && s.souls.length < SOUL_MAX && now >= s.nextSoulAt) {
+      this.spawnSoul(owner);
+      s.nextSoulAt = now + (s.souls.length < 3 && this.t < 6 ? SOUL_FIRST_MS : SOUL_SPAWN_MS);
     }
+    const weaving = now < s.weaveUntil, crowd = s.souls.filter((so) => !so.claw && !this.isTied(owner, so.id));
+    for (const so of s.souls) {
+      const x0 = so.x, y0 = so.y, link = s.links.find((l) => l.soul === so.id), shield = s.shields.findIndex((h) => h.a === so.id || h.b === so.id), claw = s.claws.find((c) => c.id === so.claw);
+      if (shield >= 0) {
+        const p = this.shieldSpot(owner, shield, s.shields[shield].a === so.id ? -1 : 1), k = Math.min(1, dt * 7);
+        so.x += (p.x - so.x) * k; so.y += (p.y - so.y) * k; so.claw = 0;
+        this.hurtSlow(so, SHIELD_DRAIN * dt * (s.shields[shield].hot ? HOT_CLOCK : 1));
+      } else if (link) {
+        const a = this.anchor(owner, link.idol), d = this.dist(a, so);
+        so.claw = 0;
+        if (d > LINK_LEASH) { const v = Math.min(d - LINK_LEASH, (60 + (d - LINK_LEASH) * 3) * dt); so.x += (a.x - so.x) / d * v; so.y += (a.y - so.y) / d * v; } else this.drift(so, dt, 0.7);
+        this.hurtSlow(so, LINK_DRAIN * dt * (link.hot ? HOT_CLOCK : 1));
+      } else if (claw) {
+        const i = s.souls.filter((k) => k.claw === claw.id).indexOf(so), p = this.t * 1.4 + i * TAU / HEART_SOULS;
+        so.x += (claw.x + Math.cos(p) * 20 - so.x) * Math.min(1, dt * 6); so.y += (claw.y + Math.sin(p) * 12 - so.y) * Math.min(1, dt * 6);
+        this.hurtSlow(so, HEART_DRAIN * dt);
+      } else if (weaving) {
+        const p = this.t * 3 + crowd.indexOf(so) / Math.max(1, crowd.length) * TAU, k = Math.min(1, dt * 7);
+        so.x += (f.x + Math.cos(p) * WEAVE_R - so.x) * k; so.y += (f.y + Math.sin(p) * WEAVE_R * 0.8 - so.y) * k;
+      } else {
+        so.claw = 0;
+        const c = this.up(owner, 'r') ? s.claws.find((k) => this.dist(k, so) < HEART_PULL_R && s.souls.filter((z) => z.claw === k.id).length < HEART_SOULS) : undefined;
+        if (c) {
+          const d = this.dist(c, so);
+          if (d < 24) { so.claw = c.id; this.sfx('chain', so.x, 1.5, 0.3); } else { so.x += (c.x - so.x) / d * 75 * dt; so.y += (c.y - so.y) / d * 75 * dt; }
+        } else this.drift(so, dt, 1);
+      }
+      if (so.x < b.left + 30 || so.x > b.right - 30) so.heading = Math.PI - so.heading;
+      if (so.y < b.top + 40 || so.y > b.bottom - 30) so.heading = -so.heading;
+      Object.assign(so, this.clamp(so.x, so.y, 30));
+      if (Math.abs(so.x - x0) + Math.abs(so.y - y0) > 0.4) so.heading = Math.atan2(so.y - y0, so.x - x0);
+    }
+    for (const so of [...s.souls]) if (so.hp <= 0) this.killSoul(owner, so);
+    s.links = s.links.filter((l) => this.soul(owner, l.soul));
+    s.shields = s.shields.filter((h) => this.soul(owner, h.a) && this.soul(owner, h.b));
+    // What the links give back.
+    let heal = 0;
+    for (const l of s.links) heal += LINK_HEAL * dt * (l.hot ? LINK_HEAL_HOT : 1) * (this.focus(owner, 'maiden') ? MAIDEN_HEAL : 1);
+    s.healDebt = heal ? s.healDebt + heal : 0;
+    if (s.healDebt >= 2 && this.alive(f)) { const n = Math.floor(s.healDebt); s.healDebt -= n; if (f.hp < f.maxHp) f.heal(n); }
   }
 
-  /** The god acting — on your behalf, or (Q+) on you. */
-  private runGod(owner: Owner, turned: boolean): void {
+  /** Fading, as opposed to being struck: no flinch. */
+  private hurtSlow(so: Soul, n: number): void { so.hp -= n; }
+  private drift(so: Soul, dt: number, k: number): void {
+    so.heading += (Math.sin(this.t * 0.7 + so.seed) * 0.9 + (Math.random() - 0.5) * 0.6) * dt;
+    so.x += Math.cos(so.heading) * SOUL_DRIFT * k * dt; so.y += Math.sin(so.heading) * SOUL_DRIFT * k * dt;
+  }
+
+  // ── E: Soul Link ───────────────────────────────────────────────────────────
+
+  private anchor(owner: Owner, idol: number): { x: number; y: number } {
+    const i = idol ? this.side(owner).idols.find((k) => k.id === idol) : undefined;
+    return i ?? this.fighter(owner);
+  }
+
+  /** Whatever E would take hold of from here: the free soul, or claw, nearest the cursor. */
+  private pickLink(owner: Owner, tx: number, ty: number): Pick | null {
     const s = this.side(owner);
-    const victims = this.godVictims(owner, turned);
-    if (!victims.length) return;
-    const pick = () => victims[Math.floor(Math.random() * victims.length)];
-    const b = this.api.bounds;
-
-    if (this.now >= s.nextVolleyAt) {
-      s.nextVolleyAt = this.now + GOD_VOLLEY_MS;
-      const v = pick();
-      for (let i = 0; i < GOD_VOLLEY_SHARDS; i++) {
-        const a = Math.random() * TAU;
-        const d = Math.sqrt(Math.random()) * GOD_SHARD_SPREAD;
-        const tx = Phaser.Math.Clamp(v.x + Math.cos(a) * d, b.left, b.right);
-        const ty = Phaser.Math.Clamp(v.y + Math.sin(a) * d, b.top, b.bottom);
-        const ox = this.eyeX + (Math.random() - 0.5) * 150;
-        const oy = EYE_Y + 14 + Math.random() * 20;
-        this.shards.push({ owner, x: ox, y: oy, tx, ty, ang: Math.atan2(ty - oy, tx - ox), liveAt: this.now + i * 26, turned });
-      }
-    }
-    if (this.now >= s.nextSwipeAt) {
-      s.nextSwipeAt = this.now + GOD_SWIPE_MS;
-      const v = pick();
-      this.fx(owner).swipe(v.x, v.y, Math.random() * TAU, GOD_SWIPE_R, turned);
-      Sfx.playAt('space-slash', v.x, { rate: 0.7, volume: 0.9 });
-      for (const t of victims) {
-        if (this.dist(v.x, v.y, t.x, t.y) > GOD_SWIPE_R) continue;
-        this.godHurt(owner, t, GOD_SWIPE_DAMAGE, turned, BND.goldLit);
-      }
-    }
-    if (this.now >= s.nextLaserAt) {
-      s.nextLaserAt = this.now + GOD_LASER_MS;
-      for (let i = 0; i < 3; i++) {
-        const v = pick();
-        const off = (i - 1) * 46 + (Math.random() - 0.5) * 40;
-        const x1 = Phaser.Math.Clamp(v.x + off, b.left, b.right);
-        const y1 = v.y + (Math.random() - 0.5) * 30;
-        const x0 = this.eyeX + (i - 1) * 34;
-        this.sprays.push({ owner, x0, y0: EYE_Y + 20, x1, y1, until: this.now + 180, turned });
-        for (const t of victims) {
-          if (this.segDist(t.x, t.y, x0, EYE_Y + 20, x1, y1) > GOD_LASER_HIT_R) continue;
-          this.godHurt(owner, t, GOD_LASER_DAMAGE, turned, BND.gold);
-        }
-      }
-      Sfx.playAt('beam-fire', this.eyeX, { rate: 1.25, volume: 0.45 });
-    }
-    if (this.now >= s.nextBlastAt) {
-      s.nextBlastAt = this.now + GOD_BLAST_MS;
-      const v = pick();
-      this.marks.push({
-        owner,
-        x: Phaser.Math.Clamp(v.x + (Math.random() - 0.5) * 90, b.left + 30, b.right - 30),
-        y: Phaser.Math.Clamp(v.y + (Math.random() - 0.5) * 90, b.top + 30, b.bottom - 30),
-        landsAt: this.now + GOD_BLAST_TELL_MS,
-        turned,
-      });
-      Sfx.playAt('beam-charge', v.x, { rate: 0.5, volume: 0.7 });
-    }
+    let best: Pick | null = null, bd = Infinity;
+    for (const so of s.souls) { const d = Math.hypot(so.x - tx, so.y - ty); if (d < bd && !this.isTied(owner, so.id)) { bd = d; best = { soul: so }; } }
+    for (const c of s.claws) { const d = Math.hypot(c.x - tx, c.y - ty); if (d < bd && !c.trap && s.grip?.claw !== c) { bd = d; best = { claw: c }; } }
+    return best;
   }
 
-  private updateShardsAndMarks(dt: number): void {
-    for (let i = this.shards.length - 1; i >= 0; i--) {
-      const sh = this.shards[i];
-      if (this.now < sh.liveAt) continue;
-      const d = this.dist(sh.x, sh.y, sh.tx, sh.ty);
-      if (d <= GOD_SHARD_SPEED * dt + 4) {
-        this.shards.splice(i, 1);
-        this.fx(sh.owner).shardBurst(sh.tx, sh.ty, sh.turned, 16, splashOf(this.fighter(sh.owner), 1));
-        for (const t of this.godVictims(sh.owner, sh.turned)) {
-          if (this.dist(sh.tx, sh.ty, t.x, t.y) > splashOf(this.fighter(sh.owner), GOD_SHARD_BLAST_R)) continue;
-          this.godHurt(sh.owner, t, GOD_SHARD_DAMAGE, sh.turned, BND.gold);
+  doLink(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner), s = this.side(owner);
+    if (!this.alive(f)) return;
+    this.avatars[owner]?.play('punch', Math.atan2(ty - f.y, tx - f.x), 220);
+    this.sfx('chain', f.x, 0.9, 0.9);
+    if (!this.simulates(owner)) return;
+    const pick = this.pickLink(owner, tx, ty);
+    if (!pick) { f.resetCooldown(BIND_ID.link); return; }
+    if (pick.claw) {
+      s.grip = null; s.launch = null;
+      s.fly = { claw: pick.claw, until: this.now + 1400 };
+      f.reduceCooldown(BIND_ID.link, 1500);
+      return;
+    }
+    const so = pick.soul, mine = s.links.find((l) => !l.idol);
+    so.claw = 0;
+    this.fx(owner).soulBound(so.x, so.y, BND.soul);
+    this.stat(owner, 'soulsLinked');
+    if (mine) s.links = s.links.filter((l) => l !== mine);
+    // Linked Force: the one on you goes to the new soul instead.
+    if (mine && this.up(owner, 'e')) {
+      s.shields.push({ a: mine.soul, b: so.id, hot: false });
+      if (s.shields.length > SHIELD_MAX) s.shields.shift();
+      this.sfx('shield-up', f.x, 1.1, 0.6);
+    } else s.links.push({ soul: so.id, idol: 0, hot: false });
+  }
+
+  /** Where one end of a soul shield belongs: between you and whoever is nearest. */
+  private shieldSpot(owner: Owner, i: number, end: number): { x: number; y: number } {
+    const f = this.fighter(owner), t = this.nearest(owner, f.x, f.y), a = t ? Math.atan2(t.y - f.y, t.x - f.x) : Math.atan2(this.side(owner).aimY - f.y, this.side(owner).aimX - f.x), out = SHIELD_OUT + i * 26;
+    return this.clamp(f.x + Math.cos(a) * out - Math.sin(a) * SHIELD_HALF * end, f.y + Math.sin(a) * out + Math.cos(a) * SHIELD_HALF * end, 30);
+  }
+
+  /** Something of `holder`'s stands in a shot's way: a soul shield, or the whisps round a soulweaver. */
+  private stopsShot(holder: Owner, x0: number, y0: number, x1: number, y1: number, r: number, dmg: number): boolean {
+    const s = this.side(holder), f = this.fighter(holder);
+    for (const h of s.shields) {
+      const a = this.soul(holder, h.a), b = this.soul(holder, h.b);
+      if (!a || !b) continue;
+      const shot = { a: { x: x0, y: y0 }, b: { x: x1, y: y1 } } as Line, wall = { a, b } as unknown as Line;
+      if (this.segDist(x1, y1, a.x, a.y, b.x, b.y) > r + 9 && !this.crosses(shot, wall, 0)) continue;
+      if (this.simulates(holder)) { const n = Phaser.Math.Clamp(dmg * SHIELD_BITE, 2, 24) * (h.hot ? HOT_CLOCK : 1) / 2; this.hurtSoul(a, n); this.hurtSoul(b, n); }
+      this.fx(holder).wardBlock(x1, y1);
+      this.sfx('shield-absorb', x1, 1.3, 0.5);
+      return true;
+    }
+    if (this.now < s.weaveUntil && s.whisps > 0 && this.alive(f) && this.segDist(f.x, f.y, x0, y0, x1, y1) <= WEAVE_R + r) {
+      s.whisps--;
+      this.fx(holder).soulPop(x1, y1, BND.soul);
+      this.sfx('shield-absorb', x1, 1.7, 0.5);
+      return true;
+    }
+    return false;
+  }
+
+  /** The hook, and the sweep each frame: shots in the shared group. */
+  blocksProjectile(p: Projectile): boolean {
+    if (!p.active || p.isHeal) return false;
+    const holder: Owner = p.isFromPlayer ? 'npc' : 'player', s = this.side(holder);
+    if ((!s.shields.length && this.now >= s.weaveUntil) || (holder === 'npc' && this.api.isInvasion)) return false;
+    const body = p.body as Phaser.Physics.Arcade.Body | null, r = body ? Phaser.Math.Clamp(Math.min(body.halfWidth, body.halfHeight), 3, 14) : 4;
+    if (!this.stopsShot(holder, p.x - (body?.deltaX() ?? 0), p.y - (body?.deltaY() ?? 0), p.x, p.y, r, p.damage)) return false;
+    p.setActive(false).setVisible(false);
+    body?.stop();
+    return true;
+  }
+
+  // ── R: Chain Claw ──────────────────────────────────────────────────────────
+
+  doClaw(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner), s = this.side(owner);
+    if (!this.alive(f)) return;
+    this.avatars[owner]?.play('flex');
+    this.sfx('chain', tx, 0.6, 1);
+    if (!this.simulates(owner)) return;
+    const p = this.clamp(tx, ty, 30);
+    s.claws.push({ id: this.seq++, x: p.x, y: p.y, born: this.now, left: CLAW_MS, whisp: false, hot: false, trap: null });
+    if (s.claws.length > CLAW_MAX) this.dropClaw(owner, s.claws.find((c) => !c.trap) ?? s.claws[0]);
+  }
+
+  private dropClaw(owner: Owner, c: Claw): void {
+    const s = this.side(owner);
+    s.claws = s.claws.filter((k) => k !== c);
+    if (s.grip?.claw === c) this.letGo(owner);
+    if (s.fly?.claw === c) s.fly = null;
+    this.fx(owner).shardBurst(c.x, c.y, false, 16, 0.7);
+  }
+
+  private letGo(owner: Owner): void { const s = this.side(owner); s.grip = null; s.regrabAt = this.now + REGRAB_MS; }
+
+  private launch(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner), f = this.fighter(owner);
+    if (!s.grip) return;
+    this.letGo(owner);
+    const a = Math.atan2(ty - f.y, tx - f.x);
+    s.launch = { vx: Math.cos(a) * LAUNCH_SPEED, vy: Math.sin(a) * LAUNCH_SPEED, born: this.now };
+    this.stat(owner, 'clawLaunches');
+    this.avatars[owner]?.play('flex');
+    this.sfx('whoosh', f.x, 0.9, 0.8); this.sfx('chain', f.x, 1.5, 0.5);
+  }
+
+  /** Whisp Heart: a soul died on this claw, and now you have hold of it. */
+  private weave(owner: Owner, c: Claw): void {
+    const s = this.side(owner), f = this.fighter(owner);
+    if (!c.whisp) return;
+    c.whisp = false;
+    s.weaveUntil = this.now + WEAVE_MS;
+    s.whisps = WEAVE_WHISPS + s.souls.filter((so) => !this.isTied(owner, so.id)).length;
+    for (const so of s.souls) if (so.claw === c.id) so.claw = 0;
+    this.fx(owner).eyesOpen(f.x, f.y);
+    this.sfx('holy-chord', f.x, 1.3, 0.7);
+  }
+
+  private updateClaws(owner: Owner, dt: number): void {
+    const s = this.side(owner), f = this.fighter(owner), now = this.now, sim = this.simulates(owner), ms = dt * 1000;
+    for (const c of [...s.claws]) {
+      const armed = now - c.born >= CLAW_ARM_MS;
+      if (c.trap) {
+        const tr = c.trap;
+        tr.left -= ms;
+        if (tr.left <= 0 || !this.alive(tr.f)) { if (sim) { s.trapRest.set(tr.f, now + TRAP_REST_MS); this.dropClaw(owner, c); } else c.trap = null; continue; }
+        if (!tr.f.netGhost) {
+          const d = this.dist(tr.f, c);
+          if (d > TRAP_SLACK) this.moveBody(tr.f, c.x + (tr.f.x - c.x) / d * TRAP_SLACK, c.y + (tr.f.y - c.y) / d * TRAP_SLACK);
         }
+        if (c.whisp && now >= tr.tickAt) { tr.tickAt = now + WHISP_TICK_MS; this.hurt(owner, tr.f, WHISP_DMG, c.x, c.y, true); this.fx(owner).soulPop(tr.f.x + (Math.random() - 0.5) * 24, tr.f.y + (Math.random() - 0.5) * 24, BND.soul); }
         continue;
       }
-      sh.ang = Math.atan2(sh.ty - sh.y, sh.tx - sh.x);
-      sh.x += Math.cos(sh.ang) * GOD_SHARD_SPEED * dt;
-      sh.y += Math.sin(sh.ang) * GOD_SHARD_SPEED * dt;
-    }
-    for (let i = this.marks.length - 1; i >= 0; i--) {
-      const m = this.marks[i];
-      if (this.now < m.landsAt) continue;
-      this.marks.splice(i, 1);
-      this.fx(m.owner).darkBlast(m.x, m.y, splashOf(this.fighter(m.owner), GOD_BLAST_R));
-      this.api.scene.cameras.main.shake(260, 0.009);
-      Sfx.playAt('black-hole', m.x, { rate: 0.85, volume: 0.9 });
-      for (const t of this.godVictims(m.owner, m.turned)) {
-        if (this.dist(m.x, m.y, t.x, t.y) > splashOf(this.fighter(m.owner), GOD_BLAST_R)) continue;
-        this.godHurt(m.owner, t, GOD_BLAST_DAMAGE, m.turned, BND.iris);
+      if (!sim) continue;
+      if (s.grip?.claw !== c) c.left -= ms * (c.hot ? HOT_CLOCK : 1);
+      if (c.left <= 0) { this.dropClaw(owner, c); continue; }
+      if (!armed) continue;
+      const v = this.bindable(owner).find((t) => !t.unstoppable && now >= (s.trapRest.get(t) ?? 0) && this.dist(t, c) <= CLAW_R + this.bodyR(t) * 0.4);
+      if (v && s.grip?.claw !== c) {
+        c.trap = { f: v, left: c.hot ? TRAP_MS_HOT : TRAP_MS, tickAt: now };
+        this.hurt(owner, v, TRAP_DMG, c.x, c.y);
+        this.sfx('clang', c.x, 0.7, 0.8);
+        if (s.fly?.claw === c) s.fly = null;
+        continue;
+      }
+      const flying = s.fly?.claw === c;
+      if (this.alive(f) && !s.grip && (flying || (now >= s.regrabAt && !s.launch)) && this.dist(f, c) <= CLAW_R) {
+        s.grip = { claw: c, since: now }; s.fly = null; s.launch = null;
+        this.sfx('clang', c.x, 1.3, 0.6);
+        // A button already down is a dagger being thrown, not a jump.
+        if (owner === 'player' && this.api.pointer.leftButtonDown()) this.lmbSpent = true;
+        this.weave(owner, c);
       }
     }
-    for (let i = this.sprays.length - 1; i >= 0; i--) {
-      if (this.now >= this.sprays[i].until) this.sprays.splice(i, 1);
+    if (!sim) return;
+    if (s.fly && now >= s.fly.until) s.fly = null;
+    if (s.launch && now >= s.launch.born + LAUNCH_MS) s.launch = null;
+    if (s.grip) {
+      if (now - s.grip.since > GRIP_MS || !this.alive(f)) this.letGo(owner);
+      else { const c = s.grip.claw, k = Math.min(1, dt * 18); this.moveBody(f, f.x + (c.x - f.x) * k, f.y + (c.y + 8 - f.y) * k); }
     }
+    if (owner === 'npc') { const v = this.drive('npc'); if (v) (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(v.vx, v.vy); }
   }
 
-  // ── Mastery: False Idol ────────────────────────────────────────────────────
+  /** The velocity a claw is giving its owner, or null when their legs are their own. */
+  private drive(owner: Owner): { vx: number; vy: number } | null {
+    const s = this.side(owner), f = this.fighter(owner);
+    if (s.fly) { const d = this.dist(s.fly.claw, f) || 1, v = Math.min(FLY_SPEED, d * 30); return { vx: (s.fly.claw.x - f.x) / d * v, vy: (s.fly.claw.y - f.y) / d * v }; }
+    if (s.grip) return { vx: 0, vy: 0 };
+    if (s.launch) { const u = (this.now - s.launch.born) / LAUNCH_MS, k = Math.max(0.25, 1 - u * u); return { vx: s.launch.vx * k, vy: s.launch.vy * k }; }
+    return null;
+  }
+  playerVelocity(_speed: number): { vx: number; vy: number } | null { return this.isBind('player') ? this.drive('player') : null; }
+  /** Caught by a claw or swung on a taut chain, there is no dodging. */
+  isPlayerControlLost(): boolean { const s = this.sides.npc, me = this.api.player; return s.claws.some((c) => c.trap?.f === me) || s.flogs.some((k) => k.taut && k.f === me); }
 
-  private tryIdol(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    const s = this.side(owner);
+  // ── F: Positional Bind ─────────────────────────────────────────────────────
+
+  doFlog(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner), s = this.side(owner);
     if (!this.alive(f)) return;
-    if (this.now < s.idolReadyAt) { this.deny(owner, '⛓ THE IDOL IS NOT READY'); return; }
-    if (!this.canAct(f) || Date.now() < f.silencedUntil) return;
-    this.ensureLayers();
-    const p = this.clampIn(tx, ty, 50);
-    this.placeIdol(owner, p.x, p.y);
-    s.idolReadyAt = this.now + IDOL_COOLDOWN;
-    this.relay(owner, `bind-fidol:${Math.round(p.x)}:${Math.round(p.y)}`);
+    const ang = Math.atan2(ty - f.y, tx - f.x), inArc = (p: { x: number; y: number }, pad: number): boolean => {
+      const d = this.dist(p, f);
+      return d <= FLOG_REACH + pad && (d < 30 || Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(p.y - f.y, p.x - f.x) - ang)) <= FLOG_HALF + pad / Math.max(d, 40));
+    };
+    s.swing = { ang, at: this.now };
+    this.avatars[owner]?.play('sweep', ang, FLOG_SWING_MS);
+    this.sfx('whoosh', f.x, 1.1, 0.8); this.sfx('chain', f.x, 1.7, 0.7);
+    if (!this.simulates(owner)) return;
+    const hold = this.bindable(owner);
+    for (const t of this.targetsOf(owner)) {
+      if (!inArc(t, this.bodyR(t))) continue;
+      this.hurt(owner, t, FLOG_DMG, f.x, f.y);
+      this.fx(owner).daggerHit(t.x, t.y, ang, false);
+      this.stat(owner, 'flogHits');
+      if (!hold.includes(t) || !this.alive(t)) continue;
+      s.flogs = s.flogs.filter((k) => k.f !== t);
+      s.flogs.push({ f: t, left: this.focus(owner, 'choke') ? CHOKE_MS : FLOG_MS, held: 0, taut: false, idol: 0, len: this.dist(t, f), hot: false, px: t.x, py: t.y, vx: 0, vy: 0, tickAt: this.now + CHOKE_TICK_MS, wallAt: 0 });
+    }
+    // Vile Flog: the souls get it too, and you drink what comes off them.
+    if (this.up(owner, 'f')) for (const so of s.souls) if (inArc(so, 12)) { this.hurtSoul(so, VILE_SOUL_DMG); this.fx(owner).soulOffered(so.x, so.y, f.x, f.y, BND.soul); f.heal(VILE_HEAL); }
   }
 
-  private placeIdol(owner: Owner, x: number, y: number): void {
-    const s = this.side(owner);
-    // A soul left standing at the old idol goes home to its owner.
-    for (const so of this.souls) if (so.boundTo === owner && so.onIdol) so.onIdol = false;
-    s.idol = { x, y, favour: 0, lastHeldAt: this.now, nextZapAt: 0 };
-    this.fx(owner).cultistRise(x, y);
-    Sfx.playAt('holy-chord', x, { rate: 0.6, volume: 0.9 });
-    if (owner === 'player') this.announce(x, y - 54, 'FALSE IDOL', BND.goldLit, 12);
+  /** F again: every flog bind on you pulled tight. */
+  private pullTaut(owner: Owner): boolean {
+    const s = this.side(owner), f = this.fighter(owner), mine = this.up(owner, 'f') && this.canAct(f) ? s.flogs.filter((k) => !k.taut && !k.idol) : [];
+    for (const k of mine) Object.assign(k, { taut: true, left: Math.max(k.left, TAUT_MS), len: this.dist(k.f, f), px: k.f.x, py: k.f.y, vx: 0, vy: 0 });
+    if (mine.length) this.sfx('chain', f.x, 0.5, 1);
+    return mine.length > 0;
   }
 
-  private inIdol(owner: Owner): boolean {
-    const idol = this.side(owner).idol;
-    const f = this.fighter(owner);
-    return !!idol && this.alive(f) && this.dist(f.x, f.y, idol.x, idol.y + 18) <= IDOL_R;
-  }
-
-  private updateIdols(dt: number): void {
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      const idol = s.idol;
-      if (!idol) continue;
-      if (!this.masteryOn(owner)) { s.idol = null; continue; }
-      const held = this.inIdol(owner) || this.souls.some((so) => so.boundTo === owner && so.onIdol);
-      if (held) {
-        idol.favour = Math.min(1, idol.favour + dt / IDOL_FAVOUR_S);
-        idol.lastHeldAt = this.now;
-      } else {
-        idol.favour = Math.max(0, idol.favour - dt / IDOL_FADE_S);
-        if (this.now - idol.lastHeldAt > IDOL_PATIENCE_MS && this.now >= idol.nextZapAt) {
-          idol.nextZapAt = this.now + IDOL_ZAP_MS;
-          const f = this.fighter(owner);
-          if (this.alive(f)) {
-            this.fx(owner).idolZap(idol.x, idol.y - 30, f.x, f.y);
-            this.hurtSelf(owner, IDOL_ZAP_DAMAGE, BND.wrath);
-            Sfx.playAt('zap', f.x, { rate: 0.9, volume: 0.5 });
-          }
-        }
+  private updateFlogs(owner: Owner, dt: number): void {
+    const s = this.side(owner), f = this.fighter(owner), now = this.now, sim = this.simulates(owner), b = this.api.bounds;
+    let dx = f.x - s.lastX, dy = f.y - s.lastY;
+    if (!(Math.hypot(dx, dy) <= DRAG_MAX)) dx = dy = 0;
+    s.lastX = f.x; s.lastY = f.y;
+    s.flogs = s.flogs.filter((k) => {
+      k.left -= dt * 1000 * (k.hot ? HOT_CLOCK : 1);
+      k.held += dt * 1000;
+      if (k.left <= 0 || (sim && k.held >= FLOG_CAP_MS) || !this.alive(k.f) || !this.alive(f)) return false;
+      if (sim && this.focus(owner, 'choke') && now >= k.tickAt) { k.tickAt = now + CHOKE_TICK_MS; this.hurt(owner, k.f, CHOKE_TICK_DMG, f.x, f.y, true); }
+      const t = k.f, x0 = k.px, y0 = k.py;
+      if (!t.netGhost) {
+        if (k.idol) {
+          const a = this.anchor(owner, k.idol), d = this.dist(a, t), len = k.taut ? TAUT_LEN * 0.6 : IDOL_LEASH;
+          if (d > len) { const go = Math.max(len, d - 520 * dt); this.moveBody(t, a.x + (t.x - a.x) / d * go, a.y + (t.y - a.y) / d * go); }
+        } else if (k.taut) {
+          // A ball on a chain: it keeps its speed, and the chain only ever lets it be so far away.
+          k.len += (TAUT_LEN - k.len) * Math.min(1, dt * 6);
+          const damp = Math.pow(TAUT_DAMP, dt);
+          let x = t.x + k.vx * dt, y = t.y + k.vy * dt;
+          const d = Math.hypot(x - f.x, y - f.y) || 1;
+          x = f.x + (x - f.x) / d * k.len; y = f.y + (y - f.y) / d * k.len;
+          const v = Phaser.Math.Clamp(Math.hypot(x - t.x, y - t.y) / dt, 0.001, 1e6), cap = Math.min(1, TAUT_MAX_V / v) * damp;
+          k.vx = (x - t.x) / dt * cap; k.vy = (y - t.y) / dt * cap;
+          this.moveBody(t, x, y);
+        } else if (dx || dy) this.moveBody(t, t.x + dx, t.y + dy);
       }
+      // How hard it is going, read off where it has been: true on either machine.
+      const v = Math.hypot(t.x - x0, t.y - y0) / Math.max(dt, 0.001), r = this.bodyR(t);
+      k.px = t.x; k.py = t.y;
+      if (!sim || !k.taut || k.idol) return true;
+      const speed = Math.max(v, Math.hypot(k.vx, k.vy));
+      if (speed < WALL_V || now < k.wallAt) return true;
+      const wall = t.x <= b.left + r + 3 || t.x >= b.right - r - 3 || t.y <= b.top + r + 3 || t.y >= b.bottom - r - 3;
+      const bowled = this.bindable(owner).find((o) => o !== t && this.dist(o, t) <= r + this.bodyR(o) + 4);
+      if (!wall && !bowled) return true;
+      k.wallAt = now + 600;
+      if (wall) { k.vx *= -0.4; k.vy *= -0.4; this.hurt(owner, t, Math.min(WALL_DMG_MAX, WALL_DMG + speed * 0.02), t.x, t.y); }
+      if (bowled) { this.hurt(owner, bowled, BALL_DMG, t.x, t.y); this.hurt(owner, t, BALL_DMG * 0.5, bowled.x, bowled.y); }
+      this.fx(owner).shardBurst(t.x, t.y, false);
+      this.sfx('quake', t.x, 1.4, 0.6);
+      return true;
+    });
+  }
+
+  // ── Q: Final Bind ──────────────────────────────────────────────────────────
+
+  private pickFinal(owner: Owner, tx: number, ty: number): { f?: Fighter; soul?: Soul } | null {
+    const me = this.fighter(owner);
+    let best: { f?: Fighter; soul?: Soul } | null = null, bd = Infinity;
+    for (const f of this.bindable(owner)) { const d = Math.hypot(f.x - tx, f.y - ty); if (d < bd && this.dist(f, me) <= FINAL_REACH) { bd = d; best = { f }; } }
+    if (this.up(owner, 'q')) for (const so of this.side(owner).souls) { const d = Math.hypot(so.x - tx, so.y - ty); if (d < bd) { bd = d; best = { soul: so }; } }
+    return best;
+  }
+
+  doFinal(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner), s = this.side(owner);
+    if (!this.alive(f)) return;
+    this.avatars[owner]?.play('slam', Math.atan2(ty - f.y, tx - f.x), 360);
+    this.sfx('nightmare', f.x, 0.8, 0.9); this.sfx('chain', f.x, 0.5, 1);
+    if (!this.simulates(owner)) return;
+    const pick = this.pickFinal(owner, tx, ty);
+    if (!pick) { f.resetCooldown(BIND_ID.final); return; }
+    if (pick.f) { s.final = { f: pick.f, left: this.focus(owner, 'hatred') ? HATE_FINAL_MS : FINAL_MS, idol: 0, hot: false }; this.fx(owner).revenantStreak(f.x, f.y, pick.f.x, pick.f.y); return; }
+    const so = pick.soul!;
+    s.souls = s.souls.filter((k) => k !== so);
+    s.links = s.links.filter((l) => l.soul !== so.id); s.shields = s.shields.filter((h) => h.a !== so.id && h.b !== so.id);
+    this.raiseRev(owner, so.x, so.y, REV_MS);
+  }
+
+  /** Two Final Binds on each other cancel out; otherwise one hit would go back and forth for ever. */
+  private finalOn(owner: Owner): Final | null {
+    const mine = this.side(owner).final, theirs = this.side(this.other(owner)).final;
+    return mine && this.alive(mine.f) && !(theirs && theirs.f === this.fighter(owner) && mine.f === this.fighter(this.other(owner))) ? mine : null;
+  }
+
+  /** `Fighter.bindHitFilter`: what is left of a hit once whoever you are bound to has had their share. */
+  private takeHit(owner: Owner, amount: number, _opts?: DamageOpts): number {
+    const s = this.side(owner), me = this.fighter(owner);
+    if (this.passing || amount <= 0) return amount;
+    if (s.rev?.body && me.waxHitPart === s.rev.body) s.rev.hurtUntil = this.now + REV_HURT_MS;
+    const fin = this.finalOn(owner);
+    if (fin) {
+      const n = Math.max(1, Math.round(amount * (fin.hot ? FINAL_HOT : 1) * (this.focus(owner, 'hatred') ? HATE_FINAL_MULT : 1)));
+      this.pending.push(() => {
+        if (!this.alive(fin.f)) return;
+        Fighter.dealEffect(fin.f, n, { source: me, sourceX: me.x, sourceY: me.y });
+        this.fx(owner).shardBurst(fin.f.x, fin.f.y, true, 16, 0.6);
+        this.stat(owner, 'finalDamage', n);
+      });
+      return 0;
+    }
+    if (!s.links.length) return amount;
+    const left = amount * (s.links.some((l) => l.hot) ? LINK_TAKEN_HOT : LINK_TAKEN), share = left / (s.links.length + 1);
+    for (const l of s.links) this.hurtSoul(this.soul(owner, l.soul), share * (this.focus(owner, 'hatred') ? HATE_SOUL_TAKEN : 1));
+    return Math.max(1, Math.round(share));
+  }
+
+  private flushPending(): void {
+    if (!this.pending.length) return;
+    const jobs = this.pending;
+    this.pending = [];
+    this.passing = true;
+    try { for (const j of jobs) j(); } finally { this.passing = false; }
+  }
+
+  // ── Q+: Wrathful Revenant ──────────────────────────────────────────────────
+
+  private raiseRev(owner: Owner, x: number, y: number, ms: number): void {
+    this.endRev(owner);
+    const now = this.now;
+    const rev: Rev = { body: null, x, y, nx: x, ny: y, ang: 0, left: ms, state: 'stalk', at: now + 700, tx: x, ty: y, hit: new Set(), hurtUntil: 0, volleyAt: now + 500, volleys: 0, seed: Math.random() * 99 };
+    // A co-op ally's is only a picture here.
+    if (owner === 'player' || !this.api.isInvasion) {
+      const body = rev.body = new TroopBody(this.api.scene, x, y, 'Wrathful Revenant', BND.rune, 99_999, 17);
+      body.netAuthoritativeDamage = owner === 'player' && this.duelOnline;
+      body.onStruck = (lost, opts) => this.revStruck(owner, rev, lost, opts);
+      if (owner === 'npc') this.api.addEnemyBody(body);
+      else { this.api.player.bodySections.push(body); this.api.addPlayerPart(body); }
+    }
+    this.side(owner).rev = rev;
+    this.fx(owner).revenantRise(x, y);
+    this.sfx('nightmare', x, 1.1, 0.8);
+  }
+
+  /** What it is struck for, you are struck for. */
+  private revStruck(owner: Owner, rev: Rev, lost: number, opts?: DamageOpts): void {
+    if (rev.body) rev.body.hp = rev.body.maxHp;
+    rev.hurtUntil = this.now + REV_HURT_MS;
+    if (this.simulates(owner)) { const f = this.fighter(owner); if (this.alive(f)) f.takeDamage(lost, { source: opts?.source, sourceX: opts?.sourceX, sourceY: opts?.sourceY, dot: opts?.dot }); }
+    else if (this.duelOnline) this.api.broadcast(`bnd-rh:${Math.round(lost)}`);
+  }
+
+  private endRev(owner: Owner, quiet = false): void {
+    const s = this.side(owner), rev = s.rev;
+    s.rev = null;
+    if (!rev) return;
+    const body = rev.body, me = this.api.player;
+    if (body) {
+      if (!quiet) { if (owner === 'npc') this.api.removeEnemyBody(body); else this.api.removePlayerPart(body); }
+      if (me) me.bodySections = me.bodySections.filter((k) => k !== body);
+      if (body.active) body.destroy();
+    }
+    if (!quiet && this.simulates(owner)) this.killSoul(owner, { id: this.seq++, x: rev.x, y: rev.y, nx: rev.x, ny: rev.y, heading: 0, hp: 0, seed: rev.seed, hurtAt: 0, claw: 0 });
+  }
+
+  private updateRev(owner: Owner, dt: number): void {
+    const s = this.side(owner), r = s.rev, now = this.now, f = this.fighter(owner);
+    if (!r) return;
+    r.left -= dt * 1000;
+    if (!this.simulates(owner)) { const k = Math.min(1, dt * 12); r.x += (r.nx - r.x) * k; r.y += (r.ny - r.y) * k; r.body?.place(r.x, r.y); if (r.left < -600) this.endRev(owner); return; }
+    if (r.left <= 0 || !this.alive(f)) { this.endRev(owner); return; }
+    const slow = now < r.hurtUntil ? REV_HURT_SPEED : 1, t = this.nearest(owner, r.x, r.y), mult = graftDamageMult(r), x0 = r.x, y0 = r.y;
+    if (r.state === 'dash') {
+      const d = Math.hypot(r.tx - r.x, r.ty - r.y), step = Math.min(d, REV_DASH * slow * dt);
+      if (d > 0.5) { r.x += (r.tx - r.x) / d * step; r.y += (r.ty - r.y) / d * step; }
+      for (const v of this.targetsOf(owner)) if (!r.hit.has(v) && this.segDist(v.x, v.y, x0, y0, r.x, r.y) <= REV_HIT_R + this.bodyR(v) * 0.6) { r.hit.add(v); this.hurt(owner, v, REV_DMG * mult, x0, y0); this.fx(owner).daggerHit(v.x, v.y, r.ang, true); }
+      if (d - step < 2) { r.state = 'stalk'; r.at = now + REV_EVERY_MS / slow; this.fx(owner).revenantStreak(r.x - Math.cos(r.ang) * 160, r.y - Math.sin(r.ang) * 160, r.x, r.y); }
+    } else if (t) {
+      r.ang = Math.atan2(t.y - r.y, t.x - r.x);
+      if (r.state === 'wind') {
+        if (now >= r.at) {
+          const to = this.clamp(t.x + Math.cos(r.ang) * REV_OVER, t.y + Math.sin(r.ang) * REV_OVER, 14);
+          Object.assign(r, { state: 'dash', tx: to.x, ty: to.y, hit: new Set() });
+          this.sfx('space-slash', r.x, 0.7, 0.6);
+        }
+      } else {
+        const a = r.ang + Math.PI + Math.sin(this.t * 0.9 + r.seed) * 0.7, wx = t.x + Math.cos(a) * REV_KEEP, wy = t.y + Math.sin(a) * REV_KEEP, d = Math.hypot(wx - r.x, wy - r.y), step = Math.min(d, REV_SPEED * slow * dt);
+        if (d > 1) { r.x += (wx - r.x) / d * step; r.y += (wy - r.y) / d * step; }
+        if (now >= r.volleyAt) { r.volleyAt = now + REV_VOLLEY_MS / slow; this.revVolley(owner, r, mult); }
+        if (now >= r.at) { r.state = 'wind'; r.at = now + REV_WIND_MS / slow; }
+      }
+    }
+    Object.assign(r, this.clamp(r.x, r.y, 14));
+    r.body?.place(r.x, r.y);
+  }
+
+  private revVolley(owner: Owner, r: Rev, mult: number): void {
+    r.volleys++;
+    for (let i = 0; i < REV_VOLLEY; i++) this.frag(owner, r.x, r.y, r.ang + (i - (REV_VOLLEY - 1) / 2) * 0.12, REV_SHOT_DMG * mult, FRAG_LIFE_MS * 1.2, true);
+    this.sfx('zap', r.x, 0.7, 0.35);
+  }
+
+  // ── Mastery: Unbroken Binds ────────────────────────────────────────────────
+
+  /** Every bind this side has, as a line. */
+  private linesOf(owner: Owner): Line[] {
+    const s = this.side(owner), out: Line[] = [], top = this.api.bounds.top - 2;
+    for (const l of s.links) { const so = this.soul(owner, l.soul); if (so) out.push({ bind: l, look: 'soul', a: this.anchor(owner, l.idol), b: so, idol: l.idol, on: null }); }
+    for (const h of s.shields) { const a = this.soul(owner, h.a), b = this.soul(owner, h.b); if (a && b) out.push({ bind: h, look: 'shield', a, b, idol: 0, on: null }); }
+    for (const c of s.claws) out.push({ bind: c, look: 'claw', a: { x: c.x, y: top }, b: c, idol: 0, on: c.trap?.f ?? null });
+    for (const k of s.flogs) out.push({ bind: k, look: k.taut ? 'taut' : 'flog', a: this.anchor(owner, k.idol), b: k.f, idol: k.idol, on: k.f });
+    if (s.final) out.push({ bind: s.final, look: 'final', a: this.anchor(owner, s.final.idol), b: s.final.f, idol: s.final.idol, on: s.final.f });
+    return out;
+  }
+
+  /** Two binds overlap when they cross, hang from one idol, or run to the same body from the same place. */
+  private markOverlaps(owner: Owner): void {
+    if (!this.simulates(owner)) return;
+    const s = this.side(owner), lines = this.linesOf(owner), on = this.mastered(owner);
+    for (const l of lines) l.bind.hot = on && lines.some((o) => o !== l && ((l.idol > 0 && l.idol === o.idol) || (!!l.on && l.on === o.on && l.idol === o.idol && l.look !== 'claw' && o.look !== 'claw') || this.crosses(l, o)));
+    if (!on) return;
+    for (const t of this.targetsOf(owner)) {
+      if (this.now < (s.hotAt.get(t) ?? 0)) continue;
+      const l = lines.find((k) => k.bind.hot && k.on !== t && this.segDist(t.x, t.y, k.a.x, k.a.y, k.b.x, k.b.y) <= HOT_R + this.bodyR(t) * 0.6);
+      if (!l) continue;
+      s.hotAt.set(t, this.now + HOT_TICK_MS);
+      this.hurt(owner, t, HOT_DMG, t.x, t.y, true);
+      this.fx(owner).shardBurst(t.x, t.y, true, 16, 0.5);
     }
   }
 
-  // ── The curse, the bond and every multiplier this kit owns ─────────────────
+  private untied(owner: Owner): { idol: number }[] {
+    const s = this.side(owner);
+    return [...s.links, ...s.flogs, ...(s.final ? [s.final] : [])].filter((k) => !k.idol);
+  }
 
-  /**
-   * The one writer for everything Bind puts on a body: the curse, the Permanent Bond (mastery)
-   * that hands it to the enemy, a chain's cooldown penalty, the siphon's pay and the idol's
-   * favour. Rewritten from scratch each frame.
-   */
+  private idolNear(owner: Owner): Idol | null {
+    const f = this.fighter(owner);
+    return this.mastered(owner) ? this.side(owner).idols.find((i) => this.dist(i, f) <= IDOL_USE_R) ?? null : null;
+  }
+
+  /** E beside an idol: everything tied to you is tied to it. */
+  private tieToIdol(owner: Owner): boolean {
+    const i = this.idolNear(owner), mine = i ? this.untied(owner) : [];
+    if (!i || !mine.length || !this.canAct(this.fighter(owner))) return false;
+    for (const k of mine) k.idol = i.id;
+    this.fx(owner).soulBound(i.x, i.y, BND.gold);
+    this.sfx('chain', i.x, 0.7, 1); this.sfx('holy-chord', i.x, 0.8, 0.5);
+    return true;
+  }
+
+  private updateIdols(owner: Owner): void {
+    const s = this.side(owner), now = this.now, b = this.api.bounds;
+    if (!this.simulates(owner)) return;
+    const tied = (i: Idol): boolean => s.links.some((l) => l.idol === i.id) || s.flogs.some((k) => k.idol === i.id) || s.final?.idol === i.id;
+    s.idols = s.idols.filter((i) => tied(i) || now < i.until);
+    for (const k of [...s.links, ...s.flogs, ...(s.final ? [s.final] : [])]) if (k.idol && !s.idols.some((i) => i.id === k.idol)) k.idol = 0;
+    if (!this.mastered(owner) || now < s.nextIdolAt) return;
+    s.nextIdolAt = now + IDOL_EVERY_MS;
+    if (s.idols.length >= IDOL_MAX) return;
+    for (let n = 0; n < 8; n++) {
+      const x = Phaser.Math.Between(b.left + 90, b.right - 90), y = Phaser.Math.Between(b.top + 120, b.bottom - 80);
+      if (s.idols.some((i) => Math.hypot(i.x - x, i.y - y) < 200)) continue;
+      s.idols.push({ id: this.seq++, x, y, born: now, until: now + IDOL_LIFE_MS });
+      return;
+    }
+  }
+
+  // ── Mastery: Offer (C) ─────────────────────────────────────────────────────
+
+  private offering(owner: Owner): Corpse[] { const f = this.fighter(owner); return this.side(owner).corpses.filter((c) => this.dist(c, f) <= OFFER_R); }
+
+  private offer(owner: Owner): boolean {
+    const s = this.side(owner), f = this.fighter(owner), dead = this.offering(owner);
+    if (this.now < s.offerAt || !dead.length || !this.alive(f) || !this.canAct(f)) return false;
+    s.offerAt = this.now + OFFER_CD_MS;
+    s.corpses = s.corpses.filter((c) => !dead.includes(c));
+    for (const c of dead) this.fx(owner).soulOffered(c.x, c.y, f.x, f.y, BND.soul);
+    this.offerFx(owner, f.x, f.y);
+    this.relay(owner, `bnd-of:${Math.round(f.x)}:${Math.round(f.y)}`);
+    const r = splashOf(f, OFFER_R), dmg = OFFER_DMG + OFFER_PER * dead.length;
+    for (const t of this.targetsOf(owner)) if (this.dist(t, f) <= r + this.bodyR(t) * 0.5) this.hurt(owner, t, dmg, f.x, f.y);
+    this.api.notifyAoe(f.x, f.y, r, owner, dmg);
+    if (!this.god.awake(owner)) s.faith = Math.min(1, s.faith + FAITH_PER * dead.length);
+    if (s.faith >= 1 && !this.god.awake(owner)) { this.god.rise(owner); s.godWas = true; }
+    return true;
+  }
+
+  private offerFx(owner: Owner, x: number, y: number): void {
+    this.fx(owner).darkBlast(x, y, OFFER_R);
+    this.avatars[owner]?.play('flex');
+    this.sfx('black-hole', x, 1.2, 0.8); this.sfx('holy-chord', x, 0.6, 0.7);
+  }
+
+  private updateFaith(owner: Owner, dt: number): void {
+    const s = this.side(owner);
+    if (this.isBind(owner) && !s.curse && this.simulates(owner)) s.curse = CURSE_IDS[Math.floor(Math.random() * CURSE_IDS.length)];
+    if (!this.simulates(owner)) return;
+    if (s.godWas && !this.god.awake(owner)) { s.godWas = false; s.faith = FAITH_AFTER; }
+    // Half way it is gone; past that it is a blessing. Never at once.
+    const want = this.mastered(owner) ? 1 - 2 * s.faith : 1, step = FAITH_DRIFT * dt;
+    s.strength += Phaser.Math.Clamp(want - s.strength, -step, step);
+  }
+
+  // ── What Bind puts on bodies ───────────────────────────────────────────────
+
+  /** The one writer of every multiplier Bind owns: the curse (or blessing), a flog's shared curse, claws, whisps. */
   private applyMultipliers(): void {
     type Acc = { inc: number; out: number; cd: number; spd: number };
-    const acc = new Map<Fighter, Acc>();
-    const get = (f: Fighter): Acc => {
-      let a = acc.get(f);
-      if (!a) { a = { inc: 1, out: 1, cd: 1, spd: 1 }; acc.set(f, a); }
-      return a;
-    };
+    const acc = new Map<Fighter, Acc>(), get = (f: Fighter): Acc => { let a = acc.get(f); if (!a) acc.set(f, a = { inc: 1, out: 1, cd: 1, spd: 1 }); return a; };
     const curse = (f: Fighter, id: CurseId, k: number): void => {
-      if (k <= 0.001) return;
-      const a = get(f);
-      const v = CURSE_MAX * k;
-      if (id === 'shackled') a.spd *= 1 - v;
-      else if (id === 'brittle') a.inc *= 1 + v;
-      else if (id === 'feeble') a.out *= 1 - v;
-      else a.cd *= 1 + v;
+      const a = get(f), v = CURSE_MAX * k;
+      if (id === 'shackled') a.spd *= 1 - v; else if (id === 'brittle') a.inc *= 1 + v; else if (id === 'feeble') a.out *= 1 - v; else a.cd *= 1 + v;
     };
-
     for (const owner of BOTH) {
-      if (!this.isBind(owner)) continue;
-      const s = this.side(owner);
-      const f = this.fighter(owner);
+      const s = this.side(owner), f = this.fighter(owner);
       if (!f) continue;
-      if (s.curse) {
-        const lifted = this.lifted(owner);
-        curse(f, s.curse, lifted ? 0 : s.strength);
-        // Permanent Bond: whatever the curse has lost — for good or for now — the enemy carries.
-        if (this.masteryOn(owner)) {
-          const given = (1 - s.strength) + (lifted ? s.strength : 0);
-          for (const t of this.targetsOf(owner)) curse(t, s.curse, given);
-        }
+      if (this.isBind(owner) && s.curse) curse(f, s.curse, s.strength);
+      if (this.now < s.weaveUntil) get(f).spd *= WEAVE_SPEED;
+      for (const k of s.flogs) {
+        if (s.curse) curse(k.f, s.curse, (this.focus(owner, 'choke') ? CHOKE_CURSE : 1) * (k.hot ? 1.5 : 1));
+        get(k.f).spd *= k.idol ? 0.8 : k.taut ? TAUT_OWN_SPEED : FLOG_OWN_SPEED;
       }
-      const a = get(f);
-      a.out *= 1 + s.gain;
-      a.spd *= 1 + s.speedGain;
-      if (s.idol && this.inIdol(owner)) {
-        const k = s.idol.favour;
-        a.out *= 1 + IDOL_DMG * k;
-        a.spd *= 1 + IDOL_SPEED * k;
-        a.inc *= 1 - IDOL_ARMOUR * k;
-      }
+      for (const c of s.claws) if (c.trap) { get(c.trap.f).spd *= 0.35; if (c.whisp) get(c.trap.f).inc *= WHISP_VULN; }
     }
-    for (const t of this.tethers) {
-      if (this.alive(t.victim)) get(t.victim).cd *= this.tetherCd(t.owner);
-    }
-
-    const fighters = new Set<Fighter>([...this.allFighters(), ...this.appliedOut.keys()]);
-    this.speedOf.clear();
-    for (const f of fighters) {
-      const a = acc.get(f) ?? { inc: 1, out: 1, cd: 1, spd: 1 };
-      f.bindIncomingMult = a.inc;
-      f.bindCooldownMult = a.cd;
-      this.setOutgoing(f, a.out);
-      if (a.spd !== 1) this.speedOf.set(f, a.spd);
+    for (const f of this.touched) if (!acc.has(f)) { this.clearBody(f); this.touched.delete(f); }
+    this.speeds.clear();
+    for (const [f, a] of acc) {
+      this.touched.add(f);
+      f.bindIncomingMult = a.inc; f.bindOutgoingMult = a.out; f.bindCooldownMult = a.cd; f.bindSlowMult = a.spd;
+      this.speeds.set(f, a.spd);
     }
   }
 
-  /** The soul-only body: hitbox shrunk to the inner soul, and nothing solid stops it. */
-  private applySoulBodies(): void {
-    for (const owner of BOTH) {
-      const f = this.fighter(owner);
+  getPlayerSpeedMult(): number { return this.speeds.get(this.api.player) ?? 1; }
+  getNpcSpeedMult(): number { return this.speeds.get(this.api.npc) ?? 1; }
+
+  // ── Per frame ──────────────────────────────────────────────────────────────
+
+  update(_time: number, delta: number): void {
+    const idle = (o: Owner): boolean => { const s = this.side(o); return !this.isBind(o) && !s.rev && !s.souls.length && !s.corpses.length; };
+    if (idle('player') && idle('npc') && !this.touched.size && !this.daggers.length) return;
+    this.ensure();
+    const dt = Math.max(0.001, Math.min(delta, 50) / 1000);
+    this.t += dt;
+    for (const o of BOTH) {
+      const s = this.side(o), f = this.fighter(o);
       if (!f) continue;
-      const want = f.active && this.isBind(owner) && this.eyesOpen(owner);
-      if (want && !this.shrunk.has(f)) {
-        f.hitboxMult *= SOUL_HITBOX;
-        f.applySizeMult();
-        this.shrunk.add(f);
-      } else if (!want && this.shrunk.has(f)) {
-        f.hitboxMult /= SOUL_HITBOX;
-        if (f.active) f.applySizeMult();
-        this.shrunk.delete(f);
-      }
-      f.soulWalking = want;
+      f.bindHitFilter = this.isBind(o) && this.simulates(o) ? (n, opts) => this.takeHit(o, n, opts) : null;
+      // Splice or Mirror moved on to something else: what was tied comes undone.
+      if (!this.isBind(o) && s.curse) { this.endRev(o); this.sides[o] = makeSide(); continue; }
+      this.updateFaith(o, dt);
+      this.updateSouls(o, dt);
+      this.updateClaws(o, dt);
+      this.updateFlogs(o, dt);
+      if (s.final) { s.final.left -= dt * 1000 * (s.final.hot ? HOT_CLOCK : 1); if (s.final.left <= 0 || !this.alive(s.final.f) || !this.alive(f)) s.final = null; }
+      this.updateRev(o, dt);
+      this.updateIdols(o);
+      this.markOverlaps(o);
+      this.god.update(o, dt);
     }
-    // Only the local player's own eyes turn the screen over.
-    this.setInverted(this.isBind('player') && this.eyesOpen('player') && this.alive(this.api.player));
+    for (const obj of this.api.projectiles.getChildren()) this.blocksProjectile(obj as Projectile);
+    this.updateDaggers(dt);
+    this.updateSlams();
+    this.flushPending();
+    this.applyMultipliers();
+    if (this.api.isOnline && this.isBind('player') && this.now >= this.netAt) { this.netAt = this.now + NET_MS; this.api.broadcast(`bnd-w:${this.wire()}`); }
+    this.draw(delta);
+    this.showStatus();
+  }
+
+  // ── Online ─────────────────────────────────────────────────────────────────
+
+  private wire(): string {
+    const s = this.sides.player, R = Math.round, H = (b: { hot: boolean }): number => (b.hot ? 1 : 0), foe = this.api.npc, k = s.flogs.find((x) => x.f === foe), r = s.rev;
+    return JSON.stringify({
+      c: s.curse ? CURSE_IDS.indexOf(s.curse) : -1, k: R(s.strength * 100), b: R(s.faith * 100),
+      s: s.souls.map((o) => [o.id, R(o.x), R(o.y), R(o.hp), this.now - o.hurtAt < 200 ? 1 : 0]),
+      d: s.corpses.map((o) => [o.id, R(o.x), R(o.y), Number.isFinite(o.until) ? R(o.until - this.now) : -1]),
+      l: s.links.map((o) => [o.soul, o.idol, H(o)]), h: s.shields.map((o) => [o.a, o.b, H(o)]),
+      w: s.claws.map((o) => [o.id, R(o.x), R(o.y), R(this.now - o.born), o.whisp ? 1 : 0, H(o), o.trap?.f === foe ? R(o.trap.left) : 0]),
+      i: s.idols.map((o) => [o.id, R(o.x), R(o.y)]),
+      f: k ? [R(k.left), k.taut ? 1 : 0, k.idol, H(k)] : 0, q: s.final?.f === foe ? [R(s.final.left), s.final.idol, H(s.final)] : 0,
+      r: r ? [R(r.x), R(r.y), R(r.left), r.state === 'wind' ? 1 : r.state === 'dash' ? 2 : 0, r.volleys, this.now < r.hurtUntil ? 1 : 0] : 0,
+      v: [R(Math.max(0, s.weaveUntil - this.now)), s.whisps], g: this.god.wire('player'),
+    });
+  }
+
+  /** An opponent's arena is the mirror of this one; a co-op ally's is the same one. */
+  private netX(x: number): number { return this.api.isInvasion ? x : this.api.width - x; }
+
+  private hear(json: string): void {
+    interface W { c: number; k: number; b: number; s: number[][]; d: number[][]; l: number[][]; h: number[][]; w: number[][]; i: number[][]; f: number[] | 0; q: number[] | 0; r: number[] | 0; v: number[]; g: number[][] | 0 }
+    let m: W;
+    try { m = JSON.parse(json) as W; } catch { return; }
+    const s = this.sides.npc, now = this.now, me = this.api.player, mx = (x: number): number => this.netX(x);
+    s.curse = CURSE_IDS[m.c] ?? null; s.strength = Phaser.Math.Clamp(m.k / 100, -1, 1); s.faith = m.b / 100;
+    s.souls = m.s.map(([id, x, y, hp, hit]) => {
+      const o = s.souls.find((k) => k.id === id) ?? { id, x: mx(x), y, nx: 0, ny: 0, heading: 0, hp, seed: id * 1.7, hurtAt: -1e9, claw: 0 };
+      o.nx = mx(x); o.ny = y; o.hp = hp; if (hit) o.hurtAt = now;
+      return o;
+    });
+    s.corpses = m.d.map(([id, x, y, ms]) => ({ id, x: mx(x), y, seed: id * 1.7, until: ms < 0 ? Infinity : now + ms }));
+    s.links = m.l.map(([soul, idol, hot]) => ({ soul, idol, hot: !!hot }));
+    s.shields = m.h.map(([a, b, hot]) => ({ a, b, hot: !!hot }));
+    s.claws = m.w.map(([id, x, y, age, whisp, hot, trap]) => {
+      const o = s.claws.find((k) => k.id === id) ?? { id, x: mx(x), y, born: now - age, left: CLAW_MS, whisp: false, hot: false, trap: null };
+      o.whisp = !!whisp; o.hot = !!hot; o.trap = trap > 0 ? { f: me, left: trap, tickAt: Infinity } : null;
+      return o;
+    });
+    s.idols = m.i.map(([id, x, y]) => s.idols.find((k) => k.id === id) ?? { id, x: mx(x), y, born: now, until: Infinity });
+    if (m.f) {
+      const [left, taut, idol, hot] = m.f, o = s.flogs[0] ?? { f: me, left, held: 0, taut: false, idol, len: 0, hot: false, px: me.x, py: me.y, vx: 0, vy: 0, tickAt: Infinity, wallAt: 0 };
+      if (taut && !o.taut) Object.assign(o, { len: this.dist(me, this.api.npc), vx: 0, vy: 0 });
+      Object.assign(o, { left, taut: !!taut, idol, hot: !!hot });
+      s.flogs = [o];
+    } else s.flogs = [];
+    s.final = m.q ? { f: me, left: m.q[0], idol: m.q[1], hot: !!m.q[2] } : null;
+    if (m.r) {
+      const [x, y, left, st, volleys, hit] = m.r;
+      if (!s.rev) { this.raiseRev('npc', mx(x), y, left); s.rev!.volleys = volleys; }
+      const r = s.rev!;
+      Object.assign(r, { nx: mx(x), ny: y, left, state: st === 2 ? 'dash' : st ? 'wind' : 'stalk', hurtUntil: hit ? now + 250 : 0, ang: Math.atan2(me.y - y, me.x - (mx(x))) });
+      if (volleys > r.volleys) { this.revVolley('npc', r, 1); r.volleys = volleys; }
+    } else this.endRev('npc');
+    s.weaveUntil = now + m.v[0]; s.whisps = m.v[1];
+    this.god.hear('npc', m.g, mx, !this.api.isInvasion);
+  }
+
+  replayNet(id: string): boolean {
+    if (!id.startsWith('bnd-')) return false;
+    if (id.startsWith('bnd-w:')) { if (this.isBind('npc')) { this.ensure(); this.hear(id.slice(6)); } return true; }
+    const [head, ...n] = id.split(':'), v = n.map(Number);
+    if (v.some((k) => !Number.isFinite(k))) return true;
+    if (head === 'bnd-pop') this.detonate('npc');
+    else if (head === 'bnd-sl' && v.length === 4) this.throwSlam('npc', this.netX(v[0]), v[1], this.netX(v[2]), v[3]);
+    else if (head === 'bnd-of' && v.length === 2) this.offerFx('npc', this.netX(v[0]), v[1]);
+    else if (head === 'bnd-rh' && this.duelOnline) {
+      // Their blow on our revenant, already worked out on their machine.
+      const r = this.sides.player.rev, me = this.api.player;
+      if (r && v[0] > 0) { r.hurtUntil = this.now + REV_HURT_MS; me.takeDamage(v[0], { netApplied: true, source: this.api.npc }); }
+    }
+    return true;
+  }
+
+  // ── Other elements' business ───────────────────────────────────────────────
+
+  /** Memory's Rebirth: what has been built up is partly undone. */
+  rebirthDrain(owner: Owner): string | null {
+    const s = this.side(owner);
+    if (s.faith > 0 && !this.god.awake(owner)) { s.faith *= 0.6; return '−40% FAITH'; }
+    if (!s.links.length && !s.shields.length) return null;
+    s.links = []; s.shields = [];
+    return '−LINKS';
+  }
+
+  purgeSummons(x: number, y: number, radius: number, except: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    const near = (p: { x: number; y: number }): boolean => { if (Math.hypot(p.x - x, p.y - y) > radius) return false; n++; report?.(p.x, p.y); return true; };
+    for (const o of BOTH) {
+      if (o === except) continue;
+      const s = this.side(o);
+      for (const c of [...s.claws]) if (near(c)) this.dropClaw(o, c);
+      s.idols = s.idols.filter((i) => !near(i));
+      if (s.rev && near(s.rev)) this.endRev(o);
+    }
+    return n;
+  }
+
+  /** Only the revenant is a creature somebody raised. */
+  graftSummons(x: number, y: number, radius: number, caster: Owner, report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    const foe = this.other(caster), theirs = this.side(foe).rev, mine = this.side(caster).rev, within = (r: Rev | null): r is Rev => !!r && Math.hypot(r.x - x, r.y - y) <= radius;
+    let n = 0;
+    if (within(mine) && (dryRun ? graftStacks(mine) < GRAFT_MAX_STACKS : graftBoost(mine))) { n++; report?.(mine.x, mine.y, false); }
+    if (within(theirs) && !mine) { n++; report?.(theirs.x, theirs.y, true); if (!dryRun) { const { x: rx, y: ry, left } = theirs; this.endRev(foe, false); this.raiseRev(caster, rx, ry, left); } }
+    return n;
+  }
+
+  /** Offer runs on the kit's own clock. */
+  getBarRatio(abilityId: string): number | null { return abilityId === BIND_ID.offer ? Phaser.Math.Clamp(1 - (this.sides.player.offerAt - this.now) / OFFER_CD_MS, 0, 1) : null; }
+
+  // ── Drawing ────────────────────────────────────────────────────────────────
+
+  private draw(delta: number): void {
+    const gg = this.groundGfx!, ag = this.airGfx!, now = this.now, t = this.t, top = this.api.bounds.top - 2;
+    gg.clear(); ag.clear();
+    for (const o of BOTH) this.god.draw(o, gg, ag, this.col(o), t);
+    for (const o of BOTH) {
+      const s = this.side(o), col = this.col(o), f = this.fighter(o);
+      if (!f) continue;
+      const offering = o === 'player' && this.hasOffer(o) ? this.offering(o) : [], near = this.idolNear(o);
+      for (const c of s.corpses) drawCorpse(gg, col, c.x, c.y, Number.isFinite(c.until) ? Phaser.Math.Clamp(1 - (c.until - now) / 1200, 0, 1) : 0, t, c.seed, offering.includes(c));
+      for (const i of s.idols) drawBindIdol(gg, col, i.x, i.y, t, { rise: Math.min(1, (now - i.born) / 450), near: near === i && this.untied(o).length > 0, tied: s.links.some((l) => l.idol === i.id) || s.flogs.some((k) => k.idol === i.id) || s.final?.idol === i.id });
+      for (const l of this.linesOf(o)) {
+        if (l.look !== 'claw') { drawBond(ag, col, l.look, l.a, { x: l.b.x, y: l.b.y + (l.on ? 4 : 0) }, t, l.bind.hot); if (l.on) shackle(ag, col, l.on.x, l.on.y, this.bodyR(l.on) * 0.95, 0.9, t); }
+      }
+      for (const c of s.claws) {
+        const held = c.trap?.f ?? (s.grip?.claw === c ? f : null);
+        drawClaw(ag, col, c.x, c.y, top, t, { drop: Math.min(1, (now - c.born) / CLAW_ARM_MS), grip: held ? 1 : 0, whisp: c.whisp, hot: c.hot, fade: c.left < 900 && !held ? 0.45 + 0.35 * Math.sin(now / 60) : 1 });
+        if (c.trap) shackle(ag, col, c.trap.f.x, c.trap.f.y, this.bodyR(c.trap.f), 1, t);
+      }
+      for (const so of s.souls) {
+        const linked = this.isTied(o, so.id), hurt = now - so.hurtAt < 180 ? 1 : 0, shake = hurt ? Math.sin(now / 12) * 3 : 0;
+        lostSoul(ag, col, so.x + shake, so.y, linked ? 1 : 0.85, { t, seed: so.seed, ang: so.heading, essence: 0.45 + 0.55 * so.hp / SOUL_HP, bound: linked });
+        drawSoulBar(ag, col, so.x, so.y - 23, so.hp / SOUL_HP, linked, hurt);
+      }
+      if (now < s.weaveUntil) for (let i = 0; i < s.whisps; i++) {
+        const p = t * 3.4 + i / Math.max(1, s.whisps) * TAU;
+        lostSoul(ag, col, f.x + Math.cos(p) * WEAVE_R, f.y + Math.sin(p) * WEAVE_R * 0.8, 0.9, { t, seed: i * 7, ang: p + Math.PI / 2, scale: 0.62 });
+      }
+      if (s.rev) {
+        const r = s.rev;
+        if (r.state !== 'stalk') drawBond(ag, col, 'final', { x: r.x - Math.cos(r.ang) * 46, y: r.y - Math.sin(r.ang) * 46 }, r, t, false);
+        revenant(ag, col, r.x, r.y, Math.min(1, r.left / 500 + 0.3), { t, seed: r.seed, ang: r.ang, charge: r.state === 'stalk' ? 0 : 1, fury: now < r.hurtUntil ? 0 : 0.7, scale: 1.5 });
+        if (now < r.hurtUntil) { ag.lineStyle(2, col(BND.soul), 0.7); ag.strokeCircle(r.x, r.y, 24); }
+      }
+      if (s.swing) { const u = (now - s.swing.at) / FLOG_SWING_MS; if (u >= 1) s.swing = null; else drawFlogSwing(ag, col, f.x, f.y, s.swing.ang, FLOG_REACH, u, this.up(o, 'f')); }
+    }
+    for (const d of this.daggers) chainDagger(ag, this.col(d.owner), d.x, d.y, d.ang, d.stuckUntil ? 0.92 : 1, { t, seed: d.seed, stuck: d.stuckUntil ? Phaser.Math.Clamp(1 - (d.nextSprayAt - now) / SPRAY_MS, 0, 1) : 0 });
+    for (const fr of this.frags) {
+      const col = this.col(fr.owner);
+      if (fr.red) { ag.lineStyle(7, col(RITE.blood), 0.35); ag.lineBetween(fr.x - Math.cos(fr.ang) * 18, fr.y - Math.sin(fr.ang) * 18, fr.x, fr.y); soulCore(ag, col, fr.x, fr.y, 4, 1, t, RITE.bloodLit); } else chainShard(ag, col, fr.x, fr.y, fr.ang, 0.95);
+    }
+    for (const m of this.slams) drawCorpseSlam(ag, this.col(m.owner), { x: m.x0, y: m.y0 }, this.fighter(m.owner), m, Math.min(1, (now - m.start) / SLAM_MS), t, m.seed);
+    // Where the jump would go.
+    const g = this.sides.player.grip;
+    if (g) { const s = this.sides.player, a = Math.atan2(s.aimY - g.claw.y, s.aimX - g.claw.x); chainRun(ag, this.pcol, g.claw.x + Math.cos(a) * 30, g.claw.y + Math.sin(a) * 30, g.claw.x + Math.cos(a) * 105, g.claw.y + Math.sin(a) * 105, 0.55, 1, t, 3); }
+    this.drawHud();
+    for (const o of BOTH) {
+      const av = this.avatars[o], f = this.fighter(o), s = this.side(o);
+      if (!av) continue;
+      if (!this.isBind(o) || !this.alive(f)) { av.update(delta, f?.x ?? 0, f?.y ?? 0, 0); continue; }
+      const foe = o === 'npc' ? this.nearest('npc', f.x, f.y) : null;
+      av.setFacing(foe ? Math.atan2(foe.y - f.y, foe.x - f.x) : Math.atan2(s.aimY - f.y, s.aimX - f.x));
+      av.setStrain(s.final ? 1 : Math.max(0, s.strength) * 0.45);
+      av.setChannelling(this.god.awake(o) || now < s.weaveUntil);
+      av.setMastered(this.mastered(o));
+      av.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);
+    }
+  }
+
+  private curseLine(owner: Owner): string {
+    const s = this.side(owner), c = CURSES[s.curse!], pct = Math.round(Math.abs(CURSE_MAX * s.strength) * 100);
+    return pct === 0 ? `${c.emoji} UNBOUND` : s.strength > 0 ? `${c.emoji} BOUND · ${c.name.toUpperCase()} · ${pct}% ${c.what}` : `✨ ${c.blessed.toUpperCase()} · ${pct}% ${c.good}`;
+  }
+
+  private drawHud(): void {
+    const g = this.hudGfx!, { scene } = this.api, cx = scene.scale.width / 2;
+    g.clear();
+    let y = 48;
+    for (const o of BOTH) {
+      const s = this.side(o), on = this.isBind(o) && !!s.curse, mine = o === 'player';
+      if (!on) { this.hudText[o]?.setVisible(false); continue; }
+      const txt = this.hudText[o] ??= scene.add.text(cx, 0, '', { fontFamily: FONT_DISPLAY, fontSize: mine ? '12px' : '10px', stroke: '#080415', strokeThickness: 3 }).setOrigin(0.5).setScrollFactor(0).setDepth(30);
+      txt.setVisible(true).setPosition(cx + (mine ? 8 : 5), y - 2).setText(`${mine ? '' : 'FOE · '}${this.curseLine(o)}`).setColor(s.strength > 0.02 ? '#d8d2e4' : '#ffe49b');
+      boundPlaque(g, this.col(o), cx, y, txt.width + 64, mine ? 28 : 22, Math.abs(s.strength), s.strength <= 0.02 ? 1 : 0, this.t);
+      y += mine ? 24 : 20;
+      if (this.mastered(o)) { drawFaithBar(g, this.col(o), cx, y, mine ? 300 : 180, s.faith, this.god.awake(o) ? Math.max(0.02, this.god.left(o)) : 0, this.t); y += 28; } else y += 6;
+    }
+  }
+
+  private showStatus(): void {
+    const s = this.sides.player, n = this.sides.npc, me = this.api.player, now = this.now, mine = this.isBind('player');
+    const set = (id: string, on: boolean, name: string, emoji: string, color: number, description: string, until?: number): void => this.api.setStatusIndicator(`bind-${id}`, on ? { name, emoji, color, description, until } : null);
+    const good = s.strength < 0, c = s.curse ? CURSES[s.curse] : null;
+    set('curse', mine && !!c && Math.abs(s.strength) > 0.02, c ? (good ? c.blessed : `Bound: ${c.name}`) : '', c?.emoji ?? '', good ? BND.goldLit : BND.rune, c ? `${Math.round(Math.abs(CURSE_MAX * s.strength) * 100)}% ${good ? c.good : c.what}.` : '');
+    set('link', mine && s.links.length > 0, 'Soul Link', '👻', BND.soul, `Hits are cut and split between you and ${s.links.length === 1 ? 'the soul' : `${s.links.length} souls`}, and you heal as they fade.`);
+    set('weave', now < s.weaveUntil, 'Soulweaver', '🌀', BND.soul, `35% faster. ${s.whisps} whisps left to stop shots.`, s.weaveUntil);
+    set('final', !!s.final, 'Final Bind', '🩸', RITE.bloodLit, 'Every hit you take goes to the enemy instead.', now + (s.final?.left ?? 0));
+    set('rev', !!s.rev, 'Wrathful Revenant', '😡', BND.rune, 'It fights for you. Whatever hits it hits you.', now + (s.rev?.left ?? 0));
+    const k = n.flogs.find((x) => x.f === me), tr = n.claws.find((x) => x.trap?.f === me);
+    set('flogged', !!k, k?.taut ? 'On a Taut Chain' : 'Positional Bind', '⛓️', BND.chainLit, k?.taut ? 'You swing wherever they pull you. Walls hurt.' : 'You move when they move, and you carry their curse.', now + (k?.left ?? 0));
+    set('trapped', !!tr, 'Chain Claw', '🪝', BND.chainLit, `Caught: you can barely move.${tr?.whisp ? ' The whisps bite, and everything hurts 25% more.' : ''}`, now + (tr?.trap?.left ?? 0));
+    set('marked', n.final?.f === me, 'Final Bind', '🩸', RITE.bloodLit, 'Whatever you do to them happens to you.', now + (n.final?.left ?? 0));
   }
 
   // ── Bot ────────────────────────────────────────────────────────────────────
+  // Synergies (the bot synergy contract):
+  //   Corpse → slam: a corpse in reach while the target is where it would land (`slamFor`).
+  //   Link → second link: with E+ the soul on it goes to another, as a shield, while it has a spare soul.
+  //   Claw → E or a walk into it → jump at the target for the flog, or away when hurt. A soul dying on it: weave.
+  //   Flog → taut (F+), then walk so they swing into the nearest wall; flogged into its own claw when one is near.
+  //   Final Bind before a brawl, or on a soul (Q+) while healthy. Binds on it + an idol near → tie them, then make more.
+  //   Corpses round it → Offer.
 
-  /**
-   * The bot's hands for the things a rotation cannot press: the right click, the chain's
-   * anchor, letting go of a siphon before a soul turns, and the idol.
-   */
-  private updateBot(): void {
-    if (!this.isBind('npc') || !this.simulates('npc')) return;
-    const s = this.sides.npc;
-    const f = this.api.npc;
-    if (!this.alive(f)) return;
-    const foe = this.nearestTarget('npc', f.x, f.y);
+  private slamFor(t: Fighter): Corpse | null {
+    const f = this.api.npc, d = this.dist(t, f);
+    return this.up('npc', 'click') && d <= SLAM_OUT + SLAM_R * 0.8 && d >= SLAM_OUT - SLAM_R * 0.8 ? this.side('npc').corpses.find((c) => this.dist(c, f) <= SLAM_REACH) ?? null : null;
+  }
 
-    // Detonate when a dagger is about to pass a foe, or a wall is full of them near one.
-    if (foe && this.now >= s.nextBotDetonateAt) {
-      const mine = this.daggers.filter((d) => d.owner === 'npc' && !d.cult);
-      const close = mine.some((d) => !d.stuckUntil && this.dist(d.x, d.y, foe.x, foe.y) < 70);
-      const walls = mine.filter((d) => d.stuckUntil && this.dist(d.x, d.y, foe.x, foe.y) < 240).length;
-      if (close || walls >= 2) {
-        this.detonate('npc');
-        s.nextBotDetonateAt = this.now + 1200;
+  bot(b: KitBot): string | null {
+    const s = this.sides.npc, me = b.self, t = b.target, cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null), bd = this.api.bounds;
+    s.aimX = b.aimX; s.aimY = b.aimY;
+    // On a claw: at them to use the flog, away from them to live.
+    if (s.grip) { if (this.now - s.grip.since > 180) { const flee = b.hpRatio < 0.3 && b.dist < 220; this.launch('npc', flee ? me.x * 2 - t.x : t.x, flee ? me.y * 2 - t.y : t.y); } return null; }
+    if (s.fly || s.launch) return null;
+    const flog = s.flogs.find((k) => k.f === t), trapped = s.claws.find((c) => c.trap?.f === t), mine = s.links.find((l) => !l.idol), ready = (id: string): boolean => me.getCooldownRatio(id) >= 1;
+    if (!b.skipSpecials) {
+      if (this.hasOffer('npc') && (this.offering('npc').length >= 3 || (this.offering('npc').length >= 1 && b.dist < OFFER_R - 20) || (s.faith > 0.75 && this.offering('npc').length > 0))) this.offer('npc');
+      const c = this.slamFor(t);
+      if (c) this.trySlam('npc', c.x, c.y, t);
+      if (flog && !flog.taut && !flog.idol) this.pullTaut('npc');
+      // The binds go on the idol once there is more than one, or a link to leave behind before the next.
+      if (this.untied('npc').length >= (s.idols.some((i) => s.links.some((l) => l.idol === i.id)) ? 1 : 2) && this.tieToIdol('npc')) return null;
+      // Souls already dying on a claw are left to it.
+      const spare = s.souls.filter((so) => !so.claw && !this.isTied('npc', so.id)).sort((x, y) => this.dist(x, me) - this.dist(y, me));
+      if (ready(BIND_ID.final) && !s.final && !s.rev) {
+        const wrath = this.up('npc', 'q') && spare.length > 0 && b.hpRatio > 0.6;
+        const id = wrath ? cast(BIND_ID.final, spare[0].x, spare[0].y) : b.dist < 420 && (b.hpRatio < 0.75 || !!flog) ? cast(BIND_ID.final, t.x, t.y) : null;
+        if (id) return id;
+      }
+      if (ready(BIND_ID.flog) && !flog && b.dist < FLOG_REACH - 10) { const id = cast(BIND_ID.flog, b.aimX, b.aimY); if (id) return id; }
+      if (ready(BIND_ID.link)) {
+        const claw = s.claws.find((k) => !k.trap && this.dist(k, me) > 60), wantClaw = claw && ((b.hpRatio < 0.35 && this.dist(claw, t) > b.dist) || (claw.whisp && this.now >= s.weaveUntil) || (ready(BIND_ID.flog) && b.dist > 190 && this.dist(claw, t) < b.dist));
+        if (wantClaw) { const id = cast(BIND_ID.link, claw.x, claw.y); if (id) return id; }
+        const shield = this.up('npc', 'e') && !!mine && s.shields.length < SHIELD_MAX && spare.length > 0;
+        if ((!mine || shield) && spare.length) { const id = cast(BIND_ID.link, spare[0].x, spare[0].y); if (id) return id; }
+      }
+      if (ready(BIND_ID.claw) && !trapped && b.dist < 460) {
+        // Whisp Heart wants souls on it; otherwise just ahead of wherever they are going.
+        const v = (t.body as Phaser.Physics.Arcade.Body | null)?.velocity, heart = this.up('npc', 'r') && !s.claws.length ? spare.find((so) => this.dist(so, t) > 170) : undefined, lead = 0.35 * (1 - this.api.npcSlack);
+        const id = heart ? cast(BIND_ID.claw, heart.x, heart.y) : cast(BIND_ID.claw, b.aimX + (v?.x ?? 0) * lead, b.aimY + (v?.y ?? 0) * lead);
+        if (id) return id;
       }
     }
-
-    // Anchor the chain once the foe has been dragged away and the bot wants to leave.
-    const main = this.tethers.find((t) => t.owner === 'npc' && t.main && !t.anchor);
-    if (main && f.hp / f.maxHp < 0.5 && this.now > main.until - TETHER_MS + 1200) this.anchorChain('npc', main);
-
-    // Let go of a soul before it turns — unless Trial by Faith can make something of a revenant.
-    const so = s.siphonSoul >= 0 ? this.souls.find((x) => x.id === s.siphonSoul) : undefined;
-    const wantsRev = (this.up('npc', 'f') || this.focus('npc', 'hatred')) && this.revsOf('npc').length < this.revMax('npc');
-    if (so && so.essence < 0.15 && !(wantsRev && so.boundTo === null)) {
-      this.stopSiphon('npc', false);
+    // Daggers about to pass someone, or a wall full of them behind somebody.
+    if (this.now - s.popAt > 1200) {
+      const out = this.daggers.filter((d) => d.owner === 'npc');
+      if (out.some((d) => !d.stuckUntil && this.dist(d, t) < 70) || out.filter((d) => d.stuckUntil && this.dist(d, t) < 240).length >= 2) this.detonate('npc');
     }
-    if (s.siphonSoul >= 0 && s.gain >= this.gainMax('npc') && so && so.boundTo === 'npc') this.stopSiphon('npc', false);
-
-    // False Idol: planted at its feet in the fight, fed a soul when it has spare.
-    if (this.hasIdol('npc') && this.now >= s.nextBotIdolAt) {
-      s.nextBotIdolAt = this.now + 1500;
-      if (foe && (!s.idol || this.dist(f.x, f.y, s.idol.x, s.idol.y) > 320) && this.now >= s.idolReadyAt) {
-        this.tryIdol('npc', f.x, f.y - 10);
-      } else if (s.idol && !this.inIdol('npc') && this.boundSouls('npc').length >= 3
-        && !this.souls.some((x) => x.boundTo === 'npc' && x.onIdol)
-        && this.dist(f.x, f.y, s.idol.x, s.idol.y) <= BIND_FEED_RANGE) {
-        const give = this.boundSouls('npc').pop();
-        if (give) { give.onIdol = true; this.fx('npc').soulBound(s.idol.x, s.idol.y, soulColor(give.kind)); }
-      }
-    }
-  }
-
-  // ── Per-frame ──────────────────────────────────────────────────────────────
-
-  update(time: number, delta: number): void {
-    void time;
-    const playerIs = this.isBind('player');
-    const npcIs = this.isBind('npc');
-    const anyState = this.daggers.length || this.frags.length || this.souls.length || this.revenants.length
-      || this.cultists.length || this.tethers.length || this.shards.length || this.marks.length
-      || this.appliedOut.size || this.shrunk.size || this.speedOf.size || this.inverted;
-    if (!playerIs && !npcIs && !anyState) return;
-
-    this.ensureLayers();
-    this.ensureAvatars();
-    for (const owner of BOTH) this.ensureCurse(owner);
-    const dt = Math.min(delta, 50) / 1000;
-    this.vizT += dt;
-
-    this.updateSouls(dt);
-    this.updateDaggers(dt);
-    this.updateSiphons(dt);
-    // Online, the far side stalks our revenants behind our synced facing — keep it current
-    // (Silence owns it while we are Stalked).
-    const me = this.api.player;
-    if (this.api.isOnline && this.isBind('player') && Date.now() >= me.stalkedUntil) me.facingAngle = this.lookAngle('player');
-    this.updateRevenants(dt);
-    this.updateCultists(dt);
-    this.updateIdols(dt);
-    this.updateGods();
-    this.updateShardsAndMarks(dt);
-    this.updateBot();
-    this.updateTethers();
-    this.applySoulBodies();
-    this.applyMultipliers();
-    this.sendCurse('player');
-
-    this.paintGround();
-    this.paintAir();
-    this.paintGod();
-    this.paintHud();
-    this.updateAvatars(delta);
-    this.pushStatuses(playerIs);
-  }
-
-  /** Online: the curse is decided here and drawn (and partly applied) on the other sim too. */
-  private sendCurse(owner: Owner): void {
-    const s = this.side(owner);
-    if (!s.curse || !this.api.isOnline) return;
-    const lift = Math.max(0, Math.round(s.liftedUntil - this.now));
-    const key = `${s.curse}:${Math.round(s.strength * 20)}:${lift > 0 ? 1 : 0}`;
-    if (key === s.lastSentCurse) return;
-    s.lastSentCurse = key;
-    this.relay(owner, `bind-curse:${s.curse}:${Math.round(s.strength * 100)}:${lift}`);
-  }
-
-  // ── Online replay ──────────────────────────────────────────────────────────
-
-  /** A pseudo-cast from the opponent's sim. Their x is seen from the other side of the arena. */
-  replayNet(id: string): void {
-    const parts = id.split(':');
-    const head = parts[0];
-    const n = (i: number): number => Number(parts[i] ?? 0) || 0;
-    const mx = (i: number): number => this.api.worldW - n(i);
-    const s = this.sides.npc;
-    const f = this.api.npc;
-    const me = this.api.player;
-    this.ensureLayers();
-    this.ensureAvatars();
-    if (head === 'bind-pop') {
-      this.detonate('npc');
-    } else if (head === 'bind-curse') {
-      if (CURSE_IDS.includes(parts[1] as CurseId)) s.curse = parts[1] as CurseId;
-      s.strength = Phaser.Math.Clamp(n(2) / 100, 0, 1);
-      s.liftedUntil = n(3) > 0 ? this.now + n(3) : 0;
-    } else if (head === 'bind-tether') {
-      if (!this.alive(me)) return;
-      const anchor = parts[3] === 'c' ? { x: mx(4), y: n(5) } : null;
-      this.startTether('npc', me, anchor, n(1), n(2), parts[3] !== 'c');
-    } else if (head === 'bind-anchor') {
-      const t = this.tethers.find((x) => x.owner === 'npc' && x.main);
-      if (t) t.anchor = { x: mx(1), y: n(2) };
-    } else if (head === 'bind-souls') {
-      s.ghostSouls = Phaser.Math.Clamp(Math.round(n(1)), 0, SOUL_BOUND_MAX);
-    } else if (head === 'bind-siphoff') {
-      s.ghostSiphon = false;
-    } else if (head === 'bind-rev') {
-      this.revenants.push({
-        id: n(1), owner: 'npc', x: mx(2), y: n(3), ang: 0, state: 'stalk', stateUntil: 0,
-        nextChargeAt: Infinity, dash: null, fury: 0, empowered: false, seed: Math.random() * 999,
-      });
-      this.nfx.revenantRise(mx(2), n(3));
-    } else if (head === 'bind-revgone') {
-      const i = this.revenants.findIndex((r) => r.owner === 'npc' && r.id === n(1));
-      if (i >= 0) this.revenants.splice(i, 1);
-    } else if (head === 'bind-rhold') {
-      const r = this.revenants.find((x) => x.owner === 'npc' && x.id === n(1));
-      if (r) { r.state = 'held'; r.stateUntil = Infinity; r.empowered = true; }
-    } else if (head === 'bind-rdash') {
-      const r = this.revenants.find((x) => x.owner === 'npc' && x.id === n(1));
-      if (r) this.startDash(r, mx(2), n(3));
-    } else if (head === 'bind-cult') {
-      this.cultists.push({
-        owner: 'npc', x: mx(1), y: n(2), until: this.now + CULT_FAITH_MS,
-        nextThrowAt: this.now + 600, nextBindAt: Infinity, seed: Math.random() * 99,
-      });
-      this.nfx.cultistRise(mx(1), n(2));
-    } else if (head === 'bind-ritual') {
-      if (this.alive(f)) this.beginRitual('npc', Math.max(1, n(1)), n(2));
-      for (const r of this.revenants.filter((x) => x.owner === 'npc').slice(0, n(2))) this.revenants.splice(this.revenants.indexOf(r), 1);
-    } else if (head === 'bind-fidol') {
-      this.placeIdol('npc', mx(1), n(2));
-    } else if (head === 'bind-fsoul') {
-      const so = this.souls.find((x) => x.ghost);
-      if (so) { so.onIdol = true; s.ghostSouls = Math.max(0, s.ghostSouls - 1); so.ghost = false; }
-    }
-  }
-
-  // ── Painting ───────────────────────────────────────────────────────────────
-
-  private paintGround(): void {
-    const g = this.groundGfx;
-    if (!g) return;
-    g.clear();
-
-    for (const owner of BOTH) {
-      const idol = this.side(owner).idol;
-      if (!idol) continue;
-      const angry = this.now - idol.lastHeldAt > IDOL_PATIENCE_MS;
-      faithRing(g, this.col(owner), idol.x, idol.y + 18, IDOL_R, 0.9, angry ? 1 : 1 - idol.favour, this.vizT);
-    }
-    for (const m of this.marks) {
-      const k = Phaser.Math.Clamp(1 - (m.landsAt - this.now) / GOD_BLAST_TELL_MS, 0, 1);
-      darkMark(g, this.col(m.owner), m.x, m.y, splashOf(this.fighter(m.owner), GOD_BLAST_R), 0.95, k, this.vizT);
-    }
-    // A revenant's wind-up: the line it is about to run, burning in.
-    for (const r of this.revenants) {
-      if (r.state !== 'charge') continue;
-      const f = this.fighter(r.owner);
-      if (!this.alive(f)) continue;
-      const k = Phaser.Math.Clamp(1 - (r.stateUntil - this.now) / REV_CHARGE_MS, 0, 1);
-      // The full width it will cut, run out past the target as far as the dash will carry.
-      const tx = r.lockX ?? f.x;
-      const ty = r.lockY ?? f.y;
-      const a = Math.atan2(ty - r.y, tx - r.x);
-      const ex = tx + Math.cos(a) * REV_OVERSHOOT;
-      const ey = ty + Math.sin(a) * REV_OVERSHOOT;
-      const locked = r.lockX !== undefined;
-      g.lineStyle(REV_HIT_R * 2 * (0.3 + k * 0.7), this.col(r.owner)(BND.wrathDeep), (locked ? 0.3 : 0.14) + k * 0.15);
-      g.lineBetween(r.x, r.y, ex, ey);
-      g.lineStyle(locked ? 2.4 : 1.4, this.col(r.owner)(BND.rune), 0.4 + k * 0.5);
-      g.lineBetween(r.x, r.y, ex, ey);
-    }
-  }
-
-  private paintAir(): void {
-    const g = this.airGfx;
-    if (!g) return;
-    g.clear();
-    const t = this.vizT;
-
-    // Chains first, so everything they hold sits on top of them.
-    for (const th of this.tethers) {
-      const caster = this.fighter(th.owner);
-      if (!this.alive(th.victim)) continue;
-      const ax = th.anchor ? th.anchor.x : caster.x;
-      const ay = th.anchor ? th.anchor.y : caster.y;
-      const pull = Phaser.Math.Clamp(this.dist(ax, ay, th.victim.x, th.victim.y) / th.len, 0, 1);
-      chainRun(g, this.col(th.owner), ax, ay, th.victim.x, th.victim.y + 6, 0.92, pull, t, th.main ? 5 : 9);
-      shackle(g, this.col(th.owner), th.victim.x, th.victim.y, this.bodyR(th.victim) * 0.9, 0.9, t);
-      if (th.anchor) {
-        g.fillStyle(this.col(th.owner)(BND.void), 0.8);
-        g.fillCircle(ax, ay, 7);
-        g.lineStyle(2, this.col(th.owner)(BND.chainLit), 0.9);
-        g.strokeCircle(ax, ay, 7);
-      }
-    }
-
-    // Siphon streams.
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      const f = this.fighter(owner);
-      if (!this.alive(f)) continue;
-      let src: { x: number; y: number } | undefined;
-      if (s.siphonSoul >= 0) src = this.souls.find((x) => x.id === s.siphonSoul);
-      else if (s.siphonRev >= 0) src = this.revenants.find((x) => x.id === s.siphonRev);
-      else if (s.ghostSiphon) src = this.souls.find((x) => x.ghost) ?? undefined;
-      if (src) siphonStream(g, this.col(owner), src.x, src.y, f.x, f.y, 0.9, t, Math.min(1, s.gain / this.gainMax(owner)), s.siphonColor);
-    }
-
-    // Souls. A wild one is only drawn for a local player whose eyes are open.
-    const seeWild = this.isBind('player') && this.eyesOpen('player');
-    const showKinds = (owner: Owner | null): boolean => (owner ? this.up(owner, 'r') : this.up('player', 'r'));
-    for (const so of this.souls) {
-      const owner = so.boundTo;
-      if (owner === null && !seeWild) {
-        // Unless it is being siphoned in plain sight.
-        if (this.side('player').siphonSoul !== so.id && this.side('npc').siphonSoul !== so.id) continue;
-      }
-      const tint = this.col(owner ?? 'player');
-      // Tempers are told apart by colour, so a focus leaves those alone.
-      const focused = !!owner && (this.focus(owner, 'maiden') || this.focus(owner, 'choke') || this.focus(owner, 'hatred'));
-      lostSoul(g, focused && showKinds(owner) ? (c) => c : tint, so.x, so.y, owner === null ? 0.85 : 0.95, {
-        kind: showKinds(owner) ? so.kind : 'plain', t, seed: so.seed, ang: so.heading,
-        essence: so.essence, bound: owner !== null && !so.onIdol,
-      });
-    }
-
-    // Idols.
-    for (const owner of BOTH) {
-      const idol = this.side(owner).idol;
-      if (!idol) continue;
-      const angry = this.now - idol.lastHeldAt > IDOL_PATIENCE_MS;
-      idolStatue(g, this.col(owner), idol.x, idol.y, 1, angry ? 0 : Math.ceil(idol.favour * 10), 10, t);
-      favourBeads(g, this.col(owner), idol.x, idol.y + 18, 46, idol.favour, 0.9, t, angry);
-    }
-
-    // Cultists, with how much faith they have left.
-    for (const c of [...this.cultists].sort((a, b) => a.y - b.y)) {
-      cultistFigure(g, this.col(c.owner), c.x, c.y, 1, { awakened: true, t, seed: c.seed });
-      const left = Phaser.Math.Clamp((c.until - this.now) / CULT_FAITH_MS, 0, 1);
-      g.fillStyle(this.col(c.owner)(BND.void), 0.8);
-      g.fillRect(c.x - 15, c.y - 36, 30, 4);
-      g.fillStyle(this.col(c.owner)(left < 0.3 ? BND.wrath : BND.goldLit), 0.95);
-      g.fillRect(c.x - 14, c.y - 35, 28 * left, 2);
-    }
-
-    // Revenants.
-    for (const r of this.revenants) {
-      const charge = r.state === 'charge' ? Phaser.Math.Clamp(1 - (r.stateUntil - this.now) / REV_CHARGE_MS, 0, 1)
-        : r.state === 'dash' ? 1 : 0;
-      revenant(g, this.col(r.owner), r.x, r.y, 0.97, {
-        t, seed: r.seed, ang: r.ang, charge, fury: r.fury, frozen: r.state === 'held' ? 1 : 0, scale: REV_SCALE,
-      });
-    }
-
-    // Daggers and their shrapnel.
-    for (const d of this.daggers) {
-      const stuck = d.stuckUntil ? Phaser.Math.Clamp(1 - (d.nextSprayAt - this.now) / STUCK_SPRAY_MS, 0, 1) : 0;
-      chainDagger(g, this.col(d.owner), d.x, d.y, d.ang, d.stuckUntil ? 0.92 : 1,
-        { t, seed: d.seed, stacks: d.stacks, stuck, scale: d.cult ? 0.8 : 1 });
-    }
-    for (const fr of this.frags) {
-      chainShard(g, this.col(fr.owner), fr.x, fr.y, fr.ang, 0.95, 1, fr.soul);
-    }
-
-    // The god's shards.
-    for (const sh of this.shards) {
-      if (this.now < sh.liveAt) continue;
-      oblivionShard(g, this.col(sh.owner), sh.x, sh.y, sh.ang, 1, { scale: 1, eye: 1, turned: sh.turned });
-    }
-
-    for (const owner of BOTH) {
-      const f = this.fighter(owner);
-      if (!this.alive(f) || !this.isBind(owner)) continue;
-      const s = this.side(owner);
-      if (s.ward) hexWard(g, this.col(owner), f.x, f.y, 34, 0.9, s.ward.charges, t);
-      // Walking soul-only: the small inner soul is all that can be hit, so it is drawn.
-      if (this.eyesOpen(owner)) soulCore(g, this.col(owner), f.x, f.y, 5, 0.95, t);
-    }
-
-    // Inspirit (Click+): while a soul-lit dagger is out, the foe's soul glows for it.
-    const lit = this.daggers.some((d) => d.owner === 'player' && d.stacks > 0 && !d.stuckUntil);
-    if (lit) for (const tg of this.targetsOf('player')) soulCore(g, this.pcol, tg.x, tg.y, 3.4, 0.85, t);
-  }
-
-  private paintGod(): void {
-    const g = this.godGfx;
-    if (!g) return;
-    g.clear();
-    const t = this.vizT;
-    for (const owner of BOTH) {
-      const s = this.side(owner);
-      const awake = this.godAwake(owner);
-      const turned = this.turned(owner);
-      if (!awake && !turned) continue;
-      const tint = this.col(owner);
-      // It arrives and leaves rather than snapping in and out.
-      const total = turned ? Math.max(1, s.wrathUntil - this.now) : s.godUntil - this.now;
-      const fade = Phaser.Math.Clamp(Math.min(total / 600, (this.now - (s.godUntil - s.godMs)) / 600), 0, 1);
-      const a = turned ? 1 : Math.max(0.15, fade);
-      cosmicVeil(g, tint, this.eyeX, EYE_Y - 6, 420, 150, 0.95 * a, t);
-      patronEye(g, tint, this.eyeX, EYE_Y, 46, 0.9 * a + 0.1, a,
-        { wrath: turned ? 1 : 0, drift: Math.sin(t * 0.7) + (turned ? Math.sin(t * 11) : 0), t });
-    }
-    for (const sp of this.sprays) {
-      const a = Phaser.Math.Clamp((sp.until - this.now) / 180, 0, 1);
-      const tint = this.col(sp.owner);
-      g.lineStyle(9, tint(BND.cosmic), a * 0.25);
-      g.lineBetween(sp.x0, sp.y0, sp.x1, sp.y1);
-      g.lineStyle(3.4, tint(sp.turned ? BND.wrath : BND.gold), a * 0.9);
-      g.lineBetween(sp.x0, sp.y0, sp.x1, sp.y1);
-      g.lineStyle(1.2, tint(BND.goldLit), a);
-      g.lineBetween(sp.x0, sp.y0, sp.x1, sp.y1);
-      g.fillStyle(tint(sp.turned ? BND.wrath : BND.goldLit), a * 0.6);
-      g.fillCircle(sp.x1, sp.y1, 9 * a + 2);
-    }
-
-    const pg = this.promptGfx;
-    if (pg) {
-      pg.clear();
-      if (this.prompt) {
-        tithePlaque(pg, this.pcol, this.prompt.x, this.prompt.y,
-          this.prompt.width + 92, this.prompt.height + 16, this.promptReady, t);
-        this.prompt.setColor(this.hex(this.promptReady ? BND.goldLit : BND.gold));
-      }
-    }
-  }
-
-  /** Bound: the curse, printed at the top of the screen for whoever is carrying it. */
-  private paintHud(): void {
-    const { scene } = this.api;
-    const mine = this.isBind('player') && this.sides.player.curse;
-    const theirs = this.isBind('npc') && this.sides.npc.curse;
-    if (!mine && !theirs) {
-      this.hudGfx?.clear();
-      this.hudText?.setVisible(false);
-      this.hudFoeText?.setVisible(false);
-      return;
-    }
-    if (!this.hudGfx) this.hudGfx = scene.add.graphics().setScrollFactor(0).setDepth(29);
-    const g = this.hudGfx;
-    g.clear();
-    const cx = scene.scale.width / 2;
-    const line = (owner: Owner): string => {
-      const s = this.side(owner);
-      const c = CURSES[s.curse!];
-      const pct = Math.round(CURSE_MAX * s.strength * 100);
-      if (this.lifted(owner)) return `${c.emoji} ${c.name.toUpperCase()} · LIFTED`;
-      return `${c.emoji} BOUND · ${c.name.toUpperCase()} · ${pct}% ${c.what}`;
-    };
-    if (mine) {
-      if (!this.hudText) {
-        this.hudText = scene.add.text(cx + 8, 20, '', {
-          fontFamily: FONT_DISPLAY, fontSize: '12px', color: this.hex(BND.goldLit),
-          stroke: '#080415', strokeThickness: 3,
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(30);
-      }
-      this.hudText.setVisible(true).setText(line('player'));
-      const s = this.sides.player;
-      boundPlaque(g, this.pcol, cx, 22, this.hudText.width + 64, 30, s.strength, this.lifted('player') ? 1 : 0, this.vizT);
-      this.hudText.setColor(this.hex(this.lifted('player') ? BND.goldLit : BND.chainLit));
-    } else {
-      this.hudText?.setVisible(false);
-    }
-    if (theirs) {
-      if (!this.hudFoeText) {
-        this.hudFoeText = scene.add.text(cx, 0, '', {
-          fontFamily: FONT_DISPLAY, fontSize: '10px', color: this.hex(BND.chainLit),
-          stroke: '#080415', strokeThickness: 3,
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(30);
-      }
-      const y = mine ? 50 : 20;
-      this.hudFoeText.setVisible(true).setY(y).setText(`FOE · ${line('npc')}`);
-      boundPlaque(g, this.ncol, cx, y + 2, this.hudFoeText.width + 50, 22, this.sides.npc.strength, this.lifted('npc') ? 1 : 0, this.vizT);
-    } else {
-      this.hudFoeText?.setVisible(false);
-    }
-  }
-
-  private updateAvatars(delta: number): void {
-    for (const owner of BOTH) {
-      const av = this.avatar(owner);
-      if (!av) continue;
-      const f = this.fighter(owner);
-      if (!this.alive(f)) { av.update(delta, f?.x ?? 0, f?.y ?? 0, 0); continue; }
-      const s = this.side(owner);
-      av.setFacing(Math.atan2(s.aimY - f.y, s.aimX - f.x));
-      // The halo strains with the curse, and runs red while the god is turned on you.
-      av.setStrain(this.turned(owner) ? 1 : (this.lifted(owner) ? 0 : s.strength * 0.6));
-      av.setChannelling(this.godAwake(owner) || this.siphoning(owner));
-      av.setMastered(owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive);
-      av.update(delta, f.x, f.y, f.alpha);
-    }
-  }
-
-  private pushStatuses(playerIs: boolean): void {
-    const s = this.sides.player;
-    const set = this.api.setStatusIndicator.bind(this.api);
-
-    set('bind-curse', playerIs && s.curse ? {
-      name: `Bound: ${CURSES[s.curse].name}`, emoji: CURSES[s.curse].emoji, color: BND.rune, priority: 4,
-      description: `Born under a curse: ${Math.round(CURSE_MAX * s.strength * 100)}% ${CURSES[s.curse].what}. Every second spent siphoning a soul wears it down for good, and the god can lift it for a while.`,
-      count: Math.round(s.strength * 100), suffix: '%',
-    } : null);
-    set('bind-lifted', playerIs && this.lifted('player') ? {
-      name: 'Unbound', emoji: '🔓', color: BND.goldLit, priority: 3,
-      description: 'The god has taken the curse off you for now.',
-      until: s.liftedUntil,
-    } : null);
-    const souls = this.boundSouls('player').length;
-    set('bind-souls', playerIs && souls > 0 ? {
-      name: 'Bound Souls', emoji: '👻', color: BND.soul, priority: 130,
-      description: 'Souls on your chain. Siphon (F) drinks them; the Ritual (Q) is paid in them — 3 lifts your curse, 5 brings the god for its full twelve seconds.',
-      count: souls, suffix: `/${SOUL_BOUND_MAX}`,
-    } : null);
-    set('bind-siphon', playerIs && (this.siphoning('player') || s.gain > 0) ? {
-      name: 'Siphon', emoji: '🩸', color: BND.goldLit, priority: 131,
-      description: `+${Math.round(s.gain * 100)}% damage${s.speedGain > 0 ? ` and +${Math.round(s.speedGain * 100)}% speed` : ''} from drinking a soul.${this.siphoning('player') ? ' Press F to stop.' : ''}`,
-      count: Math.round(s.gain * 100), suffix: '%',
-      until: this.siphoning('player') ? undefined : s.gainUntil,
-    } : null);
-    set('bind-eyes', playerIs && this.eyesOpen('player') ? {
-      name: 'Blackened Eyes', emoji: '👁️', color: BND.soul, priority: 132,
-      description: 'You can see the lost souls. Your body is only its small inner soul — much harder to hit — and nothing solid stops you.',
-      until: s.eyesUntil,
-    } : null);
-    set('bind-ward', playerIs && s.ward ? {
-      name: "Prophet's Protection", emoji: '✦', color: BND.goldLit, priority: 133,
-      description: 'Hexes that eat the next hits whole, however large.',
-      count: s.ward.charges,
-    } : null);
-    set('bind-god', playerIs && this.godAwake('player') ? {
-      name: 'The God Answers', emoji: '🌌', color: BND.iris, priority: 134,
-      description: 'Shard volleys, claw swipes, lasers and beams of dark light, all on the enemy.',
-      until: s.godUntil,
-    } : null);
-    set('bind-wrath', playerIs && this.turned('player') ? {
-      name: 'Wrathful God', emoji: '⛓️', color: BND.wrath, priority: 1,
-      description: 'The revenants you burned have angered it. Everything it does lands on you until it calms.',
-      until: s.wrathUntil,
-    } : null);
-    const revs = this.revsOf('player').length;
-    set('bind-revenants', playerIs && revs > 0 ? {
-      name: 'Revenants', emoji: '😡', color: BND.rune, priority: 5,
-      description: 'Souls you drained dry. They keep their distance, wind up, and dash at you — keep walking. Anyone in the way takes far worse.',
-      count: revs, suffix: `/${this.revMax('player')}`,
-    } : null);
-    const cult = this.cultOf('player').length;
-    set('bind-cult', playerIs && cult > 0 ? {
-      name: 'Cultists', emoji: '🕯️', color: BND.goldLit, priority: 135,
-      description: 'Revenants brought to faith. They throw daggers and chain the enemy until their faith runs out — bind a soul to one (E) to give it more.',
-      count: cult,
-    } : null);
-    const idol = s.idol;
-    set('bind-idol', playerIs && idol ? {
-      name: 'False Idol', emoji: '🗿', color: BND.gold, priority: 136,
-      description: this.inIdol('player')
-        ? `+${Math.round(IDOL_DMG * idol.favour * 100)}% damage, +${Math.round(IDOL_SPEED * idol.favour * 100)}% speed, ${Math.round(IDOL_ARMOUR * idol.favour * 100)}% less damage taken while you stand in its ring.`
-        : 'Leave it alone too long and it starts burning you. Bind a soul to it (E) to stand there for you.',
-      count: Math.round(idol.favour * 100), suffix: '%',
-    } : null);
-    const held = this.tethers.find((th) => th.victim === this.api.player && th.owner === 'npc');
-    set('bind-chained', held ? {
-      name: 'Chained', emoji: '⛓️', color: BND.chainLit, priority: 6,
-      description: 'You cannot get far from the end of the chain, and your cooldowns are ' + Math.round((this.tetherCd('npc') - 1) * 100) + '% longer.',
-      until: held.until,
-    } : null);
-    const npcS = this.sides.npc;
-    const bonded = this.isBind('npc') && this.masteryOn('npc') && npcS.curse
-      ? (1 - npcS.strength) + (this.lifted('npc') ? npcS.strength : 0) : 0;
-    set('bind-bond', bonded > 0.01 && npcS.curse ? {
-      name: `Permanent Bond: ${CURSES[npcS.curse].name}`, emoji: CURSES[npcS.curse].emoji, color: BND.rune, priority: 7,
-      description: `The curse your enemy shed has landed on you: ${Math.round(CURSE_MAX * bonded * 100)}% ${CURSES[npcS.curse].what}.`,
-      count: Math.round(bonded * 100), suffix: '%',
-    } : null);
-  }
-
-  // ── Public accessors (read by ArenaScene / the AI) ─────────────────────────
-
-  getBarRatio(abilityId: string, time: number): number {
-    void time;
-    if (abilityId === IDOL_ID) {
-      const s = this.sides.player;
-      return Phaser.Math.Clamp(1 - (s.idolReadyAt - this.now) / IDOL_COOLDOWN, 0, 1);
-    }
-    return this.api.player.getCooldownRatio(abilityId);
-  }
-
-  /** Memory's Rebirth: the struck side loses part of what it has built up. Returns a label, or null. */
-  rebirthDrain(owner: Owner): string | null {
-    const bound = this.souls.filter((so) => so.boundTo === owner);
-    const take = Math.ceil(bound.length * 0.4);
-    if (take <= 0) return null;
-    // The newest followers forget whose they were and wander off.
-    for (const so of bound.slice(-take)) { so.boundTo = null; so.onIdol = false; }
-    return `−${take} SOUL${take === 1 ? '' : 'S'}`;
-  }
-
-  getPlayerSpeedMult(): number {
-    return this.speedOf.get(this.api.player) ?? 1;
-  }
-
-  getNpcSpeedMult(): number {
-    return this.speedOf.get(this.api.npc) ?? 1;
-  }
-
-  npcEyesOpen(): boolean { return this.eyesOpen('npc'); }
-  npcSiphoning(): boolean { return this.siphoning('npc'); }
-  npcSoulCount(): number { return this.boundSouls('npc').length; }
-  /** Souls (or, with Wrathful God, revenants too) the ritual would be paid with. */
-  npcOffering(): number { return this.offeringSize('npc'); }
-  npcRevenants(): number { return this.revsOf('npc').length; }
-
-  /**
-   * Bot: a wild soul worth walking to while its eyes are open — the nearest one, while the chain
-   * has room. Null otherwise, which hands movement back to the normal state machine.
-   */
-  npcSoulSeek(): { x: number; y: number } | null {
-    if (!this.isBind('npc') || !this.eyesOpen('npc')) return null;
-    if (this.boundSouls('npc').length >= SOUL_BOUND_MAX) return null;
-    const f = this.api.npc;
-    if (!this.alive(f)) return null;
-    let best: Soul | null = null;
-    let bestD = Infinity;
-    for (const so of this.souls) {
-      if (so.boundTo !== null || so.ghost) continue;
-      const d = this.dist(f.x, f.y, so.x, so.y);
-      if (d < bestD) { bestD = d; best = so; }
-    }
-    if (!best || bestD < BIND_SOUL_RANGE * 0.6) return null;
-    return { x: best.x, y: best.y };
-  }
-
-  /**
-   * Bot: where to aim E, in priority order — a wild soul in reach (eyes open), a revenant that
-   * would run *through* the foe on its way back (E+), a cultist to feed, else the foe itself.
-   */
-  npcBindAim(): { x: number; y: number } | null {
-    if (!this.isBind('npc')) return null;
-    const f = this.api.npc;
-    if (!this.alive(f)) return null;
-    for (const so of this.souls) {
-      if (so.boundTo !== null || !this.visibleTo(so, 'npc')) continue;
-      if (this.boundSouls('npc').length >= SOUL_BOUND_MAX) break;
-      if (this.dist(f.x, f.y, so.x, so.y) <= BIND_SOUL_RANGE) return { x: so.x, y: so.y };
-    }
-    const foe = this.nearestTarget('npc', f.x, f.y);
-    if (this.up('npc', 'e') && foe) {
-      for (const r of this.revsOf('npc')) {
-        if (r.state === 'held' || r.state === 'dash') continue;
-        if (this.dist(f.x, f.y, r.x, r.y) > BIND_REV_RANGE) continue;
-        // The foe sits on the line from the revenant back to us.
-        if (this.segDist(foe.x, foe.y, r.x, r.y, f.x, f.y) < 50) return { x: r.x, y: r.y };
-      }
-    }
-    if (this.boundSouls('npc').length > 0) {
-      for (const c of this.cultOf('npc')) {
-        if (c.until - this.now < 5000 && this.dist(f.x, f.y, c.x, c.y) <= BIND_FEED_RANGE) return { x: c.x, y: c.y };
-      }
-    }
-    if (foe && this.dist(f.x, f.y, foe.x, foe.y) <= BIND_FOE_RANGE + this.bodyR(foe)) return { x: foe.x, y: foe.y };
-    return null;
-  }
-
-  /**
-   * Bot: what to drink. A revenant first when Trial by Faith can turn it; a wild soul while the
-   * eyes are open; a bound soul only when there are plenty to spare for the ritual.
-   */
-  npcSiphonAim(): { x: number; y: number } | null {
-    if (!this.isBind('npc') || this.siphoning('npc')) return null;
-    const f = this.api.npc;
-    if (!this.alive(f)) return null;
-    if (this.up('npc', 'f') && this.cultOf('npc').length < CULT_MAX) {
-      const r = this.revsOf('npc').find((x) => this.dist(f.x, f.y, x.x, x.y) <= SIPHON_RANGE);
-      if (r) return { x: r.x, y: r.y };
-    }
-    for (const so of this.souls) {
-      if (so.boundTo !== null || !this.visibleTo(so, 'npc')) continue;
-      if (this.dist(f.x, f.y, so.x, so.y) <= SIPHON_RANGE) return { x: so.x, y: so.y };
-    }
-    const mine = this.boundSouls('npc');
-    if (mine.length >= 5) return { x: mine[0].x, y: mine[0].y };
-    return null;
+    const idol = this.mastered('npc') && this.untied('npc').length ? s.idols.find((i) => this.dist(i, me) < 240) : undefined, pull = flog && !flog.idol;
+    if (pull) {
+      // Drag them at whatever is nearest: one of its claws, else a wall. Taut, that means running past them.
+      const claw = s.claws.find((c) => !c.trap && this.dist(c, t) < 220), wx = t.x < bd.centerX ? bd.left : bd.right, wy = t.y < bd.centerY ? bd.top : bd.bottom, side = Math.abs(wx - t.x) < Math.abs(wy - t.y);
+      const gx = claw?.x ?? (side ? wx : t.x), gy = claw?.y ?? (side ? t.y : wy), a = Math.atan2(gy - t.y, gx - t.x) + (flog.taut ? 0.5 : 0);
+      const p = this.clamp(me.x + Math.cos(a) * 160, me.y + Math.sin(a) * 160, 40);
+      b.moveToward(p.x, p.y, 6);
+    } else if (idol && b.hpRatio > 0.25) b.moveToward(idol.x, idol.y, 40);
+    else if (ready(BIND_ID.flog) && b.hpRatio > 0.3 && b.dist > 140) b.moveToward(t.x, t.y, 130);
+    return b.dist < 620 ? cast(BIND_ID.daggers, b.aimX, b.aimY) : null;
   }
 }

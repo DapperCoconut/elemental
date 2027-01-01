@@ -1,202 +1,158 @@
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
-import { Projectile } from '../../combat/Projectile';
-import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
+import type { Projectile } from '../../combat/Projectile';
+import { DEFAULT_SIGILS, equippedSigils, FISH_KINDS, FishKind, SHOAL_ROOM, SIGILS, sigil } from '../../data/VoidSigils';
+import { FONT_DISPLAY } from '../../ui/Theme';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, KitObjective, Owner } from './KitModule';
+import { ShoalHost, VoidShoal } from './VoidShoal';
 import {
-  HORN_KINDS, HornKind, KinKind, VoidAvatar, VoidColorFn, drawBeam, drawCollapse, drawCrystal, drawCrystalBar,
-  drawDomain, drawEmberPellet, drawHollowSlice, drawHornRadial, drawHornSummon, drawInkBullet, drawKin, drawProjBar,
-  drawSaw, drawSoul, drawSoulThread, drawTracer, drawVoidPuff, drawVoidRing,
+  VoidAvatar, VoidColorFn, drawCloak, drawCrystal, drawCrystalBar, drawDomain, drawHold, drawHpPip, drawProjBar, drawRemnant, drawSea,
+  drawSickle, drawSigilRing, drawStream, drawTrail, drawVacuum, drawVoidPuff, sigilSlotX,
 } from './VoidVisuals';
 
 const BOTH: Owner[] = ['player', 'npc'];
 
 export const VOID_ELEMENT_ID = 'void';
-export const VOID_ID = {
-  shard: 'void-shard',
-  horn: 'void-horn',
-  saw: 'void-saw',
-  repulse: 'void-repulse',
-  kin: 'void-kin',
-};
+export const VOID_ID = { slash: 'void-slash', awaken: 'void-awaken', cloak: 'void-cloak', age: 'void-age', sea: 'void-sea' };
 
-// ── Passive: Dark Domain ──────────────────────────────────────────────────────
-/** How far below the arena's top (or above its bottom, for the second Void of a mirror match) the crystal hovers. */
+// ── Passive: the crystal and its goop ─────────────────────────────────────────
+/** How far the crystal stands from its owner's side wall. */
 const CRYSTAL_INSET = 92;
 const CRYSTAL_R = 24;
 const DOMAIN_R = 221;
-/** Enemies in the shadow move at this fraction of their speed… */
+/** Enemies in the goop move at this fraction of their speed… */
 const DOMAIN_SLOW = 0.25;
-/** …and enemy shots at this one (2.5× slower than the enemies' slow). */
+/** …and enemy shots at this one. */
 const DOMAIN_PROJ_SLOW = 0.1;
 /** Invasion: the crystal rides along this far above the Void user. */
 const INVASION_CRYSTAL_LIFT = 58;
 
-// ── Click: Hollow Shards ──────────────────────────────────────────────────────
-const SHARD_SPEED = 720;
-const SHARD_LIFE_MS = 650;
-const SHARD_HOLLOW = 7;
-/** What a shard does to anything that isn't a fighter (crystals, creatures, voiding). */
-const SHARD_DMG = 7;
-const FIELD_HOLLOW_MULT = 1.5;
-/** Hollow drains into real damage at this fraction of the stack per second, never slower than the floor. */
-const DRAIN_FRAC = 0.4;
-const DRAIN_MIN = 3;
-const SOUL_OUT_DRAIN = 0.5;
-const COLLAPSE_MULT = 1.4;
-const COLLAPSE_CD = 4000;
-const COLLAPSE_FX_MS = 520;
-const SHARD_HEAL = 3;
-const HOLLOW_RELAY_MS = 100;
+// ── Passive: remnant ──────────────────────────────────────────────────────────
+const REM_MAX = 100;
+const REM_START = 35;
+/** A killed shot pays by how hard it hit: `PAY_BASE` + `PAY_RATE` of its damage, between the two limits. */
+const PAY_BASE = 1.5;
+const PAY_RATE = 0.35;
+const PAY_LIMITS: [number, number] = [2, 9];
+/** Abyss Slash scrapes this much off whoever it hits, so an enemy with no shots still feeds you. */
+const SLASH_PAY = 1.5;
+/** Shots eaten by Age of Destruction pay half: it should not pay for itself. */
+const AGE_PAY = 0.5;
 
-// ── E: Void Horn ──────────────────────────────────────────────────────────────
-const HORN_LIFE_MS = 18000;
-const HORN_MAX = 2;
-const HORN_TAP_MS = 250;
-const HORN_STATS: Record<HornKind, { range: number; void: number }> = {
-  squid: { range: 230, void: 4 },
-  cluster: { range: 140, void: 3 },
-  wanderer: { range: 540, void: 18 },
-  legion: { range: 250, void: 1.5 },
-};
-const SQUID_EVERY = 550;
-const INK_SPEED = 520;
-const CLUSTER_EVERY = 1300;
-const CLUSTER_PELLETS = 6;
-const CLUSTER_CONE = 0.45;
-const PELLET_SPEED = 380;
-const PELLET_LIFE = 450;
-const WANDERER_CHARGE_S = 1.6;
-const WANDERER_REST_MS = 600;
-const LEGION_SPINUP_S = 1.5;
-const LEGION_EVERY = 80;
-const TRACER_SPEED = 760;
-const SHOT_HIT_R = 10;
-/** Invasion husks fire no Projectiles, so the creatures shoot husks instead, at this share of their voiding. */
-const HUSK_VOID_SHARE = 0.5;
+// ── Click: Abyss Slash ────────────────────────────────────────────────────────
+const SLASH_REACH = 105;
+const SLASH_ARC = 1.0;
+const SLASH_DMG = 6;
+const SLASH_CD = 380;
+const SLASH_FX_MS = 260;
+/** Inner Decay (Click+): 0–1, filled standing in someone and gone fast. */
+const DECAY_R = 34;
+const DECAY_UP = 0.25;
+const DECAY_DOWN = 0.5;
+const DECAY_DMG = 0.8;
+const DECAY_HASTE = 0.4;
 
-// ── R: Shadow Saw ─────────────────────────────────────────────────────────────
-const SAW_MS = 6000;
-const SAW_R = 14;
-const SAW_LEAD = 34;
-const SAW_TICK_MS = 120;
-const SAW_DMG = 2;
-const SAW_HOLLOW = 1;
-const SAW_SPEED = 1.15;
-const SAW_HASTE_R = 80;
-const SAW_HASTE_MS = 1200;
-const KIN_HASTE = 1.25;
+// ── R: Void Cloak ─────────────────────────────────────────────────────────────
+const CLOAK_MS = 4000;
+const CLOAK_SPEED = 1.4;
+const TRAIL_EVERY = 20;
+const TRAIL_MS = 2500;
+const TRAIL_R = 26;
+const TRAIL_SLOW = 0.65;
+const TRAIL_PROJ_SLOW = 0.4;
+const TRAIL_DMG = 3;
+const TRAIL_TICK = 500;
+const TRAIL_STRIP = 4;
+/** Vacuum Fill (R+). */
+const VACUUM_R = 320;
+const VACUUM_MS = 2500;
+const VACUUM_LEASH = 30;
 
-// ── F: Repulse ────────────────────────────────────────────────────────────────
-const REPULSE_R = 360;
-const REPULSE_PUSH = 260;
-const REPULSE_PUSH_MS = 420;
-const REPULSE_DMG = 6;
-const REPULSE_PROJ_R = 320;
+// ── F: Age of Destruction ─────────────────────────────────────────────────────
+const AGE_COST = 14;
+const AGE_MIN = 6;
+const AGE_TICK = 110;
+const AGE_DMG = 4;
+const AGE_REACH = 330;
+const AGE_HALF = 0.12;
+const AGE_STRIP = 3;
+const AGE_BOT_TURN = 2.6;
+/** The mouth's grip (F+). */
+const GRAB_R = 210;
+const GRAB_AT = 54;
+const GRAB_HP = 45;
+const GRAB_AGAIN = 1600;
+const HOLD_PULL = 640;
 
-// ── Q: Voided Kin ─────────────────────────────────────────────────────────────
-const KIN_WARD_MS = 6000;
-const KIN_BLAST_SPEED = 900;
-const KIN_BLAST_DMG = 10;
-const KIN_MAX_MS = 22000;
-const KIN_INVASION_BLAST_R = 420;
-const SOUL_INSET = 60;
-const KIN_SCHEDULE: Array<{ at: number; kind: KinKind }> = [
-  { at: 600, kind: 'walker' }, { at: 1400, kind: 'flyer' }, { at: 2200, kind: 'walker' }, { at: 3000, kind: 'flyer' },
-  { at: 3600, kind: 'titan' }, { at: 4200, kind: 'walker' }, { at: 5000, kind: 'flyer' }, { at: 5800, kind: 'walker' },
-  { at: 6600, kind: 'flyer' }, { at: 7400, kind: 'walker' },
-];
-const KIN_STATS: Record<KinKind, { hp: number; speed: number; dmg: number; r: number }> = {
-  walker: { hp: 40, speed: 60, dmg: 4, r: 11 },
-  flyer: { hp: 18, speed: 130, dmg: 2, r: 9 },
-  titan: { hp: 160, speed: 36, dmg: 9, r: 20 },
-};
-const KIN_HIT_EVERY = 800;
-/** An enemy standing on a creature brawls with it. */
-const KIN_BRAWL_DPS = 14;
+// ── Q: Primordial Sea ─────────────────────────────────────────────────────────
+const SEA_MS = 18000;
+const SEA_SLOW = 0.2;
+const WAVE_MS = 1000;
+const WAVE_DMG = 8;
+const WAVE_INVASION_R = 420;
+/** With no fish left in it the sea drains, but never before this. */
+const SEA_LEAST = 6000;
+
+const POISON_DMG = 3;
 
 // ── Focuses ───────────────────────────────────────────────────────────────────
-/** Undertow: Repulse drags in, from further out, and leaves its catch hollowed. */
-const UNDERTOW_R = 460;
-const UNDERTOW_STOP = 70;
-const UNDERTOW_HOLLOW = 15;
-const UNDERTOW_SAW_MS = 4000;
-/** Long Leash: the saw runs out to the cursor. */
-const LEASH_REACH = 170;
-const LEASH_SAW_MS = 8000;
-const LEASH_SHARD_HOLLOW = 4;
-/** Procession: a longer march, with a second Titan. */
-const PROCESSION_EXTRA: Array<{ at: number; kind: KinKind }> = [
-  { at: 7800, kind: 'titan' }, { at: 8200, kind: 'flyer' }, { at: 8800, kind: 'walker' }, { at: 9400, kind: 'flyer' },
-];
-const PROCESSION_SPEED = 1.25;
-const PROCESSION_COLLAPSE = 1.15;
+const UNDERTOW_SEA = 24000;
+const UNDERTOW_SWIM = 1.35;
+const UNDERTOW_TOWER = 0.75;
+const LEASH_REACH = 165;
+const LEASH_AGE = 460;
+const LEASH_COST = 1.3;
+const PROCESSION_ROOM = 14;
+const PROCESSION_COST = 0.75;
+const PROCESSION_AGE = 2;
+const PROCESSION_SLASH = 4;
 
-interface Shot { p: Projectile; owner: Owner; dieAt: number; healed: Set<number> }
-interface Summon {
-  owner: Owner; kind: HornKind; x: number; y: number; born: number; until: number; aim: number;
-  nextAt: number; charge: number; fire: number;
-}
-interface HornShot {
-  owner: Owner; kind: 'ink' | 'ember' | 'tracer'; x: number; y: number; vx: number; vy: number; until: number; amt: number;
-  target: Projectile | null; husk: Fighter | null;
-}
-interface Kin {
-  id: number; owner: Owner; kind: KinKind; x: number; y: number; hp: number; maxHp: number; walk: number;
-  flash: number; hasteUntil: number; nextHit: number; born: number; ang: number; wob: number;
-  /** Splice's Graft took it: it hunts its new owner's foes on its own and fades at this time. */
-  graftUntil?: number;
-}
-interface KinCast {
-  at: number; wardUntil: number; endAt: number; spawnIdx: number; blastR: number; hit: Set<Fighter>;
-  soulOut: boolean; soulX: number; soulY: number; soulAt: number; soulHurt: number;
-}
-interface Saw { until: number; x: number; y: number; spin: number; nextTick: number }
+interface Trail { owner: Owner; x: number; y: number; r: number; born: number; until: number }
+interface Age { nextTick: number; startedAt: number }
+interface Sea { at: number; until: number; dark: boolean; dir: number; washed: Set<Fighter> }
+interface Hold { f: Fighter; owner: Owner; kind: 'cloak' | 'mouth'; until: number; hp: number; sentAt: number }
 interface Push { f: Fighter; dx: number; dy: number; born: number; ms: number; done: number }
-interface Fx { kind: 'ring' | 'blast' | 'collapse' | 'beam' | 'puff'; owner: Owner; x: number; y: number; x1?: number; y1?: number; born: number; ms: number; r?: number; big?: boolean }
+interface Fx { kind: 'slash' | 'vacuum' | 'puff'; owner: Owner; x: number; y: number; ang: number; r: number; born: number; ms: number; dir: number; rot: number }
 
 interface Side {
-  cx: number; cy: number; crystalFlash: number; collapseReadyAt: number; saw: Saw | null; kin: KinCast | null;
-  hornPick: HornKind; pendingHorn: HornKind | null; lastHollowSent: number; lastHollowVal: number; kinSeq: number;
-  domainPulse: number;
+  cx: number; cy: number; crystalFlash: number; pulse: number;
+  remnant: number; bump: number; sigils: FishKind[] | null; pick: number;
+  decay: number; swing: number; cloakUntil: number; trailX: number; trailY: number;
+  age: Age | null; aim: number; sea: Sea | null; regrab: Map<Fighter, number>;
 }
 const makeSide = (): Side => ({
-  cx: 0, cy: 0, crystalFlash: 0, collapseReadyAt: 0, saw: null, kin: null, hornPick: 'squid', pendingHorn: null,
-  lastHollowSent: 0, lastHollowVal: -1, kinSeq: 0, domainPulse: 0,
+  cx: 0, cy: 0, crystalFlash: 0, pulse: 0, remnant: 0, bump: 0, sigils: null, pick: 0, decay: 0, swing: 1, cloakUntil: 0, trailX: 0, trailY: 0,
+  age: null, aim: 0, sea: null, regrab: new Map(),
 });
 
 /**
- * Void — a being of dark energy.
+ * Void: a tower defence. Its crystal stands on its own side of the arena in a pool of goop, and it calls dark fish to
+ * guard it (`VoidShoal`, `data/VoidSigils.ts`).
  *
- * - **Dark Domain** — a shadow crystal hovers at the top-middle of the arena (the second Void of a
- *   mirror match gets the bottom). The Void body is `Fighter.voidWarded`: nothing hurts it, and
- *   enemy shots pass straight through. Enemy shots and AoE that reach the crystal hurt the Void
- *   user instead (`DamageOpts.voidCrystal`). Its shadow slows enemies to 25% and enemy shots to 10%.
- *   Invasion: husks fire no Projectiles and their AI knows no crystal, so there the ward is off
- *   and the crystal (and its shadow) rides along above the player.
- * - **Hollow Shards** — `Fighter.voidHollow`: promised damage, drained at 40%/s (not inside the
- *   shadow; half as fast while the victim's soul is out), Collapse (right click) lands it ×1.4,
- *   and kills outright when hollow ≥ health. Shards heal the owner's Voided Kin they pass through.
- * - **Void Horn** — four projectile hunters (kit-owned shots that strip `Projectile.damage`).
- * - **Shadow Saw** — trailing saw: damage + hollow ticks, speed, hastes the owner's Kin.
- * - **Repulse** — shove enemies away from the crystal, turn enemy shots near it outward.
- * - **Voided Kin** — crystal warded 6s, a blast that knocks the enemy's soul to the far end of
- *   the arena, and a scheduled march of creatures to it.
+ * - **The crystal** — the Void body is `Fighter.voidWarded`: nothing hurts it, and enemy shots pass straight through.
+ *   Shots and AoE that reach the crystal hurt the Void user instead (`DamageOpts.voidCrystal`). The goop slows enemies to
+ *   25% and their shots to 10%. Invasion: husks fire no Projectiles and know no crystal, so there the ward is off and
+ *   the crystal, its goop and the whole shoal move along with the player.
+ * - **Remnant** — paid by every enemy shot killed (`strip`), spent on fish and on Age of Destruction.
+ * - **Abyss Slash / Inner Decay (Click+)** — a melee sickle; decay fills while standing inside an enemy.
+ * - **Awaken** — the picked sigil's fish, where you stand, in the goop.
+ * - **Void Cloak / Vacuum Fill (R+)** — speed and a trail; recast, it pulls everyone in and holds them.
+ * - **Age of Destruction / the grip (F+)** — a held stream; upgraded, it holds whoever it catches in front of the mouth
+ *   until they have damaged the tentacles enough. A warded body reports what would have hit it (`Fighter.voidWardHit`).
+ * - **Primordial Sea / Return to Void (Q+)** — a wave that carries the enemy to the far wall, then the shoal's attack.
  *
- * Online (attacker-authoritative): the attacker's sim decides hits on a crystal and on creatures;
- * the Void owner's sim decides hollow, drain, Collapse and creature attacks on a soul. Relays,
- * all `vd-`: `s:kind:x:y` (a horn creature, from its owner), `cl:x:y:e` (Collapse visuals), `h:n`
- * (the hollow on the receiver), `ck:id` (a creature killed by the receiver's victim… i.e. the
- * sender killed one of the receiver's creatures), `ch:id:n` (the sender healed one of its own
- * creatures). Summons and the Kin march run on both sims from the casts.
+ * Online (attacker-authoritative): the attacker's sim decides hits on the crystal, on fish and on the tentacles; the
+ * Void owner's sim decides everything it deals. Everyone sees the arena turned round, so every x here is mirrored on
+ * arrival. Relays, all `vd-`: `s:kind:id:x:y` (a fish called), `fb:id` (my fish bit), `fh:id:hp` / `fk:id` (I hurt or
+ * killed yours), `v` (Vacuum Fill), `ae` (the stream stopped), `t:hp` (I have the tentacles down to this).
  */
 export class VoidKit implements KitModule {
   readonly id = VOID_ELEMENT_ID;
-  private api: KitArenaApi;
+  private api: KitArenaApi & { stripTop: () => number };
   private readonly pcol: VoidColorFn;
   private readonly ncol: VoidColorFn;
   private playerAvatar: BaseAvatar | null = null;
@@ -208,31 +164,63 @@ export class VoidKit implements KitModule {
   private barGfx: Phaser.GameObjects.Graphics | null = null;
   private hudGfx: Phaser.GameObjects.Graphics | null = null;
   private radialGfx: Phaser.GameObjects.Graphics | null = null;
+  private hudText: Phaser.GameObjects.Text[] = [];
 
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
-  private shots: Shot[] = [];
-  private summons: Summon[] = [];
-  private hornShots: HornShot[] = [];
-  private kin: Kin[] = [];
+  private readonly shoal: VoidShoal;
+  /** Getters, not fields: Blast Infuse walks fields and already finds these in the shoal. */
+  get fish(): VoidShoal['fish'] { return this.shoal.fish; }
+  get barbs(): VoidShoal['barbs'] { return this.shoal.barbs; }
+  private trails: Trail[] = [];
+  private holds: Hold[] = [];
   private pushes: Push[] = [];
   private fx: Fx[] = [];
-  /** Who hollowed whom (a fighter is only ever hollowed by one side at a time). */
-  private hollowBy = new Map<Fighter, Owner>();
-  private drainAcc = new Map<Fighter, number>();
-  /** Projectile damage before any voiding, for the purple bars. */
+  /** What slows a foe, beyond where it is standing. */
+  private slows: Array<{ f: Fighter; mult: number; until: number }> = [];
+  private slowedFoes = new Set<Fighter>();
+  private poisons = new Map<Fighter, { owner: Owner; until: number; nextAt: number }>();
+  private trailTick = new Map<Fighter, number>();
+  /** Projectile damage before any stripping, for the purple bars and the pay. */
   private origDmg = new WeakMap<Projectile, number>();
   private voided = new Set<Projectile>();
-  /** Projectiles currently slowed by a shadow: their velocity before the slow. */
-  private slowed = new Map<Projectile, { vx: number; vy: number }>();
+  /** Shots going slower than they were fired: their own speed, and the share of it they have now. */
+  private slowed = new Map<Projectile, { v: number; m: number }>();
+  private heldShots = new Map<Projectile, number>();
+  private shotPoison = new Map<Projectile, { owner: Owner; dps: number; until: number }>();
   private radialOpenAt = -1;
   private radialHover = -1;
   private prevRight = false;
   private t = 0;
 
-  constructor(api: KitArenaApi) {
+  constructor(api: KitArenaApi & { stripTop: () => number }) {
     this.api = api;
     this.pcol = (base) => api.color('player', base);
     this.ncol = (base) => api.color('npc', base);
+    this.shoal = new VoidShoal(this.host());
+  }
+
+  private host(): ShoalHost {
+    const kit = this;
+    return {
+      get api() { return kit.api; },
+      get now() { return kit.now; },
+      col: (o) => kit.col(o), fighter: (o) => kit.fighter(o), simulates: (o) => kit.simulates(o), canHurt: (o) => kit.canHurt(o),
+      hostileShots: (o) => kit.hostileShots(o), targetsOf: (o) => kit.targetsOf(o), nearestTarget: (o, x, y, max) => kit.nearestTarget(o, x, y, max),
+      bodyR: (f) => kit.bodyR(f), projR: (p) => kit.projR(p),
+      strip: (p, amt, o, pay) => kit.strip(p, amt, o, pay),
+      holdShot: (p, ms) => { kit.heldShots.set(p, Math.max(kit.heldShots.get(p) ?? 0, kit.now + ms)); },
+      poisonShot: (p, owner, dps, ms) => { kit.shotPoison.set(p, { owner, dps, until: kit.now + ms }); },
+      hurt: (o, t, d, x, y) => kit.hurt(o, t, d, x, y),
+      slowFoe: (f, mult, ms) => { kit.slows.push({ f, mult, until: kit.now + ms * f.statusDurMult }); },
+      poisonFoe: (o, f, ms) => kit.poisonFoe(o, f, ms),
+      healCrystal: (o, n) => kit.healCrystal(o, n),
+      drag: (f, x, y, px) => kit.drag(f, x, y, px),
+      seaOf: (o) => kit.side(o).sea,
+      towerMult: (o) => (kit.focus(o, 'undertow') ? UNDERTOW_TOWER : 1),
+      swimMult: (o) => (kit.focus(o, 'undertow') ? UNDERTOW_SWIM : 1),
+      send: (id) => kit.send(id),
+      sfx: (o, name, x, rate, volume) => kit.sfx(o, name, x, rate, volume),
+    };
   }
 
   // ── Small helpers ──────────────────────────────────────────────────────────
@@ -247,173 +235,174 @@ export class VoidKit implements KitModule {
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
   private owns(f: Fighter): boolean { return !f.netGhost; }
-
-  private focus(owner: Owner, name: 'undertow' | 'leash' | 'procession'): boolean {
-    return this.api.hasFocus(owner, `void-${name}`);
-  }
-  private sawMs(owner: Owner): number {
-    return this.focus(owner, 'leash') ? LEASH_SAW_MS : this.focus(owner, 'undertow') ? UNDERTOW_SAW_MS : SAW_MS;
-  }
-  private march(owner: Owner): Array<{ at: number; kind: KinKind }> {
-    return this.focus(owner, 'procession') ? [...KIN_SCHEDULE, ...PROCESSION_EXTRA] : KIN_SCHEDULE;
-  }
+  private up(owner: Owner, slot: string): boolean { return this.api.hasUpgrade(owner, slot); }
+  private focus(owner: Owner, name: 'undertow' | 'leash' | 'procession'): boolean { return this.api.hasFocus(owner, `void-${name}`); }
 
   private isVoid(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
     return owner === 'player' ? this.api.elementId === VOID_ELEMENT_ID : this.api.npcElementId === VOID_ELEMENT_ID;
   }
 
-  private mirror(): boolean { return this.isVoid('player') && this.isVoid('npc'); }
-
   /** Whether this sim decides what this side's kit does (an online opponent is only drawn here). */
-  private simulates(owner: Owner): boolean {
-    return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
-  }
+  private simulates(owner: Owner): boolean { return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion); }
+  /** Hits on what is Void's (crystal, fish, tentacles) are decided by the attacker's sim. */
+  private canHurt(owner: Owner): boolean { return !(this.online && owner === 'player'); }
 
   private targetsOf(owner: Owner): Fighter[] {
     if (owner === 'npc' && this.api.isInvasion) return [];
     const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
     return list.filter((f) => this.alive(f) && this.api.isTargetable(f));
   }
-
   private nearestTarget(owner: Owner, x: number, y: number, max = Infinity): Fighter | null {
-    let best: Fighter | null = null;
-    let bd = max;
-    for (const t of this.targetsOf(owner)) {
-      const d = Math.hypot(t.x - x, t.y - y);
-      if (d < bd) { bd = d; best = t; }
-    }
+    let best: Fighter | null = null, bd = max;
+    for (const t of this.targetsOf(owner)) { const d = Math.hypot(t.x - x, t.y - y); if (d < bd) { bd = d; best = t; } }
     return best;
   }
 
-  /** The one enemy whose soul Voided Kin knocks out (the duel opponent), or null in an Invasion. */
-  private duelFoe(owner: Owner): Fighter | null {
-    if (this.api.isInvasion) return null;
-    const f = owner === 'player' ? this.api.npc : this.api.player;
-    return this.alive(f) ? f : null;
-  }
-
-  private send(id: string): void {
-    if (this.online) this.api.broadcast(id);
-  }
-
-  private sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.6): void {
-    Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
-  }
-
-  private flare(owner: Owner): void {
-    const av = this.avatar(owner);
-    if (av instanceof VoidAvatar) av.flare = 1;
-  }
-
-  private aimPoint(owner: Owner): { x: number; y: number } {
-    const f = this.fighter(owner);
-    if (owner === 'player' && this.simulates('player')) {
-      const p = this.api.pointer;
-      return { x: p.worldX, y: p.worldY };
-    }
-    const t = this.nearestTarget(owner, f.x, f.y);
-    return t ? { x: t.x, y: t.y } : { x: f.x + Math.cos(f.facingAngle) * 100, y: f.y + Math.sin(f.facingAngle) * 100 };
-  }
+  private send(id: string): void { if (this.online) this.api.broadcast(id); }
+  private sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.6): void { Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 }); }
+  private flare(owner: Owner): void { const av = this.avatar(owner); if (av instanceof VoidAvatar) av.flare = 1; }
 
   private aimOf(owner: Owner): number {
     const f = this.fighter(owner);
-    const p = this.aimPoint(owner);
-    return Math.atan2(p.y - f.y, p.x - f.x);
+    if (owner === 'player') { const p = this.api.pointer; return Math.atan2(p.worldY - f.y, p.worldX - f.x); }
+    // An opponent's replica looks where its own player is looking; a bot looks at whoever it is fighting.
+    if (!this.simulates(owner)) return f.facingAngle;
+    const t = this.nearestTarget(owner, f.x, f.y);
+    return t ? Math.atan2(t.y - f.y, t.x - f.x) : f.facingAngle;
   }
+  /** Where the mouth points: the cursor, or a bot's aim, which swings round only so fast. */
+  private mouthAim(owner: Owner): number { return this.simulates(owner) && owner === 'npc' ? this.side(owner).aim : this.aimOf(owner); }
 
   private clampToArena(x: number, y: number, pad = 24): { x: number; y: number } {
     const b = this.api.bounds;
     return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
   }
 
-  /** Every Void hit on a fighter goes through here — and only on the sim that decides it. */
-  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number, extra?: { pierce?: boolean; trueDamage?: boolean }): number {
+  /** Every Void hit on a fighter goes through here, and only on the sim that decides it. */
+  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number, dot = false): number {
     if (!this.simulates(owner) || !this.alive(t) || dmg <= 0) return 0;
     t.lastIncomingDamage = 0;
     t.lastDamageOwner = owner;
-    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, ...extra });
+    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, ...(dot ? { dot: true } : {}) });
+    // A husk has no shots to pay with: it pays when it goes down.
+    if (this.api.isInvasion && t.hp <= 0) this.gain(owner, Phaser.Math.Clamp(3 + t.maxHp * 0.04, 4, 10));
     return Math.max(0, t.lastIncomingDamage);
+  }
+  private poisonFoe(owner: Owner, f: Fighter, ms: number): void {
+    const was = this.poisons.get(f), until = this.now + ms * f.statusDurMult;
+    this.poisons.set(f, { owner, until: Math.max(until, was?.until ?? 0), nextAt: was?.nextAt ?? this.now + 1000 });
+  }
+  private healCrystal(owner: Owner, n: number): boolean {
+    const f = this.fighter(owner);
+    if (!this.isVoid(owner) || !this.alive(f) || f.hp >= f.maxHp) return false;
+    if (this.simulates(owner)) f.heal(n);
+    return true;
   }
 
   /** The side a projectile can hurt. */
   private victimOf(p: Projectile): Owner { return p.isFromPlayer ? 'npc' : 'player'; }
-
   private killProj(p: Projectile): void {
     p.setActive(false).setVisible(false);
     (p.body as Phaser.Physics.Arcade.Body | null)?.stop();
-    this.slowed.delete(p);
-    this.voided.delete(p);
+    this.slowed.delete(p); this.voided.delete(p); this.heldShots.delete(p); this.shotPoison.delete(p);
   }
-
   private projR(p: Projectile): number {
     const body = p.body as Phaser.Physics.Arcade.Body | null;
     return body ? Phaser.Math.Clamp(Math.min(body.halfWidth, body.halfHeight), 3, 12) : 4;
   }
-
-  /** Live enemy shots `owner`'s creatures may hunt. */
+  /** Live enemy shots `owner`'s fish may hunt. */
   private hostileShots(owner: Owner): Projectile[] {
-    const group = this.api.projectiles;
-    if (!group) return [];
     const out: Projectile[] = [];
-    for (const obj of group.getChildren()) {
+    for (const obj of this.api.projectiles?.getChildren() ?? []) {
       const p = obj as Projectile;
-      if (!p.active || p.isHeal || !(p.damage > 0)) continue;
-      if (this.victimOf(p) !== owner) continue;
-      out.push(p);
+      if (p.active && !p.isHeal && p.damage > 0 && this.victimOf(p) === owner) out.push(p);
     }
     return out;
   }
 
-  // ── The crystal and its shadow ─────────────────────────────────────────────
+  // ── Remnant ────────────────────────────────────────────────────────────────
 
-  /** Where `owner`'s crystal hovers right now. */
-  crystal(owner: Owner): { x: number; y: number } {
+  /** How much `owner` has. */
+  remnant(owner: Owner): number { return this.side(owner).remnant; }
+  private gain(owner: Owner, n: number): void {
+    if (!this.isVoid(owner)) return;
     const s = this.side(owner);
-    return { x: s.cx, y: s.cy };
+    s.remnant = Math.min(REM_MAX, s.remnant + n);
+    s.bump = 1;
+  }
+  /** What a sigil costs this side. */
+  costOf(owner: Owner, kind: FishKind): number {
+    return Math.round(sigil(kind).cost * (this.focus(owner, 'leash') ? LEASH_COST : this.focus(owner, 'procession') ? PROCESSION_COST : 1));
+  }
+  private roomOf(owner: Owner): number { return this.focus(owner, 'procession') ? PROCESSION_ROOM : SHOAL_ROOM; }
+
+  /** The four this side is fighting with. */
+  sigilsOf(owner: Owner): FishKind[] {
+    const s = this.side(owner);
+    if (s.sigils) return s.sigils;
+    const market = this.up(owner, 'e');
+    if (owner === 'player') return (s.sigils = equippedSigils(market));
+    // A bot's four: something cheap, two that earn their keep, and one to save up for.
+    if (!market) return (s.sigils = [...DEFAULT_SIGILS]);
+    const pick = (lo: number, hi: number, n: number): FishKind[] => Phaser.Utils.Array.Shuffle(SIGILS.filter((d) => d.cost >= lo && d.cost <= hi && d.id !== 'nurse').map((d) => d.id)).slice(0, n);
+    return (s.sigils = [...pick(0, 12, 1), ...pick(13, 20, 1), ...pick(18, 30, 3), ...pick(50, 99, 1)].filter((k, i, a) => a.indexOf(k) === i).filter((_, i, a) => i < 3 || i === a.length - 1).slice(0, 4));
   }
 
-  private placeCrystals(dt: number): void {
-    const b = this.api.bounds;
+  /** Strip a shot's damage; at nothing it is dead, and pays. */
+  private strip(p: Projectile, amt: number, owner: Owner, pay = 1): boolean {
+    if (!p.active) return true;
+    if (!this.origDmg.has(p)) this.origDmg.set(p, Math.max(1, p.damage));
+    p.damage = Math.max(0, p.damage - amt);
+    this.voided.add(p);
+    if (p.damage > 0.5) return false;
+    p.damage = 0;
+    this.gain(owner, Phaser.Math.Clamp(PAY_BASE + PAY_RATE * this.origDmg.get(p)!, ...PAY_LIMITS) * pay);
+    this.puff(owner, p.x, p.y);
+    this.killProj(p);
+    Sfx.playAt('dark-drain', p.x, { rate: 1.8, volume: 0.16 });
+    return true;
+  }
+  private puff(owner: Owner, x: number, y: number): void { this.fx.push({ kind: 'puff', owner, x, y, ang: 0, r: 0, born: this.now, ms: 320, dir: 1, rot: 0 }); }
+
+  // ── The crystal and its goop ───────────────────────────────────────────────
+
+  /** Where `owner`'s crystal stands right now. */
+  crystal(owner: Owner): { x: number; y: number } { const s = this.side(owner); return { x: s.cx, y: s.cy }; }
+
+  /** Puts the crystals where they belong, and says how far each one moved. */
+  private placeCrystals(dt: number): Record<Owner, { x: number; y: number }> {
+    const b = this.api.bounds, moved = { player: { x: 0, y: 0 }, npc: { x: 0, y: 0 } };
     for (const owner of BOTH) {
       if (!this.isVoid(owner)) continue;
-      const s = this.side(owner);
+      const s = this.side(owner), fresh = s.cx === 0 && s.cy === 0, was = { x: s.cx, y: s.cy };
       if (this.api.isInvasion) {
-        const f = this.fighter(owner);
-        const tx = f.x, ty = f.y - INVASION_CRYSTAL_LIFT;
-        if (s.cx === 0 && s.cy === 0) { s.cx = tx; s.cy = ty; }
-        const k = Math.min(1, dt * 3);
-        s.cx += (tx - s.cx) * k;
-        s.cy += (ty - s.cy) * k;
+        const f = this.fighter(owner), tx = f.x, ty = f.y - INVASION_CRYSTAL_LIFT, far = Math.hypot(tx - s.cx, ty - s.cy) > 500;
+        const k = fresh || far ? 1 : Math.min(1, dt * 3);
+        s.cx += (tx - s.cx) * k; s.cy += (ty - s.cy) * k;
       } else {
-        s.cx = b.centerX;
-        s.cy = this.mirror() && owner === 'npc' ? b.bottom - CRYSTAL_INSET : b.top + CRYSTAL_INSET;
+        s.cx = owner === 'player' ? b.left + CRYSTAL_INSET : b.right - CRYSTAL_INSET;
+        s.cy = b.centerY;
       }
+      if (!fresh) moved[owner] = { x: s.cx - was.x, y: s.cy - was.y };
+      else s.remnant = this.focus(owner, 'leash') ? 0 : REM_START;
       s.crystalFlash = Math.max(0, s.crystalFlash - dt * 5);
-      s.domainPulse = Math.max(0, s.domainPulse - dt * 2);
+      s.pulse = Math.max(0, s.pulse - dt * 2);
+      s.bump = Math.max(0, s.bump - dt * 4);
     }
+    return moved;
   }
 
-  /** Whether `f` stands in `owner`'s shadow. Side-effect free. */
-  inDomain(owner: Owner, f: Fighter | { x: number; y: number }): boolean {
+  /** Whether `f` stands in `owner`'s goop. Side-effect free. */
+  inDomain(owner: Owner, f: { x: number; y: number }): boolean {
     if (!this.isVoid(owner)) return false;
-    const c = this.crystal(owner);
-    return Math.hypot(f.x - c.x, f.y - c.y) <= DOMAIN_R;
+    const s = this.side(owner);
+    return Math.hypot(f.x - s.cx, f.y - s.cy) <= DOMAIN_R;
   }
-
-  private wardActive(owner: Owner): boolean {
-    const k = this.side(owner).kin;
-    return !!k && this.now < k.wardUntil;
-  }
-
-  /** Hits on a crystal are decided by the attacker's sim. */
-  private canHurtCrystal(owner: Owner): boolean { return !(this.online && owner === 'player'); }
 
   private hitCrystal(owner: Owner, dmg: number, by: Fighter | null, x: number, y: number): void {
-    const s = this.side(owner);
-    s.crystalFlash = 1;
-    if (this.wardActive(owner)) { Sfx.playAt('shield-block', x, { volume: 0.25, rate: 1.4 }); return; }
-    if (!this.canHurtCrystal(owner) || dmg <= 0) return;
+    this.side(owner).crystalFlash = 1;
+    if (!this.canHurt(owner) || dmg <= 0) return;
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
     f.lastDamageOwner = this.other(owner);
@@ -426,485 +415,271 @@ export class VoidKit implements KitModule {
       const f = this.fighter(owner);
       if (!f) continue;
       const want = this.isVoid(owner) && !this.api.isInvasion;
-      if (want) f.voidWarded = true;
-      else if (f.voidWarded && !this.isVoidAnywhere(f)) f.voidWarded = false;
+      if (want) { f.voidWarded = true; f.voidWardHit ??= (n) => this.gripHit(owner, n); }
+      else if (f.voidWarded) { f.voidWarded = false; f.voidWardHit = null; }
     }
   }
 
-  /** The ward belongs to whoever is Void; a body that stops being Void loses it. */
-  private isVoidAnywhere(f: Fighter): boolean {
-    return (f === this.api.player && this.isVoid('player') && !this.api.isInvasion)
-      || (f === this.api.npc && this.isVoid('npc'));
-  }
-
-  /** Enemy shots: slowed in a shadow, stopped by a crystal or a creature. */
-  private sweepProjectiles(): void {
+  /** Enemy shots: slowed by goop, trails and what the fish do to them; stopped by a crystal, a swimming fish or a tentacle. */
+  private sweepProjectiles(dt: number): void {
     const group = this.api.projectiles;
     if (!group) return;
-    const voids = BOTH.filter((o) => this.isVoid(o));
-    for (const [p, v] of [...this.slowed]) {
-      if (!p.active || !p.scene) { this.slowed.delete(p); continue; }
-      const victim = this.victimOf(p);
-      if (!voids.includes(victim) || !this.inDomain(victim, p)) {
-        const body = p.body as Phaser.Physics.Arcade.Body | null;
-        const cur = body ? Math.hypot(body.velocity.x, body.velocity.y) : 0;
-        const was = Math.hypot(v.vx, v.vy);
-        // Restore the speed (keeping any turn the shot made while slowed).
-        if (body && cur > 1) body.setVelocity((body.velocity.x / cur) * was, (body.velocity.y / cur) * was);
-        this.slowed.delete(p);
-      }
-    }
-    if (!voids.length && !this.kin.length) return;
-    for (const obj of group.getChildren()) {
+    const now = this.now, voids = BOTH.filter((o) => this.isVoid(o));
+    for (const p of [...this.slowed.keys(), ...this.heldShots.keys(), ...this.shotPoison.keys()]) if (!p.active || !p.scene) { this.slowed.delete(p); this.heldShots.delete(p); this.shotPoison.delete(p); }
+    if (!voids.length && !this.trails.length && this.shoal.idle && !this.slowed.size) return;
+    for (const obj of [...group.getChildren()]) {
       const p = obj as Projectile;
       if (!p.active || p.isHeal) continue;
-      const victim = this.victimOf(p);
-      const r = this.projR(p);
-      const by = p.isFromPlayer ? this.api.player : (this.api.isInvasion ? null : this.api.npc);
+      const victim = this.victimOf(p), r = this.projR(p), by = p.isFromPlayer ? this.api.player : this.api.isInvasion ? null : this.api.npc;
       if (voids.includes(victim)) {
-        const c = this.crystal(victim);
-        const d = Math.hypot(p.x - c.x, p.y - c.y);
-        if (d <= CRYSTAL_R + r) {
-          this.hitCrystal(victim, p.damage || 0, by, p.x, p.y);
-          this.killProj(p);
-          continue;
-        }
-        if (d <= DOMAIN_R && !this.slowed.has(p)) {
-          const body = p.body as Phaser.Physics.Arcade.Body | null;
-          if (body) {
-            this.slowed.set(p, { vx: body.velocity.x, vy: body.velocity.y });
-            body.setVelocity(body.velocity.x * DOMAIN_PROJ_SLOW, body.velocity.y * DOMAIN_PROJ_SLOW);
-          }
-        }
+        const s = this.side(victim);
+        if (Math.hypot(p.x - s.cx, p.y - s.cy) <= CRYSTAL_R + r) { this.hitCrystal(victim, p.damage || 0, by, p.x, p.y); this.killProj(p); continue; }
       }
-      for (const k of this.kin) {
-        if (k.owner !== victim) continue;
-        const ky = k.kind === 'flyer' ? k.y - 14 : k.y;
-        if (Math.hypot(p.x - k.x, p.y - ky) > KIN_STATS[k.kind].r + r) continue;
-        if (this.canHurtKin(k)) this.hurtKin(k, p.damage || 0);
-        this.killProj(p);
-        break;
-      }
+      const grip = this.holds.find((h) => h.owner === victim && h.kind === 'mouth' && this.onRope(h, p.x, p.y, r + 12));
+      if (grip) { if (this.canHurt(victim)) this.hurtGrip(grip, p.damage || 0); this.killProj(p); continue; }
+      if (this.shoal.stops(p, victim)) { this.killProj(p); continue; }
+      const px = this.shotPoison.get(p);
+      if (px) { if (now >= px.until) this.shotPoison.delete(p); else if (this.strip(p, px.dps * dt, px.owner)) continue; }
+      // How slow it should be going.
+      let m = 1;
+      if (this.inDomain(victim, p)) m = DOMAIN_PROJ_SLOW;
+      const tr = this.trails.find((q) => q.owner === victim && Math.hypot(p.x - q.x, p.y - q.y) <= q.r + r);
+      if (tr) { m = Math.min(m, TRAIL_PROJ_SLOW); if (p.damage > 0 && this.strip(p, TRAIL_STRIP * dt, victim)) continue; }
+      if ((this.heldShots.get(p) ?? 0) > now) m = 0.01; else this.heldShots.delete(p);
+      this.pace(p, m);
     }
+  }
+  /** Sets a shot to `m` of the speed it was fired at, keeping any turn it has made since. */
+  private pace(p: Projectile, m: number): void {
+    const body = p.body as Phaser.Physics.Arcade.Body | null, was = this.slowed.get(p);
+    if (!body || (!was && m === 1) || was?.m === m) return;
+    const cur = Math.hypot(body.velocity.x, body.velocity.y), v = was?.v ?? cur;
+    if (cur > 0.01) body.setVelocity(body.velocity.x / cur * v * m, body.velocity.y / cur * v * m);
+    if (m === 1) this.slowed.delete(p); else this.slowed.set(p, { v, m });
   }
 
   /** Shots that reach the Void body itself pass straight through it. */
   blocksProjectile(p: Projectile): boolean {
     if (!p.active || p.isHeal || this.api.isInvasion) return false;
-    const victim = this.victimOf(p);
-    if (!this.isVoid(victim)) return false;
-    const f = this.fighter(victim);
-    if (!this.alive(f)) return false;
-    return Math.hypot(p.x - f.x, p.y - f.y) <= this.bodyR(f) + this.projR(p) + 6;
+    const victim = this.victimOf(p), f = this.fighter(victim);
+    return this.isVoid(victim) && this.alive(f) && Math.hypot(p.x - f.x, p.y - f.y) <= this.bodyR(f) + this.projR(p) + 6;
   }
 
   notifyAoeDamage(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
-    const victim = this.other(attacker);
-    const by = attacker === 'player' ? this.api.player : (this.api.isInvasion ? null : this.api.npc);
-    if (this.isVoid(victim)) {
-      const c = this.crystal(victim);
-      if (Math.hypot(c.x - x, c.y - y) <= radius + CRYSTAL_R) this.hitCrystal(victim, damage, by, x, y);
+    const victim = this.other(attacker), s = this.side(victim);
+    if (this.isVoid(victim) && Math.hypot(s.cx - x, s.cy - y) <= radius + CRYSTAL_R) this.hitCrystal(victim, damage, attacker === 'player' ? this.api.player : this.api.isInvasion ? null : this.api.npc, x, y);
+    this.shoal.blast(x, y, radius, victim, damage);
+  }
+  noteBlast(x: number, y: number, radius: number, attacker: Owner, damage: number): void { this.shoal.blast(x, y, radius, this.other(attacker), damage); }
+
+  // ── Click: Abyss Slash ─────────────────────────────────────────────────────
+
+  private slashReach(owner: Owner): number { return this.focus(owner, 'leash') ? LEASH_REACH : SLASH_REACH; }
+  /** Inner Decay, 0–1. */
+  decayOf(owner: Owner): number { return this.side(owner).decay; }
+
+  doSlash(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner);
+    if (!this.alive(f)) return;
+    const s = this.side(owner), ang = Math.atan2(ty - f.y, tx - f.x), reach = this.slashReach(owner);
+    const dmg = (this.focus(owner, 'procession') ? PROCESSION_SLASH : SLASH_DMG) * (1 + DECAY_DMG * s.decay);
+    s.swing = -s.swing;
+    this.fx.push({ kind: 'slash', owner, x: f.x, y: f.y, ang, r: reach, born: this.now, ms: SLASH_FX_MS, dir: s.swing, rot: s.decay });
+    const inArc = (x: number, y: number, pad: number): boolean => {
+      const d = Math.hypot(x - f.x, y - f.y);
+      return d <= reach + pad && (d < 30 || Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(y - f.y, x - f.x) - ang)) <= SLASH_ARC + pad / Math.max(20, d));
+    };
+    for (const t of this.targetsOf(owner)) {
+      if (!inArc(t.x, t.y, this.bodyR(t))) continue;
+      this.hurt(owner, t, dmg, f.x, f.y);
+      this.gain(owner, SLASH_PAY);
+      Sfx.playAt('slash', t.x, { rate: 1.3, volume: 0.25 });
     }
-    for (const k of [...this.kin]) {
-      if (k.owner !== victim || !this.canHurtKin(k)) continue;
-      if (Math.hypot(k.x - x, k.y - y) <= radius + KIN_STATS[k.kind].r) this.hurtKin(k, Math.max(1, damage));
-    }
+    for (const p of this.hostileShots(owner)) if (inArc(p.x, p.y, this.projR(p))) this.strip(p, dmg, owner);
+    this.api.notifyAoe(f.x + Math.cos(ang) * reach * 0.6, f.y + Math.sin(ang) * reach * 0.6, reach * 0.5, owner, Math.round(dmg));
+    if (s.decay > 0.01) f.reduceCooldown(VOID_ID.slash, SLASH_CD * DECAY_HASTE * s.decay);
+    this.sfx(owner, 'whoosh', f.x, 0.75 + 0.3 * s.decay, 0.3);
+    this.avatar(owner)?.play('sweep', ang, 220);
   }
 
-  // ── Hollow ─────────────────────────────────────────────────────────────────
-
-  private addHollow(owner: Owner, t: Fighter, amt: number): void {
-    if (!this.simulates(owner) || !this.alive(t) || amt <= 0) return;
-    const prevBy = this.hollowBy.get(t);
-    if (prevBy && prevBy !== owner) t.voidHollow = 0;
-    this.hollowBy.set(t, owner);
-    t.voidHollow = Math.min(t.maxHp, t.voidHollow + amt);
-  }
-
-  /** Whether Collapse would kill `t` now (hollow ≥ remaining health). Side-effect free. */
-  executes(t: Fighter): boolean { return t.voidHollow >= 1 && t.voidHollow >= t.hp; }
-
-  /** The biggest stack `owner` has on anyone, and on whom. Side-effect free. */
-  bestHollow(owner: Owner): { f: Fighter; amt: number } | null {
-    let best: { f: Fighter; amt: number } | null = null;
-    for (const [f, by] of this.hollowBy) {
-      if (by !== owner || !this.alive(f) || f.voidHollow < 1) continue;
-      if (!best || f.voidHollow > best.amt) best = { f, amt: f.voidHollow };
-    }
-    return best;
-  }
-
-  private soulOut(owner: Owner): boolean {
-    const k = this.side(owner).kin;
-    return !!k && k.soulOut;
-  }
-
-  private drainHollow(dt: number): void {
-    for (const [f, owner] of [...this.hollowBy]) {
-      if (!this.alive(f) || f.voidHollow <= 0.01) {
-        if (f) f.voidHollow = this.alive(f) ? 0 : 0;
-        this.hollowBy.delete(f);
-        this.drainAcc.delete(f);
-        continue;
-      }
-      if (!this.simulates(owner)) continue;
-      // Held: inside the owner's shadow, or while the body can't be hurt at all.
-      if (f.isInvincible || this.inDomain(owner, f)) continue;
-      let rate = Math.max(DRAIN_MIN, f.voidHollow * DRAIN_FRAC);
-      if (this.soulOut(owner) && f === this.duelFoe(owner)) rate *= SOUL_OUT_DRAIN;
-      let acc = (this.drainAcc.get(f) ?? 0) + rate * dt;
-      const take = Math.min(Math.floor(acc), Math.ceil(f.voidHollow));
-      if (take >= 1) {
-        acc -= take;
-        f.voidHollow = Math.max(0, f.voidHollow - take);
-        this.hurt(owner, f, take, f.x, f.y, { pierce: true });
-      }
-      this.drainAcc.set(f, acc);
+  private updateDecay(dt: number): void {
+    for (const owner of BOTH) {
+      const s = this.side(owner), f = this.fighter(owner);
+      if (!this.isVoid(owner) || !this.up(owner, 'click') || !this.alive(f)) { s.decay = 0; continue; }
+      const inside = this.targetsOf(owner).some((t) => Math.hypot(t.x - f.x, t.y - f.y) <= DECAY_R + Math.max(0, this.bodyR(t) - 20));
+      s.decay = Phaser.Math.Clamp(s.decay + (inside ? DECAY_UP : -DECAY_DOWN) * dt, 0, 1);
     }
   }
 
-  /** Online: show the duel opponent the hollow our sim keeps on them. */
-  private relayHollow(): void {
-    if (!this.online || !this.isVoid('player')) return;
-    const s = this.side('player');
-    const foe = this.api.npc;
-    if (!foe) return;
-    const v = Math.round(foe.voidHollow);
-    if (v === s.lastHollowVal || this.now - s.lastHollowSent < HOLLOW_RELAY_MS) return;
-    s.lastHollowVal = v;
-    s.lastHollowSent = this.now;
-    this.send(`vd-h:${v}`);
+  // ── E: Awaken ──────────────────────────────────────────────────────────────
+
+  /** Why the picked sigil cannot be called right now, or null. Side-effect free. */
+  awakenBar(owner: Owner): 'goop' | 'remnant' | null {
+    const s = this.side(owner), f = this.fighter(owner);
+    if (!this.inDomain(owner, f)) return 'goop';
+    return s.remnant < this.costOf(owner, this.sigilsOf(owner)[s.pick]) ? 'remnant' : null;
   }
 
-  /** Right click: cash in every stack at once. Returns false (and spends nothing) when there is nothing to collapse. */
-  collapse(owner: Owner): boolean {
-    const s = this.side(owner);
-    if (this.now < s.collapseReadyAt) return false;
-    const victims = [...this.hollowBy].filter(([f, by]) => by === owner && this.alive(f) && f.voidHollow >= 1).map(([f]) => f);
-    if (!victims.length) return false;
-    s.collapseReadyAt = this.now + COLLAPSE_CD;
-    for (const f of victims) {
-      const exec = this.executes(f) && !f.isInvincible;
-      const amt = f.voidHollow;
-      f.voidHollow = 0;
-      this.hollowBy.delete(f);
-      this.drainAcc.delete(f);
-      if (exec) this.hurt(owner, f, Math.ceil(f.hp) + 1, f.x, f.y, { trueDamage: true });
-      else this.hurt(owner, f, amt * (this.focus(owner, 'procession') ? PROCESSION_COLLAPSE : COLLAPSE_MULT), f.x, f.y, { pierce: true });
-      this.fx.push({ kind: 'collapse', owner, x: f.x, y: f.y, born: this.now, ms: COLLAPSE_FX_MS, big: exec });
-      if (owner === 'player') this.send(`vd-cl:${Math.round(f.x)}:${Math.round(f.y)}:${exec ? 1 : 0}`);
-      this.sfx(owner, exec ? 'black-hole' : 'dark-drain', f.x, exec ? 1.2 : 1.1, 0.6);
+  doAwaken(owner: Owner): void {
+    // An online opponent's fish arrives with its own relay (`vd-s`).
+    if (!this.simulates(owner) || this.awakenBar(owner)) return;
+    const s = this.side(owner), kind = this.sigilsOf(owner)[s.pick], f = this.fighter(owner), p = this.clampToArena(f.x, f.y + 6, 26);
+    s.remnant -= this.costOf(owner, kind);
+    const fish = this.shoal.call(owner, kind, p.x, p.y, this.roomOf(owner));
+    if (owner === 'player') this.send(`vd-s:${FISH_KINDS.indexOf(kind)}:${fish.id}:${Math.round(p.x)}:${Math.round(p.y)}`);
+    s.pulse = 1;
+    this.sfx(owner, 'bubble', p.x, 0.5, 0.45);
+    this.sfx(owner, 'portal', p.x, 0.8, 0.3);
+    this.avatar(owner)?.play('raise', -Math.PI / 2, 420);
+    this.flare(owner);
+  }
+
+  // ── R: Void Cloak ──────────────────────────────────────────────────────────
+
+  doCloak(owner: Owner): void {
+    const f = this.fighter(owner), s = this.side(owner);
+    if (!this.alive(f)) return;
+    s.cloakUntil = this.now + CLOAK_MS;
+    s.trailX = s.trailY = -9999;
+    this.sfx(owner, 'ghost-wail', f.x, 1.5, 0.3);
+    this.sfx(owner, 'whoosh', f.x, 0.5, 0.5);
+    this.avatar(owner)?.play('clap', this.aimOf(owner), 340);
+    this.flare(owner);
+  }
+  cloaked(owner: Owner): boolean { return this.now < this.side(owner).cloakUntil; }
+
+  /** Vacuum Fill: spend the rest of the cloak on pulling everyone in. False if there is no cloak to spend. */
+  vacuum(owner: Owner): boolean {
+    if (!this.cloaked(owner) || !this.up(owner, 'r')) return false;
+    const f = this.fighter(owner), r = splashOf(f, VACUUM_R), now = this.now;
+    this.side(owner).cloakUntil = 0;
+    for (const t of this.targetsOf(owner)) {
+      if (Math.hypot(t.x - f.x, t.y - f.y) > r + this.bodyR(t)) continue;
+      this.holds = this.holds.filter((h) => h.f !== t);
+      this.holds.push({ f: t, owner, kind: 'cloak', until: now + VACUUM_MS * t.statusDurMult, hp: 1, sentAt: 0 });
     }
-    this.avatar(owner)?.play('clap', this.aimOf(owner), 380);
+    this.fx.push({ kind: 'vacuum', owner, x: f.x, y: f.y, ang: 0, r, born: now, ms: 480, dir: 1, rot: 0 });
+    if (owner === 'player') this.send('vd-v');
+    this.sfx(owner, 'black-hole', f.x, 1.2, 0.55);
+    this.avatar(owner)?.play('clap', this.aimOf(owner), 420);
     this.flare(owner);
     return true;
   }
 
-  collapseReady(owner: Owner): boolean { return this.now >= this.side(owner).collapseReadyAt; }
-
-  // ── Click: Hollow Shards ───────────────────────────────────────────────────
-
-  doShard(owner: Owner, tx: number, ty: number): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    const sx = f.x + Math.cos(ang) * 20, sy = f.y + Math.sin(ang) * 20;
-    const p = new Projectile(this.api.scene, sx, sy, 'proj-void-shard', SHARD_DMG, owner === 'player');
-    this.api.projectiles.add(p);
-    p.launch(Math.cos(ang) * SHARD_SPEED, Math.sin(ang) * SHARD_SPEED);
-    p.setRotation(ang);
-    const shot: Shot = { p, owner, dieAt: this.now + SHARD_LIFE_MS, healed: new Set() };
-    p.hitOverride = (target) => {
-      if (target instanceof Fighter && this.alive(target)) {
-        const amt = (this.focus(owner, 'leash') ? LEASH_SHARD_HOLLOW : SHARD_HOLLOW) * (this.inDomain(owner, target) ? FIELD_HOLLOW_MULT : 1);
-        this.addHollow(owner, target, amt);
-        Sfx.playAt('hit-light', target.x, { rate: 1.6, volume: 0.22 });
-      }
-      this.killProj(p);
-      return true;
-    };
-    this.shots.push(shot);
-    this.sfx(owner, 'ice-shard', f.x, 0.6, 0.22);
-    this.avatar(owner)?.play('punch', ang, 200);
-  }
-
-  private updateShots(): void {
+  private updateTrails(): void {
     const now = this.now;
-    for (let i = this.shots.length - 1; i >= 0; i--) {
-      const sh = this.shots[i];
-      const p = sh.p;
-      if (!p.scene) { this.shots.splice(i, 1); continue; }
-      if (!p.active || now >= sh.dieAt) { p.destroy(); this.shots.splice(i, 1); continue; }
-      // Passing through the owner's own creatures heals them (the owner's sim decides).
-      if (!this.simulates(sh.owner)) continue;
-      for (const k of this.kin) {
-        if (k.owner !== sh.owner || sh.healed.has(k.id)) continue;
-        const ky = k.kind === 'flyer' ? k.y - 14 : k.y;
-        if (Math.hypot(p.x - k.x, p.y - ky) > KIN_STATS[k.kind].r + 6) continue;
-        sh.healed.add(k.id);
-        this.healKin(k, SHARD_HEAL);
-        if (sh.owner === 'player') this.send(`vd-ch:${k.id}:${SHARD_HEAL}`);
+    this.trails = this.trails.filter((t) => now < t.until);
+    for (const owner of BOTH) {
+      const s = this.side(owner), f = this.fighter(owner);
+      if (!this.cloaked(owner) || !this.alive(f) || Math.hypot(f.x - s.trailX, f.y - s.trailY) < TRAIL_EVERY) continue;
+      s.trailX = f.x; s.trailY = f.y;
+      this.trails.push({ owner, x: f.x, y: f.y + 6, r: TRAIL_R, born: now, until: now + TRAIL_MS });
+    }
+    if (!this.trails.length) return;
+    for (const owner of BOTH) {
+      const mine = this.trails.filter((t) => t.owner === owner);
+      if (!mine.length) continue;
+      for (const f of this.targetsOf(owner)) {
+        if (now < (this.trailTick.get(f) ?? 0) || !mine.some((t) => Math.hypot(f.x - t.x, f.y - t.y) <= t.r + this.bodyR(f) * 0.6)) continue;
+        this.trailTick.set(f, now + TRAIL_TICK);
+        this.hurt(owner, f, TRAIL_DMG, f.x, f.y, true);
       }
     }
   }
 
-  // ── E: Void Horn ───────────────────────────────────────────────────────────
+  // ── F: Age of Destruction ──────────────────────────────────────────────────
 
-  doHorn(owner: Owner): void {
-    // An online opponent's creature arrives with its own relay (`vd-s`).
-    if (!this.simulates(owner)) return;
+  private ageReach(owner: Owner): number { return this.focus(owner, 'leash') ? LEASH_AGE : AGE_REACH; }
+  ageOn(owner: Owner): boolean { return !!this.side(owner).age; }
+
+  doAge(owner: Owner): void {
+    const f = this.fighter(owner), s = this.side(owner);
+    if (!this.alive(f) || s.age || (this.simulates(owner) && s.remnant < AGE_MIN)) return;
+    s.age = { nextTick: this.now + 120, startedAt: this.now };
+    if (owner === 'npc') s.aim = this.aimOf('npc');
+    this.sfx(owner, 'roar', f.x, 0.6, 0.4);
+    this.sfx(owner, 'tentacle', f.x, 0.7, 0.45);
+  }
+  private endAge(owner: Owner): void {
     const s = this.side(owner);
-    const kind = s.pendingHorn ?? s.hornPick;
-    s.pendingHorn = null;
-    s.hornPick = kind;
-    const f = this.fighter(owner);
-    const ang = this.aimOf(owner);
-    const p = this.clampToArena(f.x + Math.cos(ang) * 26, f.y + Math.sin(ang) * 26 + 10, 30);
-    this.spawnSummon(owner, kind, p.x, p.y);
-    if (owner === 'player') this.send(`vd-s:${HORN_KINDS.indexOf(kind)}:${Math.round(p.x)}:${Math.round(p.y)}`);
-    this.avatar(owner)?.play('raise', ang, 600);
-    this.flare(owner);
+    if (!s.age) return;
+    s.age = null;
+    this.holds = this.holds.filter((h) => h.owner !== owner || h.kind !== 'mouth');
+    if (owner === 'player') this.send('vd-ae');
   }
 
-  private spawnSummon(owner: Owner, kind: HornKind, x: number, y: number): void {
-    const mine = this.summons.filter((m) => m.owner === owner);
-    if (mine.length >= HORN_MAX) this.summons = this.summons.filter((m) => m !== mine[0]);
-    const now = this.now;
-    this.summons.push({ owner, kind, x, y, born: now, until: now + HORN_LIFE_MS, aim: -Math.PI / 2, nextAt: now + 400, charge: 0, fire: 0 });
-    this.sfx(owner, 'train-horn', x, 0.45, 0.4);
-    this.sfx(owner, 'portal', x, 0.8, 0.3);
-  }
-
-  private hornTarget(m: Summon): { x: number; y: number; p: Projectile | null; f: Fighter | null } | null {
-    const range = HORN_STATS[m.kind].range;
-    let best: Projectile | null = null;
-    let bd = range;
-    for (const p of this.hostileShots(m.owner)) {
-      const d = Math.hypot(p.x - m.x, p.y - m.y);
-      if (d < bd) { bd = d; best = p; }
-    }
-    if (best) return { x: best.x, y: best.y, p: best, f: null };
-    if (this.api.isInvasion && m.owner === 'player') {
-      const h = this.nearestTarget('player', m.x, m.y, range);
-      if (h) return { x: h.x, y: h.y, p: null, f: h };
-    }
-    return null;
-  }
-
-  private updateSummons(dt: number): void {
-    const now = this.now;
-    this.summons = this.summons.filter((m) => now < m.until);
-    for (const m of this.summons) {
-      m.fire = Math.max(0, m.fire - dt * 6);
-      const tg = this.hornTarget(m);
-      if (tg) m.aim = Math.atan2(tg.y - m.y, tg.x - m.x);
-      const amt = HORN_STATS[m.kind].void * graftDamageMult(m);
-      switch (m.kind) {
-        case 'squid':
-          if (tg && now >= m.nextAt) {
-            m.nextAt = now + SQUID_EVERY;
-            m.fire = 1;
-            this.hornShot(m, 'ink', m.aim, INK_SPEED, 1500, amt, tg);
-            this.sfx(m.owner, 'slime-splat', m.x, 1.7, 0.15);
-          }
-          break;
-        case 'cluster':
-          m.charge = Math.min(1, Math.max(0, 1 - (m.nextAt - now) / CLUSTER_EVERY));
-          if (tg && now >= m.nextAt) {
-            m.nextAt = now + CLUSTER_EVERY;
-            m.fire = 1;
-            for (let i = 0; i < CLUSTER_PELLETS; i++) {
-              const a = m.aim + (i / (CLUSTER_PELLETS - 1) - 0.5) * 2 * CLUSTER_CONE + (Math.random() - 0.5) * 0.08;
-              this.hornShot(m, 'ember', a, PELLET_SPEED * (0.9 + Math.random() * 0.2), PELLET_LIFE, amt, null);
-            }
-            this.sfx(m.owner, 'shotgun', m.x, 1.4, 0.2);
-          }
-          break;
-        case 'wanderer':
-          if (now < m.nextAt) { m.charge = 0; break; }
-          if (tg) {
-            m.charge = Math.min(1, m.charge + dt / WANDERER_CHARGE_S);
-            if (m.charge >= 1) {
-              m.charge = 0;
-              m.nextAt = now + WANDERER_REST_MS;
-              m.fire = 1;
-              this.fx.push({ kind: 'beam', owner: m.owner, x: m.x, y: m.y - 8, x1: tg.x, y1: tg.y, born: now, ms: 300 });
-              if (tg.p) this.voidProj(tg.p, amt, m.owner);
-              else if (tg.f) this.hurt(m.owner, tg.f, amt * HUSK_VOID_SHARE, m.x, m.y);
-              this.sfx(m.owner, 'beam-fire', m.x, 1.2, 0.3);
-            }
-          } else {
-            m.charge = Math.max(0, m.charge - dt);
-          }
-          break;
-        case 'legion':
-          if (tg) m.charge = Math.min(1, m.charge + dt / LEGION_SPINUP_S);
-          else m.charge = Math.max(0, m.charge - dt);
-          if (tg && m.charge >= 1 && now >= m.nextAt) {
-            m.nextAt = now + LEGION_EVERY;
-            m.fire = 1;
-            this.hornShot(m, 'tracer', m.aim + (Math.random() - 0.5) * 0.06, TRACER_SPEED, 500, amt, null);
-            if (Math.random() < 0.3) this.sfx(m.owner, 'musket', m.x, 2.2, 0.06);
-          }
-          break;
-      }
-    }
-  }
-
-  private hornShot(m: Summon, kind: HornShot['kind'], ang: number, speed: number, life: number, amt: number,
-    tg: { p: Projectile | null; f: Fighter | null } | null): void {
-    const ox = m.x + Math.cos(ang) * 14, oy = m.y - 6 + Math.sin(ang) * 14;
-    this.hornShots.push({
-      owner: m.owner, kind, x: ox, y: oy, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, until: this.now + life,
-      amt, target: tg?.p ?? null, husk: tg?.f ?? null,
-    });
-  }
-
-  private updateHornShots(dt: number): void {
-    const now = this.now;
-    const huntable = new Map<Owner, Projectile[]>();
-    for (const o of BOTH) huntable.set(o, this.summons.some((m) => m.owner === o) || this.hornShots.some((s) => s.owner === o) ? this.hostileShots(o) : []);
-    for (let i = this.hornShots.length - 1; i >= 0; i--) {
-      const s = this.hornShots[i];
-      if (now >= s.until) { this.hornShots.splice(i, 1); continue; }
-      // Ink homes on its shot: perfect aim.
-      if (s.kind === 'ink' && s.target) {
-        if (s.target.active && s.target.damage > 0) {
-          const sp = Math.hypot(s.vx, s.vy);
-          const a = Math.atan2(s.target.y - s.y, s.target.x - s.x);
-          s.vx = Math.cos(a) * sp;
-          s.vy = Math.sin(a) * sp;
-        } else s.target = null;
-      }
-      if (s.kind === 'ink' && s.husk && this.alive(s.husk)) {
-        const sp = Math.hypot(s.vx, s.vy);
-        const a = Math.atan2(s.husk.y - s.y, s.husk.x - s.x);
-        s.vx = Math.cos(a) * sp;
-        s.vy = Math.sin(a) * sp;
-      }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      let hit = false;
-      for (const p of huntable.get(s.owner) ?? []) {
-        if (!p.active || !(p.damage > 0)) continue;
-        if (Math.hypot(p.x - s.x, p.y - s.y) > SHOT_HIT_R + this.projR(p)) continue;
-        this.voidProj(p, s.amt, s.owner);
-        hit = true;
-        break;
-      }
-      if (!hit && this.api.isInvasion && s.owner === 'player') {
-        for (const h of this.targetsOf('player')) {
-          if (Math.hypot(h.x - s.x, h.y - s.y) > this.bodyR(h) + 4) continue;
-          this.hurt('player', h, s.amt * HUSK_VOID_SHARE, s.x, s.y);
-          hit = true;
-          break;
-        }
-      }
-      if (hit) this.hornShots.splice(i, 1);
-    }
-  }
-
-  /** Strip a shot's damage; at nothing it is gone. */
-  private voidProj(p: Projectile, amt: number, owner: Owner): void {
-    if (!p.active) return;
-    if (!this.origDmg.has(p)) this.origDmg.set(p, Math.max(1, p.damage));
-    p.damage = Math.max(0, p.damage - amt);
-    this.voided.add(p);
-    if (p.damage <= 0.5) {
-      p.damage = 0;
-      this.fx.push({ kind: 'puff', owner, x: p.x, y: p.y, born: this.now, ms: 320 });
-      this.killProj(p);
-      Sfx.playAt('dark-drain', p.x, { rate: 1.8, volume: 0.18 });
-    }
-  }
-
-  // ── R: Shadow Saw ──────────────────────────────────────────────────────────
-
-  doSaw(owner: Owner): void {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    this.side(owner).saw = { until: this.now + this.sawMs(owner), x: f.x, y: f.y, spin: 0, nextTick: 0 };
-    this.sfx(owner, 'engine', f.x, 1.8, 0.35);
-    this.avatar(owner)?.play('sweep', this.aimOf(owner), 400);
-    this.flare(owner);
-  }
-
-  sawActive(owner: Owner): boolean {
-    const s = this.side(owner).saw;
-    return !!s && this.now < s.until;
-  }
-
-  private updateSaws(dt: number): void {
+  private updateAge(dt: number): void {
     const now = this.now;
     for (const owner of BOTH) {
-      const s = this.side(owner);
-      const saw = s.saw;
-      if (!saw) continue;
-      const f = this.fighter(owner);
-      if (now >= saw.until || !this.alive(f)) { s.saw = null; continue; }
-      const ang = this.aimOf(owner);
-      const aim = this.aimPoint(owner);
-      const lead = this.focus(owner, 'leash') ? Phaser.Math.Clamp(Math.hypot(aim.x - f.x, aim.y - f.y), SAW_LEAD, LEASH_REACH) : SAW_LEAD;
-      const tx = f.x + Math.cos(ang) * lead, ty = f.y + Math.sin(ang) * lead;
-      const k = Math.min(1, dt * 10);
-      saw.x += (tx - saw.x) * k;
-      saw.y += (ty - saw.y) * k;
-      saw.spin += dt * 25;
-      if (now >= saw.nextTick) {
-        saw.nextTick = now + SAW_TICK_MS;
-        for (const t of this.targetsOf(owner)) {
-          if (Math.hypot(t.x - saw.x, t.y - saw.y) > SAW_R + this.bodyR(t)) continue;
-          this.hurt(owner, t, SAW_DMG, saw.x, saw.y);
-          this.addHollow(owner, t, SAW_HOLLOW);
-          if (Math.random() < 0.35) Sfx.playAt('slash', t.x, { rate: 1.8, volume: 0.15 });
+      const s = this.side(owner), f = this.fighter(owner);
+      if (!s.age) continue;
+      if (!this.alive(f) || !this.isVoid(owner)) { this.endAge(owner); continue; }
+      if (this.simulates(owner)) {
+        s.remnant -= AGE_COST * (this.focus(owner, 'procession') ? PROCESSION_AGE : 1) * dt;
+        if (s.remnant <= 0 || Date.now() < f.stunnedUntil) { s.remnant = Math.max(0, s.remnant); this.endAge(owner); continue; }
+      }
+      if (owner === 'npc' && this.simulates('npc')) { const d = Phaser.Math.Angle.Wrap(this.aimOf('npc') - s.aim); s.aim += Phaser.Math.Clamp(d, -AGE_BOT_TURN * dt, AGE_BOT_TURN * dt); }
+      if (now < s.age.nextTick) continue;
+      s.age.nextTick = now + AGE_TICK;
+      const ang = this.mouthAim(owner), len = this.ageReach(owner), ca = Math.cos(ang), sa = Math.sin(ang);
+      const wet = (x: number, y: number, r: number): boolean => { const o = (x - f.x) * ca + (y - f.y) * sa, l = Math.abs((y - f.y) * ca - (x - f.x) * sa); return o > -r && o < len + r && l <= 9 + Math.max(0, o) * Math.tan(AGE_HALF) + r; };
+      for (const t of this.targetsOf(owner)) {
+        if (!wet(t.x, t.y, this.bodyR(t))) continue;
+        this.hurt(owner, t, AGE_DMG, f.x, f.y);
+        if (this.up(owner, 'f') && now >= (s.regrab.get(t) ?? 0) && Math.hypot(t.x - f.x, t.y - f.y) <= GRAB_R && !this.holds.some((h) => h.f === t) && this.holds.filter((h) => h.owner === owner).length < 3) {
+          this.holds.push({ f: t, owner, kind: 'mouth', until: Infinity, hp: GRAB_HP, sentAt: 0 });
+          this.sfx(owner, 'tentacle', t.x, 1.2, 0.6);
         }
       }
-      for (const c of this.kin) {
-        if (c.owner === owner && Math.hypot(c.x - saw.x, c.y - saw.y) <= SAW_HASTE_R) c.hasteUntil = now + SAW_HASTE_MS;
-      }
+      for (const p of this.hostileShots(owner)) if (wet(p.x, p.y, this.projR(p))) this.strip(p, AGE_STRIP, owner, AGE_PAY);
+      // A mirror match: the other crystal and its fish are in the way too.
+      const foe = this.other(owner), c = this.side(foe);
+      if (this.isVoid(foe) && wet(c.cx, c.cy, CRYSTAL_R)) this.hitCrystal(foe, AGE_DMG, f, c.cx, c.cy);
+      for (const q of this.shoal.of(foe)) if (wet(q.x, q.y, 10)) this.shoal.blast(q.x, q.y, 1, foe, AGE_DMG);
+      if (Math.random() < 0.6) this.sfx(owner, 'acid-spray', f.x, 0.6 + Math.random() * 0.2, 0.16);
     }
   }
 
-  // ── F: Repulse ─────────────────────────────────────────────────────────────
+  // ── Being held (R+, F+) ────────────────────────────────────────────────────
 
-  doRepulse(owner: Owner): void {
-    if (!this.isVoid(owner)) return;
-    const c = this.crystal(owner);
+  private onRope(h: Hold, x: number, y: number, pad: number): boolean {
+    const a = this.fighter(h.owner), dx = h.f.x - a.x, dy = h.f.y - a.y, l = dx * dx + dy * dy || 1, k = Phaser.Math.Clamp(((x - a.x) * dx + (y - a.y) * dy) / l, 0, 1);
+    return Math.hypot(x - a.x - dx * k, y - a.y - dy * k) <= pad;
+  }
+  /** Something that would have hit the Void body: it goes into the tentacles it is holding someone with. */
+  private gripHit(owner: Owner, dmg: number): void {
+    const h = this.holds.find((q) => q.owner === owner && q.kind === 'mouth');
+    if (h && this.canHurt(owner)) this.hurtGrip(h, dmg);
+  }
+  private hurtGrip(h: Hold, dmg: number): void {
+    h.hp -= dmg;
+    if (h.owner === 'npc' && (h.hp <= 0 || this.now - h.sentAt > 150)) { h.sentAt = this.now; this.send(`vd-t:${Math.max(0, Math.round(h.hp))}`); }
+    if (h.hp <= 0) this.snap(h);
+  }
+  private snap(h: Hold): void {
+    this.holds = this.holds.filter((q) => q !== h);
+    this.side(h.owner).regrab.set(h.f, this.now + GRAB_AGAIN);
+    for (let i = 0; i < 4; i++) this.puff(h.owner, h.f.x + (i - 1.5) * 12, h.f.y + (i % 2 ? 9 : -9));
+    this.sfx(h.owner, 'snap-back', h.f.x, 0.8, 0.6);
+  }
+
+  private updateHolds(dt: number): void {
     const now = this.now;
-    this.side(owner).domainPulse = 1;
-    const r = splashOf(this.fighter(owner), this.focus(owner, 'undertow') ? UNDERTOW_R : REPULSE_R);
-    const projR = splashOf(this.fighter(owner), REPULSE_PROJ_R);
-    this.fx.push({ kind: 'ring', owner, x: c.x, y: c.y, born: now, ms: 500, r });
-    for (const t of this.targetsOf(owner)) {
-      const d = Math.hypot(t.x - c.x, t.y - c.y);
-      if (d > r + this.bodyR(t)) continue;
-      const ang = d > 1 ? Math.atan2(t.y - c.y, t.x - c.x) : Math.PI / 2;
-      if (this.focus(owner, 'undertow')) {
-        this.push(t, ang + Math.PI, Math.max(0, d - UNDERTOW_STOP), REPULSE_PUSH_MS);
-        this.addHollow(owner, t, UNDERTOW_HOLLOW);
-        this.hurt(owner, t, REPULSE_DMG, c.x, c.y);
-        continue;
-      }
-      const px = REPULSE_PUSH * (1 - 0.5 * Math.min(1, d / r)) + 60;
-      this.push(t, ang, px, REPULSE_PUSH_MS);
-      this.hurt(owner, t, REPULSE_DMG, c.x, c.y);
+    this.holds = this.holds.filter((h) => this.alive(h.f) && now < h.until && this.alive(this.fighter(h.owner)) && (h.kind === 'cloak' || !!this.side(h.owner).age));
+    for (const h of this.holds) {
+      if (!this.owns(h.f) || h.f.knockbackImmune) continue;
+      const v = this.fighter(h.owner), a = this.mouthAim(h.owner), front = h.kind === 'mouth';
+      const tx = v.x + (front ? Math.cos(a) * GRAB_AT : 0), ty = v.y + (front ? Math.sin(a) * GRAB_AT : 0), slack = front ? 5 : VACUUM_LEASH;
+      const d = Math.hypot(h.f.x - tx, h.f.y - ty);
+      if (d <= slack) continue;
+      const step = Math.min(d - slack, HOLD_PULL * dt), q = this.clampToArena(h.f.x - (h.f.x - tx) / d * step, h.f.y - (h.f.y - ty) / d * step);
+      h.f.setPosition(q.x, q.y);
     }
-    for (const p of this.hostileShots(owner)) {
-      const d = Math.hypot(p.x - c.x, p.y - c.y);
-      if (d > projR) continue;
-      const body = p.body as Phaser.Physics.Arcade.Body | null;
-      if (!body) continue;
-      const before = this.slowed.get(p);
-      this.slowed.delete(p);
-      const sp = Math.max(240, before ? Math.hypot(before.vx, before.vy) : Math.hypot(body.velocity.x, body.velocity.y)) * 1.2;
-      const ang = d > 1 ? Math.atan2(p.y - c.y, p.x - c.x) : -Math.PI / 2;
-      body.setVelocity(Math.cos(ang) * sp, Math.sin(ang) * sp);
-      p.setRotation(ang);
-    }
-    this.sfx(owner, 'sonic-pulse', c.x, 0.6, 0.6);
-    this.sfx(owner, 'black-hole', c.x, 1.6, 0.35);
-    this.avatar(owner)?.play('slam', this.aimOf(owner), 460);
-    this.flare(owner);
+  }
+  private drag(f: Fighter, x: number, y: number, px: number): void {
+    if (!this.owns(f) || f.knockbackImmune) return;
+    const d = Math.hypot(x - f.x, y - f.y);
+    if (d > 30) f.setPosition(f.x + (x - f.x) / d * px, f.y + (y - f.y) / d * px);
   }
 
   private push(f: Fighter, ang: number, px: number, ms: number): void {
@@ -912,590 +687,365 @@ export class VoidKit implements KitModule {
     this.pushes = this.pushes.filter((p) => p.f !== f);
     this.pushes.push({ f, dx: Math.cos(ang) * px, dy: Math.sin(ang) * px, born: this.now, ms, done: 0 });
   }
-
   private tickPushes(): void {
     const now = this.now;
-    for (let i = this.pushes.length - 1; i >= 0; i--) {
-      const p = this.pushes[i];
-      const k = Math.min(1, (now - p.born) / p.ms);
-      const e = Phaser.Math.Easing.Quadratic.Out(k);
-      const step = e - p.done;
+    this.pushes = this.pushes.filter((p) => {
+      const k = Math.min(1, (now - p.born) / p.ms), e = Phaser.Math.Easing.Quadratic.Out(k), step = e - p.done;
       p.done = e;
-      if (this.alive(p.f) && this.owns(p.f)) {
-        const q = this.clampToArena(p.f.x + p.dx * step, p.f.y + p.dy * step);
-        p.f.setPosition(q.x, q.y);
-      }
-      if (k >= 1) this.pushes.splice(i, 1);
-    }
+      if (this.alive(p.f)) { const q = this.clampToArena(p.f.x + p.dx * step, p.f.y + p.dy * step); p.f.setPosition(q.x, q.y); }
+      return k < 1;
+    });
   }
 
-  // ── Q: Voided Kin ──────────────────────────────────────────────────────────
+  // ── Q: Primordial Sea ──────────────────────────────────────────────────────
 
-  doKin(owner: Owner): void {
-    const s = this.side(owner);
-    if (s.kin) return;
-    const now = this.now;
-    const b = this.api.bounds;
-    const c = this.crystal(owner);
-    const crystalTop = c.y < b.centerY;
-    s.kin = {
-      at: now, wardUntil: now + KIN_WARD_MS, endAt: now + KIN_MAX_MS, spawnIdx: 0, blastR: 0, hit: new Set(),
-      soulOut: false, soulX: b.centerX, soulY: crystalTop ? b.bottom - SOUL_INSET : b.top + SOUL_INSET, soulAt: 0, soulHurt: 0,
-    };
-    s.kinSeq++;
-    this.fx.push({ kind: 'blast', owner, x: c.x, y: c.y, born: now, ms: 1400, r: Math.hypot(b.width, b.height), big: true });
-    this.sfx(owner, 'boss-phase', c.x, 0.8, 0.55);
-    this.sfx(owner, 'ghost-wail', c.x, 0.7, 0.4);
+  seaOn(owner: Owner): boolean { return !!this.side(owner).sea; }
+
+  doSea(owner: Owner): void {
+    const s = this.side(owner), now = this.now, f = this.fighter(owner);
+    if (s.sea || !this.alive(f)) return;
+    s.sea = { at: now, until: now + (this.focus(owner, 'undertow') ? UNDERTOW_SEA : SEA_MS), dark: this.up(owner, 'q'), dir: owner === 'player' ? 1 : -1, washed: new Set() };
+    this.shoal.seaStarts(owner);
+    if (this.api.isInvasion) {
+      // No far wall to throw them at: outward from the crystal.
+      const r = splashOf(f, WAVE_INVASION_R);
+      for (const t of this.targetsOf(owner)) {
+        const d = Math.hypot(t.x - s.cx, t.y - s.cy);
+        if (d > r) continue;
+        this.push(t, d > 1 ? Math.atan2(t.y - s.cy, t.x - s.cx) : 0, r - d + 40, 700);
+        this.hurt(owner, t, WAVE_DMG, s.cx, s.cy);
+      }
+    }
+    s.pulse = 1;
+    this.sfx(owner, 'boss-phase', s.cx, 0.7, 0.5);
+    this.sfx(owner, 'geyser', s.cx, 0.5, 0.6);
     this.avatar(owner)?.play('raise', -Math.PI / 2, 900);
     this.flare(owner);
   }
 
-  kinActive(owner: Owner): boolean { return !!this.side(owner).kin; }
+  /** The wave's crest while it is still crossing, else null. */
+  private waveFront(s: Sea): number | null {
+    const k = (this.now - s.at) / WAVE_MS, b = this.api.bounds;
+    if (k >= 1 || this.api.isInvasion) return null;
+    return s.dir > 0 ? b.left + b.width * k : b.right - b.width * k;
+  }
 
-  private updateKinCasts(dt: number): void {
-    const now = this.now;
+  private updateSeas(): void {
+    const now = this.now, b = this.api.bounds;
     for (const owner of BOTH) {
-      const s = this.side(owner);
-      const k = s.kin;
-      if (!k) continue;
-      const c = this.crystal(owner);
-      // The blast rolls out from the crystal.
-      k.blastR += KIN_BLAST_SPEED * dt;
-      for (const t of this.targetsOf(owner)) {
-        if (k.hit.has(t)) continue;
-        if (Math.hypot(t.x - c.x, t.y - c.y) > k.blastR) continue;
-        if (this.api.isInvasion && Math.hypot(t.x - c.x, t.y - c.y) > splashOf(this.fighter(owner), KIN_INVASION_BLAST_R)) continue;
-        k.hit.add(t);
-        this.hurt(owner, t, KIN_BLAST_DMG, c.x, c.y);
-        if (t === this.duelFoe(owner) && !k.soulOut) {
-          k.soulOut = true;
-          k.soulAt = now;
-          Sfx.playAt('ghost-wail', t.x, { rate: 1.4, volume: 0.4 });
+      const s = this.side(owner), sea = s.sea;
+      if (!sea) continue;
+      const x = this.waveFront(sea);
+      if (x !== null) {
+        for (const t of this.targetsOf(owner)) {
+          if ((x - t.x) * sea.dir < -6) continue;
+          if (!sea.washed.has(t)) { sea.washed.add(t); this.hurt(owner, t, WAVE_DMG, t.x, t.y); this.sfx(owner, 'splash', t.x, 0.7, 0.6); }
+          // Carried on the crest, all the way over.
+          if (this.owns(t) && !t.knockbackImmune) t.setPosition(Phaser.Math.Clamp(x + sea.dir * 12, b.left + 30, b.right - 30), t.y);
         }
       }
-      // The march.
-      const march = this.march(owner);
-      while (k.spawnIdx < march.length && now - k.at >= march[k.spawnIdx].at) {
-        const e = march[k.spawnIdx];
-        this.spawnKin(owner, e.kind, k.spawnIdx + s.kinSeq * 100, c.x + (Math.random() - 0.5) * 20, c.y + 10);
-        k.spawnIdx++;
-      }
-      k.soulHurt = Math.max(0, k.soulHurt - dt * 4);
-      const done = k.spawnIdx >= march.length && !this.kin.some((x) => x.owner === owner);
-      if (done || now >= k.endAt || !this.alive(this.fighter(owner))) this.endKin(owner);
+      const empty = !this.shoal.of(owner).length && now - sea.at > SEA_LEAST;
+      if (now >= sea.until || empty || !this.alive(this.fighter(owner)) || !this.isVoid(owner)) { s.sea = null; this.shoal.seaEnds(owner); this.sfx(owner, 'water-jet', s.cx, 0.6, 0.4); }
     }
   }
 
-  private endKin(owner: Owner): void {
-    const s = this.side(owner);
-    if (!s.kin) return;
-    s.kin = null;
-    for (const c of this.kin.filter((x) => x.owner === owner)) {
-      this.fx.push({ kind: 'puff', owner, x: c.x, y: c.y, born: this.now, ms: 400 });
-    }
-    this.kin = this.kin.filter((x) => x.owner !== owner);
-    const foe = this.duelFoe(owner);
-    if (foe) Sfx.playAt('crystal-chime', foe.x, { rate: 1.3, volume: 0.35 });
-  }
+  // ── What is on the enemy ───────────────────────────────────────────────────
 
-  private spawnKin(owner: Owner, kind: KinKind, id: number, x: number, y: number): void {
-    const st = KIN_STATS[kind];
-    this.kin.push({
-      id, owner, kind, x, y, hp: st.hp, maxHp: st.hp, walk: Math.random(), flash: 0, hasteUntil: 0, nextHit: 0,
-      born: this.now, ang: Math.PI / 2, wob: Math.random() * 10,
-    });
-    this.sfx(owner, 'portal', x, kind === 'titan' ? 0.6 : 1.2, 0.25);
-  }
-
-  /** Where a creature is headed: the soul in a duel, the nearest husk in an Invasion. */
-  private kinGoal(c: Kin): { x: number; y: number; husk: Fighter | null } | null {
-    if (c.graftUntil !== undefined) {
-      // A grafted creature has no march of its own: it walks onto the nearest foe and claws.
-      const h = this.nearestTarget(c.owner, c.x, c.y);
-      return h ? { x: h.x, y: h.y, husk: h } : null;
+  /** `Fighter.voidSlowMult`: the strongest of the goop, a trail, the sea and whatever a fish did. */
+  private updateFoes(): void {
+    const now = this.now, seen = new Set<Fighter>();
+    this.slows = this.slows.filter((s) => now < s.until && this.alive(s.f));
+    for (const [f, p] of this.poisons) {
+      if (!this.alive(f) || now >= p.until) { this.poisons.delete(f); continue; }
+      if (now >= p.nextAt) { p.nextAt += 1000; this.hurt(p.owner, f, POISON_DMG, f.x, f.y, true); }
     }
-    const k = this.side(c.owner).kin;
-    if (!k) return null;
-    if (this.api.isInvasion) {
-      const h = this.nearestTarget(c.owner, c.x, c.y);
-      return h ? { x: h.x, y: h.y, husk: h } : null;
-    }
-    return { x: k.soulX, y: k.soulY, husk: null };
-  }
-
-  private updateKin(dt: number): void {
-    const now = this.now;
-    for (const c of [...this.kin]) {
-      c.flash = Math.max(0, c.flash - dt * 5);
-      if (c.graftUntil !== undefined && now >= c.graftUntil) { this.killKin(c, false); continue; }
-      const st = KIN_STATS[c.kind];
-      const goal = this.kinGoal(c);
-      if (!goal) continue;
-      const d = Math.hypot(goal.x - c.x, goal.y - c.y);
-      const reach = goal.husk ? this.bodyR(goal.husk) + st.r : 18;
-      if (d > reach) {
-        const haste = now < c.hasteUntil ? KIN_HASTE : 1;
-        const step = Math.min(d - reach + 0.5, st.speed * haste * (this.focus(c.owner, 'procession') ? PROCESSION_SPEED : 1) * dt);
-        const a = Math.atan2(goal.y - c.y, goal.x - c.x);
-        const wob = c.kind === 'flyer' ? 0 : Math.sin(now / 400 + c.wob) * 0.25;
-        c.x += Math.cos(a + wob) * step;
-        c.y += Math.sin(a + wob) * step;
-        c.ang = a;
-        c.walk = (c.walk + dt * (c.kind === 'titan' ? 1.4 : 2.6) * haste) % 1;
-      } else if (now >= c.nextHit) {
-        c.nextHit = now + KIN_HIT_EVERY;
-        const victim = goal.husk ?? this.duelFoe(c.owner);
-        if (victim) this.hurt(c.owner, victim, st.dmg * graftDamageMult(c), c.x, c.y);
-        const k = this.side(c.owner).kin;
-        if (k && !goal.husk) k.soulHurt = 1;
-        Sfx.playAt('claw', c.x, { rate: c.kind === 'titan' ? 0.7 : 1.3, volume: 0.25 });
-      }
-      // Enemies brawl with a creature they stand on.
-      if (this.canHurtKin(c)) {
-        for (const f of this.targetsOf(c.owner)) {
-          if (Math.hypot(f.x - c.x, f.y - c.y) > this.bodyR(f) + st.r) continue;
-          this.hurtKin(c, KIN_BRAWL_DPS * dt, true);
-          break;
-        }
+    for (const owner of BOTH) {
+      for (const f of this.targetsOf(owner)) {
+        let m = this.side(owner).sea ? SEA_SLOW : 1;
+        if (this.inDomain(owner, f)) m = Math.min(m, DOMAIN_SLOW);
+        if (this.trails.some((t) => t.owner === owner && Math.hypot(f.x - t.x, f.y - t.y) <= t.r + this.bodyR(f) * 0.6)) m = Math.min(m, TRAIL_SLOW);
+        for (const s of this.slows) if (s.f === f) m = Math.min(m, s.mult);
+        if (m >= 1) continue;
+        f.voidSlowMult = m;
+        seen.add(f);
+        this.slowedFoes.add(f);
       }
     }
+    for (const f of this.slowedFoes) if (!seen.has(f)) { f.voidSlowMult = 1; this.slowedFoes.delete(f); }
   }
 
-  /** Hits on a creature are decided by the attacker's sim. */
-  private canHurtKin(c: Kin): boolean { return !(this.online && c.owner === 'player'); }
-
-  private hurtKin(c: Kin, dmg: number, quiet = false): void {
-    if (!this.kin.includes(c)) return;
-    c.hp -= dmg;
-    if (!quiet) {
-      c.flash = 1;
-      Sfx.playAt('hit-light', c.x, { rate: 1.3, volume: 0.2 });
-    }
-    if (c.hp <= 0) this.killKin(c, true);
-  }
-
-  private killKin(c: Kin, decided: boolean): void {
-    this.kin = this.kin.filter((x) => x !== c);
-    this.fx.push({ kind: 'puff', owner: c.owner, x: c.x, y: c.y, born: this.now, ms: 400 });
-    Sfx.playAt('dark-drain', c.x, { rate: 1.4, volume: 0.3 });
-    if (decided && c.owner === 'npc') this.send(`vd-ck:${c.id}`);
-  }
-
-  private healKin(c: Kin, n: number): void {
-    c.hp = Math.min(c.maxHp, c.hp + n);
+  private updateTray(): void {
+    const me = this.api.player, p = this.poisons.get(me), h = this.holds.find((q) => q.f === me), s = this.side('player');
+    this.api.setStatusIndicator('void-slow', this.slowedFoes.has(me) ? { name: 'Void Goop', emoji: '🐟', color: 0x9b5cff, description: 'You are wading through the Void: you move much slower.' } : null);
+    this.api.setStatusIndicator('void-poison', p ? { name: 'Fish Poison', emoji: '🐡', color: 0xd0e04a, description: `${POISON_DMG} damage a second.`, until: p.until } : null);
+    this.api.setStatusIndicator('void-held', h && h.owner === 'npc' ? { name: 'Held', emoji: '🐙', color: 0x9b5cff, description: h.kind === 'mouth' ? 'Tentacles have you. Hit them, or the Void, until they snap.' : 'You cannot get away from the Void.', ...(h.kind === 'cloak' ? { until: h.until } : { count: Math.max(1, Math.ceil(h.hp)) }) } : null);
+    this.api.setStatusIndicator('void-decay', this.isVoid('player') && s.decay > 0.01 ? { name: 'Inner Decay', emoji: '🦠', color: 0xb06cff, description: 'Abyss Slash hits harder and comes back faster. Stay inside an enemy to keep it.', count: Math.round(s.decay * 100), suffix: '%' } : null);
+    this.api.setStatusIndicator('void-cloak', this.isVoid('player') && this.cloaked('player') ? { name: 'Void Cloak', emoji: '🌑', color: 0x6a3ab0, description: `${Math.round((CLOAK_SPEED - 1) * 100)}% faster, leaving shadow behind you.`, until: this.side('player').cloakUntil } : null);
   }
 
   // ── Registry hooks ─────────────────────────────────────────────────────────
 
   handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
-    if (!this.isVoid('player')) return;
-    const p = this.api.player;
-    if (!this.alive(p)) return;
+    const p = this.api.player, s = this.side('player'), now = this.now;
+    if (!this.isVoid('player') || !this.alive(p)) return;
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
     const { eKey, rKey, fKey, qKey } = this.api;
-    const now = this.now;
+    const call = (): void => { if (this.awakenBar('player')) Sfx.play('ui-denied', { volume: 0.3 }); else p.castAbility(VOID_ID.awaken, ctx()); };
 
-    // E held: the circle menu.
+    // E tapped: the picked sigil. Held: the ring.
     if (eKey.isDown) {
       if (this.radialOpenAt < 0) { this.radialOpenAt = now; this.radialHover = -1; }
       const dx = mouseX - p.x, dy = mouseY - p.y;
-      if (Math.hypot(dx, dy) < 26) this.radialHover = -1;
-      else {
-        const a = Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) + Math.PI / 2 + Math.PI / 4);
-        this.radialHover = Math.floor(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 2)) % 4;
-      }
+      this.radialHover = Math.hypot(dx, dy) < 26 || !this.ringUp ? -1 : Math.floor(Phaser.Math.Angle.Normalize(Math.atan2(dy, dx) + Math.PI * 0.75) / (Math.PI / 2)) % 4;
     } else if (this.radialOpenAt >= 0) {
-      const held = now - this.radialOpenAt;
-      const hover = this.radialHover;
+      const ring = this.ringUp, hover = this.radialHover;
       this.radialOpenAt = -1;
       this.radialHover = -1;
-      const s = this.side('player');
-      if (hover >= 0) s.pendingHorn = HORN_KINDS[hover];
-      if (hover >= 0 || held < HORN_TAP_MS) {
-        if (p.getCooldownRatio(VOID_ID.horn) >= 1) p.castAbility(VOID_ID.horn, ctx());
-        else Sfx.play('ui-denied', { volume: 0.3 });
-      }
+      if (hover >= 0) s.pick = hover;
+      if (hover >= 0 || !ring) call();
     }
-    if (this.radialOpenAt >= 0) return;
 
-    if (pointer.leftButtonDown()) p.castAbility(VOID_ID.shard, ctx());
     const right = pointer.rightButtonDown();
-    if (right && !this.prevRight && !this.collapse('player')) Sfx.play('ui-denied', { volume: 0.25 });
+    if (right && !this.prevRight) { s.pick = (s.pick + 1) % this.sigilsOf('player').length; Sfx.play('ui-tab', { volume: 0.35 }); }
     this.prevRight = right;
-    if (just(rKey)) p.castAbility(VOID_ID.saw, ctx());
-    if (just(fKey)) p.castAbility(VOID_ID.repulse, ctx());
-    if (just(qKey) && !this.kinActive('player')) p.castAbility(VOID_ID.kin, ctx());
+    if (just(fKey) && !s.age) { if (s.remnant < AGE_MIN) Sfx.play('ui-denied', { volume: 0.3 }); else p.castAbility(VOID_ID.age, ctx()); }
+    if (s.age && !fKey.isDown) this.endAge('player');
+    if (this.ringUp) return;
+    if (pointer.leftButtonDown() && !s.age) p.castAbility(VOID_ID.slash, ctx());
+    if (just(rKey) && !this.vacuum('player')) p.castAbility(VOID_ID.cloak, ctx());
+    if (just(qKey) && !s.sea) p.castAbility(VOID_ID.sea, ctx());
   }
+  private get ringUp(): boolean { return this.radialOpenAt >= 0 && this.now - this.radialOpenAt > 200; }
 
-  getPlayerSpeedMult(): number { return this.speedMult('player'); }
-  getNpcSpeedMult(): number { return this.speedMult('npc'); }
-
-  private speedMult(who: Owner): number {
-    const f = this.fighter(who);
-    if (!this.alive(f)) return 1;
-    let m = 1;
-    if (this.isVoid(who) && this.sawActive(who)) m *= SAW_SPEED;
-    const foe = this.other(who);
-    if (this.isVoid(foe) && this.inDomain(foe, f)) m *= DOMAIN_SLOW;
-    return m;
+  getPlayerSpeedMult(): number {
+    // Online the opponent's machine sends what it is slowing us by; counting it here as well would square it.
+    return (this.online ? 1 : this.api.player.voidSlowMult) * (this.isVoid('player') && this.cloaked('player') ? CLOAK_SPEED : 1);
   }
+  getNpcSpeedMult(): number { return this.api.npc.voidSlowMult * (this.isVoid('npc') && this.cloaked('npc') ? CLOAK_SPEED : 1); }
 
   getBarRatio(abilityId: string, time: number): number | null {
-    if (abilityId !== VOID_ID.kin || !this.isVoid('player')) return null;
-    const k = this.side('player').kin;
-    if (!k) return null;
-    return Phaser.Math.Clamp((time - k.at) / KIN_MAX_MS, 0, 0.99);
+    if (!this.isVoid('player')) return null;
+    const s = this.side('player');
+    if (abilityId === VOID_ID.sea && s.sea) return Phaser.Math.Clamp((time - s.sea.at) / (s.sea.until - s.sea.at), 0, 0.99);
+    if (abilityId === VOID_ID.awaken) { const c = this.costOf('player', this.sigilsOf('player')[s.pick]); return s.remnant < c ? Math.min(0.99, s.remnant / c) : null; }
+    if (abilityId === VOID_ID.age && s.remnant < AGE_MIN) return s.remnant / AGE_MIN * 0.99;
+    return null;
   }
 
-  /** The bot fighting a Void user goes for the crystal — or, while its soul is out, the creature closest to it. */
+  /** The bot fighting a Void user goes for the crystal; in the sea, for whichever fish is closest; held, for what is holding it. */
   npcObjective(): KitObjective | null {
-    if (!this.isVoid('player') || this.api.isInvasion || !this.simulates('npc')) return null;
-    const npc = this.api.npc;
-    if (!this.alive(npc)) return null;
-    const k = this.side('player').kin;
-    if (k) {
-      let lead: Kin | null = null;
-      let ld = Infinity;
-      for (const c of this.kin) {
-        if (c.owner !== 'player') continue;
-        const d = Math.hypot(c.x - k.soulX, c.y - k.soulY);
-        if (d < ld) { ld = d; lead = c; }
-      }
-      if (lead) return { x: lead.x, y: lead.y, standoff: 160 };
-    }
-    if (this.wardActive('player')) return null;
-    // Ranged bots shoot it from just outside the shadow; brawlers (NpcOpponent decides) walk in.
-    const c = this.crystal('player');
-    return { x: c.x, y: c.y, standoff: DOMAIN_R + 40 };
+    const npc = this.api.npc, c = this.side('player');
+    if (!this.isVoid('player') || this.api.isInvasion || !this.simulates('npc') || !this.alive(npc)) return null;
+    if (this.holds.some((h) => h.f === npc && h.kind === 'mouth')) return { x: this.api.player.x, y: this.api.player.y };
+    const near = c.sea ? this.shoal.nearest('player', npc.x, npc.y) : null;
+    if (near) return { x: near.x, y: near.y, standoff: 180 };
+    // Ranged bots shoot it from just outside the goop; brawlers (NpcOpponent decides) walk in.
+    return { x: c.cx, y: c.cy, standoff: DOMAIN_R + 40 };
   }
 
   purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
     let n = 0;
-    const keep = (owner: Owner, px: number, py: number): boolean => {
+    this.shoal.purge((owner, px, py) => {
       if (owner === exceptOwner || Math.hypot(px - x, py - y) > radius) return true;
-      n++;
-      report?.(px, py);
+      n++; report?.(px, py);
       return false;
-    };
-    this.summons = this.summons.filter((m) => keep(m.owner, m.x, m.y));
-    this.kin = this.kin.filter((c) => keep(c.owner, c.x, c.y));
-    for (const owner of BOTH) {
-      const s = this.side(owner).saw;
-      if (s && !keep(owner, s.x, s.y)) this.side(owner).saw = null;
-    }
+    });
     return n;
   }
+  graftSummons(x: number, y: number, radius: number, caster: Owner, report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    return this.shoal.graft(x, y, radius, caster, report, dryRun);
+  }
 
-  /**
-   * Splice's Graft: horns and Kin creatures (the saw trails its owner and stays). An enemy creature
-   * leaves its march and hunts the caster's foes until its old march would have ended; its id is
-   * shifted the same way on both machines so `vd-ck` still finds it.
-   */
-  graftSummons(x: number, y: number, radius: number, caster: Owner,
-    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
-    let n = 0;
-    const inRange = (px: number, py: number): boolean => Math.hypot(px - x, py - y) <= radius;
-    const own = (o: object): boolean => (dryRun ? graftStacks(o) < GRAFT_MAX_STACKS : graftBoost(o));
-    for (const m of this.summons) {
-      if (!inRange(m.x, m.y)) continue;
-      if (m.owner !== caster) {
-        if (!dryRun) { m.owner = caster; m.charge = 0; }
-        n++; report?.(m.x, m.y, true);
-      } else if (own(m)) {
-        n++; report?.(m.x, m.y, false);
-      }
-    }
-    for (const c of this.kin) {
-      if (!inRange(c.x, c.y)) continue;
-      if (c.owner !== caster) {
-        if (!dryRun) {
-          const k = this.side(c.owner).kin;
-          c.graftUntil = Math.max(this.now + 4000, k ? k.endAt : this.now + 8000);
-          c.owner = caster;
-          c.id += 100000;
-          c.hasteUntil = 0;
-          c.nextHit = 0;
-        }
-        n++; report?.(c.x, c.y, true);
-      } else if (own(c)) {
-        if (!dryRun) { c.hp *= GRAFT_HP_MULT; c.maxHp *= GRAFT_HP_MULT; }
-        n++; report?.(c.x, c.y, false);
-      }
-    }
-    return n;
+  /** Interrupted: the mouth shuts. */
+  cancelCharges(f: Fighter): string[] {
+    for (const owner of BOTH) if (this.fighter(owner) === f && this.side(owner).age) { this.endAge(owner); return ['Age of Destruction']; }
+    return [];
   }
 
   /** Online pseudo-casts: anything `vd-`. */
   replayNet(id: string): boolean {
     if (!id.startsWith('vd-')) return false;
-    const parts = id.split(':');
-    const n = parts.slice(1).map(Number);
-    switch (parts[0]) {
-      case 'vd-s': {
-        const kind = HORN_KINDS[n[0]];
-        if (kind && Number.isFinite(n[1]) && Number.isFinite(n[2])) this.spawnSummon('npc', kind, n[1], n[2]);
-        break;
-      }
-      case 'vd-cl':
-        if (Number.isFinite(n[0]) && Number.isFinite(n[1])) {
-          this.fx.push({ kind: 'collapse', owner: 'npc', x: n[0], y: n[1], born: this.now, ms: COLLAPSE_FX_MS, big: n[2] === 1 });
-          Sfx.playAt(n[2] === 1 ? 'black-hole' : 'dark-drain', n[0], { volume: 0.45 });
-        }
-        break;
-      case 'vd-h':
-        if (Number.isFinite(n[0])) this.api.player.voidHollow = Math.max(0, n[0]);
-        break;
-      case 'vd-ck': {
-        const c = this.kin.find((x) => x.owner === 'player' && x.id === n[0]);
-        if (c) this.killKin(c, false);
-        break;
-      }
-      case 'vd-ch': {
-        const c = this.kin.find((x) => x.owner === 'npc' && x.id === n[0]);
-        if (c && Number.isFinite(n[1])) this.healKin(c, n[1]);
-        break;
-      }
-    }
+    const [tag, ...rest] = id.split(':'), n = rest.map(Number);
+    if (this.shoal.hear(tag, n, this.api.width - n[2], this.roomOf('npc'))) return true;
+    if (tag === 'vd-v') { this.side('npc').cloakUntil = Math.max(this.side('npc').cloakUntil, this.now + 1); this.vacuum('npc'); }
+    if (tag === 'vd-ae') this.endAge('npc');
+    if (tag === 'vd-t' && Number.isFinite(n[0])) { const h = this.holds.find((q) => q.owner === 'player' && q.kind === 'mouth'); if (h) { h.hp = n[0]; if (h.hp <= 0) this.snap(h); } }
     return true;
   }
 
   // ── Bot ────────────────────────────────────────────────────────────────────
   // Synergies (the bot synergy contract):
-  //   Dark Domain → Hollow Shards: hollow doesn't drain in the shadow and shards hollow ×1.5 there,
-  //     so a foe in the shadow is shot at and the stack is banked (`collapseWanted` waits).
-  //   Hollow → Collapse: Collapse fires the moment it executes (`executes`), or once the stack is big
-  //     and about to bleed off at the slower drain rate outside the shadow.
-  //   Shadow Saw → hollow + Kin: the saw hollows what it cuts and hastes Kin, so the bot (who can't be
-  //     hurt) dives with it, and during Voided Kin rides along the march (`kinFront`).
-  //   Voided Kin → shards: shards heal Kin they pass, so during the march the bot shoots from behind
-  //     its creatures (`kinFront`), and the soul-out halves drain, so it keeps stacking.
-  //   Repulse → crystal: fired when the foe is on the crystal or shots crowd it (`repulseWanted`).
-  //   Void Horn → the foe's shots: the creature is picked to match them (`hornPick`).
+  //   Goop → Awaken: fish can only be called in it, so with the remnant for one it walks home (`fishWanted`, `post`).
+  //   Shots → remnant → fish: it stands by its crystal and cuts the shots that crowd it (`shotNear`).
+  //   Shoal → Primordial Sea: the sea is only worth what swims in it (`seaWanted`).
+  //   Sea → the far wall: the enemy cannot leave, so it follows with the stream while the fish close in.
+  //   Vacuum Fill → Inner Decay / Age of Destruction: whoever is pulled in stays in, which is where decay fills
+  //     and where the stream cannot miss (`vacuumWanted`).
+  //   The grip → the stream: once it has someone it keeps spraying to the last drop.
 
-  /** True when Collapse should go now for `owner`. Side-effect free. */
-  collapseWanted(owner: Owner): boolean {
-    if (!this.collapseReady(owner)) return false;
-    const best = this.bestHollow(owner);
-    if (!best) return false;
-    if (this.executes(best.f)) return true;
-    if (this.inDomain(owner, best.f)) return best.amt >= 45;
-    return best.amt >= 26;
+  /** The sigil `owner` should buy next, or null: a couple of cheap ones, then save for the best. Side-effect free. */
+  fishWanted(owner: Owner): { slot: number; cost: number } | null {
+    const four = this.sigilsOf(owner), f = this.fighter(owner), mine = this.shoal.of(owner), room = this.roomOf(owner) - this.shoal.room(owner);
+    const list = four.map((kind, slot) => ({ kind, slot, cost: this.costOf(owner, kind) })).filter((o) => sigil(o.kind).room <= room).sort((a, b) => a.cost - b.cost);
+    if (!list.length) return null;
+    const nurse = list.find((o) => o.kind === 'nurse');
+    if (nurse && f.hp < f.maxHp * 0.6 && !mine.some((m) => m.kind === 'nurse')) return nurse;
+    const guards = list.filter((o) => o.kind !== 'nurse');
+    if (!guards.length) return null;
+    // Outnumbered, or bare: whatever it can pay for now. Otherwise the dearest thing in the four.
+    if (mine.length < 2 || this.hostileShots(owner).length > mine.length * 3) return guards[Math.min(guards.length - 1, mine.length % 2)];
+    return mine.length % 4 === 3 ? guards[guards.length - 1] : guards[Math.min(guards.length - 1, 1 + mine.length % 2)];
   }
-
-  /** True when `owner`'s crystal needs Repulse. Side-effect free. */
-  repulseWanted(owner: Owner): boolean {
-    const c = this.crystal(owner);
-    // Undertow drags, so it wants a foe outside the shadow and in reach.
-    const drags = this.focus(owner, 'undertow');
-    if (this.targetsOf(owner).some((t) => {
-      const d = Math.hypot(t.x - c.x, t.y - c.y);
-      return drags ? d > DOMAIN_R && d < UNDERTOW_R : d < 150;
-    })) return true;
-    return this.hostileShots(owner).filter((p) => Math.hypot(p.x - c.x, p.y - c.y) < 200).length >= 3;
+  /** Where its next fish should stand: between the crystal and the enemy, fanned out. Side-effect free. */
+  private post(owner: Owner): { x: number; y: number } {
+    const s = this.side(owner), n = this.shoal.of(owner).length, foe = this.nearestTarget(owner, s.cx, s.cy);
+    const a = (foe ? Math.atan2(foe.y - s.cy, foe.x - s.cx) : owner === 'player' ? 0 : Math.PI) + (n % 2 ? 1 : -1) * Math.ceil((n % 7) / 2) * 0.45, r = 85 + (n % 3) * 38;
+    return this.clampToArena(s.cx + Math.cos(a) * r, s.cy + Math.sin(a) * r, 40);
   }
-
-  /** The creature that fits the foe's shots best. Side-effect free. */
-  hornPick(owner: Owner): HornKind {
-    const shots = this.hostileShots(owner);
-    const c = this.crystal(owner);
-    const foe = this.duelFoe(owner);
-    if (shots.length >= 4) return 'legion';
-    if (foe && Math.hypot(foe.x - c.x, foe.y - c.y) < 200) return 'cluster';
-    if (foe && Math.hypot(foe.x - c.x, foe.y - c.y) > 420) return 'wanderer';
-    return 'squid';
+  /** True when the sea would be worth it for `owner`. Side-effect free. */
+  seaWanted(owner: Owner): boolean { return !this.side(owner).sea && this.shoal.menace(owner) >= 60; }
+  /** True when recasting the cloak would catch someone and there is a use for them. Side-effect free. */
+  vacuumWanted(owner: Owner): boolean {
+    const f = this.fighter(owner);
+    if (!this.cloaked(owner) || !this.up(owner, 'r')) return false;
+    const t = this.nearestTarget(owner, f.x, f.y, VACUUM_R - 30);
+    return !!t && Math.hypot(t.x - f.x, t.y - f.y) > 50;
   }
-
-  /** During Voided Kin: a spot just behind `owner`'s leading creature (shots from here heal the march). Side-effect free. */
-  kinFront(owner: Owner): { x: number; y: number } | null {
-    const k = this.side(owner).kin;
-    if (!k) return null;
-    let lead: Kin | null = null;
-    let ld = Infinity;
-    for (const c of this.kin) {
-      if (c.owner !== owner) continue;
-      const d = Math.hypot(c.x - k.soulX, c.y - k.soulY);
-      if (d < ld) { ld = d; lead = c; }
-    }
-    if (!lead) return null;
-    const a = Math.atan2(k.soulY - lead.y, k.soulX - lead.x);
-    return this.clampToArena(lead.x - Math.cos(a) * 60, lead.y - Math.sin(a) * 60);
+  /** An enemy shot close enough to the crystal, and to `owner`, to be worth a swing. Side-effect free. */
+  private shotNear(owner: Owner): Projectile | null {
+    const f = this.fighter(owner), r = this.slashReach(owner);
+    return this.hostileShots(owner).find((p) => Math.hypot(p.x - f.x, p.y - f.y) < r) ?? null;
   }
 
   bot(b: KitBot): string | null {
     const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
-    const t = b.target;
-    const self = b.self;
-    const s = this.side('npc');
+    const s = this.side('npc'), t = b.target, me = b.self, held = this.holds.some((h) => h.owner === 'npc');
 
-    // Collapse is a right click, not a cast: it rides along with whatever else happens.
-    if (this.collapseWanted('npc') && Math.random() > this.api.npcSlack) this.collapse('npc');
+    // The stream: kept on while it is landing, let go when it is not.
+    if (s.age) {
+      const poor = !s.sea && this.shoal.of('npc').length < 4 && s.remnant < 16;
+      if ((b.dist > this.ageReach('npc') + 40 && !held) || poor) this.endAge('npc');
+      else { if (b.dist > 150) b.moveToward(t.x, t.y, 120); return null; }
+    }
+    if (this.vacuumWanted('npc') && Math.random() > this.api.npcSlack) this.vacuum('npc');
 
+    const want = this.fishWanted('npc'), rich = !!want && s.remnant >= want.cost, home = this.inDomain('npc', me);
     if (!b.skipSpecials) {
-      if (!s.kin) {
-        const c = cast(VOID_ID.kin);
-        if (c) return c;
+      if (this.seaWanted('npc')) { const c = cast(VOID_ID.sea); if (c) return c; }
+      if (want && rich && home) {
+        const p = this.post('npc');
+        if (Math.hypot(p.x - me.x, p.y - me.y) < 45) { s.pick = want.slot; const c = cast(VOID_ID.awaken); if (c) return c; }
       }
-      if (this.repulseWanted('npc')) {
-        const c = cast(VOID_ID.repulse);
-        if (c) return c;
-      }
-      if (this.hostileShots('npc').length >= 2 || this.summons.every((m) => m.owner !== 'npc')) {
-        if (self.getCooldownRatio(VOID_ID.horn) >= 1) {
-          s.pendingHorn = this.hornPick('npc');
-          const c = cast(VOID_ID.horn);
-          if (c) return c;
-          s.pendingHorn = null;
-        }
-      }
-      const front = this.kinFront('npc');
-      if ((b.dist < (this.focus('npc', 'leash') ? LEASH_REACH + 100 : 220) || front) && !this.sawActive('npc')) {
-        const c = cast(VOID_ID.saw);
-        if (c) return c;
-      }
+      // A thin shoal comes first; after that the stream may eat into what it is saving.
+      const spare = s.remnant - (want && !s.sea ? Math.min(want.cost, this.shoal.of('npc').length < 4 ? 60 : 25) : 0);
+      if (b.dist < this.ageReach('npc') - 60 && (spare >= 35 || (held && s.remnant >= 30) || (!want && s.remnant >= 25))) { const c = cast(VOID_ID.age); if (c) return c; }
+      if (!this.cloaked('npc') && ((!rich && b.dist > 170) || this.hostileShots('npc').length >= 5 || s.sea)) { const c = cast(VOID_ID.cloak); if (c) return c; }
     }
 
-    const shot = b.dist < SHARD_SPEED * SHARD_LIFE_MS / 1000 - 20 ? cast(VOID_ID.shard, b.aimX, b.aimY) : null;
+    let out: string | null = null;
+    if (b.dist < this.slashReach('npc') + 12) out = cast(VOID_ID.slash, b.aimX, b.aimY);
+    else { const p = this.shotNear('npc'); if (p) out = cast(VOID_ID.slash, p.x, p.y); }
 
-    // Movement: it cannot be hurt, so it presses in — onto the foe with the saw, behind the march during Kin.
-    const front = this.kinFront('npc');
-    if (front) b.moveToward(front.x, front.y, 12);
-    else if (this.sawActive('npc')) b.moveToward(t.x, t.y, 4);
-    else if (b.dist > 260) b.moveToward(t.x, t.y, 220);
-    return shot;
+    // Movement: home to spend, or onto them. It cannot be hurt, so it stands right inside whoever it is fighting.
+    if (rich && want) { const p = this.post('npc'); b.moveToward(p.x, p.y, 20); }
+    else if (this.hostileShots('npc').some((p) => Math.hypot(p.x - s.cx, p.y - s.cy) < 150) && this.shoal.of('npc').length < 2) b.moveToward(s.cx - 70, s.cy, 30);
+    else b.moveToward(t.x, t.y, 6);
+    return out;
   }
 
   // ── Drawing ────────────────────────────────────────────────────────────────
 
   private ensureLayers(): void {
     const { scene } = this.api;
-    if (!this.groundGfx) this.groundGfx = scene.add.graphics().setDepth(0.8);
-    if (!this.bodyGfx) this.bodyGfx = scene.add.graphics().setDepth(5.4);
-    if (!this.airGfx) this.airGfx = scene.add.graphics().setDepth(7.5);
-    if (!this.barGfx) this.barGfx = scene.add.graphics().setDepth(10.5);
-    if (!this.hudGfx) this.hudGfx = scene.add.graphics().setDepth(21.5).setScrollFactor(0);
-    if (!this.radialGfx) this.radialGfx = scene.add.graphics().setDepth(60);
+    this.groundGfx ??= scene.add.graphics().setDepth(0.8);
+    this.bodyGfx ??= scene.add.graphics().setDepth(5.4);
+    this.airGfx ??= scene.add.graphics().setDepth(7.5);
+    this.barGfx ??= scene.add.graphics().setDepth(10.5);
+    this.hudGfx ??= scene.add.graphics().setDepth(21.5).setScrollFactor(0);
+    this.radialGfx ??= scene.add.graphics().setDepth(60);
   }
-
   private destroyLayers(): void {
-    for (const g of [this.groundGfx, this.bodyGfx, this.airGfx, this.barGfx, this.hudGfx, this.radialGfx]) g?.destroy();
+    for (const g of [this.groundGfx, this.bodyGfx, this.airGfx, this.barGfx, this.hudGfx, this.radialGfx, ...this.hudText]) g?.destroy();
     this.groundGfx = this.bodyGfx = this.airGfx = this.barGfx = this.hudGfx = this.radialGfx = null;
+    this.hudText = [];
   }
 
   private draw(): void {
     const gg = this.groundGfx!, bg = this.bodyGfx!, ag = this.airGfx!, rg = this.barGfx!, hg = this.hudGfx!, mg = this.radialGfx!;
-    gg.clear(); bg.clear(); ag.clear(); rg.clear(); hg.clear(); mg.clear();
-    const now = this.now;
-    const t = this.t;
+    for (const g of [gg, bg, ag, rg, hg, mg]) g.clear();
+    const now = this.now, t = this.t;
 
     for (const owner of BOTH) {
+      const sea = this.side(owner).sea;
+      if (!sea) continue;
+      const v = this.api.isInvasion ? this.api.scene.cameras.main.worldView : this.api.bounds, x = this.waveFront(sea);
+      const k = Math.min(1, (now - sea.at) / 300, (sea.until - now) / 700);
+      drawSea(gg, this.col(owner), v, t, Math.max(0, k), x === null ? null : { x, dir: sea.dir });
+    }
+    for (const q of this.trails) drawTrail(gg, this.col(q.owner), q.x, q.y, q.r, t, (now - q.born) / TRAIL_MS);
+    for (const owner of BOTH) {
       if (!this.isVoid(owner)) continue;
-      const s = this.side(owner);
-      const col = this.col(owner);
-      const f = this.fighter(owner);
-      drawDomain(gg, col, s.cx, s.cy, DOMAIN_R, t, s.domainPulse);
-      const k = s.kin;
-      const ward = k ? Phaser.Math.Clamp((k.wardUntil - now) / 400, 0, 1) : 0;
-      const portal = k ? Math.min(1, (now - k.at) / 500) : 0;
-      drawCrystal(bg, col, s.cx, s.cy, t, this.alive(f) ? f.hp / Math.max(1, f.maxHp) : 0, ward, portal, s.crystalFlash);
-      if (!this.api.isInvasion && this.alive(f)) drawCrystalBar(bg, col, s.cx, s.cy + 30, f.hp / Math.max(1, f.maxHp));
-      if (k && k.soulOut && !this.api.isInvasion) {
-        const foe = this.duelFoe(owner);
-        const arrive = Math.min(1, (now - k.soulAt) / 400);
-        drawSoul(bg, k.soulX, k.soulY, t, arrive, k.soulHurt);
-        if (foe) drawSoulThread(gg, foe.x, foe.y, k.soulX, k.soulY, t);
+      const s = this.side(owner), col = this.col(owner), f = this.fighter(owner), hp = this.alive(f) ? f.hp / Math.max(1, f.maxHp) : 0;
+      drawDomain(gg, col, s.cx, s.cy, DOMAIN_R, t, s.pulse);
+      drawCrystal(bg, col, s.cx, s.cy, t, hp, 0, s.sea ? 1 : 0, s.crystalFlash);
+      if (!this.api.isInvasion && this.alive(f)) drawCrystalBar(bg, col, s.cx, s.cy + 30, hp);
+      if (!this.alive(f)) continue;
+      const a = f.forceInvisible ? 0 : f.alpha;
+      if (this.cloaked(owner) && a > 0) {
+        const bd = f.body as Phaser.Physics.Arcade.Body | null, back = bd && Math.hypot(bd.velocity.x, bd.velocity.y) > 20 ? Math.atan2(-bd.velocity.y, -bd.velocity.x) : this.aimOf(owner) + Math.PI;
+        drawCloak(gg, col, f.x, f.y, back, t, a * Math.min(1, (s.cloakUntil - now) / 300));
       }
-      if (s.saw) drawSaw(ag, col, s.saw.x, s.saw.y, s.saw.spin, Math.min(1, (s.saw.until - now) / 200));
+      if (s.age) { const m = this.mouthAim(owner), len = this.ageReach(owner) * Math.min(1, (now - s.age.startedAt) / 260); drawStream(ag, col, f.x + Math.cos(m) * 16, f.y + Math.sin(m) * 16, m, len, AGE_HALF, t, 1); }
     }
-
-    for (const m of this.summons) {
-      drawHornSummon(bg, this.col(m.owner), m.kind, m.x, m.y, m.aim, t, m.charge, m.fire,
-        Phaser.Math.Clamp((m.until - now) / HORN_LIFE_MS, 0, 1), (now - m.born) / 250);
-    }
-    for (const c of [...this.kin].sort((a, z) => a.y - z.y)) {
-      drawKin(bg, this.col(c.owner), c.kind, c.x, c.y, c.ang, c.walk, t, c.hp / c.maxHp, c.flash,
-        now < c.hasteUntil ? 1 : 0, (now - c.born) / 300);
-    }
-    for (const s of this.hornShots) {
-      const col = this.col(s.owner);
-      const a = Math.atan2(s.vy, s.vx);
-      if (s.kind === 'ink') drawInkBullet(ag, col, s.x, s.y, a);
-      else if (s.kind === 'ember') drawEmberPellet(ag, col, s.x, s.y, a, t);
-      else drawTracer(ag, col, s.x, s.y, a);
+    this.shoal.draw(gg, bg, ag, t);
+    for (const h of this.holds) {
+      const v = this.fighter(h.owner), k = h.kind === 'mouth' ? h.hp / GRAB_HP : 1;
+      drawHold(ag, this.col(h.owner), v.x, v.y, h.f.x, h.f.y, t, k);
+      if (h.kind === 'mouth') drawHpPip(rg, this.col(h.owner), (v.x + h.f.x) / 2, Math.min(v.y, h.f.y) - 50, 44, k, 0xff5a7a);
     }
     for (const e of this.fx) {
-      const k = Math.min(1, (now - e.born) / e.ms);
-      const col = this.col(e.owner);
-      switch (e.kind) {
-        case 'ring': drawVoidRing(ag, col, e.x, e.y, (e.r ?? 100) * Phaser.Math.Easing.Quadratic.Out(k), k, false); break;
-        case 'blast': drawVoidRing(ag, col, e.x, e.y, (e.r ?? 400) * k, k, true); break;
-        case 'collapse': drawCollapse(ag, col, e.x, e.y, k, !!e.big); break;
-        case 'beam': drawBeam(ag, col, e.x, e.y, e.x1 ?? e.x, e.y1 ?? e.y, k); break;
-        case 'puff': drawVoidPuff(ag, col, e.x, e.y, k); break;
-      }
+      const k = Math.min(1, (now - e.born) / e.ms), col = this.col(e.owner), f = this.fighter(e.owner);
+      if (e.kind === 'slash') drawSickle(ag, col, f?.x ?? e.x, f?.y ?? e.y, e.ang, e.r, SLASH_ARC, e.dir, k, e.rot);
+      else if (e.kind === 'vacuum') drawVacuum(ag, col, e.x, e.y, e.r, k);
+      else drawVoidPuff(ag, col, e.x, e.y, k);
     }
-
-    // Voided shots carry purple health bars.
+    // Stripped shots carry purple health bars.
     for (const p of [...this.voided]) {
       if (!p.active || !p.scene) { this.voided.delete(p); continue; }
-      const o = this.origDmg.get(p) ?? 1;
-      drawProjBar(rg, p.x, p.y - 12, p.damage / o);
+      drawProjBar(rg, p.x, p.y - 12, p.damage / (this.origDmg.get(p) ?? 1));
+      if (this.shotPoison.has(p)) { rg.fillStyle(0xd0e04a, 0.8); rg.fillCircle(p.x + 13, p.y - 11, 2.4); }
+      if ((this.heldShots.get(p) ?? 0) > now) { rg.lineStyle(1.6, 0x9aeaff, 0.9); rg.strokeCircle(p.x, p.y, this.projR(p) + 6); }
     }
-
-    // Hollow: the purple slice of every hollowed fighter's bar.
-    for (const f of this.hollowedFighters()) {
-      const max = Math.max(1, f.maxHp);
-      const hp = Math.max(0, f.hp);
-      const hol = Math.min(hp, f.voidHollow);
-      const crack = f.voidHollow >= hp;
-      if (!f.forceInvisible && f.alpha > 0.05) {
-        const x0 = f.x - 26, y = f.y - 38 + 3.5;
-        drawHollowSlice(rg, x0 + 52 * ((hp - hol) / max), x0 + 52 * (hp / max), y, 7, t, crack, x0, x0 + 52);
-      }
-      if (f === this.api.player) {
-        const W = this.api.width;
-        const left = W / 2 - 210;
-        drawHollowSlice(hg, left + 420 * Math.min(1, (hp - hol) / max), left + 420 * Math.min(1, hp / max), 18, 24, t, crack, left, left + 420);
-      }
-    }
-
-    // The circle menu while E is held.
-    if (this.radialOpenAt >= 0 && this.alive(this.api.player)) {
-      const p = this.api.player;
-      const k = Math.min(1, (now - this.radialOpenAt) / 120);
-      drawHornRadial(mg, this.pcol, p.x, p.y, k, this.radialHover, t);
-    }
+    this.drawHud(hg, mg);
   }
 
-  private hollowedFighters(): Fighter[] {
-    const out: Fighter[] = [];
-    const seen = new Set<Fighter>();
-    for (const f of [this.api.player, this.api.npc, ...this.api.enemies, ...this.hollowBy.keys()]) {
-      if (!f || seen.has(f)) continue;
-      seen.add(f);
-      if (this.alive(f) && f.voidHollow >= 0.5) out.push(f);
-    }
-    return out;
+  private drawHud(hg: Phaser.GameObjects.Graphics, mg: Phaser.GameObjects.Graphics): void {
+    const p = this.api.player, on = this.isVoid('player') && this.alive(p);
+    if (!on) { for (const x of this.hudText) x.setVisible(false); return; }
+    const s = this.side('player'), four = this.sigilsOf('player'), home = this.inDomain('player', p), cx = this.api.width / 2, y = this.api.stripTop() + 4;
+    const list = four.map((kind) => ({ kind, can: home && s.remnant >= this.costOf('player', kind) }));
+    drawRemnant(hg, this.pcol, cx, y, s.remnant / REM_MAX, this.costOf('player', four[s.pick]) / REM_MAX, this.t, s.bump, list, s.pick);
+    while (this.hudText.length < 5) this.hudText.push(this.api.scene.add.text(0, 0, '', { fontFamily: FONT_DISPLAY, fontSize: '11px', color: '#ffffff', stroke: '#07030e', strokeThickness: 3 }).setOrigin(0.5).setDepth(21.6).setScrollFactor(0));
+    four.forEach((kind, i) => this.hudText[i].setVisible(true).setPosition(sigilSlotX(cx, i) + 14, y + 50).setText(String(this.costOf('player', kind))).setColor(s.remnant >= this.costOf('player', kind) ? '#e8dcff' : '#ff8a96'));
+    this.hudText[4].setVisible(true).setPosition(cx, y + 6).setText(String(Math.floor(s.remnant)));
+    if (this.ringUp) drawSigilRing(mg, this.pcol, p.x, p.y, Math.min(1, (this.now - this.radialOpenAt - 200) / 120), this.radialHover, this.t, list);
   }
 
-  private makeAvatar(owner: Owner): BaseAvatar {
-    return makeSkinAvatar(this.api.skinId(owner), this.api.scene) ?? new VoidAvatar(this.api.scene, this.col(owner));
-  }
-
+  private makeAvatar(owner: Owner): BaseAvatar { return makeSkinAvatar(this.api.skinId(owner), this.api.scene) ?? new VoidAvatar(this.api.scene, this.col(owner)); }
   private ensureAvatars(): void {
     if (this.isVoid('player') && !this.playerAvatar) this.playerAvatar = this.makeAvatar('player');
     if (!this.isVoid('player') && this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
     if (this.isVoid('npc') && !this.npcAvatar) this.npcAvatar = this.makeAvatar('npc');
     if (!this.isVoid('npc') && this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
   }
-
   private updateAvatars(delta: number): void {
     for (const owner of BOTH) {
-      const av = this.avatar(owner);
+      const av = this.avatar(owner), f = this.fighter(owner), s = this.side(owner);
       if (!av) continue;
-      const f = this.fighter(owner);
       if (!this.alive(f)) { const g = f as Fighter | null; av.update(delta, g?.x ?? 0, g?.y ?? 0, 0); continue; }
-      av.setFacing(this.aimOf(owner));
+      if (av instanceof VoidAvatar) { av.mouth = Phaser.Math.Clamp(av.mouth + (s.age ? delta : -delta) / 160, 0, 1); av.decay = s.decay; }
+      av.setFacing(s.age ? this.mouthAim(owner) : this.aimOf(owner));
       av.setMastered(false);
       av.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);
     }
@@ -1504,63 +1054,42 @@ export class VoidKit implements KitModule {
   // ── Frame ──────────────────────────────────────────────────────────────────
 
   private idle(): boolean {
-    if (this.isVoid('player') || this.isVoid('npc')) return false;
-    if (this.shots.length || this.summons.length || this.hornShots.length || this.kin.length || this.fx.length) return false;
-    if (this.hollowBy.size || this.playerAvatar || this.npcAvatar || this.slowed.size) return false;
-    return !(this.api.player?.voidHollow > 0);
+    return !this.isVoid('player') && !this.isVoid('npc') && this.shoal.idle && !this.trails.length && !this.fx.length && !this.holds.length && !this.pushes.length
+      && !this.slowed.size && !this.slowedFoes.size && !this.slows.length && !this.poisons.size && !this.playerAvatar && !this.npcAvatar;
   }
 
   update(_time: number, delta: number): void {
     this.syncWards();
-    if (this.idle()) {
-      if (this.groundGfx) this.destroyLayers();
-      return;
-    }
-    const dt = Math.min(0.05, delta / 1000);
+    if (this.idle()) { if (this.groundGfx) { this.destroyLayers(); this.updateTray(); } return; }
+    const dt = Math.min(0.05, delta / 1000), now = this.now;
     this.t += dt;
     this.ensureLayers();
     this.ensureAvatars();
-    this.placeCrystals(dt);
-    this.sweepProjectiles();
-    this.updateShots();
-    this.updateSummons(dt);
-    this.updateHornShots(dt);
-    this.updateSaws(dt);
+    const moved = this.placeCrystals(dt);
+    this.sweepProjectiles(dt);
+    this.updateSeas();
+    this.shoal.update(dt, moved);
+    this.updateTrails();
+    this.updateAge(dt);
     this.tickPushes();
-    this.updateKinCasts(dt);
-    this.updateKin(dt);
-    this.drainHollow(dt);
-    this.relayHollow();
-    const now = this.now;
+    this.updateHolds(dt);
+    this.updateDecay(dt);
+    this.updateFoes();
+    this.updateTray();
     this.fx = this.fx.filter((e) => now - e.born < e.ms);
     this.draw();
     this.updateAvatars(delta);
   }
 
   reset(): void {
-    for (const f of [this.api.player, this.api.npc]) {
-      if (!f) continue;
-      f.voidHollow = 0;
-      f.voidWarded = false;
-    }
-    for (const sh of this.shots) if (sh.p.scene) sh.p.destroy();
-    for (const f of this.hollowBy.keys()) f.voidHollow = 0;
+    for (const f of [this.api.player, this.api.npc, ...this.slowedFoes]) { if (!f) continue; f.voidSlowMult = 1; f.voidWarded = false; f.voidWardHit = null; }
     this.sides = { player: makeSide(), npc: makeSide() };
-    this.shots = [];
-    this.summons = [];
-    this.hornShots = [];
-    this.kin = [];
-    this.pushes = [];
-    this.fx = [];
-    this.hollowBy.clear();
-    this.drainAcc.clear();
-    this.voided.clear();
-    this.slowed.clear();
+    this.shoal.reset();
+    this.trails = []; this.holds = []; this.pushes = []; this.fx = []; this.slows = [];
+    this.slowedFoes.clear(); this.poisons.clear(); this.trailTick.clear();
+    this.voided.clear(); this.slowed.clear(); this.heldShots.clear(); this.shotPoison.clear();
     this.origDmg = new WeakMap();
-    this.radialOpenAt = -1;
-    this.radialHover = -1;
-    this.prevRight = false;
-    this.t = 0;
+    this.radialOpenAt = -1; this.radialHover = -1; this.prevRight = false; this.t = 0;
     this.playerAvatar?.destroy(); this.playerAvatar = null;
     this.npcAvatar?.destroy(); this.npcAvatar = null;
     this.destroyLayers();

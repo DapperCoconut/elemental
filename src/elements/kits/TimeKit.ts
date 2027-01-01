@@ -1483,7 +1483,7 @@ export class TimeKit implements KitModule {
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
     const { eKey, rKey, fKey, qKey, spaceKey } = this.api;
     const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
-    if (this.hasTimeBomb('player') && just(this.api.shiftKey)) this.pressBomb('player', mouseX, mouseY);
+    if (this.hasTimeBomb('player') && just(this.api.masteryKey)) this.pressBomb('player', mouseX, mouseY);
 
     if (just(spaceKey)) this.cycleEra();
 

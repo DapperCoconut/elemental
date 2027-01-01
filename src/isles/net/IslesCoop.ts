@@ -1,3 +1,4 @@
+import type { WoodGift } from '../../elements/kits/WoodKit';
 import { Net, NET_PROTOCOL_VERSION } from '../../network/NetworkManager';
 import * as Save from '../IslesSave';
 import { isleOf } from '../IslesRegistry';
@@ -35,6 +36,8 @@ export interface FightListener {
   /** Guest: the host says it is over. */
   onEnd?(won: boolean): void;
   onWipe?(): void;
+  /** A friend's Wood reached me. */
+  onGift?(g: WoodGift | undefined, up: boolean): void;
 }
 
 interface FoeState { hp: number; mx: number; n: number; x: number; y: number; at: number }
@@ -171,6 +174,7 @@ class IslesCoopSession {
         case 'fight': this.world?.onFight?.(m.call, from); return;
         case 'f-pos': this.fighters.set(from, { slot: from, x: m.x, y: m.y, hp: m.hp, mx: m.mx, down: m.down, at: now }); return;
         case 'f-dmg': this.fight?.onDamage?.(m.a, from); return;
+        case 'f-gift': this.fight?.onGift?.(m.g, !!m.up); return;
         case 'f-wipe':
           for (const s of Net.otherSlots) if (s !== from) this.sendTo(s, m);
           this.fight?.onWipe?.();
@@ -205,6 +209,7 @@ class IslesCoopSession {
         this.foe = { hp: m.hp, mx: m.mx, n: m.n, x: m.x, y: m.y, at: now };
         return;
       case 'f-end': this.fight?.onEnd?.(m.won); return;
+      case 'f-gift': this.fight?.onGift?.(m.g, !!m.up); return;
       case 'f-wipe': this.fight?.onWipe?.(); return;
       default: return;
     }

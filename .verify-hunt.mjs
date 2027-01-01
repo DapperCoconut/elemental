@@ -63,15 +63,15 @@ const until = async (fn, max = 200) => { for (let i = 0; i < max; i += 2) { if (
 if (PART === 'send') {
   await setup();
   let p = await pup(); check('it is at heel from the start', p?.mode === 'heel', p);
-  await tap('SHIFT'); p = await pup(); check('SHIFT sends it', p.mode === 'sent', p);
+  await tap('C'); p = await pup(); check('C sends it', p.mode === 'sent', p);
   await until((sc, k) => k.pack.pups[0].mode === 'maul'); await step(8); await shot('maul');
   await until((sc, k) => k.pack.pups[0].mode === 'heel'); const h = await hits();
   check('it mauls four times for 6 and comes home', h.join() === '6,6,6,6', h);
-  await tap('SHIFT'); check('and has to rest', (await pup()).mode === 'heel');
+  await tap('C'); check('and has to rest', (await pup()).mode === 'heel');
   await step(520); await sc((sc, k) => { k.stuck.push({ owner: 'player', victim: sc.npc, offX: -8, offY: 0, angle: 0, stuckAt: sc.time.now }); });
-  await tap('SHIFT'); await until((sc, k) => k.pack.pups[0].mode === 'heel'); const i = await hits();
+  await tap('C'); await until((sc, k) => k.pack.pups[0].mode === 'heel'); const i = await hits();
   check('11 a strike with a bolt in them, and the bolt stays', i.join() === '11,11,11,11' && await sc((sc, k) => k.stuck.length) === 1, i);
-  await step(520); await ev(() => { window.__aim = { x: 300, y: 600 }; }); await tap('SHIFT'); await until((sc, k) => k.pack.pups[0].mode === 'heel');
+  await step(520); await ev(() => { window.__aim = { x: 300, y: 600 }; }); await tap('C'); await until((sc, k) => k.pack.pups[0].mode === 'heel');
   check('sent at nobody it comes back', (await hits()).length === 0);
   await sc((sc, k) => k.purgeSummons(300, 340, 300, 'npc')); await step(5); check('purged', !(await pup())); await step(960); check('back after 15s', !!(await pup()));
   await sc((sc, k) => k.graftSummons(300, 340, 300, 'npc')); await step(200);
@@ -81,7 +81,7 @@ if (PART === 'fetch') {
   await setup();
   await tap('R'); await step(24);
   check('a plain frag is out', await sc((sc, k) => k.grenades.length === 1 && !k.grenades[0].red));
-  await tap('SHIFT'); await until((sc, k) => k.pack.pups[0].carrying); await step(3); await shot('carry');
+  await tap('C'); await until((sc, k) => k.pack.pups[0].carrying); await step(3); await shot('carry');
   await until((sc, k) => k.sides.player.redGrenades > 0); await step(3); await shot('red-held');
   let s = await sc((sc, k) => [k.sides.player.redGrenades, k.grenades.length, sc.player.getCooldownRatio('hunt-grenade') < 1]); check('it is in hand, red, with Grenade still cooling', s[0] === 1 && s[1] === 0 && s[2], s);
   await step(260); check('and waits there past its fuse', await sc((sc, k) => k.sides.player.redGrenades) === 1);
@@ -96,30 +96,30 @@ if (PART === 'beast') {
   const sh = await sc((sc, k) => { const a = sc.player.shieldHp; k.enterBeast('player', false); return [a, sc.player.shieldHp]; }); check('25 shield on the way in', sh[1] - sh[0] === 25, sh);
   await step(24); check('it rides', (await pup()).mode === 'ride'); await step(60); await shot('ride');
   await sc((sc) => sc.npc.body.reset(360, 340)); await step(1); await sc((sc, k) => { k.doSlash(360, 340, 'player'); }); await step(5); await shot('ride-slash'); let h = await hits(); check('Slash 5 + 4', h.join() === '9', h);
-  await sc((sc) => { sc.npc.body.reset(600, 340); sc.player.body.reset(300, 340); }); await step(2); await key('SHIFT', true); await step(2);
+  await sc((sc) => { sc.npc.body.reset(600, 340); sc.player.body.reset(300, 340); }); await step(2); await key('C', true); await step(2);
   await until((sc, k) => k.pack.pups[0].mode === 'maul'); await step(50); await shot('latch');
   let m = await sc((sc, k) => [k.pack.isChanneling('player'), k.pack.pups[0].mode, sc.player.x]); check('held, it hangs on and you stay', m[0] && m[1] === 'maul' && m[2] < 320, m);
-  await key('SHIFT', false); await step(4); await shot('leap'); const n = await until((sc, k) => k.pack.pups[0].mode === 'ride'); await step(2);
+  await key('C', false); await step(4); await shot('leap'); const n = await until((sc, k) => k.pack.pups[0].mode === 'ride'); await step(2);
   m = await sc((sc, k) => [Math.round(sc.player.x), k.pack.isChanneling('player'), sc.isDodging]); h = await hits();
   check('let go: you leap to it and it is back on', n >= 0 && m[0] > 520 && !m[1] && !m[2], m); check('4 a scratch', h.length >= 3 && h.every((x) => x === 4), h);
   await step(520); await sc((sc, k) => { k.sides.player.beastUntil += 60000; sc.npc.body.reset(300, 340); sc.player.body.reset(600, 340); }); await ev(() => { window.__aim = { x: 300, y: 340 }; }); await step(4); await hits();
-  await key('SHIFT', true); await step(2); await until((sc, k) => k.pack.pups[0].mode === 'maul'); const lim = await until((sc, k) => k.pack.pups[0].mode === 'ride', 300); await key('SHIFT', false); await step(2); h = await hits();
+  await key('C', true); await step(2); await until((sc, k) => k.pack.pups[0].mode === 'maul'); const lim = await until((sc, k) => k.pack.pups[0].mode === 'ride', 300); await key('C', false); await step(2); h = await hits();
   check('never let go: 1.8s, then the leap anyway', lim > 100 && lim < 160 && h.length === 7, [lim, h]);
   await step(520); await sc((sc) => { sc.npc.hp = 1000; sc.player.ultCharge = 99999; }); await tap('Q'); await step(60);
   let b = await pup(); check('Blood Scent changes it', b.blood > 0.8, b); await sc((sc) => { sc.npc.body.reset(sc.player.x + 50, sc.player.y); window.__aim = { x: sc.npc.x, y: sc.npc.y }; }); await hits(); await step(2); await sc((sc, k) => k.doSlash(sc.npc.x, sc.npc.y, 'player')); await step(4); await shot('ride-blood');
   h = await hits(); check('Slash 5 + 6', h.join() === '11', h);
-  await key('SHIFT', true); await step(20); await sc((sc, k) => k.leaveBeast('player')); await step(4); check('losing the form mid-latch lets go of everything', !(await sc((sc, k) => k.pack.isChanneling('player') || sc.isDodging))); await key('SHIFT', false);
+  await key('C', true); await step(20); await sc((sc, k) => k.leaveBeast('player')); await step(4); check('losing the form mid-latch lets go of everything', !(await sc((sc, k) => k.pack.isChanneling('player') || sc.isDodging))); await key('C', false);
   await until((sc, k) => k.pack.pups[0].mode === 'heel'); await step(560); await sc((sc) => { sc.player.body.reset(300, 340); sc.npc.body.reset(600, 340); window.__aim = { x: 600, y: 340 }; }); await step(30); await hits(); await shot('heel-blood');
-  await tap('SHIFT'); await until((sc, k) => k.pack.pups[0].mode === 'maul'); await step(8); await shot('maul-blood'); await until((sc, k) => k.pack.pups[0].mode === 'heel'); h = await hits(); check('still red as the hunter: 9 a strike', h.join() === '9,9,9,9', h);
+  await tap('C'); await until((sc, k) => k.pack.pups[0].mode === 'maul'); await step(8); await shot('maul-blood'); await until((sc, k) => k.pack.pups[0].mode === 'heel'); h = await hits(); check('still red as the hunter: 9 a strike', h.join() === '9,9,9,9', h);
 }
 if (PART === 'hybrid') {
   await setup();
   await sc((sc, k) => k.enterHybrid('player')); await step(10); check('at heel, not riding', (await pup()).mode === 'heel'); await shot('hybrid');
-  await sc((sc, k) => { k.sides.player.nextSpiritAt = Infinity; }); await tap('SHIFT'); await until((sc, k) => k.pack.pups[0].mode === 'maul'); await until((sc, k) => k.pack.pups[0].mode === 'heel'); const h = await hits(); check('it mauls', h.join() === '6,6,6,6', h);
+  await sc((sc, k) => { k.sides.player.nextSpiritAt = Infinity; }); await tap('C'); await until((sc, k) => k.pack.pups[0].mode === 'maul'); await until((sc, k) => k.pack.pups[0].mode === 'heel'); const h = await hits(); check('it mauls', h.join() === '6,6,6,6', h);
   await sc((sc, k) => { k.sides.player.redGrenades = 1; }); await tap('R'); let s = await sc((sc, k) => [k.sides.player.redGrenades, k.grenades[0]?.red, k.hooks.length]); check('R throws the red one first', s[0] === 0 && s[1] && s[2] === 0, s);
   await tap('R'); check('then the hook', await sc((sc, k) => k.hooks.length) === 1);
-  const bars = await sc((sc) => sc.abilityBars.map((b) => b.lbl.text)); check('SHIFT card in hybrid', bars.length === 6 && /SHIFT/.test(bars[5]), bars);
-  await sc((sc, k) => k.enterBeast('player', true)); await step(30); const beast = await sc((sc) => sc.abilityBars.map((b) => b.lbl.text)); check('and as the beast', /SHIFT {2}Latch/.test(beast[5] ?? ''), beast); check('Give In mounts it', (await pup()).mode === 'ride'); await shot('beast-tray');
+  const bars = await sc((sc) => sc.abilityBars.map((b) => b.lbl.text)); check('C card in hybrid', bars.length === 6 && /C/.test(bars[5]), bars);
+  await sc((sc, k) => k.enterBeast('player', true)); await step(30); const beast = await sc((sc) => sc.abilityBars.map((b) => b.lbl.text)); check('and as the beast', /C {2}Latch/.test(beast[5] ?? ''), beast); check('Give In mounts it', (await pup()).mode === 'ride'); await shot('beast-tray');
 }
 if (PART === 'bot') {
   await setup({ me: 'fire', foe: 'hunt', still: false, npcMastery: true });

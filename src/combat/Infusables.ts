@@ -50,7 +50,7 @@ const SKIP = new RegExp('^(' + [
   'confetti', 'petals', 'fireflies', 'chips', 'cinders', 'tears', 'hearts', 'notes', 'ripples', 'crowdStars', 'skyStars', 'spectators',
   // statuses, movement and history
   'yanks?', 'shoves?', 'knocks?', 'pushes', 'flings?', 'dash', 'lunge', 'recoil', 'rush', 'aims?', 'aimPoint', 'target', 'dest', 'home',
-  'last.*', 'prev.*', 'hist', 'history', '.*History', 'corpseQueue', 'struck', 'pending.*', 'windups', 'marks', 'victims?', 'tracks',
+  'fallen', 'last.*', 'prev.*', 'hist', 'history', '.*History', 'corpseQueue', 'struck', 'pending.*', 'windups', 'marks', 'victims?', 'tracks',
   'kebabRiders', 'npcKebabRiders', 'ghosts', 'extras', 'decor', 'props', 'views?', 'slots', 'menu.*', 'picker.*', 'hud.*', 'strip.*',
   // engine, links and other kits
   'api', 'arena', 'scene', 'host', 'h', 'k', 'kit', 'player', 'npc', 'fighter', 'f', 'body', 'cam', 'camera', 'cameras', 'pointer', '.*Keys?', '.*Avatars?',
@@ -67,7 +67,7 @@ const NOT_KITS = new Set([
 ]);
 
 /** Gunpowder's own short-lived bits that the hands should not catch on. */
-const NOT_FIELDS = new Set(['gunpowder.fires', 'gunpowder.infusions', 'gunpowder.balls', 'gunpowder.powders', 'gunpowder.burns', 'lead.sides.arsenal',
+const NOT_FIELDS = new Set(['gunpowder.fires', 'gunpowder.infusions', 'gunpowder.balls', 'gunpowder.powders', 'gunpowder.burns', 'lead.sides.arsenal', 'leather.sides.guns',
   // A bank job is only its owner's to break, and loose cash lies there until it is picked up.
   'subterfuge.heist.loot', 'subterfuge.heist.safes',
   // Earth's plates: shieldsOf has them, with the right way to break one.
@@ -79,7 +79,7 @@ const NOT_FIELDS = new Set(['gunpowder.fires', 'gunpowder.infusions', 'gunpowder
  * Per-side lists whose things come and go. Any other list inside a side or a thing may be a fixed set of
  * parts (Slime's three slimes, the points of a strand): those are never taken out of it.
  */
-const SIDE_LISTS = /^(snow\.sides\.(balls|piles|machines)|joviality\.sides\.(ornaments|gifts)|space\.sides\.blocks|mute\.sides\.bullets|flint\.sides\.shards|silence\.sides\.grenades|gas\.sides\.ghouls|slime\.sides\.bubbles|air\.sides\.clouds|stone\.sides\.slabs|earth\.sides\.rocks|memory\.sides\.echoes|friction\.sides\.zones|leather\.sides\.bullets)$/;
+const SIDE_LISTS = /^(snow\.sides\.(balls|piles|machines|walls|spikes)|joviality\.sides\.(ornaments|gifts)|space\.sides\.blocks|mute\.sides\.(bullets|knives)|flint\.sides\.shards|silence\.sides\.grenades|gas\.sides\.ghouls|slime\.sides\.bubbles|air\.sides\.clouds|stone\.sides\.slabs|earth\.sides\.rocks|memory\.sides\.echoes|friction\.sides\.zones|leather\.sides\.bullets|laser\.sides\.missiles)$/;
 
 const RADII = ['r', 'radius', 'size', 'rad', 'len'];
 /** Its own clock: put to zero and the kit clears it away by itself, sprites and all. */
@@ -337,7 +337,8 @@ function shieldsOf(arena: ArenaScene, owner: Side, f: Fighter): Held[] {
       }
       break;
     }
-    case 'bind': { const k = arena.bindKit as Loose; const s = k.sides?.[owner]; if (s?.ward) dome(s.ward, 'bind.ward', () => !!s.ward, () => k.dropWard(owner)); break; }
+    case 'gluttony': { const k = kit('gluttony'); if (k?.wallAt(owner)) out.push({ key: k.wall, name: 'gluttony.wall', r: 40, pos: () => (live() ? k.wallAt(owner) : null), destroy: () => k.breakWall(owner) }); break; }
+    case 'bind': { const s = kit('bind')?.sides?.[owner]; for (const h of s?.shields ?? []) { const a = s.souls.find((x: Loose) => x.id === h.a), b = s.souls.find((x: Loose) => x.id === h.b); if (a && b) out.push({ key: h, name: 'bind.shield', r: 40, pos: () => (s.shields.includes(h) ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null), destroy: () => { s.shields = s.shields.filter((k: Loose) => k !== h); } }); } break; }
   }
   // Whatever the element, a shield on the body: health in front of health, or blocks waiting to be spent.
   dome(f, 'shield', () => f.shieldHp > 0 || f.shieldCharges > 0, () => { f.shieldHp = 0; f.shieldCharges = 0; });

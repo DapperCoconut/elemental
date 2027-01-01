@@ -305,10 +305,15 @@ export const PREVIEWS: Record<string, PreviewScript> = {
 
   // ── Magma ──
   'magma:magma-blunder': magma.blunderblast,
+  'magma:magma-blunder:up': magma.pumpCharge,
   'magma:magma-hotshot': magma.hotshot,
+  'magma:magma-hotshot:up': magma.quickdraw,
   'magma:magma-drink': magma.niceHotDrink,
+  'magma:magma-drink:up': magma.blackout,
   'magma:magma-core': magma.unstableCore,
+  'magma:magma-core:up': magma.harpoonCore,
   'magma:magma-limoncello': magma.limoncello,
+  'magma:magma-limoncello:up': magma.allHands,
 
   // ── Wax ──
 
@@ -329,10 +334,15 @@ export const PREVIEWS: Record<string, PreviewScript> = {
 
   // ── Sand (dune) ──
   'dune:dune-striker': dune.striker,
-  'dune:dune-ruins': dune.ruins,
-  'dune:dune-pyramid': dune.pyramid,
-  'dune:dune-sandwalk': dune.sandwalk,
-  'dune:dune-final-trail': dune.finalTrail,
+  'dune:dune-striker:up': dune.strikerUpgraded,
+  'dune:dune-adventure': dune.adventure,
+  'dune:dune-adventure:up': dune.adventureUpgraded,
+  'dune:dune-sellout': dune.selloutShow,
+  'dune:dune-sellout:up': dune.selloutUpgraded,
+  'dune:dune-smuggle': dune.smuggle,
+  'dune:dune-smuggle:up': dune.smuggleUpgraded,
+  'dune:dune-scry': dune.scry,
+  'dune:dune-scry:up': dune.scryUpgraded,
 
   // ── Fortune ──
   'fortune:fortune-fray': fortune.fray,
@@ -340,7 +350,7 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'fortune:fortune-billiards': fortune.billiards,
   'fortune:fortune-heart': fortune.heartOfGold,
   'fortune:fortune-rebirth': fortune.rebirth,
-  'fortune:mastery:gilded-augment': fortune.masteryAugment,
+  'fortune:mastery:battle-pass': fortune.masteryPass,
   'fortune:mastery:no-pain-no-gain': fortune.masteryPain,
   'fortune:fortune-fray:up': fortune.lifeSupport,
   'fortune:fortune-advance:up': fortune.advanceUpgraded,
@@ -390,10 +400,10 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'tempest:mastery:tempest-gale-uppercut': tempest.masteryUppercut,
 
   // ── Myth ── (the tray five, then Final Destiny's five guns)
-  'myth:myth-whip': myth.cosmicWhip,
-  'myth:myth-truth': myth.truthBreaker,
-  'myth:myth-determination': myth.determination,
-  'myth:myth-beast': myth.beastOfMyth,
+  'myth:myth-mjolnir': myth.mjolnirThrow,
+  'myth:myth-excalibur': myth.excalibur,
+  'myth:myth-gorgon': myth.gorgonsHead,
+  'myth:myth-horus': myth.horusEye,
   'myth:myth-destiny': myth.finalDestiny,
   'myth:myth-pistol': myth.pistol,
   'myth:myth-shotgun': myth.shotgun,
@@ -402,10 +412,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'myth:myth-rocket': myth.shadowRocket,
   'myth:passive:the-crowd': myth.theCrowd,
   'myth:passive:echo-shards': myth.echoShards,
-  'myth:myth-whip:up': myth.whipUpgraded,
-  'myth:myth-truth:up': myth.truthUpgraded,
-  'myth:myth-determination:up': myth.determinationUpgraded,
-  'myth:myth-beast:up': myth.beastUpgraded,
+  'myth:myth-mjolnir:up': myth.crowdUpgraded,
+  'myth:myth-excalibur:up': myth.excaliburUpgraded,
   'myth:myth-destiny:up': myth.destinyUpgraded,
   'myth:myth-rocket:up': myth.destinyUpgraded,
   'myth:mastery:myth-last-stand': myth.masteryLastStand,
@@ -423,7 +431,7 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'justice:justice-descend': justice.descend,
   'justice:justice-seraphim': justice.seraphim,
   'justice:mastery:combo-excelsius': justice.comboExcelsius,
-  'justice:mastery:vigilante-vengeance': justice.vigilanteVengeance,
+  'justice:mastery:testament': justice.testament,
 
 
   // ── Pressure ──
@@ -535,14 +543,14 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   // ── Bind ──
   'bind:bind-daggers': bind.daggers,
   'bind:bind-daggers:up': bind.daggersUpgraded,
-  'bind:bind-chain': bind.chain,
-  'bind:bind-chain:up': bind.chainUpgraded,
-  'bind:bind-eyes': bind.eyes,
-  'bind:bind-eyes:up': bind.eyesUpgraded,
-  'bind:bind-siphon': bind.siphon,
-  'bind:bind-siphon:up': bind.siphonUpgraded,
-  'bind:bind-ritual': bind.ritual,
-  'bind:bind-ritual:up': bind.ritualUpgraded,
+  'bind:bind-link': bind.link,
+  'bind:bind-link:up': bind.linkUpgraded,
+  'bind:bind-claw': bind.claw,
+  'bind:bind-claw:up': bind.clawUpgraded,
+  'bind:bind-flog': bind.flog,
+  'bind:bind-flog:up': bind.flogUpgraded,
+  'bind:bind-final': bind.final,
+  'bind:bind-final:up': bind.finalUpgraded,
 
   // ── Depths ──
 
@@ -645,10 +653,15 @@ export const PREVIEWS: Record<string, PreviewScript> = {
 
   // ── Emotion (element id `conquest`) ──
   'conquest:emotion-stab': conquest.stab,
+  'conquest:emotion-stab:up': conquest.commandeering,
   'conquest:emotion-rile': conquest.rile,
+  'conquest:emotion-rile:up': conquest.militarize,
   'conquest:emotion-depress': conquest.depress,
+  'conquest:emotion-depress:up': conquest.totalDespair,
   'conquest:emotion-euphoria': conquest.euphoria,
+  'conquest:emotion-euphoria:up': conquest.undyingLoyalty,
   'conquest:emotion-nationalism': conquest.nationalism,
+  'conquest:emotion-nationalism:up': conquest.ruleElantia,
 
   // ── Passives ──
   'air:passive:clouds': air.passiveClouds,
@@ -677,15 +690,19 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'psychic:mastery:outplayed': psychic.masteryOutplayed,
   'psychic:mastery:pre-move': psychic.masteryPremove,
   'radiation:passive:irradiated': radiation.irradiated,
+  'magma:mastery:magma-shell': magma.magmaShell,
+  'magma:mastery:magma-hand-cannon': magma.handCannonLoop,
   'magma:passive:lava-on-the-floor': magma.lavaOnTheFloor,
   'magma:passive:the-roll-shot': magma.theRollShot,
-  'dune:passive:the-jump': dune.theJump,
-  'dune:passive:courses-and-falling': dune.coursesAndFalling,
+  'dune:passive:the-scarf': dune.scarfPassive,
+  'dune:passive:climbing': dune.wallPassive,
   'fortune:passive:the-tycoon': fortune.theTycoon,
+  'fortune:passive:gilded-augment': fortune.gildedAugment,
   'cloth:passive:the-scarf-hand': cloth.theScarfHand,
   'cloth:passive:the-smack': cloth.theSmack,
   'marrow:passive:the-bone-bar': marrow.theBoneBar,
   'marrow:passive:inflammation': marrow.inflammation,
+  'justice:passive:evidence': justice.evidence,
   'justice:passive:willpower': justice.willpower,
   'justice:passive:two-stances': justice.twoStances,
   'pressure:passive:pressure': pressure.pressureGauge,
@@ -699,8 +716,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'illusion:passive:the-clone': illusion.theClone,
   'illusion:mastery:reality-shift': illusion.masteryRealityShift,
   'illusion:mastery:masquerade': illusion.masteryMasquerade,
-  'dune:mastery:unsatiable': dune.masteryUnsatiable,
-  'dune:mastery:tempered-temptation': dune.masteryTemperedTemptation,
+  'dune:mastery:soul-scarf': dune.soulScarf,
+  'dune:mastery:dune-gauntlet': dune.gauntlet,
   'passion:passive:faith': passion.faithPassive,
   'passion:passive:stages-of-faith': passion.stagesPassive,
   'ruin:mastery:combo-breaker': ruin.masteryComboBreaker,
@@ -711,11 +728,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'chalk:passive:painting-the-floor': chalk.paintingTheFloor,
   'chalk:mastery:paint-unfinished': chalk.masteryUnfinished,
   'chalk:mastery:yin-yang': chalk.masteryYinYang,
-  'bind:mastery:permanent-bond': bind.masteryPermanentBond,
-  'bind:mastery:false-idol': bind.masteryFalseIdol,
-  'bind:passive:bound': bind.passiveBound,
-  'bind:passive:lost-souls': bind.passiveLostSouls,
-  'bind:passive:revenants': bind.passiveRevenants,
   'paper:passive:the-journal': paper.theJournal,
   'paper:passive:the-shelf': paper.theShelf,
   'paper:mastery:spirit-of-the-story': paper.masterySpirit,

@@ -5,6 +5,7 @@ import { findElementDef } from '../../data/ElementRoster';
 import { Sfx } from '../../audio';
 import { Coop } from '../net/IslesCoop';
 import type { IslesFightPayload } from '../IslesTypes';
+import type { WoodGift } from '../../elements/kits/WoodKit';
 
 /**
  * An Isles fight, fought by the whole party.
@@ -33,6 +34,8 @@ export interface CoopArenaApi {
   victory(): void;
   defeat(): void;
   spawnHitFlash(x: number, y: number, color: number): void;
+  /** A friend's Wood gave this to my fighter. */
+  woodGift(g: WoodGift): void;
 }
 
 const PER_EXTRA = 0.7;
@@ -57,6 +60,8 @@ export class CoopFight {
   private endSent = false;
   private ghosts = new Map<number, Ghost>();
   private g: Phaser.GameObjects.Graphics | null = null;
+  /** The others as Wood sees them: one stable record each, since it remembers whom it has touched. */
+  private marks = new Map<number, Fighter>();
 
   constructor(private api: CoopArenaApi) {}
 
@@ -66,9 +71,39 @@ export class CoopFight {
   /** What the foe takes of every blow on this screen. */
   get foeTaken(): number { return this.on ? 1 / this.scale : 1; }
 
+  /**
+   * The rest of the party, standing or down, for Wood to help. Their bodies are on their own machines: these only say
+   * where they are and how hurt, and everything done to them goes through `give` and `raise`.
+   */
+  mates(down: boolean): { slot: number; fighter: Fighter }[] {
+    if (!this.on) return [];
+    const all = Coop.allies(), out: { slot: number; fighter: Fighter }[] = [];
+    // One that has stopped reporting is still held by whoever was riding it.
+    for (const [slot, f] of this.marks) if (!all.some((a) => a.slot === slot)) f.active = false;
+    for (const a of all) {
+      const gh = this.ghosts.get(a.slot); // Where it is drawn: smoother than the wire.
+      const now = { x: gh?.x ?? a.x, y: gh?.y ?? a.y, hp: a.hp, maxHp: Math.max(1, a.mx), downed: a.down, active: true, visible: true, netGhost: true, body: null };
+      let f = this.marks.get(a.slot);
+      if (f) Object.assign(f, now); else this.marks.set(a.slot, f = now as unknown as Fighter);
+      if (a.down === down) out.push({ slot: a.slot, fighter: f });
+    }
+    return out;
+  }
+  give(slot: number, g: WoodGift): void { if (this.on) Coop.sendTo(slot, { k: 'f-gift', g }); }
+  raise(slot: number): void { if (this.on) Coop.sendTo(slot, { k: 'f-gift', up: true }); }
+
+  private standUp(): void {
+    const { player, scene } = this.api;
+    this.downUntil = 0;
+    player.hp = Math.max(player.hp, Math.round(player.maxHp * REVIVE_FRAC));
+    Sfx.playAt('heal', player.x);
+    scene.cameras.main.flash(220, 120, 255, 160);
+  }
+
   reset(payload: IslesFightPayload | null): void {
     for (const gh of this.ghosts.values()) { gh.walker.destroy(); gh.plate.destroy(); }
     this.ghosts.clear();
+    this.marks.clear();
     this.g = null;
     if (Coop.fight === this.listener) Coop.fight = null;
     this.on = false;
@@ -138,6 +173,11 @@ export class CoopFight {
       if (!this.on || this.api.gameEnded()) return;
       if (won) this.api.victory(); else this.api.defeat();
     },
+    onGift: (g: WoodGift | undefined, up: boolean): void => {
+      if (!this.on || this.api.gameEnded()) return;
+      if (up && this.downUntil > 0) this.standUp();
+      if (g && !this.down) this.api.woodGift(g);
+    },
     onWipe: (): void => {
       // Somebody was the last one standing and fell. If I was down, there is nobody to get up for.
       if (this.on && this.downUntil > 0 && !this.api.gameEnded()) { this.downUntil = 0; this.api.defeat(); }
@@ -163,10 +203,7 @@ export class CoopFight {
     // Down: held, disarmed, and counting.
     if (this.downUntil > 0) {
       if (time >= this.downUntil) {
-        this.downUntil = 0;
-        player.hp = Math.max(player.hp, Math.round(player.maxHp * REVIVE_FRAC));
-        Sfx.playAt('heal', player.x);
-        scene.cameras.main.flash(220, 120, 255, 160);
+        this.standUp();
       } else {
         hold(player, 120);
         player.applyDisarm(120);
@@ -191,6 +228,7 @@ export class CoopFight {
 
     if (Coop.isGuest && !ended) this.followHost(time);
     this.drawAllies(time);
+    this.mates(false); // Whoever Wood is riding is only this record: keep it current.
   }
 
   /** Guest: bring my foe into line with the host's. */

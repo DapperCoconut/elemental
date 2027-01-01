@@ -534,7 +534,7 @@ export interface DeathArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -1024,7 +1024,7 @@ export class DeathKit {
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('death-disarm', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('death-riposte', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('death-deal', ctx);
-    if (this.hasDelay('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryDelay('player');
+    if (this.hasDelay('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryDelay('player');
   }
 
   /**
@@ -2033,7 +2033,7 @@ export class DeathKit {
   // ── Mastery ────────────────────────────────────────────────────────────────
 
   /**
-   * Delay The Inevitable, from SHIFT. Refuses rather than queues: the eight seconds are
+   * Delay The Inevitable, from C. Refuses rather than queues: the eight seconds are
    * a state, and pressing the key inside them would only pay the clock twice for one window.
    */
   private tryDelay(owner: Owner): void {
@@ -2090,7 +2090,7 @@ export class DeathKit {
     Sfx.playAt('status-haste', f.x, { volume: 0.7, rate: 0.7 });
   }
 
-  /** Online replay: the remote Death player pressed their SHIFT. */
+  /** Online replay: the remote Death player pressed their C. */
   doNpcDelay(): void {
     this.beginDelay('npc');
   }

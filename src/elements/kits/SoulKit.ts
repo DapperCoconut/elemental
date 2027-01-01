@@ -34,7 +34,7 @@ export interface SoulArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly elementId: string;
   readonly npcElementId: string;
   readonly isInvasion: boolean;
@@ -741,7 +741,7 @@ export class SoulKit {
     // ── Mastery — Grave Mistake takes over its bound slot ────────────────
     const graveMistake = this.arena.masteryActive ? this.hasGraveMistake() : null;
     if (graveMistake) {
-      const gk = this.arena.shiftKey;
+      const gk = this.arena.masteryKey;
       if (Phaser.Input.Keyboard.JustDown(gk)) this.tryCastGraveMistake(mouseX, mouseY);
     }
 

@@ -1,22 +1,27 @@
 import Phaser from 'phaser';
+import { MythCrowd } from '../../../elements/kits/MythCrowd';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import {
-  GunKind, MYTH, MythAvatar, MythFx, beast as paintBeast, cloud as paintCloud, crowdFigure, gun as paintGun,
-  jitter, portal as paintPortal, rift as paintRift, shard as paintShard, spear as paintSpear, beyonder as paintBeyonder,
-  star, starMace, voidDisc, whip as paintWhip, lastStandAura, mythRealm, realmBolt, realmBrute, realmCaptive, realmLancer,
+  GunKind, MYTH, MythAvatar, MythFx, cloud as paintCloud, gun as paintGun,
+  jitter, rift as paintRift, shard as paintShard, spear as paintSpear, beyonder as paintBeyonder,
+  star, voidDisc, lastStandAura, mythRealm, realmBolt, realmBrute, realmCaptive, realmLancer,
   realmSpearman, realmStalker, trapPortal, wormDisc,
 } from '../../../elements/kits/MythVisuals';
+import { creepingStone, eyeOfHorus, gazeCone, guardWall, mjolnir, statue, stoneShard, sunOrb } from '../../../elements/kits/MythArmsVisuals';
 
 /**
- * Myth's showcases.
- *
- * There is no `proj-myth` for the tray five — the whip, the slash, the beast and the maces are all
- * Graphics the kit repaints every frame — so these loops keep the same little records the kit
- * keeps and paint with the real painters. One-shots go through a real `MythFx` with a sticky
- * sink. Final Destiny cannot put the box in first person (the view is the whole screen), so its
- * loop shows what everyone *else* sees — the character with each gun in turn — with the gun
- * model drawn in the corner the way the HUD draws it.
+ * Myth's showcases. The legends are Graphics the kit repaints every frame, so these loops keep the
+ * same little records the kit keeps and paint with the real painters; one-shots go through a real
+ * `MythFx` with a sticky sink. Final Destiny cannot put the box in first person (the view is the whole
+ * screen), so its loop shows what everyone *else* sees, with the gun in the corner.
  */
+
+/** The stands along the top and bottom of the window. */
+const crowdRound = (ctx: PreviewCtx): MythCrowd => {
+  const crowd = new MythCrowd(ctx.scene, ctx.tint, { x: 0, y: 26, right: ctx.w, bottom: ctx.h - 24, strip: true, stands: true }, 3);
+  ctx.adopt(crowd.root);
+  return crowd;
+};
 
 function fxOf(ctx: PreviewCtx): MythFx {
   return ctx.capture(() => new MythFx(ctx.scene, ctx.tint).setSink(ctx.sink));
@@ -75,304 +80,165 @@ function shardsOver(ctx: PreviewCtx, count: () => number, depth = 12): void {
   });
 }
 
-// ══ CLICK — Cosmic Whip ═══════════════════════════════════════════════
+// ══ CLICK: Mjolnir ════════════════════════════════════════════════════
 
-export const cosmicWhip: PreviewScript = {
-  duration: 9000,
+export const mjolnirThrow: PreviewScript = {
+  duration: 7000,
   scale: 0.9,
-  caption: 'Click — a 180px lash for 12; the star mace at the tip does 24 and stuns. Right-click spends a shard for phantom maces.',
+  caption: 'Click: Mjolnir. Out through the cursor and back to your hand: 16 going, 10 coming home, and 10 of lightning to everyone else within 90px of a hit.',
   run(ctx) {
     const fx = fxOf(ctx);
     const av = ctx.useAvatar(() => new MythAvatar(ctx.scene, ctx.tint));
-    av.setFacing(ctx.aim);
-    const near: Dummy = { x: ctx.cx + 110, y: ctx.cy + 26, alive: true, stunUntil: 0, hp: 100 };
-    const far: Dummy = { x: ctx.cx + 190, y: ctx.cy - 6, alive: true, stunUntil: 0, hp: 100 };
-    dummyAt(ctx, near);
-    dummyAt(ctx, far);
+    av.setFacing(ctx.aim); rig(av)?.setHammer(true);
+    const a: Dummy = { x: ctx.cx + 175, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
+    const b: Dummy = { x: ctx.cx + 215, y: ctx.cy + 48, alive: true, stunUntil: 0, hp: 100 };
+    dummyAt(ctx, a); dummyAt(ctx, b);
     const readout = label(ctx, ctx.w * 0.5, 12, hex(MYTH.haze), 11);
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    let shards = 1;
-    shardsOver(ctx, () => shards);
-    let swing: { start: number; x1: number; y1: number; seed: number } | null = null;
-    let plusUntil = 0;
-    const maces: { cx: number; cy: number; born: number; seed: number }[] = [];
-
-    ctx.onFrame((_delta, elapsed) => {
+    let born = -1, side = 1, out = false, back = false;
+    const strike = (n: number): void => {
+      fx.thunder(a.x, a.y, 90); fx.arc(a.x, a.y, b.x, b.y);
+      float(ctx, a.x, a.y - 32, `${n}`, '#ffb3aa', 12); float(ctx, b.x, b.y - 32, '10', hex(MYTH.starBlue), 11);
+    };
+    ctx.onFrame((_d, elapsed) => {
       g.clear();
-      const c = ctx.casterAt();
-      if (swing) {
-        const k = Phaser.Math.Clamp((elapsed - swing.start) / 280, 0, 1);
-        paintWhip(g, ctx.tint, c.x + Math.cos(ctx.aim) * 14, c.y + Math.sin(ctx.aim) * 14, swing.x1, swing.y1, k, swing.seed, 1 - k * 0.4);
-        if (k >= 1) swing = null;
-      }
-      for (let i = maces.length - 1; i >= 0; i--) {
-        const m = maces[i];
-        const age = (elapsed - m.born) / 1000;
-        if (age > 3) { maces.splice(i, 1); continue; }
-        const life = Phaser.Math.Clamp((3 - age) * 2, 0, 1);
-        g.lineStyle(1, ctx.tint(MYTH.haze), 0.3 * life);
-        g.strokeCircle(m.cx, m.cy, 26);
-        starMace(g, ctx.tint, m.cx + Math.cos(age * 4.5) * 26, m.cy + Math.sin(age * 4.5) * 26, 9, life, m.seed, age * 4);
-      }
-      if (elapsed < plusUntil) star(g, c.x + 18, c.y - 50, 4, ctx.tint(MYTH.mace), 0.6 + 0.4 * Math.sin(elapsed / 120), { points: 4, rot: elapsed / 300 });
+      if (born < 0) return;
+      const t = (elapsed - born) / 850, c = ctx.casterAt();
+      if (t >= 1) { born = -1; rig(av)?.setHammer(true); return; }
+      const u = Math.sin(t * Math.PI), bow = Math.sin(t * Math.PI * 2) * 52 * side;
+      const x = c.x + 185 * u, y = c.y + bow;
+      mjolnir(g, ctx.tint, x, y, elapsed / 45, 0.9, 1, 1, elapsed / 1000);
+      if (!out && t > 0.4) { out = true; strike(16); }
+      if (!back && t > 0.62) { back = true; strike(10); }
     });
-
-    const lash = (at: number, tipOn: Dummy | null, bodyOn: Dummy | null) => ctx.at(at, () => {
-      const x1 = ctx.cx + Math.cos(ctx.aim) * 194;
-      const y1 = ctx.cy + Math.sin(ctx.aim) * 194;
-      swing = { start: at, x1, y1, seed: Math.random() * 999 };
-      av.play('sweep', ctx.aim, 280);
-      if (bodyOn) { fx.graze(bodyOn.x, bodyOn.y); float(ctx, bodyOn.x, bodyOn.y - 30, '12', '#ffb3aa', 12); }
-      if (tipOn) { fx.tipHit(tipOn.x, tipOn.y); tipOn.stunUntil = at + 600; float(ctx, tipOn.x, tipOn.y - 30, '24  STAR MACE', hex(MYTH.gold), 12); }
-      if (at < plusUntil) maces.push({ cx: x1, cy: y1, born: at, seed: Math.random() * 999 });
-    });
-    ctx.at(300, () => readout.setText('the lash: 12 to everyone within 22px of the line'));
-    lash(800, far, near);
-    ctx.at(1300, () => readout.setText('the star mace at the tip: 24 and a 0.6s stun'));
-    lash(2300, far, near);
-    ctx.at(3400, () => readout.setText('right-click spends a shard: phantom maces for 8 seconds'));
-    ctx.at(3900, () => { shards = 0; plusUntil = 3900 + 8000; fx.ring(ctx.cx, ctx.cy, 10, 44, 420, MYTH.mace, 2.5, 10); float(ctx, ctx.cx, ctx.cy - 60, 'PHANTOM MACES', hex(MYTH.mace)); });
-    lash(4500, far, near);
-    ctx.at(5000, () => readout.setText('every lash leaves a mace circling where the tip landed: 6 per touch for 3s'));
-    lash(5600, far, near);
-    lash(6700, far, near);
-    ctx.at(7300, () => readout.setText('a target standing in the orbit is hit every half second'));
+    const hurl = (at: number, s: number) => ctx.at(at, () => { born = at; side = s; out = back = false; rig(av)?.setHammer(false); av.play('sweep', ctx.aim, 260); });
+    ctx.at(200, () => readout.setText('it hits on the way out and on the way back'));
+    hurl(700, 1); hurl(2300, -1);
+    ctx.at(3600, () => readout.setText('each hit calls lightning onto everyone near it'));
+    hurl(4000, 1); hurl(5400, -1);
   },
 };
 
-// ══ E — Truth Breaker ═════════════════════════════════════════════════
+// ══ E: Excalibur ══════════════════════════════════════════════════════
 
-export const truthBreaker: PreviewScript = {
-  duration: 8000,
+export const excalibur: PreviewScript = {
+  duration: 7600,
   scale: 0.9,
-  caption: 'E — a 150px arc of 22 TRUE damage: nothing blocks it. E again with a shard: a 240px dash for 32 more.',
+  caption: 'Hold E: Excalibur blocks everything in front of you for up to 2.5s. Let go: a flurry, 9 a cut, one more cut for every 12 blocked (8 at most).',
   run(ctx) {
     const fx = fxOf(ctx);
     const av = ctx.useAvatar(() => new MythAvatar(ctx.scene, ctx.tint));
     av.setFacing(ctx.aim);
-    const d: Dummy = { x: ctx.cx + 120, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
+    const d: Dummy = { x: ctx.cx + 150, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
     dummyAt(ctx, d);
     const readout = label(ctx, ctx.w * 0.5, 12, hex(MYTH.gold), 11);
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    let shards = 2;
-    shardsOver(ctx, () => shards);
-    let shieldUntil = 0;
-    let windowUntil = 0;
-
-    ctx.onFrame((_delta, elapsed) => {
+    const shots: { x: number }[] = [];
+    let up = -1, power = 0, clangAt = -999;
+    ctx.onFrame((delta, elapsed) => {
       g.clear();
       const c = ctx.casterAt();
-      if (elapsed < shieldUntil) {
-        g.lineStyle(3, 0x66ccff, 0.8);
-        g.strokeCircle(d.x, d.y, 26);
-        g.fillStyle(0x66ccff, 0.15);
-        g.fillCircle(d.x, d.y, 26);
-      }
-      if (elapsed < windowUntil && shards > 0) {
-        const k = (windowUntil - elapsed) / 3000;
-        g.lineStyle(2, ctx.tint(MYTH.gold), 0.7);
-        g.beginPath();
-        g.arc(c.x, c.y, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, k), false);
-        g.strokePath();
+      if (up >= 0) guardWall(g, ctx.tint, c.x, c.y, ctx.aim, Phaser.Math.DegToRad(75), 1 - (elapsed - up) / 2500, power, Math.max(0, 1 - (elapsed - clangAt) / 200), elapsed / 1000);
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const sh = shots[i]; sh.x -= 430 * delta / 1000;
+        g.fillStyle(0xff6644, 1); g.fillCircle(sh.x, c.y, 6); g.fillStyle(0xffc9a8, 0.9); g.fillCircle(sh.x + 2, c.y - 1, 2.5);
+        if (sh.x < c.x + 42) { shots.splice(i, 1); power = Math.min(1, power + 0.25); clangAt = elapsed; rig(av)?.setBladePower(power); fx.clang(c.x + 42, c.y, ctx.aim); float(ctx, c.x + 20, c.y - 46, 'BLOCKED 15', hex(MYTH.gold), 11); }
       }
     });
-
-    ctx.at(300, () => { shieldUntil = 99999; readout.setText('they have a shield up. it does not matter.'); });
-    ctx.at(1200, () => {
-      rig(av)?.setBlade(true); rig(av)?.setEye(true);
-      av.play('sweep', ctx.aim, 320);
-      fx.slash(ctx.cx, ctx.cy, ctx.aim, 150, Math.PI / 4);
-      float(ctx, d.x, d.y - 36, '22  TRUE', hex(MYTH.gold), 13);
-      windowUntil = 1200 + 3000;
-    });
-    ctx.at(1700, () => readout.setText('true damage: no armour, shield, absorber, dodge, cap or extra health has a say'));
-    ctx.at(2000, () => { rig(av)?.setBlade(false); rig(av)?.setEye(false); });
-    ctx.at(3000, () => readout.setText('the window is open: E again with a shard is the dash'));
-    ctx.at(3600, () => {
-      shards--;
-      rig(av)?.setBlade(true); rig(av)?.setEye(true);
-      av.play('dash', ctx.aim, 320);
-      const to = { x: ctx.cx + 240, y: ctx.cy };
-      ctx.glideCaster({ to, ms: 220, ease: 'out', onDone: () => { fx.dashTrail(ctx.cx, ctx.cy, to.x, to.y); rig(av)?.setBlade(false); rig(av)?.setEye(false); } });
-      ctx.scene.time.delayedCall(90, () => { fx.slash(d.x, d.y, ctx.aim, 60, Math.PI / 3, 10); float(ctx, d.x, d.y - 36, '32  TRUE', hex(MYTH.gold), 13); });
-      windowUntil = 3600 + 3220;
-    });
-    ctx.at(4300, () => readout.setText('every dash reopens the window: three shards are three dashes'));
-    ctx.at(6200, () => { ctx.glideCaster({ to: { x: ctx.cx, y: ctx.cy }, ms: 600, ease: 'out' }); });
+    ctx.at(200, () => readout.setText('hold E: the front is closed'));
+    ctx.at(500, () => { up = 500; rig(av)?.setBlade(true); rig(av)?.setHold('brace'); });
+    for (const at of [700, 1150, 1600, 2050]) ctx.at(at, () => shots.push({ x: d.x - 20 }));
+    ctx.at(1700, () => readout.setText('what it blocks goes into the blade'));
+    ctx.at(2900, () => { up = -1; readout.setText('let go: 60 blocked is six cuts'); ctx.glideCaster({ to: { x: ctx.cx + 60, y: ctx.cy }, ms: 560, ease: 'out' }); });
+    for (let i = 0; i < 6; i++) ctx.at(2920 + i * 95, () => { const c = ctx.casterAt(); av.play('sweep', ctx.aim, 95); fx.cut(c.x, c.y, ctx.aim, 145, i % 2 ? 1 : -1, 0.8); float(ctx, d.x + (i % 3 - 1) * 14, d.y - 30 - i * 5, '9', '#ffb3aa', 12); });
+    ctx.at(3900, () => { rig(av)?.setBlade(false); rig(av)?.setBladePower(0); rig(av)?.setHold(null); power = 0; });
+    ctx.at(4300, () => ctx.glideCaster({ to: { x: ctx.cx, y: ctx.cy }, ms: 500, ease: 'out' }));
+    ctx.at(5000, () => { readout.setText('nothing blocked: one cut'); rig(av)?.setBlade(true); });
+    ctx.at(5400, () => { fx.cut(ctx.cx, ctx.cy, ctx.aim, 120, 1, 0); av.play('sweep', ctx.aim, 160); float(ctx, d.x, d.y - 30, '9', '#ffb3aa', 12); });
+    ctx.at(5900, () => rig(av)?.setBlade(false));
   },
 };
 
-// ══ R — Parry ═════════════════════════════════════════════════════════
+// ══ R: Gorgon's Head ══════════════════════════════════════════════════
 
-/** A shot the dummy throws at the caster, and what happens when it gets there. */
-interface Shot { x: number; y: number; vx: number }
-
-/**
- * The parry loop's shared stage: a dummy that fires at the caster, the sword-out window, and a
- * hook for what a shot does when it arrives. Outskilled's preview runs on the same stage.
- */
-function parryStage(ctx: PreviewCtx) {
-  const fx = fxOf(ctx);
-  const av = ctx.useAvatar(() => new MythAvatar(ctx.scene, ctx.tint));
-  av.setFacing(ctx.aim);
-  const d: Dummy = { x: ctx.cx + 170, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
-  dummyAt(ctx, d);
-  const readout = label(ctx, ctx.w * 0.5, 12, hex(MYTH.gold), 11);
-  const st = { shards: 1, parryUntil: 0, indomUntil: 0, elapsed: 0 };
-  shardsOver(ctx, () => st.shards);
-  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-  const shots: Shot[] = [];
-  let onArrive: (parried: boolean) => void = () => {};
-  ctx.onFrame((delta, elapsed) => {
-    st.elapsed = elapsed;
-    g.clear();
-    const c = ctx.casterAt();
-    for (let i = shots.length - 1; i >= 0; i--) {
-      const sh = shots[i];
-      sh.x += sh.vx * delta / 1000;
-      g.fillStyle(0xff6644, 1); g.fillCircle(sh.x, sh.y, 5);
-      g.fillStyle(0xffc9a8, 0.8); g.fillCircle(sh.x + 2, sh.y - 1, 2);
-      if (sh.x <= c.x + 22) { shots.splice(i, 1); onArrive(elapsed < st.parryUntil); }
-    }
-    if (elapsed < st.parryUntil) {
-      // The window: a bright guard arc on the side the sword faces, closing as it runs out.
-      const k = (st.parryUntil - elapsed) / 500;
-      g.lineStyle(3, ctx.tint(MYTH.gold), 0.4 + 0.5 * k);
-      g.beginPath(); g.arc(c.x, c.y, 30, ctx.aim - 1.1 * k - 0.2, ctx.aim + 1.1 * k + 0.2); g.strokePath();
-    }
-    if (elapsed < st.indomUntil) {
-      g.lineStyle(2, ctx.tint(MYTH.gold), 0.35 + 0.2 * Math.sin(elapsed / 110));
-      g.strokeCircle(c.x, c.y, 34);
-    }
-  });
-  const raise = (at: number, text = 'PARRY') => ctx.at(at, () => {
-    st.parryUntil = at + 500;
-    rig(av)?.setBlade(true); rig(av)?.setEye(true); rig(av)?.setHold('brace');
-    av.play('sweep', ctx.aim, 200);
-    float(ctx, ctx.cx, ctx.cy - 50, text, hex(MYTH.gold));
-  });
-  const lower = () => { st.parryUntil = 0; rig(av)?.setBlade(false); rig(av)?.setEye(false); rig(av)?.setHold(null); };
-  const fire = (at: number) => ctx.at(at, () => shots.push({ x: d.x - 20, y: d.y, vx: -520 }));
-  /** A parry that caught the shot: the stun, Indomitable, and the riposte window. */
-  const land = () => {
-    lower();
-    st.indomUntil = st.elapsed + 8000;
-    d.stunUntil = st.elapsed + 2000;
-    rig(av)?.setDetermined(true);
-    av.play('flex', undefined, 500);
-    fx.ring(ctx.cx, ctx.cy, 10, 64, 420, MYTH.gold, 4, 10);
-    fx.starSpray(ctx.cx, ctx.cy, 12, 52, 520, 10, MYTH.gold);
-    fx.tipHit(ctx.cx + Math.cos(ctx.aim) * 24, ctx.cy + Math.sin(ctx.aim) * 24);
-    fx.ring(d.x, d.y, 8, 40, 380, MYTH.red, 3, 10);
-    float(ctx, ctx.cx, ctx.cy - 60, 'PARRIED!  INDOMITABLE', hex(MYTH.gold));
-    float(ctx, d.x, d.y - 44, 'STUNNED', hex(MYTH.red));
-  };
-  const riposte = (at: number) => ctx.at(at, () => {
-    st.shards = Math.max(0, st.shards - 1);
-    rig(av)?.setBlade(true);
-    av.play('sweep', ctx.aim, 300);
-    fx.dashTrail(ctx.cx, ctx.cy, d.x, d.y);
-    fx.slash(d.x, d.y, ctx.aim, 70, Math.PI / 3, 10);
-    float(ctx, d.x, d.y - 46, 'RIPOSTE 35 TRUE', hex(MYTH.gold), 12);
-    ctx.scene.time.delayedCall(500, () => rig(av)?.setBlade(false));
-  });
-  return { fx, av, d, readout, st, raise, lower, fire, land, riposte, setArrive: (fn: (parried: boolean) => void) => { onArrive = fn; } };
-}
-
-export const determination: PreviewScript = {
-  duration: 9000,
+export const gorgonsHead: PreviewScript = {
+  duration: 8000,
   scale: 0.9,
-  caption: 'R — Parry: the sword out for 0.5s. A hit inside it is turned aside: the attacker is stunned 2s and you are Indomitable for 8. R again with a shard: a 35 true-damage riposte.',
-  run(ctx) {
-    const P = parryStage(ctx);
-    P.setArrive((parried) => {
-      if (parried) P.land();
-      else if (P.st.elapsed < P.st.indomUntil) float(ctx, ctx.cx, ctx.cy - 50, 'SLOW RESISTED', hex(MYTH.gold));
-      else float(ctx, ctx.cx, ctx.cy - 50, '-15', '#ff8866', 12);
-    });
-    ctx.at(200, () => P.readout.setText('raise the sword just as the shot arrives'));
-    P.fire(500); P.raise(810);
-    ctx.at(1400, () => P.lower());
-    ctx.at(1900, () => P.readout.setText('the attacker is stunned; you are Indomitable for 8s'));
-    ctx.at(3300, () => P.readout.setText('R again with a shard inside 3s: the riposte'));
-    P.riposte(3900);
-    ctx.at(5200, () => P.readout.setText('stuns and slows do nothing while Indomitable lasts'));
-    P.fire(5600);
-    ctx.at(8600, () => { rig(P.av)?.setDetermined(false); });
-  },
-};
-
-// ══ F — Beast of Myth ═════════════════════════════════════════════════
-
-export const beastOfMyth: PreviewScript = {
-  duration: 10000,
-  scale: 0.75,
-  caption: 'F — a portal behind you, a beast toward your cursor: it grabs and chews for 8 per half second until a wall. F again with a shard calls it home.',
+  caption: 'R: the head of a gorgon, a green cone for 3s. Look at it for 0.9s and you are stone. Break the statue with 25 damage: 20 more, and shards for 7 each. R again puts the head away.',
   run(ctx) {
     const fx = fxOf(ctx);
     const av = ctx.useAvatar(() => new MythAvatar(ctx.scene, ctx.tint));
     av.setFacing(ctx.aim);
-    const d: Dummy = { x: ctx.cx + 240, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
-    dummyAt(ctx, d);
-    const readout = label(ctx, ctx.w * 0.5, 12, hex(MYTH.haze), 11);
-    let shards = 1;
-    shardsOver(ctx, () => shards);
-    const gg = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
-    const ga = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    const seed = Math.random() * 999;
-    const portalX = ctx.cx - 70;
-    const portalY = ctx.cy;
-    let born = -1;
-    let bx = portalX;
-    let by = portalY;
-    let dir = 1;
-    let moving = false;
-    let live = false;
-    let caught = false;
-    let nextBite = 0;
-    let flipGate = 0;
-    const trail: { x: number; y: number }[] = [];
-
+    const d: Dummy = { x: ctx.cx + 150, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
+    const e: Dummy = { x: ctx.cx + 235, y: ctx.cy - 44, alive: true, stunUntil: 0, hp: 100 };
+    dummyAt(ctx, d); dummyAt(ctx, e);
+    const readout = label(ctx, ctx.w * 0.5, 12, hex(0x7dff9a), 11);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+    let out = -1, gaze = 0, stone = -1;
+    const shards: { x: number; y: number; a: number; born: number }[] = [];
     ctx.onFrame((delta, elapsed) => {
-      gg.clear(); ga.clear();
-      const t = elapsed / 1000;
-      if (!live) return;
-      const open = Math.min(1, (elapsed - born) / 300);
-      paintPortal(gg, ctx.tint, portalX, portalY, 0, open, t, seed, 1);
-      if (!moving) {
-        const k = Math.min(1, (elapsed - born) / 450);
-        paintBeast(ga, ctx.tint, [{ x: portalX + 20 * k, y: portalY }], 0, t, k, seed, 30 * (0.5 + 0.5 * k));
-        return;
+      g.clear();
+      const c = ctx.casterAt(), t = elapsed / 1000;
+      if (out >= 0) {
+        const k = Math.min(1, (elapsed - out) / 200, (out + 3000 - elapsed) / 250);
+        if (k <= 0) { out = -1; rig(av)?.setGorgon(false); }
+        else {
+          gazeCone(g, ctx.tint, c.x, c.y, ctx.aim, Phaser.Math.DegToRad(28), 260, k, t);
+          if (stone < 0 && d.alive) { gaze = Math.min(1, gaze + delta / 900); if (gaze >= 1) { stone = elapsed; d.alive = false; fx.petrified(d.x, d.y); } }
+        }
       }
-      bx += dir * 260 * delta / 1000;
-      const last = trail[0];
-      if (!last || Math.abs(last.x - bx) >= 15) { trail.unshift({ x: bx, y: by }); if (trail.length > 11) trail.pop(); }
-      if (!caught && Math.abs(d.x - bx) < 42) { caught = true; nextBite = elapsed + 500; fx.starSpray(d.x, d.y, 8, 30, 400, 10, MYTH.red); float(ctx, d.x, d.y - 40, 'CAUGHT', hex(MYTH.red)); }
-      if (caught) {
-        d.x = bx + dir * 26;
-        if (elapsed >= nextBite) { nextBite = elapsed + 500; float(ctx, d.x, d.y - 32, '8', '#ffb3aa', 12); }
-      }
-      const c = ctx.casterAt();
-      if (elapsed >= flipGate && Math.abs(c.x - bx) < 40) {
-        flipGate = elapsed + 900;
-        rig(av)?.flip(520);
-        fx.flip(c.x, c.y);
-        float(ctx, c.x, c.y - 60, 'FLIP  +20% SPEED', hex(MYTH.starBlue));
-      }
-      paintBeast(ga, ctx.tint, [{ x: bx, y: by }, ...trail].slice(0, 9), dir > 0 ? 0 : Math.PI, t, 1, seed);
-      if (dir > 0 && bx >= ctx.w - 24) { live = false; fx.explosion(bx, by, 60, 9); if (caught) { caught = false; } }
-      if (dir < 0 && bx <= portalX + 18) { live = false; fx.ring(portalX, portalY, 50, 6, 400, MYTH.iris, 3, 9); caught = false; }
+      if (stone >= 0) statue(g, ctx.tint, d.x, d.y, 20, 1, 1 - (elapsed - stone) / 3500, 0, 5, t);
+      else creepingStone(g, ctx.tint, d.x, d.y, 18, gaze, t);
+      for (const s of shards) { const u = (elapsed - s.born) / 1000; if (u < 0.62) stoneShard(g, ctx.tint, s.x + Math.cos(s.a) * 430 * u, s.y + Math.sin(s.a) * 430 * u, s.a + u * 12, 0.9, s.a); }
     });
+    ctx.at(200, () => readout.setText('look at the head and stone creeps up you'));
+    ctx.at(600, () => { out = 600; rig(av)?.setGorgon(true); });
+    ctx.at(1900, () => readout.setText('a statue: stunned until it breaks'));
+    ctx.at(3600, () => readout.setText('25 damage shatters it'));
+    ctx.at(4100, () => {
+      stone = -1; gaze = 0; d.alive = true; fx.shattered(d.x, d.y); float(ctx, d.x, d.y - 34, '20', '#ffb3aa', 13);
+      for (let i = 0; i < 10; i++) shards.push({ x: d.x, y: d.y, a: (i / 10) * Math.PI * 2 - 0.48, born: 4100 });
+    });
+    ctx.at(4320, () => float(ctx, e.x, e.y - 32, '7', '#ffb3aa', 12));
+    ctx.at(5000, () => readout.setText('freed, and slowed 40% for a while'));
+  },
+};
 
-    ctx.at(300, () => readout.setText('the portal opens 70px behind you; the beast takes half a second to pour out'));
-    ctx.at(700, () => { born = 700; live = true; trail.length = 0; bx = portalX; dir = 1; av.play('raise', Math.PI, 500); fx.ring(portalX, portalY, 6, 50, 500, MYTH.iris, 3, 9); });
-    ctx.at(1150, () => { moving = true; });
-    ctx.at(1300, () => readout.setText('it runs through you first: a flip, and 20% speed for 4 seconds'));
-    ctx.at(2300, () => readout.setText('everyone it reaches is held in its jaws and bitten for 8 every half second'));
-    ctx.at(3800, () => readout.setText('F again with a shard: it turns for home, dragging its catch back to the portal'));
-    ctx.at(4300, () => { if (live) { shards = 0; dir = -1; fx.ring(bx, by, 10, 60, 420, MYTH.haze, 2.5, 10); float(ctx, bx, by - 50, 'COME HOME', hex(MYTH.haze)); } });
-    ctx.at(5400, () => readout.setText('flip it again on the way past'));
-    ctx.at(8600, () => { d.x = ctx.cx + 240; d.y = ctx.cy; moving = false; });
+// ══ F: Eye of Horus ═══════════════════════════════════════════════════
+
+export const horusEye: PreviewScript = {
+  duration: 7000,
+  scale: 0.75,
+  caption: 'F: the Eye of Horus. Every negative effect on you is purged, and ten suns circle out from you for 4.2s, 8 damage each.',
+  run(ctx) {
+    const fx = fxOf(ctx);
+    const av = ctx.useAvatar(() => new MythAvatar(ctx.scene, ctx.tint));
+    av.setFacing(ctx.aim);
+    const d: Dummy = { x: ctx.cx + 130, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
+    dummyAt(ctx, d);
+    const readout = label(ctx, ctx.w * 0.5, 12, hex(MYTH.gold), 11);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+    let sick = true, born = -1;
+    const lit = Array.from({ length: 10 }, () => true);
+    ctx.onFrame((_d, elapsed) => {
+      g.clear();
+      const c = ctx.casterAt(), t = elapsed / 1000;
+      if (sick) for (let i = 0; i < 5; i++) { const a = t * 2 + i * 1.26; g.fillStyle(0x7ac943, 0.75); g.fillCircle(c.x + Math.cos(a) * 21, c.y + Math.sin(a) * 15 - (t * 18 + i * 7) % 16, 3.4); }
+      if (born < 0) return;
+      const u = (elapsed - born) / 1000;
+      if (u < 0.8) eyeOfHorus(g, ctx.tint, c.x, c.y - 52, 0.62, Math.min(1, u * 6), Math.min(1, (0.8 - u) * 4), t);
+      if (u > 4.2) return;
+      lit.forEach((on, i) => {
+        if (!on) return;
+        const r = 34 + 62 * u, a = (i / 10) * Math.PI * 2 + u * 2.4, x = c.x + Math.cos(a) * r, y = c.y + Math.sin(a) * r;
+        if (Math.hypot(x - d.x, y - d.y) < 24) { lit[i] = false; fx.sunHit(x, y); float(ctx, d.x, d.y - 30, '8', '#ffb3aa', 12); return; }
+        sunOrb(g, ctx.tint, x, y, a + Math.PI / 2, 8, 1, t, i);
+      });
+    });
+    ctx.at(200, () => readout.setText('slowed, burning, poisoned'));
+    ctx.at(1100, () => { sick = false; born = 1100; rig(av)?.setEye(true); av.play('raise', undefined, 500); fx.sunburst(ctx.cx, ctx.cy); readout.setText('all of it gone, and ten suns out'); });
+    ctx.at(2000, () => rig(av)?.setEye(false));
+    ctx.at(3200, () => readout.setText('they drift outward, and move when you do'));
   },
 };
 
@@ -536,35 +402,24 @@ export const theCrowd: PreviewScript = {
     av.setFacing(ctx.aim);
     const d: Dummy = { x: ctx.cx + 150, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
     dummyAt(ctx, d);
-    const readout = label(ctx, ctx.w * 0.5, 12, hex(MYTH.haze), 11);
+    const readout = label(ctx, ctx.w * 0.5, 40, hex(MYTH.haze), 11);
     let shards = 0;
     shardsOver(ctx, () => shards);
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
     let cheerUntil = 0;
     let booUntil = 0;
     let dealt = 0;
-    const seats: { x: number; y: number; s: number; seed: number }[] = [];
-    for (let x = 12; x < ctx.w - 8; x += 21) { seats.push({ x, y: 10, s: 6.5, seed: x }); seats.push({ x: x + 10, y: ctx.h - 8, s: 6.5, seed: x + 7 }); }
-    ctx.onFrame((_delta, elapsed) => {
+    const crowd = crowdRound(ctx);
+    ctx.onFrame((delta, elapsed) => {
       g.clear();
       const t = elapsed / 1000;
       const cheer = elapsed < cheerUntil;
       const boo = elapsed < booUntil;
-      for (const sp of seats) {
-        const j = jitter(23, sp.seed);
-        let bounce = 0.08 + 0.06 * Math.sin(t * 1.3 + j * 6);
-        let arms = 0;
-        let x = sp.x;
-        let color = jitter(17, sp.seed) > 0.55 ? MYTH.crowdLit : MYTH.crowdDark;
-        let lit = 0;
-        if (cheer) { bounce = Math.max(0, Math.sin(t * 9 + j * 6.28)); arms = 1; lit = 0.5 + 0.5 * Math.sin(t * 12 + j * 9); }
-        else if (boo) { x += Math.sin(t * 18 + j * 6) * 1.6; color = 0x4a1c2a; arms = 0.15; }
-        crowdFigure(g, x, sp.y, sp.s, color, lit, bounce, arms, 0.95);
-      }
+      crowd.update(delta, { cheer, boo, frenzy: false, watch: { x: ctx.cx, y: ctx.cy } });
       g.fillStyle(ctx.tint(MYTH.void), 0.7);
-      g.fillRoundedRect(ctx.w / 2 - 70, 24, 140, 8, 3);
+      g.fillRoundedRect(ctx.w / 2 - 70, 50, 140, 8, 3);
       g.fillStyle(ctx.tint(MYTH.shard), 1);
-      g.fillRoundedRect(ctx.w / 2 - 70, 24, 140 * Math.min(1, dealt / 45), 8, 3);
+      g.fillRoundedRect(ctx.w / 2 - 70, 50, 140 * Math.min(1, dealt / 45), 8, 3);
     });
     const lash = (at: number, dmg: number) => ctx.at(at, () => {
       av.play('sweep', ctx.aim, 280);
@@ -585,7 +440,7 @@ export const theCrowd: PreviewScript = {
 export const echoShards: PreviewScript = {
   duration: 8000,
   scale: 0.9,
-  caption: 'Passive — Echo Shards, three at most. Right-click, E, R and F each spend one for the ability\'s second act, as often as the shards last.',
+  caption: 'Passive: Echo Shards, three at most. Press E, R or F on cooldown and a shard casts it anyway.',
   run(ctx) {
     const fx = fxOf(ctx);
     const av = ctx.useAvatar(() => new MythAvatar(ctx.scene, ctx.tint));
@@ -595,10 +450,9 @@ export const echoShards: PreviewScript = {
     shardsOver(ctx, () => shards);
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
     const rows: { key: string; what: string; x: number }[] = [
-      { key: 'RIGHT-CLICK', what: 'phantom maces, 8s', x: ctx.w * 0.18 },
-      { key: 'E AGAIN', what: 'true-damage dash, 32', x: ctx.w * 0.4 },
-      { key: 'R AGAIN', what: 'riposte after a parry, 35 true', x: ctx.w * 0.62 },
-      { key: 'F AGAIN', what: 'beast comes home', x: ctx.w * 0.84 },
+      { key: 'E', what: 'Excalibur again', x: ctx.w * 0.25 },
+      { key: 'R', what: 'the head again', x: ctx.w * 0.5 },
+      { key: 'F', what: 'the eye again', x: ctx.w * 0.75 },
     ];
     const labels = rows.map((r) => {
       const a = label(ctx, r.x, ctx.h - 34, hex(MYTH.gold), 10);
@@ -619,20 +473,20 @@ export const echoShards: PreviewScript = {
       labels[i].setColor(hex(MYTH.star));
       fx.starSpray(ctx.cx, ctx.cy - 40, 6, 24, 380, 12, MYTH.shard);
       float(ctx, ctx.cx, ctx.cy - 66, text, hex(MYTH.shard));
-      readout.setText(`${shards} left — a recast never touches the cooldown`);
+      readout.setText(`${shards} left. The cooldown runs on as it was`);
     });
     ctx.at(300, () => readout.setText('three shards, held over your head'));
-    spend(1200, 0, 'PHANTOM MACES');
-    spend(2600, 1, 'TRUE DASH');
-    spend(4000, 2, '+5s  +25% SPEED');
-    ctx.at(5200, () => readout.setText('none left: the fourth press is refused, the base ability is untouched'));
-    ctx.at(5600, () => { labels[3].setColor(hex(MYTH.red)); float(ctx, ctx.cx, ctx.cy - 66, 'NO ECHO SHARD', hex(MYTH.haze)); });
+    spend(1200, 0, 'EXCALIBUR');
+    spend(2600, 1, 'GORGON');
+    spend(4000, 2, 'EYE OF HORUS');
+    ctx.at(5200, () => readout.setText('none left: the next press waits for its cooldown'));
+    ctx.at(5600, () => { labels[0].setColor(hex(MYTH.red)); float(ctx, ctx.cx, ctx.cy - 66, 'NO ECHO SHARD', hex(MYTH.haze)); });
   },
 };
 
 // ══ Shop upgrades ══════════════════════════════════════════════════════
 
-export const whipUpgraded: PreviewScript = {
+export const crowdUpgraded: PreviewScript = {
   duration: 9000,
   scale: 0.9,
   caption: 'Click+ Unquenched — five shards held instead of three; two cheers inside 10s and the crowd goes wild, throwing stars at your foe.',
@@ -642,7 +496,7 @@ export const whipUpgraded: PreviewScript = {
     av.setFacing(ctx.aim);
     const d: Dummy = { x: ctx.cx + 150, y: ctx.cy, alive: true, stunUntil: 0, hp: 100 };
     dummyAt(ctx, d);
-    const readout = label(ctx, ctx.w * 0.5, 30, hex(MYTH.shard), 11);
+    const readout = label(ctx, ctx.w * 0.5, 42, hex(MYTH.shard), 11);
     let shards = 3;
     shardsOver(ctx, () => shards);
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
@@ -651,19 +505,13 @@ export const whipUpgraded: PreviewScript = {
     let frenzyUntil = 0;
     let nextThrow = 0;
     const thrown: { x: number; y: number; vx: number; vy: number; rot: number }[] = [];
-    const seats: { x: number; y: number; seed: number }[] = [];
-    for (let x = 12; x < ctx.w - 8; x += 21) { seats.push({ x, y: 10, seed: x }); seats.push({ x: x + 10, y: ctx.h - 8, seed: x + 7 }); }
+    const crowd = crowdRound(ctx), { seats } = crowd;
     ctx.onFrame((delta, elapsed) => {
       g.clear(); sg.clear();
       const t = elapsed / 1000;
       const wild = elapsed < frenzyUntil;
       const cheer = wild || elapsed < cheerUntil;
-      for (const sp of seats) {
-        const j = jitter(23, sp.seed);
-        const bounce = cheer ? Math.max(0, Math.sin(t * (wild ? 13 : 9) + j * 6.28)) * (wild ? 2 : 1) : 0.08 + 0.06 * Math.sin(t * 1.3 + j * 6);
-        const lit = cheer ? 0.5 + 0.5 * Math.sin(t * 12 + j * 9) : 0;
-        crowdFigure(g, sp.x, sp.y, 6.5, jitter(17, sp.seed) > 0.55 ? MYTH.crowdLit : MYTH.crowdDark, lit, bounce, cheer ? 1 : 0, 0.95);
-      }
+      crowd.update(delta, { cheer, boo: false, frenzy: wild, watch: { x: ctx.cx, y: ctx.cy } });
       if (wild && elapsed >= nextThrow) {
         nextThrow = elapsed + 450;
         const src = seats[Math.floor(Math.random() * seats.length)];
@@ -690,10 +538,10 @@ export const whipUpgraded: PreviewScript = {
   },
 };
 
-export const truthUpgraded: PreviewScript = {
+export const excaliburUpgraded: PreviewScript = {
   duration: 9000,
   scale: 0.9,
-  caption: 'E+ World Shatter — the slash and the dash leave rifts. Cross one for 30% speed and Indomitable for 3s; it recharges for 8s. A spent shard relights them all.',
+  caption: 'E+ World Shatter — Excalibur\'s flurry leaves a rift. Cross one for 30% speed and Indomitable for 3s; it recharges for 8s. A spent shard relights them all.',
   run(ctx) {
     const fx = fxOf(ctx);
     const av = ctx.useAvatar(() => new MythAvatar(ctx.scene, ctx.tint));
@@ -718,7 +566,7 @@ export const truthUpgraded: PreviewScript = {
     });
     const slashAt = (at: number, x: number, y: number) => ctx.at(at, () => {
       rig(av)?.setBlade(true); av.play('sweep', ctx.aim, 260);
-      fx.slash(x, y, ctx.aim, 150, Math.PI / 4, 10);
+      for (let i = 0; i < 3; i++) ctx.scene.time.delayedCall(i * 95, () => fx.cut(x, y, ctx.aim, 130, i % 2 ? 1 : -1, 0.5));
       const px = -Math.sin(ctx.aim) * 70; const py = Math.cos(ctx.aim) * 70;
       const mx = x + Math.cos(ctx.aim) * 90; const my = y + Math.sin(ctx.aim) * 90;
       rifts.push({ x0: mx - px, y0: my - py, x1: mx + px, y1: my + py, born: at, usedAt: 0, seed: at });
@@ -730,7 +578,7 @@ export const truthUpgraded: PreviewScript = {
       fx.ring(c.x, c.y, 8, 46, 380, MYTH.gold, 3, 10);
       float(ctx, c.x, c.y - 52, 'INDOMITABLE  +30%', hex(MYTH.gold));
     });
-    ctx.at(200, () => readout.setText('Truth Breaker cracks the floor where it lands'));
+    ctx.at(200, () => readout.setText('Excalibur cracks the floor where it strikes'));
     slashAt(500, ctx.cx - 60, ctx.cy);
     ctx.at(1500, () => { readout.setText('walk across a rift: 30% speed, Indomitable for 3s'); ctx.glideCaster({ to: { x: ctx.cx + 90, y: ctx.cy }, ms: 900, ease: 'out' }); });
     cross(2000, 0);
@@ -739,89 +587,6 @@ export const truthUpgraded: PreviewScript = {
     ctx.at(5600, () => ctx.glideCaster({ to: { x: ctx.cx - 60, y: ctx.cy }, ms: 900, ease: 'out' }));
     cross(6000, 0);
     ctx.at(7600, () => ctx.glideCaster({ to: { x: ctx.cx, y: ctx.cy }, ms: 700, ease: 'out' }));
-  },
-};
-
-export const determinationUpgraded: PreviewScript = {
-  duration: 8000,
-  scale: 0.9,
-  caption: 'R+ Outskilled — a parry that catches nothing can be bought back: R again with a shard inside 1.5s raises the sword again at once.',
-  run(ctx) {
-    const P = parryStage(ctx);
-    P.st.shards = 2;
-    P.setArrive((parried) => {
-      if (parried) P.land();
-      else float(ctx, ctx.cx, ctx.cy - 50, '-15', '#ff8866', 12);
-    });
-    ctx.at(200, () => P.readout.setText('too early — the window closes before the shot lands'));
-    P.raise(400);
-    ctx.at(900, () => { P.lower(); float(ctx, ctx.cx, ctx.cy - 70, 'MISSED — R + SHARD TO RE-PARRY', hex(MYTH.haze), 10); });
-    P.fire(1000);
-    ctx.at(1250, () => { P.st.shards -= 1; P.fx.ring(ctx.cx, ctx.cy, 8, 40, 300, MYTH.haze, 2.5, 10); P.readout.setText('Outskilled: a shard, and the sword is straight back up'); });
-    P.raise(1260, 'OUTSKILLED — PARRY AGAIN');
-    ctx.at(1800, () => P.lower());
-    ctx.at(3200, () => P.readout.setText('a landed parry still pays the riposte'));
-    P.riposte(3700);
-    ctx.at(7600, () => rig(P.av)?.setDetermined(false));
-  },
-};
-
-export const beastUpgraded: PreviewScript = {
-  duration: 9000,
-  scale: 0.9,
-  caption: 'F+ Beyonders — the beast\'s rider throws spears at the nearest foe, 6 every 1.2s. After a recall, F with a shard: a 3s spear barrage on a 130px patch.',
-  run(ctx) {
-    const fx = fxOf(ctx);
-    const av = ctx.useAvatar(() => new MythAvatar(ctx.scene, ctx.tint));
-    av.setFacing(ctx.aim);
-    const d: Dummy = { x: ctx.cx + 170, y: ctx.cy + 20, alive: true, stunUntil: 0, hp: 100 };
-    dummyAt(ctx, d);
-    const readout = label(ctx, ctx.w * 0.5, 12, hex(MYTH.red), 11);
-    let shards = 1;
-    shardsOver(ctx, () => shards);
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
-    const portal = { x: ctx.cx - 70, y: ctx.cy - 30 };
-    let throwK = 0;
-    let barrageUntil = 0;
-    let nextTick = 0;
-    const spears: { x: number; y: number; vx: number; vy: number; life: number; fromBarrage: boolean }[] = [];
-    ctx.onFrame((delta, elapsed) => {
-      g.clear();
-      const t = elapsed / 1000;
-      throwK = Math.max(0, throwK - delta / 300);
-      paintPortal(g, ctx.tint, portal.x, portal.y, 0, 1, t, 7);
-      paintBeyonder(g, ctx.tint, portal.x, portal.y - 18, Math.atan2(d.y - portal.y, d.x - portal.x), 1, t, throwK);
-      if (elapsed < barrageUntil) {
-        g.lineStyle(2, ctx.tint(MYTH.red), 0.35); g.strokeCircle(d.x, d.y, 65);
-        if (elapsed >= nextTick) {
-          nextTick = elapsed + 250;
-          for (let i = 0; i < 3; i++) {
-            const ox = d.x + (Math.random() - 0.5) * 110; const oy = d.y + (Math.random() - 0.5) * 110;
-            spears.push({ x: ox - 60, y: oy - 200, vx: 240, vy: 800, life: 250, fromBarrage: true });
-          }
-          float(ctx, d.x + (Math.random() - 0.5) * 30, d.y - 34, '3', hex(MYTH.red), 11);
-        }
-      }
-      for (let i = spears.length - 1; i >= 0; i--) {
-        const sp = spears[i];
-        sp.x += sp.vx * delta / 1000; sp.y += sp.vy * delta / 1000; sp.life -= delta;
-        paintSpear(g, ctx.tint, sp.x, sp.y, Math.atan2(sp.vy, sp.vx), 34, 1);
-        if (sp.fromBarrage ? sp.life <= 0 : Math.hypot(sp.x - d.x, sp.y - d.y) < 18) {
-          spears.splice(i, 1);
-          fx.spearLand(sp.x, sp.y);
-          if (!sp.fromBarrage) float(ctx, d.x, d.y - 32, '6', hex(MYTH.red), 12);
-        }
-      }
-    });
-    const throwAt = (at: number) => ctx.at(at, () => {
-      throwK = 1;
-      const a = Math.atan2(d.y - portal.y, d.x - portal.x);
-      spears.push({ x: portal.x, y: portal.y - 22, vx: Math.cos(a) * 620, vy: Math.sin(a) * 620, life: 800, fromBarrage: false });
-    });
-    ctx.at(200, () => readout.setText('the rider: a spear at the nearest foe every 1.2s'));
-    throwAt(600); throwAt(1800); throwAt(3000);
-    ctx.at(3800, () => readout.setText('after a recall it waits at the portal for 8s'));
-    ctx.at(4800, () => { shards = 0; barrageUntil = 4800 + 3000; nextTick = 4800; readout.setText('F with a shard: BARRAGE — 3 every 0.25s for 3s'); fx.ring(portal.x, portal.y, 10, 50, 400, MYTH.red, 3, 10); });
   },
 };
 
@@ -847,7 +612,7 @@ export const destinyUpgraded: PreviewScript = {
     for (let at = 500; at < 2000; at += 180) ctx.at(at, () => { shot(); float(ctx, d.x, d.y - 30, '8', '#ffb3aa', 11); });
     gunAt(2200, 'shotgun');
     ctx.at(2300, () => { readout.setText('E on cooldown: the gun butt — 8 and a 3s stun'); ctx.glideCaster({ to: { x: d.x - 60, y: d.y }, ms: 400, ease: 'out' }); });
-    ctx.at(2800, () => { spend(); const c = ctx.casterAt(); av.play('sweep', ctx.aim, 260); fx.slash(c.x, c.y, ctx.aim, 78, Phaser.Math.DegToRad(50), 10); d.stunUntil = 2800 + 3000; float(ctx, d.x, d.y - 34, '8  STUNNED', hex(MYTH.red), 12); });
+    ctx.at(2800, () => { spend(); const c = ctx.casterAt(); av.play('sweep', ctx.aim, 260); fx.cut(c.x, c.y, ctx.aim, 78, 1, 0); d.stunUntil = 2800 + 3000; float(ctx, d.x, d.y - 34, '8  STUNNED', hex(MYTH.red), 12); });
     ctx.at(3300, () => ctx.glideCaster({ to: { x: ctx.cx, y: ctx.cy }, ms: 500, ease: 'out' }));
     gunAt(3900, 'launcher');
     const pts = [-1, 0, 1].map((i) => ({ x: d.x + i * 40, y: d.y + i * 26 }));
@@ -901,7 +666,7 @@ export const masteryLastStand: PreviewScript = {
     const strike = (ms: number, dmg: number) => ctx.at(ms, () => {
       if (!live) return;
       av.play('sweep', ctx.aim, 300);
-      fx.slash(ctx.casterAt().x, ctx.casterAt().y, ctx.aim, 150, Math.PI / 4);
+      fx.cut(ctx.casterAt().x, ctx.casterAt().y, ctx.aim, 130, 1, 0.4);
       dealt += dmg;
       float(ctx, d.x, d.y - 30, `${dmg}`, '#ffd166', 12);
     });

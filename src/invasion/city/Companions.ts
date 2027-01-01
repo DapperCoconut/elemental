@@ -47,9 +47,9 @@ const STYLE_OF: Record<string, CompanionStyle> = {
   echo: 'nova', sound: 'nova', magnet: 'nova', myth: 'nova', tempest: 'nova', glass: 'nova',
   // Arcing throws that burst where they land.
   gunpowder: 'lob', magma: 'lob', oil: 'lob', slime: 'lob', gum: 'lob', depths: 'lob',
-  fortune: 'lob', chalk: 'lob', gluttony: 'lob', paper: 'lob', wax: 'lob', dune: 'lob', ink: 'lob',
+  fortune: 'lob', chalk: 'lob', paper: 'lob', wax: 'lob', dune: 'lob', ink: 'lob',
   // Menders.
-  life: 'mend', growth: 'mend', passion: 'mend', creation: 'mend', crystal: 'mend', water: 'mend',
+  life: 'mend', growth: 'mend', passion: 'mend', creation: 'mend', crystal: 'mend', water: 'mend', gluttony: 'mend',
 };
 
 export const STYLE_RANGE: Record<CompanionStyle, number> = { bolt: 250, cleave: 44, nova: 70, lob: 270, mend: 210 };
@@ -257,7 +257,7 @@ export class CompanionKit {
 
   /** Wood's ambrosia and sprite: stand a downed bot back up with `frac` of its health. */
   revive(f: Fighter, frac: number): void {
-    if (f instanceof Companion && this.list.includes(f) && f.downed) this.reviveCompanion(f, frac);
+    if (f instanceof Companion && this.list.includes(f) && (f.downed || f.hp <= 0)) this.reviveCompanion(f, frac);
   }
 
   owns(f: Fighter): boolean {
@@ -770,7 +770,9 @@ export class CompanionKit {
     c.nameTag.setVisible(visible).setPosition(c.x, c.y - 44);
     const tag = this.tagOf(c, time);
     if (c.nameTag.text !== tag) c.nameTag.setText(tag);
-    if (c.bodyless) c.setAlpha(0);
+    // Hidden in a Wood's Sanctuary log: nothing of them shows but the eyes the log draws.
+    const away = c.woodTreeForm;
+    if (c.bodyless || away) c.setAlpha(0);
     else c.setAlpha(c.downed ? 0.5 : 1);
 
     // Channels: the whirlwind cuts, the mend aura heals.
@@ -794,7 +796,7 @@ export class CompanionKit {
     const a = c.avatar;
     if (!a) return;
     a.setFacing(c.facingAngle);
-    a.update(delta, c.x, c.y, visible ? (c.downed ? 0.45 : 1) : 0);
+    a.update(delta, c.x, c.y, visible && !away ? (c.downed ? 0.45 : 1) : 0);
   }
 
   protected updateShots(delta: number, husks: CompanionFoe[], view: number): void {

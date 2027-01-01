@@ -28,7 +28,7 @@ async function startMatch(P, N) {
 }
 // The sim steps in full; only screenshots draw, since a software GL frame costs far more than the sim does.
 const step = (n, draw = false) => ev((n, draw) => {
-  if (!draw) window.game.scene.render = () => {};
+  if (!draw) window.game.scene.render = () => { window.game.scene.isProcessing = false; };
   try { for (let i = 0; i < n; i++) { window.__t += 16; window.game.loop.step(window.__t); } } finally { delete window.game.scene.render; }
 }, n, draw);
 const sc = (fn, ...a) => ev((src, ...a) => { const sc = window.game.scene.getScene('ArenaScene'); return (new Function('sc', ...a.map((_, i) => 'a' + i), 'return (' + src + ')(sc,' + a.map((_, i) => 'a' + i).join(',') + ')'))(sc, ...a); }, fn.toString(), ...a);

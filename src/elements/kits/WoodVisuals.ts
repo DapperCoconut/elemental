@@ -506,16 +506,6 @@ export function sprigAura(
   }
 }
 
-/** The ent standing as a real tree while its sprite is out: a birch with a lit hollow in it. */
-export function hollowGlow(
-  g: Phaser.GameObjects.Graphics, tint: WoodColorFn, x: number, y: number, t: number, alpha: number,
-): void {
-  g.fillStyle(tint(WOOD.ink), alpha);
-  g.fillEllipse(x, y, 10, 14);
-  g.fillStyle(tint(WOOD.sapGlow), alpha * (0.5 + 0.3 * Math.sin(t * 4)));
-  g.fillEllipse(x, y + 1, 6, 9);
-}
-
 // ── One-shots ────────────────────────────────────────────────────────────────
 
 export class WoodHealFx extends FxBase {

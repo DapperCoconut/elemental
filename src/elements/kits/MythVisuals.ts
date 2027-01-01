@@ -1,3 +1,4 @@
+import { ARMS, boltArc, gorgonHead, kingCut, kingsword, mjolnir, stoneShard, thunderBlast } from './MythArmsVisuals';
 import Phaser from 'phaser';
 import {
   ArmGesture, ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut,
@@ -122,252 +123,6 @@ export function voidDisc(
   pinpricks(g, tint, x, y, r * 0.84, seed, stars < 0 ? Math.max(3, Math.round(r / 2.2)) : stars, phase, alpha);
 }
 
-/**
- * Excalibur. A dark tapered blade from the hilt at `(x, y)` along `ang` for `len`, a short
- * crossguard, and the hilt itself: an eye, `open` 0–1 (a closed eye is a lid line).
- */
-export function excalibur(
-  g: Phaser.GameObjects.Graphics, tint: MythColorFn, x: number, y: number, ang: number, len: number, alpha: number,
-  open: number, { width = 7, glow = 0 }: { width?: number; glow?: number } = {},
-): void {
-  const ca = Math.cos(ang);
-  const sa = Math.sin(ang);
-  const pt = (u: number, v: number): Phaser.Geom.Point => P(x + ca * u - sa * v, y + sa * u + ca * v);
-  // Blade: a long spearhead, fuller down the middle.
-  const hw = width / 2;
-  const blade = [pt(10, -hw), pt(len * 0.86, -hw * 0.75), pt(len, 0), pt(len * 0.86, hw * 0.75), pt(10, hw)];
-  if (glow > 0) {
-    g.fillStyle(tint(MYTH.gold), alpha * 0.35 * glow);
-    g.fillPoints([pt(8, -hw * 2.2), pt(len * 0.9, -hw * 1.6), pt(len + 6, 0), pt(len * 0.9, hw * 1.6), pt(8, hw * 2.2)], true);
-  }
-  g.fillStyle(tint(MYTH.blade), alpha);
-  g.fillPoints(blade, true);
-  g.lineStyle(1.1, tint(MYTH.bladeEdge), alpha * 0.9);
-  g.strokePoints(blade, true, true);
-  g.lineStyle(1, tint(MYTH.bladeEdge), alpha * 0.45);
-  const f0 = pt(14, 0);
-  const f1 = pt(len * 0.8, 0);
-  g.lineBetween(f0.x, f0.y, f1.x, f1.y);
-  // Crossguard: two short curled tines.
-  g.lineStyle(2.4, tint(MYTH.gold), alpha);
-  const g0 = pt(10, -hw * 1.9);
-  const g1 = pt(10, hw * 1.9);
-  g.lineBetween(g0.x, g0.y, g1.x, g1.y);
-  // The hilt is an eye.
-  const ex = x - ca * 2;
-  const ey = y - sa * 2;
-  g.fillStyle(tint(MYTH.blade), alpha);
-  g.fillEllipse(ex, ey, 11, 8);
-  g.lineStyle(1, tint(MYTH.gold), alpha * 0.85);
-  g.strokeEllipse(ex, ey, 11, 8);
-  const o = Phaser.Math.Clamp(open, 0, 1);
-  if (o > 0.08) {
-    g.fillStyle(tint(MYTH.star), alpha * 0.95);
-    g.fillEllipse(ex, ey, 9, 5.5 * o);
-    g.fillStyle(tint(MYTH.eye), alpha);
-    g.fillCircle(ex, ey, 2.4 * Math.max(0.6, o));
-    g.fillStyle(tint(MYTH.pupil), alpha);
-    g.fillCircle(ex, ey, 1.1);
-  } else {
-    g.lineStyle(1.2, tint(MYTH.gold), alpha * 0.8);
-    g.lineBetween(ex - 4, ey, ex + 4, ey);
-  }
-  // Pommel: a single pinprick star.
-  const pm = pt(-7, 0);
-  star(g, pm.x, pm.y, 2.6, tint(MYTH.star), alpha, { points: 4, rot: ang });
-}
-
-/**
- * The whip: a tapered rope from `(x0, y0)` toward `(x1, y1)`, waving along its length with a
- * crack that travels tip-ward as `t` runs 0→1, ending in the star mace. Three passes.
- */
-export function whip(
-  g: Phaser.GameObjects.Graphics, tint: MythColorFn, x0: number, y0: number, x1: number, y1: number, t: number,
-  seed: number, alpha = 1,
-): void {
-  const ang = Math.atan2(y1 - y0, x1 - x0);
-  const len = Math.hypot(x1 - x0, y1 - y0);
-  const ca = Math.cos(ang);
-  const sa = Math.sin(ang);
-  const N = 16;
-  const reach = Phaser.Math.Clamp(t < 0.5 ? t * 2 : 1, 0, 1);
-  const crack = t < 0.5 ? 0 : (t - 0.5) * 2;
-  const top: Phaser.Geom.Point[] = [];
-  const bot: Phaser.Geom.Point[] = [];
-  const spine: Phaser.Geom.Point[] = [];
-  for (let i = 0; i <= N; i++) {
-    const u = i / N;
-    // The lash: a wave that lives near the handle while it reaches and snaps straight at the tip.
-    const wave = Math.sin(u * Math.PI * 2.2 - t * 9 + seed) * (1 - u) * 14 * (1 - crack * 0.8) * reach;
-    const w = (6.5 - u * 5) * 0.5;
-    const ux = u * len * reach;
-    const px = x0 + ca * ux - sa * wave;
-    const py = y0 + sa * ux + ca * wave;
-    spine.push(P(px, py));
-    top.push(P(px - sa * -w, py + ca * -w));
-    bot.push(P(px - sa * w, py + ca * w));
-  }
-  g.fillStyle(tint(MYTH.haze), alpha * 0.3);
-  g.fillPoints([...top.map((p, i) => P(p.x * 1 + (p.x - spine[i].x) * 1.6, p.y + (p.y - spine[i].y) * 1.6)), ...bot.map((p, i) => P(p.x + (p.x - spine[i].x) * 1.6, p.y + (p.y - spine[i].y) * 1.6)).reverse()], true);
-  g.fillStyle(tint(MYTH.iris), alpha * 0.95);
-  g.fillPoints([...top, ...bot.reverse()], true);
-  g.lineStyle(1, tint(MYTH.star), alpha * 0.7);
-  g.strokePoints(spine, false, false);
-  // The star mace at the tip.
-  const tip = spine[spine.length - 1];
-  const mr = 8 + crack * 3;
-  starMace(g, tint, tip.x, tip.y, mr, alpha, seed, t * 12, crack);
-}
-
-/** The whip's tip, and the phantoms it leaves: a void disc with four spikes and a hot star inside. */
-export function starMace(
-  g: Phaser.GameObjects.Graphics, tint: MythColorFn, x: number, y: number, r: number, alpha: number, seed: number,
-  rot = 0, hot = 0,
-): void {
-  for (let i = 0; i < 6; i++) {
-    const a = rot + (i / 6) * TAU;
-    const p0 = P(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7);
-    const p1 = P(x + Math.cos(a) * r * 1.75, y + Math.sin(a) * r * 1.75);
-    const p2 = P(x + Math.cos(a + 0.28) * r * 0.7, y + Math.sin(a + 0.28) * r * 0.7);
-    g.fillStyle(tint(MYTH.mace), alpha * 0.9);
-    g.fillPoints([p0, p1, p2], true);
-  }
-  voidDisc(g, tint, x, y, r, alpha, seed, rot, 4);
-  star(g, x, y, r * (0.5 + hot * 0.35), tint(hot > 0.5 ? MYTH.gold : MYTH.star), alpha, { points: 4, rot: -rot * 0.7 });
-}
-
-/** A crescent sweep across `ang ± half`, radius `r`, bright at `t` 0 and fading out. */
-export function slashArc(
-  g: Phaser.GameObjects.Graphics, tint: MythColorFn, x: number, y: number, ang: number, r: number, half: number,
-  t: number, { color = MYTH.star, core = MYTH.gold }: { color?: number; core?: number } = {},
-): void {
-  const N = 16;
-  const a0 = ang - half;
-  const sweep = half * 2 * Math.min(1, t * 2.6);
-  const outer: Phaser.Geom.Point[] = [];
-  const inner: Phaser.Geom.Point[] = [];
-  for (let i = 0; i <= N; i++) {
-    const k = i / N;
-    const a = a0 + sweep * k;
-    const fade = 1 - Math.abs(k - Math.min(1, t * 2.6)) * 0.6;
-    const ro = r * (0.92 + 0.08 * Math.sin(k * Math.PI)) * fade;
-    const ri = r * 0.5 * (1 + 0.2 * (1 - t));
-    outer.push(P(x + Math.cos(a) * ro, y + Math.sin(a) * ro));
-    inner.push(P(x + Math.cos(a) * ri, y + Math.sin(a) * ri));
-  }
-  const a = (1 - t) * 0.95;
-  g.fillStyle(tint(color), a * 0.75);
-  g.fillPoints([...outer, ...inner.slice().reverse()], true);
-  g.lineStyle(2.2 * (1 - t * 0.5), tint(core), a);
-  g.strokePoints(outer, false, false);
-}
-
-/** The portal the beast pours out of: an upright ring facing `ang`, swirling stars inside. */
-export function portal(
-  g: Phaser.GameObjects.Graphics, tint: MythColorFn, x: number, y: number, ang: number, open: number, phase: number,
-  seed: number, alpha = 1,
-): void {
-  // The ring is perpendicular to the beast's path, so it reads as a doorway it came through.
-  const w = 20 * open;
-  const h = 58 * open;
-  const rot = ang + Math.PI / 2;
-  const ca = Math.cos(rot);
-  const sa = Math.sin(rot);
-  const ring = (rx: number, ry: number): Phaser.Geom.Point[] => {
-    const pts: Phaser.Geom.Point[] = [];
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * TAU;
-      const u = Math.cos(a) * rx;
-      const v = Math.sin(a) * ry;
-      pts.push(P(x + ca * u - sa * v, y + sa * u + ca * v));
-    }
-    return pts;
-  };
-  g.fillStyle(tint(MYTH.iris), alpha * 0.25);
-  g.fillPoints(ring(h * 1.25, w * 1.6), true);
-  g.fillStyle(tint(MYTH.violet), alpha);
-  g.fillPoints(ring(h, w), true);
-  g.fillStyle(tint(MYTH.void), alpha);
-  g.fillPoints(ring(h * 0.84, w * 0.78), true);
-  // A swirl of stars being pulled through.
-  for (let i = 0; i < 9; i++) {
-    const a = phase * 2.2 + (i / 9) * TAU;
-    const rr = (0.2 + 0.6 * jitter(seed, i)) * h * 0.78;
-    const u = Math.cos(a) * rr * 0.3;
-    const v = Math.sin(a) * rr;
-    g.fillStyle(tint(i % 3 === 0 ? MYTH.starBlue : MYTH.star), alpha * (0.5 + 0.5 * Math.sin(phase * 3 + i)));
-    g.fillCircle(x + ca * u - sa * v, y + sa * u + ca * v, i % 3 === 0 ? 1.6 : 1);
-  }
-  g.lineStyle(1.4, tint(MYTH.haze), alpha * 0.75);
-  g.strokePoints(ring(h, w), true, true);
-}
-
-/**
- * The beast: a serpent of void drawn from a trail of points, tail first. `pts[0]` is the head.
- * The head is a bigger disc with two gold star eyes and an open maw full of pale teeth; the
- * body carries a ridge of spines.
- */
-export function beast(
-  g: Phaser.GameObjects.Graphics, tint: MythColorFn, pts: { x: number; y: number }[], headAng: number, phase: number,
-  alpha: number, seed: number, headR = 30,
-): void {
-  if (pts.length === 0) return;
-  // Haze under the whole body.
-  for (let i = pts.length - 1; i >= 1; i--) {
-    const k = 1 - i / pts.length;
-    const r = headR * (0.35 + 0.55 * k);
-    g.fillStyle(tint(MYTH.iris), alpha * 0.12);
-    g.fillCircle(pts[i].x, pts[i].y, r * 1.5);
-  }
-  for (let i = pts.length - 1; i >= 1; i--) {
-    const k = 1 - i / pts.length;
-    const r = headR * (0.35 + 0.55 * k);
-    voidDisc(g, tint, pts[i].x, pts[i].y, r, alpha, seed + i, phase, 3);
-    // A spine every other segment, standing off the back (perpendicular to travel).
-    if (i % 2 === 0 && i < pts.length - 1) {
-      const a = Math.atan2(pts[i - 1].y - pts[i].y, pts[i - 1].x - pts[i].x) - Math.PI / 2;
-      const b = P(pts[i].x + Math.cos(a) * r * 0.8, pts[i].y + Math.sin(a) * r * 0.8);
-      const tp = P(pts[i].x + Math.cos(a) * r * 1.6, pts[i].y + Math.sin(a) * r * 1.6);
-      const b2 = P(pts[i].x + Math.cos(a + 0.5) * r * 0.75, pts[i].y + Math.sin(a + 0.5) * r * 0.75);
-      g.fillStyle(tint(MYTH.haze), alpha * 0.85);
-      g.fillPoints([b, tp, b2], true);
-    }
-  }
-  // The head.
-  const h = pts[0];
-  const ca = Math.cos(headAng);
-  const sa = Math.sin(headAng);
-  const pt = (u: number, v: number): Phaser.Geom.Point => P(h.x + ca * u - sa * v, h.y + sa * u + ca * v);
-  voidDisc(g, tint, h.x, h.y, headR, alpha, seed, phase, 6);
-  // Horns swept back.
-  for (const side of [-1, 1]) {
-    g.fillStyle(tint(MYTH.haze), alpha * 0.9);
-    g.fillPoints([pt(-headR * 0.3, side * headR * 0.7), pt(-headR * 1.35, side * headR * 1.05), pt(-headR * 0.55, side * headR * 0.45)], true);
-  }
-  // The maw: a dark wedge opening and closing with the phase, lined with teeth.
-  const gape = 0.35 + 0.25 * Math.sin(phase * 4);
-  const jaw = [pt(headR * 0.2, 0), pt(headR * 1.25, -headR * gape), pt(headR * 1.25, headR * gape)];
-  g.fillStyle(tint(MYTH.red), alpha * 0.55);
-  g.fillPoints(jaw, true);
-  g.fillStyle(tint(MYTH.void), alpha);
-  g.fillPoints([pt(headR * 0.3, 0), pt(headR * 1.1, -headR * gape * 0.7), pt(headR * 1.1, headR * gape * 0.7)], true);
-  g.fillStyle(tint(MYTH.mace), alpha);
-  for (let i = 0; i < 4; i++) {
-    const u = headR * (0.45 + i * 0.18);
-    for (const side of [-1, 1]) {
-      const v = side * headR * gape * (0.35 + i * 0.16);
-      g.fillPoints([pt(u - 2.5, v), pt(u + 2.5, v), pt(u, v - side * 5)], true);
-    }
-  }
-  // Two gold star eyes.
-  for (const side of [-1, 1]) {
-    const e = pt(headR * 0.15, side * headR * 0.5);
-    star(g, e.x, e.y, 4.2, tint(MYTH.gold), alpha, { points: 4, rot: phase });
-    g.fillStyle(tint(MYTH.pupil), alpha);
-    g.fillCircle(e.x, e.y, 1.3);
-  }
-}
-
 /** An Echo Shard: a spinning cyan crystal with a facet line and a glint. `phase` spins it. */
 export function shard(
   g: Phaser.GameObjects.Graphics, tint: MythColorFn, x: number, y: number, size: number, phase: number, alpha = 1,
@@ -457,18 +212,6 @@ export function cloud(
   pinpricks(g, tint, x, y, r * 0.8, seed, 9, phase, alpha);
   g.lineStyle(1, tint(MYTH.iris), alpha * 0.45);
   g.strokeCircle(x, y, r);
-}
-
-/** A crosshair for the first-person frame: four ticks that spread with `spread`. */
-export function crosshair(g: Phaser.GameObjects.Graphics, x: number, y: number, spread: number, color: number): void {
-  const gap = 5 + spread;
-  g.lineStyle(2, color, 0.95);
-  g.lineBetween(x - gap - 8, y, x - gap, y);
-  g.lineBetween(x + gap, y, x + gap + 8, y);
-  g.lineBetween(x, y - gap - 8, x, y - gap);
-  g.lineBetween(x, y + gap, x, y + gap + 8);
-  g.fillStyle(color, 0.9);
-  g.fillCircle(x, y, 1.4);
 }
 
 // ── Q+ Slayer cues ───────────────────────────────────────────────────────────
@@ -1185,39 +928,6 @@ export class MythFx extends FxBase {
     });
   }
 
-  /** Truth Breaker's sweep, with the word on it: nothing on the other side gets a say. */
-  slash(x: number, y: number, ang: number, r: number, half: number, depth = 9): void {
-    this.anim(depth, 300, (g, t) => slashArc(g, this.tint, x, y, ang, r, half, t));
-    this.anim(depth + 1, 260, (g, t) => {
-      const p = { x: x + Math.cos(ang) * r * 0.72, y: y + Math.sin(ang) * r * 0.72 };
-      star(g, p.x, p.y, 10 * (1 - t * 0.5), this.tint(MYTH.gold), 1 - t, { points: 4, rot: t });
-    });
-  }
-
-  /** The dash of a recast Truth Breaker: a streak of blade-light with stars peeling off it. */
-  dashTrail(x0: number, y0: number, x1: number, y1: number): void {
-    const seed = Math.random() * 999;
-    this.anim(8, 340, (g, t) => {
-      const a = 1 - t;
-      g.lineStyle(10 * a, this.tint(MYTH.iris), a * 0.35);
-      g.lineBetween(x0, y0, x1, y1);
-      g.lineStyle(3 * a, this.tint(MYTH.star), a * 0.9);
-      g.lineBetween(x0, y0, x1, y1);
-      for (let i = 0; i < 7; i++) {
-        const k = jitter(seed, i);
-        const px = x0 + (x1 - x0) * k;
-        const py = y0 + (y1 - y0) * k + (jitter(seed, i + 7) - 0.5) * 24 * t;
-        star(g, px, py, 3 * a, this.tint(MYTH.star), a, { points: 4, rot: k * 5 });
-      }
-    });
-  }
-
-  /** The flip over the beast: a ring of stars thrown up around the body. */
-  flip(x: number, y: number): void {
-    this.starSpray(x, y - 10, 10, 44, 520, 9, MYTH.starBlue);
-    this.ring(x, y, 10, 40, 360, MYTH.haze, 2, 9);
-  }
-
   /** A shard arriving from the crowd. */
   shardGain(x: number, y: number): void {
     this.anim(12, 600, (g, t) => {
@@ -1260,18 +970,6 @@ export class MythFx extends FxBase {
     this.starSpray(x, y, 10, r, 520, depth, MYTH.gold);
   }
 
-  /** A barrage spear striking the floor: a black shaft quivering upright and a little burst. */
-  spearLand(x: number, y: number): void {
-    this.anim(9, 520, (g, t) => {
-      const a = t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25;
-      const wob = Math.sin(t * 40) * (1 - t) * 0.12;
-      spear(g, this.tint, x, y - 2, -Math.PI / 2 + wob, 26, a);
-      g.fillStyle(this.tint(MYTH.red), (1 - t) * 0.5);
-      g.fillEllipse(x, y, 18 * (0.5 + t), 6 * (0.5 + t));
-    });
-    this.starSpray(x, y, 4, 16, 300, 9, MYTH.red);
-  }
-
   /** A 2D muzzle flash at the gun, for the arena-side view of a Destiny shot. */
   muzzle(x: number, y: number, ang: number, size: number): void {
     this.anim(10, 140, (g, t) => {
@@ -1292,6 +990,95 @@ export class MythFx extends FxBase {
   }
 
   /** The headshot's little crown of stars. */
+  // ── The four legends ──────────────────────────────────────────────────────
+
+  /** Mjolnir lands: the forks, a scorch, and one bolt out of the sky. */
+  thunder(x: number, y: number, r: number): void {
+    const seed = Math.random() * 999;
+    this.anim(4, 900, (g, t) => { g.fillStyle(this.tint(ARMS.ironDark), 0.4 * (1 - t)); g.fillCircle(x, y, r * 0.4); g.lineStyle(2, this.tint(ARMS.bolt), 0.5 * (1 - t)); g.strokeCircle(x, y, r * 0.42); });
+    this.anim(10, 380, (g, t) => thunderBlast(g, this.tint, x, y, r, t, seed));
+    this.anim(10, 170, (g, t) => boltArc(g, this.tint, x + 34, y - 190, x, y, seed + (t > 0.5 ? 9 : 0), 1 - t, 5));
+    this.flashIn(x, y, 24, ARMS.boltHot, ARMS.bolt, 10);
+  }
+
+  /** The jump from the struck foe to another one. */
+  arc(x0: number, y0: number, x1: number, y1: number): void {
+    const seed = Math.random() * 999;
+    this.anim(10, 260, (g, t) => boltArc(g, this.tint, x0, y0, x1, y1, seed + Math.floor(t * 4) * 5, 1 - t, 3.4));
+  }
+
+  cut(x: number, y: number, ang: number, r: number, side: number, power: number): void {
+    this.anim(10, 240, (g, t) => kingCut(g, this.tint, x, y, ang, r, side, t, power));
+  }
+
+  /** A hit rung off the blade: sparks thrown back the way it came. */
+  clang(x: number, y: number, ang: number): void {
+    const seed = Math.random() * 999;
+    this.flashIn(x, y, 13, MYTH.white, MYTH.gold, 10);
+    this.anim(10, 300, (g, t) => {
+      for (let i = 0; i < 9; i++) {
+        const a = ang + (jitter(seed, i) - 0.5) * 2.2, d = 8 + t * (30 + 34 * jitter(seed, i + 9));
+        g.lineStyle(2.2 * (1 - t), this.tint(i % 2 ? MYTH.gold : MYTH.star), 1 - t);
+        g.lineBetween(x + Math.cos(a) * d, y + Math.sin(a) * d, x + Math.cos(a) * (d + 9), y + Math.sin(a) * (d + 9));
+      }
+    });
+  }
+
+  petrified(x: number, y: number): void {
+    this.flashIn(x, y, 30, ARMS.gazeHot, ARMS.gaze, 10);
+    this.ring(x, y, 46, 18, 300, ARMS.gaze, 3, 10);
+    this.chips(x, y + 14, 8);
+  }
+
+  /** Little stones hopping off something. */
+  chips(x: number, y: number, n: number): void {
+    const seed = Math.random() * 999;
+    this.anim(10, 480, (g, t) => {
+      for (let i = 0; i < n; i++) {
+        const a = jitter(seed, i) * TAU, d = t * (22 + 34 * jitter(seed, i + 30));
+        stoneShard(g, this.tint, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7 - Math.sin(t * Math.PI) * 20, a + t * 8, 0.55 * (1 - t * 0.6), i);
+      }
+    });
+  }
+
+  shattered(x: number, y: number): void {
+    this.flashIn(x, y, 34, ARMS.gazeHot, ARMS.gaze, 10);
+    this.ring(x, y, 12, 92, 420, ARMS.gaze, 5, 10);
+    this.ring(x, y, 8, 66, 360, ARMS.stoneLit, 3, 10);
+    this.chips(x, y, 18);
+    this.dust(x, y, 60);
+  }
+
+  crumble(x: number, y: number): void { this.chips(x, y, 10); this.dust(x, y + 10, 34); }
+
+  private dust(x: number, y: number, r: number): void {
+    const seed = Math.random() * 999;
+    this.anim(9, 620, (g, t) => {
+      for (let i = 0; i < 9; i++) {
+        const a = jitter(seed, i) * TAU, d = r * t * (0.4 + 0.6 * jitter(seed, i + 12));
+        g.fillStyle(this.tint(ARMS.stone), 0.3 * (1 - t)); g.fillCircle(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7 - t * 12, 7 + 11 * t);
+      }
+    });
+  }
+
+  /** The Eye opens: a gold shock with sixteen long rays. */
+  sunburst(x: number, y: number): void {
+    this.flashIn(x, y, 40, ARMS.sunHot, ARMS.sun, 10);
+    this.ring(x, y, 14, 120, 460, ARMS.sun, 4, 9);
+    this.anim(4, 620, (g, t) => {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU, r0 = 24 + t * 70, r1 = r0 + (i % 2 ? 26 : 48) * (1 - t);
+        g.lineStyle((i % 2 ? 2 : 4) * (1 - t), this.tint(i % 2 ? ARMS.lapis : ARMS.sun), 1 - t);
+        g.lineBetween(x + Math.cos(a) * r0, y + Math.sin(a) * r0, x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      }
+    });
+  }
+
+  sunHit(x: number, y: number): void {
+    this.flashIn(x, y, 12, ARMS.sunHot, ARMS.sun, 10);
+    this.ring(x, y, 5, 26, 240, ARMS.sun, 2.5, 10);
+  }
+
   headshot(x: number, y: number): void {
     this.starSpray(x, y - 22, 6, 22, 420, 11, MYTH.gold);
     this.anim(11, 300, (g, t) => {
@@ -1347,8 +1134,10 @@ export class MythAvatar extends BaseAvatar {
   private determinedTarget = 0;
   protected gunKind: GunKind | null = null;
   protected gunRecoil = 0;
-  private flipT = 0;
-  private flipDur = 0;
+  private hammer = true;
+  private gorgon = 0;
+  private gorgonTarget = 0;
+  protected bladePower = 0;
   protected sparkle = 0;
 
   /** `spec` lets a skin rig (Doom) reuse every Myth hook the kit drives with its own hands. */
@@ -1370,16 +1159,14 @@ export class MythAvatar extends BaseAvatar {
   /** A shot was fired: kick the gun. */
   recoil(): void { this.gunRecoil = 1; }
 
-  /** The flip over the beast: a hop that lasts `ms`. Height is read back through `flipLift`. */
-  flip(ms: number): void { this.flipT = 0.0001; this.flipDur = ms; }
+  /** Mjolnir is in the hand (false while it is out on a throw). */
+  setHammer(held: boolean): void { this.hammer = held; }
 
-  /** px the body is drawn above its feet this frame — the kit lifts the sprite by the same amount. */
-  flipLift(): number {
-    if (this.flipT <= 0) return 0;
-    return Math.sin(Math.min(1, this.flipT / this.flipDur) * Math.PI) * 34;
-  }
+  /** The Gorgon's head, held out along the aim. */
+  setGorgon(out: boolean): void { this.gorgonTarget = out ? 1 : 0; }
 
-  flipping(): boolean { return this.flipT > 0; }
+  /** How much Excalibur has drunk, 0 to 1: lights its runes. */
+  setBladePower(k: number): void { this.bladePower = Phaser.Math.Clamp(k, 0, 1); }
 
   update(delta: number, x: number, y: number, alpha: number): void {
     this.bladeOut += (this.bladeTarget - this.bladeOut) * Math.min(1, delta / (this.bladeTarget > this.bladeOut ? 70 : 260));
@@ -1387,10 +1174,8 @@ export class MythAvatar extends BaseAvatar {
     this.determined += (this.determinedTarget - this.determined) * Math.min(1, delta / 200);
     this.gunRecoil = Math.max(0, this.gunRecoil - delta / 130);
     this.sparkle += delta / 1000;
-    if (this.flipT > 0) {
-      this.flipT += delta;
-      if (this.flipT >= this.flipDur) this.flipT = 0;
-    }
+    this.gorgon += (this.gorgonTarget - this.gorgon) * Math.min(1, delta / 90);
+    if (this.bladeTarget === 0) this.bladePower = Math.max(0, this.bladePower - delta / 300);
     super.update(delta, x, y, alpha);
   }
 
@@ -1546,7 +1331,7 @@ export class MythAvatar extends BaseAvatar {
     const back = 1 - this.bladeOut;
     if (back > 0.02) {
       const ba = -Math.PI * 0.62 + Math.cos(this.facing) * 0.18;
-      excalibur(g, this.tint, x + 13, y + 10, ba, 60, a * back, this.eyeOpen * 0.6 + (this.mastered ? 0.4 : 0), { width: 6 });
+      kingsword(g, this.tint, x + 13, y + 10, ba, 58, alpha * back, this.mastered ? 0.35 : 0, this.sparkle);
     }
   }
 
@@ -1571,14 +1356,43 @@ export class MythAvatar extends BaseAvatar {
       const tw = 0.6 + 0.4 * Math.sin(this.sparkle * 4 + i * 2);
       star(g, px, py, 2.6 * tw, this.tint(i === 1 ? MYTH.starBlue : MYTH.star), a * tw, { points: 4, rot: ang });
     }
+    this.regalia(g, x, y, alpha);
     if (this.bladeOut > 0.02) {
-      // In the hand, along the aim.
-      const hx = x + Math.cos(this.facing) * 16;
-      const hy = y + Math.sin(this.facing) * 16;
-      excalibur(g, this.tint, hx, hy, this.facing, 46 * this.bladeOut, a * this.bladeOut, Math.max(this.eyeOpen, this.bladeOut), { width: 7, glow: this.bladeOut });
+      const hx = x + Math.cos(this.facing) * 20, hy = y + Math.sin(this.facing) * 20;
+      kingsword(g, this.tint, hx, hy, this.facing, 58 * this.bladeOut, alpha * this.bladeOut, this.bladePower, this.sparkle);
     }
+    this.drawLegends(g, x, y, alpha);
     if (this.gunKind) {
       this.drawHeldGun(g, x, y, a);
+    }
+  }
+
+  /** What the hands are holding besides the blade: the hammer at rest, or the Gorgon's head held up. */
+  protected drawLegends(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
+    if (this.gorgon > 0.03) {
+      const d = 30 + 6 * this.gorgon;
+      gorgonHead(g, this.tint, x + Math.cos(this.facing) * d, y + Math.sin(this.facing) * d - 4, this.facing, 0.82 * this.gorgon, a, this.sparkle);
+    } else if (this.hammer && !this.gunKind && this.bladeOut < 0.1) {
+      mjolnir(g, this.tint, this.armX[1], this.armY[1], this.facing - 0.9 + Math.sin(this.sparkle * 2.2) * 0.06, 0.72, a, this.mastered ? 0.35 : 0, this.sparkle);
+    }
+  }
+
+  /** The kohl round the eyes, drawn as the Eye of Horus, and a small gold laurel over the brow. */
+  private regalia(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
+    const cx = x + Math.cos(this.facing) * 2.4, cy = y - 4 + Math.sin(this.facing) * 2;
+    for (const d of [-1, 1]) {
+      const ex = cx + d * 7.2;
+      g.lineStyle(1.7, this.tint(MYTH.gold), a);
+      g.beginPath(); g.arc(ex, cy, 6.3, d > 0 ? -0.5 : Math.PI + 0.5, d > 0 ? 1.7 : Math.PI - 1.7, d < 0); g.strokePath();
+      g.lineBetween(ex + d * 5.6, cy - 2.6, ex + d * 9.4, cy - 4.6);
+      g.lineBetween(ex + d * 0.6, cy + 6, ex - d * 0.6, cy + 10);
+      if (this.mastered) continue;
+      for (let i = 0; i < 4; i++) {
+        const u = -Math.PI / 2 + d * (0.32 + i * 0.27), lx = x + Math.cos(u) * 22, ly = y + Math.sin(u) * 22;
+        const lean = u - d * 0.9;
+        g.fillStyle(this.tint(i % 2 ? MYTH.gold : MYTH.star), a);
+        g.fillPoints([P(lx, ly), P(lx + Math.cos(lean + 0.5) * 3.6, ly + Math.sin(lean + 0.5) * 3.6), P(lx + Math.cos(lean) * 7.4, ly + Math.sin(lean) * 7.4), P(lx + Math.cos(lean - 0.5) * 3.6, ly + Math.sin(lean - 0.5) * 3.6)], true);
+      }
     }
   }
 

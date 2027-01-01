@@ -213,15 +213,15 @@ const ferro: NpcDef = {
       'I think he wanted to be something that floated. Well. He is not floating now.',
     ] },
     { when: { questDone: 'caldera-hooked' }, lines: [
-      'The pike have gone deep. Come back anyway — the carp do not have seasons, they have moods.',
+      'The eels have gone deep. Come back anyway. The Slag Carp do not have seasons, they have moods.',
     ] },
     { lines: [
-      'Lava fishing. An Obsidian Rod is best. Sal Gudgeon in Emberport makes them, if you ever land a Kingscale.',
-      'The patch, before you ask: a carp. I leaned over. Do not lean over.',
+      'Lava fishing. The board up the road sells a clinker rod. An Obsidian Rod is better, if Sal Gudgeon ever makes you one.',
+      'The patch, before you ask: a Slag Carp. I leaned over. Do not lean over.',
     ] },
   ],
   barks: [
-    { lines: ['Bite, you beauty. Bite.', 'Do not lean over.', 'Felt a pike nibble. Felt it.'] },
+    { lines: ['Bite, you beauty. Bite.', 'Do not lean over.', 'Felt an eel nibble. Felt it.'] },
   ],
 };
 

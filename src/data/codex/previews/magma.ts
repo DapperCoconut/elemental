@@ -8,6 +8,11 @@ import {
   hotshotTracer, impactMarker, meltPuddle, moltenBall, numbHaze, shipAnchor, shotPellet,
   unstableCore as paintCore,
 } from '../../../elements/kits/MagmaPirateVisuals';
+import {
+  MateKind, blackoutMark, crewMate, cutlass, cutlassSweep, harpoonLine, pumpedGun, quickBurst, quickGlint, quickTracer,
+  quickdrawRing,
+} from '../../../elements/kits/MagmaUpgradeVisuals';
+import { cannonChargeRing, handCannon, hotCannonball, softenedCracks } from '../../../elements/kits/MagmaMasteryVisuals';
 
 /**
  * Magma's showcases — the pirate kit (Blunderblast, Hotshot, Nice Hot Drink, Unstable Core,
@@ -102,6 +107,24 @@ const ANCHOR_REEL_SPEED = 560;
 
 const SHOVE_MS = 260;
 
+const PUMP_PELLETS = [PELLETS, 10, 12, 14];
+const PUMP_BONUS_DMG = [0, 1, 1, 2];
+const PUMP_SHOVE = [PELLET_SHOVE, 70, 120, 180];
+const BACKFIRE_DMG = 100;
+const BACKFIRE_SELF = 40;
+const BACKFIRE_R = 150;
+const BACKFIRE_SHOVE = 240;
+const QUICK_MS = 500;
+const QUICK_AGAIN_MS = 650;
+const QUICK_MULT = 1.75;
+const TETHER_LEN = 240;
+const YANK_MS = 280;
+const YANK_STOP = 44;
+const CUTLASSES = 4;
+const CUTLASS_DMG = 14;
+const CUTLASS_REACH = 92;
+const CUTLASS_HALF = 1.15;
+
 /** What a stand-in enemy throws at the pirate. Not Magma's — just something to be hit by. */
 const FOE_SHOT_DMG = 15;
 const FOE_SHOT_SPEED = 520;
@@ -121,7 +144,7 @@ interface Body {
 }
 
 interface Pool { x: number; y: number; r: number; life: number; born: number; seed: number }
-interface Pellet { x: number; y: number; vx: number; vy: number; born: number; until: number; seed: number }
+interface Pellet { x: number; y: number; vx: number; vy: number; born: number; until: number; seed: number; dmg: number; shove: number }
 interface Orb { x0: number; y0: number; x1: number; y1: number; from: number; ms: number; onLand: () => void }
 
 function fxOf(ctx: PreviewCtx): MagmaFx {
@@ -148,7 +171,7 @@ function num(ctx: PreviewCtx, x: number, y: number, amount: number, size = 13): 
  * pellets in the air, the lava on the ground and the bodies it all lands on. Every loop stands
  * on one of these and adds its own ability on top.
  */
-function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
+function stage(ctx: PreviewCtx, o: { pips?: boolean; quick?: boolean } = {}) {
   const fx = fxOf(ctx);
   const av = ctx.useAvatar(() => new MagmaAvatar(ctx.scene, ctx.tint));
   const rig = molten(av);
@@ -170,6 +193,13 @@ function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
     kickSpent: true,
     hot: 0,
     hotFiredAt: [-9999, -9999] as [number, number],
+    pumps: 0,
+    pumpAt: -9999,
+    quickFrom: 0,
+    quickUntil: 0,
+    blades: 0,
+    slashAt: -9999,
+    slashAng: 0,
   };
   const bodies: Body[] = [];
   const pools: Pool[] = [];
@@ -235,13 +265,30 @@ function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
     st.shotAt = st.t;
     st.shotAng = ang;
     const mx = c.x + Math.cos(ang) * 24, my = c.y + Math.sin(ang) * 24;
-    for (let i = 0; i < PELLETS; i++) {
-      const lane = (i / (PELLETS - 1)) * 2 - 1;
+    const pumps = st.pumps;
+    st.pumps = 0;
+    if (pumps > 3) {
+      fx.erupt(c.x, c.y, BACKFIRE_R * 0.9, MAG.white);
+      fx.shock(c.x, c.y, 20, BACKFIRE_R, MAG.gold, 560);
+      fx.smoke(c.x, c.y, 14, 1200);
+      num(ctx, c.x, c.y - 30, BACKFIRE_SELF, 16);
+      for (const b of bodies) {
+        if (dist(b, c) > BACKFIRE_R) continue;
+        hurt(b, BACKFIRE_DMG, 20);
+        shove(b, Math.atan2(b.y - c.y, b.x - c.x), BACKFIRE_SHOVE);
+      }
+      return;
+    }
+    if (pumps > 0) fx.erupt(mx, my, 24 + pumps * 14, pumps >= 3 ? MAG.white : MAG.gold);
+    const count = PUMP_PELLETS[pumps];
+    for (let i = 0; i < count; i++) {
+      const lane = (i / (count - 1)) * 2 - 1;
       const a = ang + lane * PELLET_SPREAD + (Math.random() - 0.5) * 0.09;
       const speed = PELLET_SPEED * (0.86 + Math.random() * 0.28);
       pellets.push({
         x: mx, y: my, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
         born: st.t, until: st.t + (PELLET_RANGE / speed) * 1000, seed: Math.random() * 999,
+        dmg: PELLET_DMG + PUMP_BONUS_DMG[pumps], shove: PUMP_SHOVE[pumps],
       });
     }
     fx.ember(mx, my, 8, 30, 380, MAG.gold);
@@ -261,11 +308,58 @@ function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
     });
   };
 
+  /** Click+: one pump. */
+  const pump = (): void => {
+    const c = ctx.casterAt();
+    st.pumps = Math.min(4, st.pumps + 1);
+    st.pumpAt = st.t;
+    fx.ember(c.x + Math.cos(st.aim) * 34, c.y + Math.sin(st.aim) * 34, 3 + st.pumps * 2, 14, 360, st.pumps > 3 ? MAG.white : MAG.gold);
+  };
+
+  /** E+: the window opens; and using it, which opens it again. */
+  const openQuick = (ms: number): void => {
+    if (!o.quick) return;
+    st.quickFrom = st.t;
+    st.quickUntil = st.t + ms;
+  };
+  const takeQuick = (): boolean => {
+    const quick = !!o.quick && st.t <= st.quickUntil;
+    st.quickUntil = -1;
+    if (quick) openQuick(QUICK_AGAIN_MS);
+    return quick;
+  };
+  const flash = (x: number, y: number): void => fx.anim(11, 340, (g, u) => quickBurst(g, ctx.tint, x, y, u));
+
+  /** F+: four blades out, and one of them spent. */
+  const blades = (): void => {
+    st.blades = CUTLASSES;
+    openQuick(QUICK_MS);
+  };
+  const slash = (target: Pt): void => {
+    if (st.blades <= 0) return;
+    const c = ctx.casterAt();
+    const quick = takeQuick();
+    const dir = st.blades % 2 ? -1 : 1;
+    st.blades--;
+    const ang = Math.atan2(target.y - c.y, target.x - c.x);
+    st.aim = ang;
+    st.slashAt = st.t;
+    st.slashAng = ang;
+    av.play('punch', ang);
+    fx.anim(9, 240, (g, u) => cutlassSweep(g, ctx.tint, c.x, c.y, ang, CUTLASS_REACH, CUTLASS_HALF, dir, quick, u));
+    for (const b of bodies) {
+      if (dist(b, c) > CUTLASS_REACH) continue;
+      hurt(b, Math.round(CUTLASS_DMG * (quick ? QUICK_MULT : 1)), quick ? 17 : 14);
+      if (quick) flash(b.x, b.y);
+    }
+  };
+
   /** `doHotshot`: both pistols out. */
   const draw = (): void => {
     const c = ctx.casterAt();
     st.hot = HOTSHOT_ROUNDS;
     st.hotFiredAt = [-9999, -9999];
+    openQuick(QUICK_MS);
     av.play('flex');
     fx.ember(c.x, c.y - 4, 10, 30, 520, MAG.gold);
     fx.shock(c.x, c.y, 8, 40, MAG.lava, 320);
@@ -275,6 +369,7 @@ function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
   const fireHot = (target: Pt): void => {
     const c = ctx.casterAt();
     const hand: 0 | 1 = st.hot === HOTSHOT_ROUNDS ? 1 : 0;
+    const quick = takeQuick();
     st.hot--;
     st.hotFiredAt[hand] = st.t;
     const ang = Math.atan2(target.y - c.y, target.x - c.x);
@@ -300,9 +395,14 @@ function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
     fx.anim(9, 200, (g, u) => hotshotTracer(g, ctx.tint, from.x, from.y, ex, ey, u));
     fx.ember(ex, ey, 7, 22, 420, MAG.gold);
     av.play('punch', ang);
+    if (quick) {
+      fx.anim(10, 320, (g, u) => quickTracer(g, ctx.tint, from.x, from.y, ex, ey, u));
+      flash(from.x + cs * 20, from.y + sn * 20);
+      if (hit) flash(ex, ey);
+    }
     if (hit) {
-      hurt(hit, HOTSHOT_DMG, 16);
-      shove(hit, ang, HOTSHOT_SHOVE);
+      hurt(hit, Math.round(HOTSHOT_DMG * (quick ? QUICK_MULT : 1)), quick ? 20 : 16);
+      shove(hit, ang, HOTSHOT_SHOVE * (quick ? 2 : 1));
       fx.erupt(ex, ey, 22, MAG.gold);
     }
   };
@@ -357,8 +457,8 @@ function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
       if (hooks.onPellet?.(p)) { pellets.splice(i, 1); continue; }
       const victim = bodies.find((b) => dist(p, b) <= PELLET_HIT_R);
       if (!victim) continue;
-      hurt(victim, PELLET_DMG);
-      shove(victim, Math.atan2(p.vy, p.vx), PELLET_SHOVE);
+      hurt(victim, p.dmg);
+      shove(victim, Math.atan2(p.vy, p.vx), p.shove);
       fx.ember(p.x, p.y, 3, 12, 300);
       pellets.splice(i, 1);
     }
@@ -405,17 +505,35 @@ function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
       objs.fillStyle(0xc9d0e0, 1); objs.fillCircle(x, y, 5);
     }
 
-    // In hand: pistols while they are out, else the blunderbuss for the moment of the shot.
-    if (st.hot > 0 || elapsed - Math.max(st.hotFiredAt[0], st.hotFiredAt[1]) < 260) {
+    const window = st.quickUntil > elapsed && (st.hot > 0 || st.blades > 0)
+      ? (st.quickUntil - elapsed) / Math.max(1, st.quickUntil - st.quickFrom) : 0;
+    if (window > 0) quickdrawRing(tools, ctx.tint, c.x, c.y, window, t);
+
+    // In hand: the cutlasses, pistols while they are out, else the blunderbuss for the moment of the shot.
+    if (st.blades > 0) {
+      for (let i = 1; i < st.blades; i++) {
+        const a = st.aim + Math.PI + (i - st.blades / 2) * 0.55;
+        cutlass(tools, ctx.tint, c.x + Math.cos(a) * 17, c.y + Math.sin(a) * 17, a, 25, t, i * 2.3, 0.95);
+      }
+      const at = av.handPos(1);
+      const swing = Phaser.Math.Clamp((elapsed - st.slashAt) / 200, 0, 1);
+      const a = swing < 1 ? st.slashAng + (swing - 0.5) * 2.2 : st.aim - 0.35;
+      cutlass(tools, ctx.tint, at.x, at.y, a, 33, t, 0);
+      if (window > 0) quickGlint(tools, ctx.tint, at.x + Math.cos(a) * 26, at.y + Math.sin(a) * 26, t);
+    } else if (st.hot > 0 || elapsed - Math.max(st.hotFiredAt[0], st.hotFiredAt[1]) < 260) {
       for (const hand of [0, 1] as const) {
         const at = av.handPos(hand);
         const lit = hand === 1 ? st.hot >= 2 : st.hot >= 1;
         const flash = Phaser.Math.Clamp(1 - (elapsed - st.hotFiredAt[hand]) / 150, 0, 1);
         flintlock(tools, ctx.tint, at.x, at.y, st.aim, lit, flash, t, hand * 1.7);
+        if (lit && window > 0) quickGlint(tools, ctx.tint, at.x + Math.cos(st.aim) * 19, at.y + Math.sin(st.aim) * 19, t);
       }
     } else {
       const since = elapsed - st.shotAt;
-      if (since < 320) {
+      if (st.pumps > 0) {
+        const at = av.handPos(1);
+        pumpedGun(tools, ctx.tint, at.x, at.y, st.aim, st.pumps, Phaser.Math.Clamp(1 - (elapsed - st.pumpAt) / 170, 0, 1), t);
+      } else if (since < 320) {
         const at = av.castHand();
         blunderbuss(tools, ctx.tint, at.x, at.y, st.shotAng, Phaser.Math.Clamp(1 - since / 150, 0, 1),
           st.charges / BLUNDER_CHARGES, t);
@@ -452,7 +570,7 @@ function stage(ctx: PreviewCtx, o: { pips?: boolean } = {}) {
     }
   });
 
-  return { fx, av, st, bodies, hooks, body, pool, shove, hurt, aimAt, dodge, blast, draw, fireHot, click, orb };
+  return { fx, av, st, bodies, hooks, body, pool, shove, hurt, aimAt, dodge, blast, draw, fireHot, click, orb, pump, blades, slash };
 }
 
 /** Walk the pirate somewhere at an even pace. */
@@ -1091,5 +1209,315 @@ export const theRollShot: PreviewScript = {
     ctx.at(7950, () => s.blast(foe));
     ctx.at(8900, () => walk(ctx, home, 1300));
     ctx.at(10300, () => s.aimAt(foe));
+  },
+};
+
+// ══ The upgraded forms ════════════════════════════════════════════════
+
+export const pumpCharge: PreviewScript = {
+  duration: 9800,
+  scale: 0.9,
+  bodyTexture: BODY,
+  caption: 'Click+ — right-click pumps the next blast, 3 at most: 14 pellets for 6 and a 180px shove. A 4th blows up: 100 to them, 40 to you',
+  run(ctx) {
+    const s = stage(ctx, { pips: true });
+    const home = { x: ctx.cx - 60, y: ctx.cy };
+    ctx.moveCaster(home.x, home.y);
+    const foe = s.body(home.x + 120, ctx.cy);
+    s.aimAt(foe);
+    for (const at of [600, 950, 1300]) ctx.at(at, () => s.pump());
+    ctx.at(2100, () => s.blast(foe));
+    // Back on his mark, and one too many this time.
+    for (const at of [5000, 5350, 5700, 6050]) ctx.at(at, () => s.pump());
+    ctx.at(7300, () => s.blast(foe));
+  },
+};
+
+export const quickdraw: PreviewScript = {
+  duration: 7600,
+  scale: 0.9,
+  bodyTexture: BODY,
+  caption: 'E+ — fire before the gold ring shuts for 46 instead of 26; each Quickdraw opens it again',
+  run(ctx) {
+    const s = stage(ctx, { quick: true });
+    const foe = s.body(ctx.cx + 230, ctx.cy);
+    s.aimAt(foe);
+    ctx.at(700, () => s.draw());
+    ctx.at(1050, () => s.click(foe));
+    ctx.at(1550, () => s.click(foe));
+    // And too slowly: the ring has shut, so these are ordinary shots.
+    ctx.at(4000, () => s.draw());
+    ctx.at(4900, () => s.click(foe));
+    ctx.at(5600, () => s.click(foe));
+  },
+};
+
+export const blackout: PreviewScript = {
+  duration: 9000,
+  scale: 0.9,
+  bodyTexture: BODY,
+  caption: 'R+ — when the 5s run out he comes round where he drank, bottle and all',
+  run(ctx) {
+    const s = stage(ctx, { pips: true });
+    const { fx, av, st } = s;
+    const home = { x: ctx.cx - 170, y: ctx.cy };
+    ctx.moveCaster(home.x, home.y);
+    const foe = s.body(ctx.cx + 170, ctx.cy);
+    s.aimAt(foe);
+    const under = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+    const d = { from: -9999, on: false };
+    ctx.at(700, () => {
+      d.from = st.t;
+      d.on = true;
+      av.play('raise');
+      fx.ember(home.x, home.y - 10, 12, 30, 640, MAG.gold);
+      fx.shock(home.x, home.y, 10, 46, PIR.numb, 460);
+    });
+    ctx.at(1500, () => walk(ctx, { x: foe.x - 90, y: ctx.cy }, 1700));
+    ctx.at(3500, () => s.blast(foe));
+    ctx.at(4300, () => s.blast(foe));
+    ctx.onFrame((_delta, elapsed) => {
+      const t = elapsed / 1000;
+      under.clear(); g.clear();
+      if (!d.on) return;
+      const left = 1 - (elapsed - d.from) / NUMB_MS;
+      const c = ctx.casterAt();
+      if (left <= 0) {
+        d.on = false;
+        fx.smoke(c.x, c.y, 10, 900);
+        ctx.moveCaster(home.x, home.y);
+        fx.smoke(home.x, home.y, 8, 800);
+        fx.shock(home.x, home.y, 8, 58, PIR.numb, 460);
+        fx.glass(home.x, home.y, 26);
+        return;
+      }
+      blackoutMark(under, ctx.tint, home.x, home.y, left, t);
+      numbHaze(g, ctx.tint, c.x, c.y, t, left, 0.2);
+      const chug = (elapsed - d.from) / CHUG_MS;
+      if (chug < 1) hotDrink(g, ctx.tint, c.x + 13, c.y - 16 - Math.sin(chug * Math.PI) * 5, Math.sin(chug * Math.PI), t);
+    });
+  },
+};
+
+export const harpoonCore: PreviewScript = {
+  duration: 8200,
+  scale: 0.9,
+  bodyTexture: BODY,
+  caption: 'F+ — chained within 240px; F again hauls them in, spends the core and leaves 4 cutlasses: 14 a cut',
+  run(ctx) {
+    const s = stage(ctx);
+    const { fx, av, st } = s;
+    const home = { x: ctx.cx - 120, y: ctx.cy };
+    ctx.moveCaster(home.x, home.y);
+    const host = s.body(home.x + 84, ctx.cy);
+    host.hold = true;
+    s.aimAt(host);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
+    const line = { on: false, yankAt: -1, x0: 0, y0: 0 };
+    ctx.at(500, () => {
+      line.on = true;
+      av.play('slam', 0);
+      fx.shock(host.x, host.y, 34, 12, MAG.gold, 300);
+    });
+    ctx.at(3300, () => {
+      line.on = false;
+      line.yankAt = st.t;
+      line.x0 = host.x; line.y0 = host.y;
+      av.play('sweep', 0);
+      fx.erupt(host.x, host.y - 30, 26, MAG.gold);
+    });
+    ctx.at(3300 + YANK_MS + 20, () => s.blades());
+    for (const at of [4200, 4700, 5200, 5700]) ctx.at(at, () => s.slash(host));
+    ctx.onFrame((delta, elapsed) => {
+      const t = elapsed / 1000;
+      const c = ctx.casterAt();
+      g.clear();
+      if (line.on) {
+        // He runs for it, and gets as far as the line lets him.
+        if (elapsed > 1100) host.x = Math.min(c.x + TETHER_LEN, host.x + delta * 0.17);
+        const hand = av.handPos(0);
+        harpoonLine(g, ctx.tint, hand.x, hand.y, host.x, host.y - 30, Phaser.Math.Clamp(dist(c, host) / TETHER_LEN, 0, 1), t);
+        paintCore(g, ctx.tint, host.x, host.y - 30, 11, 1, 0, t, 31);
+      } else if (line.yankAt >= 0 && elapsed < line.yankAt + YANK_MS) {
+        const u = (elapsed - line.yankAt) / YANK_MS;
+        host.x = Phaser.Math.Linear(line.x0, c.x + YANK_STOP, u * u);
+        const hand = av.handPos(1);
+        harpoonLine(g, ctx.tint, hand.x, hand.y, host.x, host.y, 1, t);
+      }
+    });
+  },
+};
+
+export const allHands: PreviewScript = {
+  duration: 9000,
+  scale: 0.78,
+  bodyTexture: BODY,
+  caption: 'Q+ — a crew climbs out of the hold: swords slash for 7, pistols shoot for 9, blunderbusses fire 5 pellets for 3',
+  run(ctx) {
+    const s = stage(ctx);
+    const { fx } = s;
+    const K = 0.6;
+    const W = SHIP_W * K, H = SHIP_H * K;
+    const ship = { x: ctx.w / 2, y: 46 };
+    ctx.moveCaster(ship.x - 60, ship.y);
+    const foe = s.body(ctx.cx + 20, ctx.cy + 34);
+    s.aimAt(foe);
+    const hullG = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
+    const rigG = ctx.adopt(ctx.scene.add.graphics().setDepth(7));
+    const crewG = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
+    const spec: Record<MateKind, { stand: number; speed: number; every: number; r: number }> = {
+      sword: { stand: 34, speed: 150, every: 950, r: 11 },
+      pistol: { stand: 150, speed: 95, every: 2200, r: 11 },
+      blunder: { stand: 78, speed: 78, every: 2600, r: 13 },
+    };
+    const crew = (['sword', 'pistol', 'blunder'] as MateKind[]).map((kind, i) => ({
+      kind, x: ship.x + (i - 1) * 40, y: ship.y + 6, from: 900 + i * 250, next: 0, swung: -9999, march: i, facing: Math.PI / 2, out: false,
+    }));
+    const shots: Array<{ x: number; y: number; a: number; until: number; dmg: number }> = [];
+    ctx.onFrame((delta, elapsed) => {
+      const dt = delta / 1000;
+      const t = elapsed / 1000;
+      hullG.clear(); rigG.clear(); crewG.clear();
+      galleon(hullG, ctx.tint, ship.x, ship.y, W, H, t, 1, 7, 'hull', 1, 0);
+      galleon(rigG, ctx.tint, ship.x, ship.y, W, H, t, 1, 7, 'rig', 1);
+      for (const m of crew) {
+        if (elapsed < m.from) continue;
+        if (!m.out) { m.out = true; m.next = elapsed + 700; fx.erupt(m.x, m.y, 24, MAG.gold); }
+        const sp = spec[m.kind];
+        const rise = Phaser.Math.Clamp((elapsed - m.from) / 520, 0, 1);
+        const d = dist(m, foe);
+        m.facing = Math.atan2(foe.y - m.y, foe.x - m.x);
+        if (rise >= 1 && d > sp.stand + 3) {
+          m.x += Math.cos(m.facing) * sp.speed * dt;
+          m.y += Math.sin(m.facing) * sp.speed * dt;
+          m.march += dt * 12;
+        } else if (rise >= 1 && elapsed >= m.next) {
+          m.next = elapsed + sp.every;
+          m.swung = elapsed;
+          if (m.kind === 'sword') s.hurt(foe, 7);
+          else {
+            const n = m.kind === 'pistol' ? 1 : 5;
+            for (let i = 0; i < n; i++) {
+              shots.push({ x: m.x, y: m.y, a: m.facing + (n > 1 ? (i / 4 - 0.5) * 0.66 : 0), until: elapsed + 700, dmg: n > 1 ? 3 : 9 });
+            }
+          }
+        }
+        crewMate(crewG, ctx.tint, {
+          kind: m.kind, x: m.x, y: m.y, r: sp.r, facing: m.facing, march: m.march, rise, seed: m.from,
+          swing: Phaser.Math.Clamp((elapsed - m.swung) / 260, 0, 1), wind: 0, hp: 1, burn: 1,
+        }, t);
+      }
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const p = shots[i];
+        p.x += Math.cos(p.a) * 480 * dt;
+        p.y += Math.sin(p.a) * 480 * dt;
+        const hit = dist(p, foe) <= PELLET_HIT_R;
+        if (hit) { s.hurt(foe, p.dmg); if (p.dmg < 9) s.shove(foe, p.a, 60); }
+        if (hit || elapsed >= p.until) { shots.splice(i, 1); continue; }
+        shotPellet(crewG, ctx.tint, p.x, p.y, p.a, 1, i);
+      }
+    });
+  },
+};
+
+// ══ MASTERY ═══════════════════════════════════════════════════════════
+
+/** Four hits in a row: each number smaller than the last as the crust closes, then it melts off. */
+export const magmaShell: PreviewScript = {
+  duration: 9000,
+  scale: 1.1,
+  bodyTexture: BODY,
+  caption: 'Passive — damage taken in the last 4s hardens you: 0.4% resistance a point, up to 40%',
+  run(ctx) {
+    const s = stage(ctx);
+    const { av } = s;
+    const foe = s.body(ctx.w - 46, ctx.cy);
+    s.aimAt(foe);
+    const hurts: Array<{ at: number; n: number }> = [];
+    const now = { t: 0 };
+    const resist = (): number => Math.min(0.4, hurts.reduce((n, h) => n + (now.t - h.at < 4000 ? h.n : 0), 0) * 0.004);
+    for (const at of [500, 1200, 1900, 2600]) {
+      ctx.at(at, () => s.orb(foe, () => {
+        const c = ctx.casterAt();
+        const n = Math.round(40 * (1 - resist()));
+        hurts.push({ at: now.t, n });
+        num(ctx, c.x, c.y - 34, n, 16);
+        s.fx.smoke(c.x, c.y, 3, 600);
+      }));
+    }
+    ctx.onFrame((_delta, elapsed) => {
+      now.t = elapsed;
+      molten(av)?.setShell(resist() / 0.4);
+    });
+  },
+};
+
+/** A tap, then a full charge: the same shot, small and dull and then big and white hot. */
+export const handCannonLoop: PreviewScript = {
+  duration: 11000,
+  scale: 0.8,
+  bodyTexture: BODY,
+  caption: 'C — a tap deals 20; a full charge deals 90, softens by 30% and leaves a bigger, hotter pool',
+  run(ctx) {
+    const s = stage(ctx);
+    const { fx, av } = s;
+    ctx.moveCaster(48, ctx.cy);
+    const foe = s.body(ctx.w - 70, ctx.cy);
+    foe.hold = true;
+    s.aimAt(foe);
+    const under = ctx.adopt(ctx.scene.add.graphics().setDepth(2));
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+    const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
+    const st = { from: -1, firedAt: -9999, k: 0, soft: 0, softUntil: -1, acc: 0 };
+    let ball: { x: number; k: number } | null = null;
+    let pool: { k: number; born: number; until: number } | null = null;
+    const fire = (k: number): void => {
+      const c = ctx.casterAt();
+      st.from = -1; st.firedAt = s.st.t; st.k = k;
+      ball = { x: c.x + 34, k };
+      av.play('punch', 0);
+      fx.erupt(c.x + 40, c.y, 26 + k * 34, k > 0.7 ? MAG.white : MAG.gold);
+      fx.smoke(c.x + 40, c.y, 6, 900);
+    };
+    ctx.at(500, () => { st.from = s.st.t; });
+    ctx.at(660, () => fire(0.05));
+    ctx.at(4400, () => { st.from = s.st.t; });
+    ctx.at(6400, () => fire(1));
+    ctx.onFrame((delta, elapsed) => {
+      const dt = delta / 1000, t = elapsed / 1000;
+      const c = ctx.casterAt();
+      g.clear(); under.clear();
+      if (ball) {
+        ball.x += lerp(480, 780, ball.k) * dt;
+        hotCannonball(g, ctx.tint, ball.x, ctx.cy, lerp(8, 18, ball.k), 0, ball.k, t, 3);
+        if (ball.x >= foe.x - 22) {
+          const k = ball.k;
+          ball = null;
+          const r = lerp(46, 90, k);
+          fx.erupt(foe.x, foe.y, r * 0.9, MAG.white);
+          fx.shock(foe.x, foe.y, 12, r, MAG.gold, 480);
+          s.hurt(foe, Math.round(lerp(20, 90, k)), k > 0.5 ? 22 : 14);
+          st.soft = k; st.softUntil = elapsed + lerp(3000, 6000, k);
+          pool = { k, born: elapsed, until: elapsed + lerp(3500, 7000, k) };
+        }
+      }
+      if (pool && elapsed >= pool.until) pool = null;
+      if (pool) {
+        const u = (elapsed - pool.born) / (pool.until - pool.born);
+        moltenPool(under, ctx.tint, foe.x, foe.y, lerp(36, 76, pool.k) * Phaser.Math.Clamp((elapsed - pool.born) / 160, 0.3, 1),
+          Phaser.Math.Clamp(1 - u * 1.15, 0.05, 1), t, 11, Phaser.Math.Clamp((pool.until - elapsed) / 900, 0, 1));
+        st.acc += dt;
+        if (st.acc >= 0.5) { st.acc -= 0.5; s.hurt(foe, Math.round(lerp(20, 36, pool.k) * 0.5 * (elapsed < st.softUntil ? lerp(1.1, 1.3, st.soft) : 1)), 11); }
+      }
+      if (elapsed < st.softUntil) softenedCracks(g, ctx.tint, foe.x, foe.y, lerp(0.33, 1, st.soft), Phaser.Math.Clamp((st.softUntil - elapsed) / 500, 0, 1), t);
+      const since = elapsed - st.firedAt;
+      if (st.from >= 0 || since < 280) {
+        const heat = st.from >= 0 ? Phaser.Math.Clamp((elapsed - st.from) / 1800, 0, 1) : st.k * (1 - since / 280);
+        av.setHold('gun', 0);
+        handCannon(g, ctx.tint, c.x + 22, c.y + 12, 0, heat, st.from >= 0 ? 0 : 1 - since / 280, t);
+        if (st.from >= 0) cannonChargeRing(g, ctx.tint, c.x, c.y, heat, t);
+      }
+    });
   },
 };

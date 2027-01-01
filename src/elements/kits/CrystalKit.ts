@@ -117,7 +117,7 @@ export interface CrystalArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  readonly shiftKey: Phaser.Input.Keyboard.Key;
+  readonly masteryKey: Phaser.Input.Keyboard.Key;
   readonly nukeChanneling: boolean;
   readonly elementId: string;
   readonly npcElementId: string;
@@ -450,7 +450,7 @@ export class CrystalKit {
     // ── Crystal Mastery — Crystal Shredder takes over whichever slot it's bound to ──
     const shredder = this.arena.masteryActive ? this.hasShredder() : null;
     if (shredder) {
-      const sKey = this.arena.shiftKey;
+      const sKey = this.arena.masteryKey;
       if (Phaser.Input.Keyboard.JustDown(sKey)) {
         this.tryCastShredder(time, mouseX, mouseY);
       }

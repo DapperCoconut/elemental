@@ -141,6 +141,14 @@ export function createCheatSave(): string[] {
   return gaps;
 }
 
+let toppedUp = false;
+/** A cheat profile made before some content existed gets it, once per page load, without leaving and re-entering cheat mode. */
+export function topUpCheatSave(): void {
+  if (toppedUp || !Cheats.isCheatMode()) return;
+  toppedUp = true;
+  if (verifyCheatSave().length > 0) createCheatSave();
+}
+
 /**
  * Audits the cheat profile against the live content tables and reports what it does not
  * have. Empty means complete.

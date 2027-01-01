@@ -71,6 +71,7 @@ export const slimeToSteel: FocusSet = {
       gains: [
         'Sanctuary\'s circle walks with you instead of staying put',
         'It comes back 25% sooner',
+        'Restock dashes at your cursor, and the circle comes with you',
       ],
       costs: [
         'Hollow Point loads three rounds instead of five',
@@ -173,7 +174,7 @@ export const slimeToSteel: FocusSet = {
       description: 'The wire has decided to come to them.',
       showcase: 'laser-tripwire',
       gains: [
-        'The tripwire slides along its walls after the nearest enemy',
+        'The tripwire slides along its walls after the nearest enemy, and a Hex Trap creeps after them too',
         'Marked enemies take 60% more from reflected lasers instead of 25%',
       ],
       costs: [

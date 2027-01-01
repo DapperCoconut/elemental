@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -9,10 +9,15 @@ import {
 } from './FortuneVisuals';
 import { bloodBlot, cueSight, paintTycoon, poolBall } from './FortuneTycoonVisuals';
 import {
-  DROP_MS, DROP_VALUE, FLAT_BONUS, GLORIES, GLORY_NAME, GloryId, HEAVY_MS, HEAVY_VALUE, LIFE_SUPPORT_RATE, MULT_BONUS,
+  CANNON_X, DROP_MS, DROP_VALUE, FLAT_BONUS, GLORIES, GLORY_NAME, GloryId, HEAVY_MS, HEAVY_VALUE, LIFE_SUPPORT_RATE, MULT_BONUS,
   PAD_H, PAD_W, PARTS, PadId, PartId, REFINER_MULT, SHARD_DROPPER_MULT, TYCOON_H, TYCOON_W, Tycoon, TycoonPad,
 } from './FortuneTycoon';
 import { BALL_R, Ball, BodyCircle, cueTarget, rackSpots, stepBalls } from './FortuneBilliards';
+import {
+  CANNON_DAMAGE, EIGHT_DAMAGE, EIGHT_RADIUS, INGOT_DAMAGE, INGOT_EVERY, PARACHUTE_GOLD_HP, PassGear, PassReward,
+  VAULT_CAP, VAULT_RATE, mk, rewardAt, rewardLine, rewardName, seasonOf, tierPrice,
+} from './FortunePass';
+import { PASS_CARD_W, PASS_H, PASS_SHOWN, cannonShell, eightBall, ingot, paintPass, passCardAt } from './FortunePassVisuals';
 import { FONT_DISPLAY, FONT_UI } from '../../ui/Theme';
 
 type Owner = 'player' | 'npc';
@@ -35,7 +40,7 @@ const FRAY_GRAVITY = 900;
 /** How long the grass is grass. After this every blade is solid gold. */
 const FRAY_GILD_MS = 180;
 const FRAY_LIFE_MS = 1800;
-const FRAY_DAMAGE = 2;
+const FRAY_DAMAGE = 3;
 const FRAY_HIT_R = 7;
 const FRAY_BLADE_LEN = 15;
 
@@ -220,15 +225,30 @@ const HEX_DRAG = 0.5;
 
 // Q+ Golden Glory — every rebirth bolts one of six machines onto the tycoon for good (FortuneTycoon).
 
-// ── Mastery ──────────────────────────────────────────────────────────────────
-// Gilded Augment (passive): low on health, the purse buys you gold health — dearer every second it runs.
+// ── Gilded Augment (passive) ─────────────────────────────────────────────────
+// Every alchemist has it: low on health, the purse buys you gold health — dearer every second it runs.
 const AUGMENT_AT = 0.3;
-const AUGMENT_TO = 0.55;
-const AUGMENT_HPS = 16;
+const AUGMENT_TO = 0.7;
+const AUGMENT_HPS = 24;
 /** Gold a second when it starts; the price grows by this much again every `AUGMENT_RAMP_SEC`. */
 const AUGMENT_GOLD_PER_SEC = 2;
 const AUGMENT_RAMP_SEC = 2.5;
 const AUGMENT_SPEED = 1.3;
+
+// ── Mastery ──────────────────────────────────────────────────────────────────
+// Battle Pass (passive): an endless ladder of tiers, bought in order. What the tiers give and what
+// they cost is `FortunePass`; this is where the strip of them sits, under the tycoon's caption.
+const PASS_X = TYCOON_X;
+const PASS_Y = TYCOON_Y + TYCOON_H * TYCOON_SCALE + 17;
+const PASS_SLIDE_MS = 260;
+const SHELL_SPEED = 560;
+/** Radians a second: it bends after a runner, and a hard turn still loses it. */
+const SHELL_TURN = 1.8;
+const SHELL_LIFE_MS = 2600;
+const SHELL_R = 8;
+const INGOT_HIT_R = 12;
+/** The bot spares the purse for a tier while a pad is still wanted only if the tier is this much cheaper. */
+const NPC_TIER_SHARE = 0.5;
 // No Pain, No Gain (bindable): a dagger in your own side, and the blood it throws turns to gold.
 const PAIN_ID = 'no-pain-no-gain';
 const PAIN_COOLDOWN_MS = 7000;
@@ -268,6 +288,28 @@ interface Blade {
   born: number;
   seed: number;
   dmg: number;
+  /** Battle Pass: a whole bar of gold in with the grass. */
+  ingot?: boolean;
+}
+
+/** Battle Pass: a shot from the refinery cannon. */
+interface Shell { owner: Owner; x: number; y: number; vx: number; vy: number; born: number; dmg: number }
+
+/** Mastery: what the Battle Pass has given one side this match. The machines are on the tycoon. */
+interface Pass {
+  /** Tiers bought. The next one is `tier + 1`. */
+  tier: number;
+  boughtAt: number;
+  stats: Record<StatKind, number>;
+  gear: Partial<Record<PassGear, number>>;
+  tokens: number;
+  headStart: boolean;
+  /** Throws of Fray since the last ingot. */
+  throws: number;
+  /** The parachute's hook on the body, while it is packed. */
+  defy: (() => boolean) | null;
+  /** Bot: the purse is being kept for a tier rather than another Advance. */
+  saving: boolean;
 }
 
 /** R: a handful of balls in the air, on its way to the floor. */
@@ -391,7 +433,6 @@ interface Side {
   popAt: number;
   lunge: Lunge | null;
   glow: number;
-  // ── Mastery ──
   /** Last No Pain, No Gain (scene time). Starts a cooldown in the past so it is ready. */
   painAt: number;
   /** Gilded Augment is paying out right now, and since when (the price climbs with it). */
@@ -401,6 +442,7 @@ interface Side {
   augmentDebt: number;
   /** Gold the augment has spent since the last "-N" pop. */
   spent: number;
+  pass: Pass;
 }
 
 function emptyStats(): Record<StatKind, number> {
@@ -414,6 +456,10 @@ function makeSide(owner: Owner): Side {
     cue: null, shotOpen: false, shotsLeft: 0, buyAt: 0, offer: null,
     floorMs: 0, onFloor: false, pop: 0, popAt: 0, lunge: null, glow: 0,
     painAt: -PAIN_COOLDOWN_MS, augment: false, augmentSince: 0, augmentDebt: 0, spent: 0,
+    pass: {
+      tier: 0, boughtAt: -PASS_SLIDE_MS, stats: emptyStats(), gear: {}, tokens: 0, headStart: false, throws: 0,
+      defy: null, saving: true,
+    },
   };
 }
 
@@ -432,7 +478,7 @@ export interface FortuneArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -485,6 +531,10 @@ export interface FortuneArenaApi {
  *   earning more, hitting harder, taking less, and wearing 150 **gold health** — a Fighter layer
  *   (`goldHp`) spent before his own that pays him as it is cut away.
  *
+ * - **Gilded Augment** (passive) spends the purse on gold health when he is nearly dead.
+ * - Mastery: the **Battle Pass** (`FortunePass`), tier after tier of stats and machines nothing else
+ *   sells, and **No Pain, No Gain**.
+ *
  * The victim-side state is Fighter fields (`goldHeartUntil`/`goldHeartStress`, `goldHexUntil`)
  * so the status tray and the online mirror pick them up without help; the kit treats those
  * fields as the truth and keeps only its bookkeeping beside them.
@@ -519,6 +569,11 @@ export class FortuneKit {
   /** Pooled pad prices, and one caption per tycoon for the pad under the cursor. */
   private padLabels: Phaser.GameObjects.Text[] = [];
   private padCaption: Phaser.GameObjects.Text | null = null;
+  /** Mastery: the player's Battle Pass, pinned under the tycoon, and the text on it. */
+  private passGfx: Phaser.GameObjects.Graphics | null = null;
+  private passLabels: Phaser.GameObjects.Text[] = [];
+  /** Tiers bought, over an enemy alchemist's strip. */
+  private npcPassLabel: Phaser.GameObjects.Text | null = null;
   private vizT = 0;
 
   // ── Sim ──
@@ -526,6 +581,9 @@ export class FortuneKit {
   private blades: Blade[] = [];
   private tosses: Toss[] = [];
   private balls: Ball<Owner>[] = [];
+  /** Battle Pass: which of the balls are black, and the cannon's shots in the air. */
+  private eights = new WeakSet<Ball<Owner>>();
+  private shells: Shell[] = [];
   private ballSerial = 0;
   /** When each ball last hurt each body. */
   private ballHits = new WeakMap<Ball<Owner>, Map<Fighter, number>>();
@@ -578,6 +636,8 @@ export class FortuneKit {
   private get right(): number { return this.api.width - ARENA_PAD; }
   private get top(): number { return ARENA_PAD; }
   private get bottom(): number { return this.api.height - ARENA_PAD; }
+  /** Three, and one more for every Rebirth Token on the Battle Pass. */
+  private rebirthMax(owner: Owner): number { return REBIRTH_MAX + this.side(owner).pass.tokens; }
   private clampX(x: number): number { return Phaser.Math.Clamp(x, this.left, this.right); }
   private clampY(y: number): number { return Phaser.Math.Clamp(y, this.top, this.bottom); }
 
@@ -679,10 +739,13 @@ export class FortuneKit {
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   reset(): void {
+    for (const owner of BOTH) this.unpackChute(owner);
     this.sides = { player: makeSide('player'), npc: makeSide('npc') };
     this.blades = [];
     this.tosses = [];
     this.balls = [];
+    this.shells = [];
+    this.eights = new WeakSet();
     this.ballHits = new WeakMap();
     this.clackAt = 0;
     this.hearts.clear();
@@ -714,16 +777,19 @@ export class FortuneKit {
 
     this.playerAvatar?.destroy(); this.playerAvatar = null;
     this.npcAvatar?.destroy(); this.npcAvatar = null;
-    for (const g of [this.floorGfx, this.tycoonGfx, this.npcTycoonGfx, this.ballGfx, this.airGfx, this.hudGfx]) g?.destroy();
-    this.floorGfx = this.tycoonGfx = this.npcTycoonGfx = this.ballGfx = this.airGfx = this.hudGfx = null;
-    for (const t of [...this.labels, ...this.priceLabels, ...this.padLabels]) t.destroy();
+    for (const g of [this.floorGfx, this.tycoonGfx, this.npcTycoonGfx, this.ballGfx, this.airGfx, this.hudGfx, this.passGfx]) g?.destroy();
+    this.floorGfx = this.tycoonGfx = this.npcTycoonGfx = this.ballGfx = this.airGfx = this.hudGfx = this.passGfx = null;
+    for (const t of [...this.labels, ...this.priceLabels, ...this.padLabels, ...this.passLabels]) t.destroy();
+    this.passLabels = [];
+    this.npcPassLabel?.destroy();
+    this.npcPassLabel = null;
     this.labels = [];
     this.priceLabels = [];
     this.padLabels = [];
     this.padCaption?.destroy();
     this.padCaption = null;
 
-    for (const id of ['purse', 'floor', 'ruby', 'augment', 'rebirth', 'life', 'health']) {
+    for (const id of ['purse', 'floor', 'ruby', 'augment', 'rebirth', 'life', 'health', 'pass']) {
       this.api.setStatusIndicator(`gold-${id}`, null);
     }
     for (const st of STATS) this.api.setStatusIndicator(`gold-stat-${st.kind}`, null);
@@ -794,6 +860,14 @@ export class FortuneKit {
         this.pressSpent = true;
       }
     }
+    // Mastery: the Battle Pass. Only the first card is for sale; a click on a later one is refused.
+    if (pressed && !this.pressSpent) {
+      const i = this.passCardUnder(mouseX, mouseY);
+      if (i >= 0) {
+        if (i > 0 || !this.buyTier('player')) Sfx.playAt('ui-denied', p.x, { volume: 0.4 });
+        this.pressSpent = true;
+      }
+    }
     // The cue aims at the cursor. Holding the button draws it back (the longer, the harder) and
     // releasing shoots. While the cane is out the click is the cane's, so no grass is thrown.
     const cue = s.cue;
@@ -820,7 +894,7 @@ export class FortuneKit {
         p.castAbility('fortune-advance', ctx);
       }
     }
-    if (this.hasPainAbility('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryPain('player', mouseX, mouseY);
+    if (this.hasPainAbility('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryPain('player', mouseX, mouseY);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
       p.castAbility('fortune-billiards', ctx);
     }
@@ -864,6 +938,15 @@ export class FortuneKit {
         born: this.now - Math.random() * 40, seed: Math.random() * 999, dmg,
       });
     }
+    // Battle Pass: every fourth throw has a bar of gold in the middle of it.
+    const bars = s.pass.gear.ingot ?? 0;
+    if (bars && ++s.pass.throws >= INGOT_EVERY) {
+      s.pass.throws = 0;
+      this.blades.push({
+        owner, x: ox, y: oy, vx: Math.cos(ang) * FRAY_SPEED_MAX, vy: Math.sin(ang) * FRAY_SPEED_MAX,
+        born: this.now, seed: Math.random() * 999, dmg: INGOT_DAMAGE * mk(bars) * this.might(owner), ingot: true,
+      });
+    }
     s.glow = 1;
     this.avatar(owner)?.play('punch', ang);
     // The other hand does the gilding: the clump leaves one hand and the flare is on the other.
@@ -883,6 +966,7 @@ export class FortuneKit {
     if (!ghost) {
       if (s.gold < this.advanceCost(owner)) return;
       s.gold -= this.advanceCost(owner);
+      s.pass.saving = true;
     }
     const pool = Phaser.Utils.Array.Shuffle(STATS.map((d) => d.kind));
     const cards: Card[] = pool.slice(0, OFFER_COUNT).map((kind) => ({ kind, jewel: null, price: 0 }));
@@ -953,7 +1037,7 @@ export class FortuneKit {
   /** The tycoon is complete and there is a rebirth left to take. */
   private canRebirth(owner: Owner): boolean {
     const s = this.side(owner);
-    return s.rebirths < REBIRTH_MAX && s.tycoon.complete;
+    return s.rebirths < this.rebirthMax(owner) && s.tycoon.complete;
   }
 
   /**
@@ -968,10 +1052,10 @@ export class FortuneKit {
     this.hasten(owner, 'fortune-rebirth');
     const s = this.side(owner);
     const ghost = this.isReplica(owner);
-    if (s.rebirths >= REBIRTH_MAX || (!ghost && !s.tycoon.complete)) return;
+    if (s.rebirths >= this.rebirthMax(owner) || (!ghost && !s.tycoon.complete)) return;
     s.rebirths++;
     s.rebirthAt = this.now;
-    s.tycoon.rebirth(this.focus(owner, 'factory'));
+    s.tycoon.rebirth(this.focus(owner, 'factory'), s.pass.headStart);
     if (!ghost) {
       this.hook(owner);
       f.goldHp += REBIRTH_GOLD_HP;
@@ -1069,6 +1153,7 @@ export class FortuneKit {
     const s = this.side(owner);
     const stats = { ...s.plain };
     const ruby = emptyStats();
+    for (const { kind } of STATS) stats[kind] += s.pass.stats[kind];
     const jades = s.gems.filter((g) => g.jewel === 'jade').length;
     for (const g of s.gems) {
       if (g.jewel === 'ruby') ruby[g.kind] += 1;
@@ -1169,7 +1254,7 @@ export class FortuneKit {
     void time;
     const playerIs = this.isGold('player');
     const npcIs = this.isGold('npc');
-    const anyState = this.blades.length || this.balls.length || this.tosses.length || this.hearts.size
+    const anyState = this.blades.length || this.balls.length || this.tosses.length || this.shells.length || this.hearts.size
       || this.stuns.size || this.patches.length
       || this.api.player?.goldHeartUntil || this.api.player?.goldHexUntil || this.api.player?.goldVigorCut;
     if (!playerIs && !npcIs && !anyState) return;
@@ -1182,6 +1267,7 @@ export class FortuneKit {
 
     this.updateLunges();
     this.updateBlades(dt);
+    this.updateShells(dt);
     this.updateBilliards(dt);
     this.updateHearts(dt);
     this.updateHex(delta);
@@ -1281,8 +1367,9 @@ export class FortuneKit {
       let gone = this.now - b.born > FRAY_LIFE_MS || b.y > H + 20 || b.x < -20 || b.x > W + 20;
       if (!gone) {
         for (const t of this.targetsOf(b.owner)) {
-          if (this.segDist(px, py, b.x, b.y, t.x, t.y) > FRAY_HIT_R + this.bodyR(t)) continue;
+          if (this.segDist(px, py, b.x, b.y, t.x, t.y) > (b.ingot ? INGOT_HIT_R : FRAY_HIT_R) + this.bodyR(t)) continue;
           t.takeDamage(b.dmg);
+          if (b.ingot) Sfx.playAt('clang', b.x, { rate: 1.1, volume: 0.5 });
           this.fx(b.owner).bladeHit(b.x, b.y, Math.atan2(b.vy, b.vx));
           gone = true;
           break;
@@ -1399,7 +1486,12 @@ export class FortuneKit {
     for (const owner of BOTH) {
       if (!this.tycoonShown(owner) || !this.alive(this.fighter(owner))) continue;
       this.side(owner).tycoon.rate = this.dropRate(owner);
-      this.side(owner).tycoon.update(delta, { paid: (v) => this.payOut(owner, v) });
+      this.side(owner).tycoon.update(delta, {
+        paid: (v) => this.payOut(owner, v),
+        interest: () => this.payInterest(owner),
+        cannon: () => this.fireCannon(owner),
+        jackpot: () => { if (owner === 'player') Sfx.playAt('jackpot', this.fighter(owner).x, { volume: 0.3 }); },
+      });
     }
   }
 
@@ -1484,6 +1576,12 @@ export class FortuneKit {
           born: this.now, until: this.now + BALL_LIFE_MS,
         });
       }
+      // Battle Pass: the ball at the head of the rack is the black one.
+      if (this.side(t.owner).pass.gear.eight && t.spots.length) {
+        const black = this.balls[this.balls.length - t.spots.length];
+        black.n = 8;
+        this.eights.add(black);
+      }
       let mine = 0;
       for (const b of this.balls) if (b.owner === t.owner) mine++;
       while (mine > (this.focus(t.owner, 'shark') ? SHARK_BALL_MAX : BALL_MAX)) {
@@ -1532,6 +1630,7 @@ export class FortuneKit {
     const k = Phaser.Math.Clamp((speed - BALL_HIT_SPEED) / (BALL_DMG_FULL_SPEED - BALL_HIT_SPEED), 0, 1);
     this.fx(owner).ballHit(ball.x, ball.y, k);
     Sfx.playAt('hit-medium', t.x, { rate: 1.1 + k * 0.3, volume: 0.4 + k * 0.4 });
+    if (this.eights.has(ball)) this.eightBoom(ball);
     // A replica's balls are a picture: its own machine decides what they did.
     if (this.isReplica(owner)) return;
     t.takeDamage((BALL_DMG_MIN + (BALL_DMG_MAX - BALL_DMG_MIN) * k) * this.might(owner));
@@ -1541,7 +1640,7 @@ export class FortuneKit {
     if (!s.shotOpen || !this.up(owner, 'r') || !this.alive(f)) return;
     s.shotOpen = false;
     s.cue = { readyAt: this.now + BLITZ_READY_MS, until: this.now + BLITZ_READY_MS + CUE_MS, pullFrom: null };
-    for (const b of this.balls) if (b.owner === owner) b.until = Math.max(b.until, this.now + BLITZ_BALL_MS);
+    for (const b of this.balls) if (b.owner === owner && b.until > this.now) b.until = Math.max(b.until, this.now + BLITZ_BALL_MS);
     this.fx(owner).blitz(f.x, f.y);
     Sfx.playAt('ability-ready', f.x, { rate: 1.3, volume: 0.6 });
   }
@@ -1560,6 +1659,13 @@ export class FortuneKit {
     switch (part[1]) {
       case 'buy':
         if (part[2] === 'shard' || (PARTS as string[]).includes(part[2])) this.build('npc', part[2] as PadId);
+        break;
+      case 'tier':
+        // Every tier up to theirs, so one lost message does not leave the pass behind.
+        while (Number.isFinite(nums[0]) && s.pass.tier < Math.min(nums[0], 999)) this.grantTier('npc');
+        break;
+      case 'shot':
+        if (nums.length >= 2 && nums.every(Number.isFinite)) this.launchShell('npc', nums[0], nums[1]);
         break;
       case 'life':
         s.tycoon.lifeSupport = part[2] === '1';
@@ -1700,6 +1806,7 @@ export class FortuneKit {
       s.glow = Math.max(0, s.glow - dt * 2.2);
       if (!f || !this.isGold(owner) || this.isReplica(owner)) continue;
       this.recompute(owner);
+      this.packChute(owner);
       mul(incoming, f, Math.pow(HIDE_STEP, s.stats.hide) * Math.pow(RUBY_MIGHT, s.ruby.might) * Math.pow(REBIRTH_HIDE, s.rebirths));
       this.hook(owner);
       if (this.alive(f)) {
@@ -1777,7 +1884,7 @@ export class FortuneKit {
   }
 
   /**
-   * No Pain, No Gain, from SHIFT, the bot, or an online peer's replay.
+   * No Pain, No Gain, from C, the bot, or an online peer's replay.
    *
    * It never goes through `castAbility` — the enhancement is not in the element's ability list —
    * so the refusals that gate every other key are repeated here. The dagger goes in on the cursor's
@@ -1836,9 +1943,190 @@ export class FortuneKit {
     while (this.patches.length > FLOOR_MAX) this.patches.shift();
   }
 
+  // ── Battle Pass (mastery) ──────────────────────────────────────────────────
+
+  /** The pass's top-left corner is fixed; the card of the player's strip under a world-space point, or -1. */
+  private passCardUnder(wx: number, wy: number): number {
+    if (!this.masteryOn('player') || !this.tycoonShown('player')) return -1;
+    const cam = this.api.scene.cameras.main;
+    const x = wx - cam.scrollX - PASS_X;
+    const y = wy - cam.scrollY - PASS_Y;
+    if (y < 0 || y > PASS_H) return -1;
+    for (let i = 0; i < PASS_SHOWN; i++) if (Math.abs(x - passCardAt(i).x) <= PASS_CARD_W / 2 + 1) return i;
+    return -1;
+  }
+
+  /** Buy the next tier, if the purse covers it. There is no other tier to buy. */
+  private buyTier(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    const s = this.side(owner);
+    const price = tierPrice(s.pass.tier + 1);
+    if (s.gold < price) return false;
+    s.gold -= price;
+    s.pass.saving = false;
+    this.grantTier(owner);
+    if (owner === 'player' && this.api.isOnline) this.api.broadcastMasteryCast(`gold-net:tier:${s.pass.tier}`);
+    return true;
+  }
+
+  /** Move `owner` up one tier and hand over what it gives. A replica gets only what can be seen. */
+  private grantTier(owner: Owner): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    const pass = s.pass;
+    const r = rewardAt(++pass.tier);
+    pass.boughtAt = this.now;
+    switch (r.type) {
+      case 'stat': pass.stats[r.kind] += r.n; break;
+      case 'machine': s.tycoon.machines[r.id] = s.tycoon.level(r.id) + 1; break;
+      case 'gear': pass.gear[r.id] = (pass.gear[r.id] ?? 0) + 1; break;
+      case 'jet': s.tycoon.jet = true; break;
+      case 'overclock': s.tycoon.overclocks++; break;
+      case 'polish': s.tycoon.polishes++; break;
+      case 'coupon': s.tycoon.coupon = true; break;
+      case 'headstart': pass.headStart = true; break;
+      case 'token': pass.tokens++; break;
+      case 'goldhp':
+        if (!this.isReplica(owner)) {
+          this.hook(owner);
+          f.goldHp += r.n;
+        }
+        break;
+    }
+    if (!f) return;
+    this.fx(owner).advancePick(f.x, f.y - 30);
+    this.avatar(owner)?.play('flex');
+    Sfx.playAt('ui-purchase', f.x, { rate: 1.25, volume: 0.6 });
+    if (r.type !== 'stat') Sfx.playAt('level-up', f.x, { rate: 1.3, volume: 0.45 });
+  }
+
+  /** What tier `tier` will do once it is reached, counting any of the same thing on the way there. */
+  private tierLine(tier: number): string {
+    const r = rewardAt(tier);
+    if (r.type === 'stat') return this.statLine(r.kind, r.n);
+    let level = 1;
+    if (r.type === 'machine' || r.type === 'gear') {
+      const same = (o: PassReward): boolean => o.type === r.type && 'id' in o && o.id === r.id;
+      for (let t = 1; t < tier; t++) if (same(rewardAt(t))) level++;
+    }
+    return rewardLine(r, level);
+  }
+
+  /** Bank Vault: a share of the purse, up to a limit. */
+  private payInterest(owner: Owner): void {
+    const s = this.side(owner);
+    this.earn(owner, Math.min(VAULT_CAP * mk(s.tycoon.level('vault')), s.gold * VAULT_RATE));
+  }
+
+  /** The refinery cannon goes off. An online peer is told where from, so both see the same shot. */
+  private fireCannon(owner: Owner): void {
+    if (this.isReplica(owner) || !this.nearest(owner)) return;
+    const cam = this.api.scene.cameras.main;
+    const o = this.tycoonOrigin(owner);
+    const x = Math.round(o.x + (CANNON_X + 10) * TYCOON_SCALE + cam.scrollX);
+    const y = Math.round(o.y + 14 * TYCOON_SCALE + cam.scrollY);
+    this.launchShell(owner, x, y);
+    if (owner === 'player' && this.api.isOnline) this.api.broadcastMasteryCast(`gold-net:shot:${x}:${y}`);
+  }
+
+  private nearest(owner: Owner, x = this.fighter(owner).x, y = this.fighter(owner).y): Fighter | null {
+    let best: Fighter | null = null;
+    let bestD = Infinity;
+    for (const t of this.targetsOf(owner)) {
+      const d = Phaser.Math.Distance.Between(x, y, t.x, t.y);
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    return best;
+  }
+
+  private launchShell(owner: Owner, x: number, y: number): void {
+    const t = this.nearest(owner);
+    if (!t) return;
+    this.ensureLayers();
+    const a = Math.atan2(t.y - y, t.x - x);
+    this.shells.push({
+      owner, x, y, vx: Math.cos(a) * SHELL_SPEED, vy: Math.sin(a) * SHELL_SPEED, born: this.now,
+      dmg: CANNON_DAMAGE * mk(this.side(owner).tycoon.level('cannon')) * this.might(owner),
+    });
+    Sfx.playAt('explosion-small', x, { rate: 1.4, volume: 0.35 });
+  }
+
+  private updateShells(dt: number): void {
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      const b = this.shells[i];
+      const aim = this.nearest(b.owner, b.x, b.y);
+      if (aim) {
+        const a = Phaser.Math.Angle.RotateTo(Math.atan2(b.vy, b.vx), Math.atan2(aim.y - b.y, aim.x - b.x), SHELL_TURN * dt);
+        b.vx = Math.cos(a) * SHELL_SPEED;
+        b.vy = Math.sin(a) * SHELL_SPEED;
+      }
+      const px = b.x;
+      const py = b.y;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      let gone = this.now - b.born > SHELL_LIFE_MS;
+      for (const t of this.targetsOf(b.owner)) {
+        if (this.segDist(px, py, b.x, b.y, t.x, t.y) > SHELL_R + this.bodyR(t)) continue;
+        if (!this.isReplica(b.owner)) {
+          t.takeDamage(b.dmg);
+          this.api.spawnHitFlash(t.x, t.y, this.col(b.owner)(FOR.gold));
+        }
+        this.fx(b.owner).ballHit(b.x, b.y, 0.7);
+        Sfx.playAt('hit-heavy', t.x, { rate: 1.3, volume: 0.6 });
+        gone = true;
+        break;
+      }
+      if (gone) this.shells.splice(i, 1);
+    }
+  }
+
+  /** Magic 8-Ball: it goes off on the first body it hurts, and takes itself with it. */
+  private eightBoom(ball: Ball<Owner>): void {
+    const owner = ball.owner;
+    this.eights.delete(ball);
+    ball.until = this.now;
+    const r = splashOf(this.fighter(owner), EIGHT_RADIUS);
+    this.fx(owner).eightBoom(ball.x, ball.y, r);
+    Sfx.playAt('explosion-medium', ball.x, { rate: 1.1, volume: 0.7 });
+    if (this.isReplica(owner)) return;
+    const dmg = EIGHT_DAMAGE * mk(this.side(owner).pass.gear.eight ?? 1) * this.might(owner);
+    for (const t of this.targetsOf(owner)) {
+      if (Phaser.Math.Distance.Between(ball.x, ball.y, t.x, t.y) <= r + this.bodyR(t)) t.takeDamage(dmg);
+    }
+  }
+
+  /**
+   * Golden Parachute: one killing blow is survived. It waits its turn behind anything else that is
+   * already cheating death for this body, and is gone once it opens.
+   */
+  private packChute(owner: Owner): void {
+    const f = this.fighter(owner);
+    const pass = this.side(owner).pass;
+    if (!pass.gear.parachute || f.deathDefier) return;
+    pass.defy = () => {
+      if (!pass.gear.parachute) return false;
+      pass.gear.parachute--;
+      this.unpackChute(owner);
+      f.hp = 1;
+      this.hook(owner);
+      f.goldHp += PARACHUTE_GOLD_HP;
+      this.fx(owner).augmentStart(f.x, f.y);
+      Sfx.playAt('level-up', f.x, { rate: 0.7, volume: 0.9 });
+      return true;
+    };
+    f.deathDefier = pass.defy;
+  }
+
+  private unpackChute(owner: Owner): void {
+    const pass = this.side(owner).pass;
+    const f = this.fighter(owner);
+    if (f && pass.defy && f.deathDefier === pass.defy) f.deathDefier = null;
+    pass.defy = null;
+  }
+
   /**
    * Gilded Augment: below 30% the purse starts buying gold health, until health and gold health
-   * together are back to 55% or the purse is empty. The price per second climbs the longer one
+   * together are back to 70% or the purse is empty. The price per second climbs the longer one
    * stretch runs. Runs on the body's own machine — a replica's gold health arrives with its vitals.
    */
   private updateAugment(delta: number): void {
@@ -1847,7 +2135,7 @@ export class FortuneKit {
       const s = this.side(owner);
       const f = this.fighter(owner);
       const was = s.augment;
-      if (!this.masteryOn(owner) || this.isReplica(owner) || !this.alive(f) || f.passivesSealed()) {
+      if (!this.isGold(owner) || this.isReplica(owner) || !this.alive(f) || f.passivesSealed()) {
         s.augment = false;
         continue;
       }
@@ -1895,6 +2183,8 @@ export class FortuneKit {
       s.buyAt = this.now + NPC_BUY_MS;
       const pad = s.tycoon.cheapest();
       if (pad && s.gold >= pad.price) this.pressPad('npc', pad);
+      // Mastery: a tier, when the tycoon wants nothing or the tier is a good deal cheaper than its next pad.
+      else if (this.masteryOn('npc') && (!pad || tierPrice(s.pass.tier + 1) <= pad.price * NPC_TIER_SHARE)) this.buyTier('npc');
       else if (this.up('npc', 'click') && !s.tycoon.shardDropper && this.now - this.startAt >= NPC_SHARD_PAD_MS) this.build('npc', 'shard');
     }
     if (this.up('npc', 'click')) {
@@ -1984,7 +2274,8 @@ export class FortuneKit {
 
     for (const b of this.balls) {
       const fade = Phaser.Math.Clamp((b.until - this.now) / BALL_FADE_MS, 0, 1);
-      poolBall(bg, this.col(b.owner), b.x, b.y, BALL_R, b.n, b.roll, fade);
+      if (this.eights.has(b)) eightBall(bg, this.col(b.owner), b.x, b.y, BALL_R, this.vizT, fade);
+      else poolBall(bg, this.col(b.owner), b.x, b.y, BALL_R, b.n, b.roll, fade);
     }
     for (const t of this.tosses) {
       const u = Phaser.Math.Clamp((this.now - t.start) / TOSS_MS, 0, 1);
@@ -1998,8 +2289,11 @@ export class FortuneKit {
     for (const b of this.blades) {
       const gild = Phaser.Math.Clamp((this.now - b.born) / FRAY_GILD_MS, 0, 1);
       const fade = Phaser.Math.Clamp((FRAY_LIFE_MS - (this.now - b.born)) / 300, 0, 1);
+      if (b.ingot) { ingot(ag, this.col(b.owner), b.x, b.y, this.vizT * 9 + b.seed, 1, fade); continue; }
       grassBlade(ag, this.col(b.owner), b.x, b.y, Math.atan2(b.vy, b.vx), FRAY_BLADE_LEN, gild, fade);
     }
+
+    for (const b of this.shells) cannonShell(ag, this.col(b.owner), b.x, b.y, b.vx, b.vy, this.vizT, 1);
 
     // The cue's sight: yours in full, the enemy's faint — enough to see where it is pointing.
     for (const owner of BOTH) {
@@ -2061,6 +2355,7 @@ export class FortuneKit {
       }
     }
     for (let i = used; i < this.padLabels.length; i++) this.padLabels[i].setVisible(false);
+    caption = this.paintPasses() || caption;
     if (!caption) {
       this.padCaption?.setVisible(false);
       return;
@@ -2072,6 +2367,60 @@ export class FortuneKit {
       }).setOrigin(0.5).setDepth(15).setScrollFactor(0);
     }
     this.padCaption.setText(caption).setPosition(capX, capY).setVisible(true);
+  }
+
+  /** The player's pass, and the tier an enemy's has reached. Returns a caption for the card under the cursor. */
+  private paintPasses(): string {
+    const foe = this.sides.npc.pass.tier;
+    if (foe > 0 && this.tycoonShown('npc')) {
+      const o = this.tycoonOrigin('npc');
+      this.npcPassLabel ??= this.passText('8px', FONT_DISPLAY).setOrigin(1, 0.5);
+      this.npcPassLabel.setText(`PASS\n${foe}`).setPosition(o.x - 6, o.y + (TYCOON_H * TYCOON_SCALE) / 2).setVisible(true);
+    } else {
+      this.npcPassLabel?.setVisible(false);
+    }
+
+    const on = this.masteryOn('player') && this.tycoonShown('player');
+    if (!on) {
+      this.passGfx?.setVisible(false);
+      for (const t of this.passLabels) t.setVisible(false);
+      return '';
+    }
+    const s = this.sides.player;
+    this.passGfx ??= this.api.scene.add.graphics().setDepth(2.6).setScrollFactor(0).setPosition(PASS_X, PASS_Y);
+    const g = this.passGfx.setVisible(true);
+    g.clear();
+    const next = s.pass.tier + 1;
+    const price = tierPrice(next);
+    const can = s.gold >= price;
+    const hover = this.passCardUnder(s.aimX, s.aimY);
+    const u = Phaser.Math.Clamp((this.now - s.pass.boughtAt) / PASS_SLIDE_MS, 0, 1);
+    const slide = (1 - u) * (1 - u);
+    const alpha = this.alive(this.api.player) ? 1 : 0.45;
+    const cards = Array.from({ length: PASS_SHOWN }, (_, i) => {
+      const reward = rewardAt(next + i);
+      return { reward, highlight: reward.type !== 'stat' };
+    });
+    paintPass(g, this.pcol, cards, can, hover, slide, this.vizT, alpha);
+    while (this.passLabels.length < PASS_SHOWN + 1) this.passLabels.push(this.passText('8px', FONT_DISPLAY));
+    this.passLabels[0].setText(`PASS\nS${seasonOf(next)}\nT${s.pass.tier}`).setPosition(PASS_X + 21, PASS_Y + PASS_H / 2)
+      .setAlpha(alpha).setVisible(true);
+    for (let i = 0; i < PASS_SHOWN; i++) {
+      const c = passCardAt(i);
+      this.passLabels[i + 1].setText(i === 0 ? `${price}` : `${next + i}`)
+        .setPosition(PASS_X + c.x + slide * 49, PASS_Y + PASS_H - 9)
+        .setColor(i > 0 ? '#aab2c0' : can ? '#f4fff0' : '#ffd0d0')
+        .setAlpha(alpha * (i === PASS_SHOWN - 1 ? 1 - slide : 1)).setVisible(true);
+    }
+    if (hover < 0) return '';
+    const tail = hover === 0 ? `${price} gold` : `tier ${next} first`;
+    return `T${next + hover} ${rewardName(cards[hover].reward).toUpperCase()}  ·  ${this.tierLine(next + hover)}  ·  ${tail}`;
+  }
+
+  private passText(size: string, font: string): Phaser.GameObjects.Text {
+    return this.api.scene.add.text(0, 0, '', {
+      fontSize: size, fontFamily: font, color: '#f4eaff', align: 'center', stroke: '#17110a', strokeThickness: 2.5,
+    }).setOrigin(0.5).setDepth(2.7).setScrollFactor(0);
   }
 
   private padBlurb(id: PadId): string {
@@ -2204,7 +2553,7 @@ export class FortuneKit {
     } : null);
     this.api.setStatusIndicator('gold-rebirth', playerIs && s.rebirths > 0 ? {
       name: 'Reborn', emoji: '👑', color: FOR.goldLit, priority: 150.5,
-      description: `Reborn ${s.rebirths} of ${REBIRTH_MAX} times: +${Math.round(REBIRTH_GOLD * 100 * s.rebirths)}% gold, +${Math.round(REBIRTH_MIGHT * 100 * s.rebirths)}% damage, and ${Math.round((1 - Math.pow(REBIRTH_HIDE, s.rebirths)) * 100)}% less damage taken.`,
+      description: `Reborn ${s.rebirths} of ${this.rebirthMax('player')} times: +${Math.round(REBIRTH_GOLD * 100 * s.rebirths)}% gold, +${Math.round(REBIRTH_MIGHT * 100 * s.rebirths)}% damage, and ${Math.round((1 - Math.pow(REBIRTH_HIDE, s.rebirths)) * 100)}% less damage taken.`,
       count: s.rebirths,
     } : null);
     this.api.setStatusIndicator('gold-health', playerIs && p?.goldHp >= 1 ? {
@@ -2231,7 +2580,13 @@ export class FortuneKit {
     }
     this.api.setStatusIndicator('gold-augment', playerIs && s.augment ? {
       name: 'Gilded Augment', emoji: '✨', color: FOR.goldLit, priority: 151.2,
-      description: `Gold Mastery: the purse is buying you gold health — ${AUGMENT_HPS} a second, and ${Math.round((AUGMENT_SPEED - 1) * 100)}% faster — until health and gold health together are back to ${Math.round(AUGMENT_TO * 100)}%. The price climbs the longer it runs.`,
+      description: `The purse is buying you gold health — ${AUGMENT_HPS} a second, and ${Math.round((AUGMENT_SPEED - 1) * 100)}% faster — until health and gold health together are back to ${Math.round(AUGMENT_TO * 100)}%. The price climbs the longer it runs.`,
+    } : null);
+    const tier = playerIs ? s.pass.tier : 0;
+    this.api.setStatusIndicator('gold-pass', tier > 0 ? {
+      name: 'Battle Pass', emoji: '🎟️', color: 0xb79bff, priority: 150.2,
+      description: `Gold Mastery: tier ${tier}. Next is ${rewardName(rewardAt(tier + 1))} for ${tierPrice(tier + 1)} gold — ${this.tierLine(tier + 1)}. Click the first card on the strip under your tycoon to buy it. Everything on the pass lasts the match, through every Rebirth.`,
+      count: tier,
     } : null);
     const rubies = RUBY_KINDS.filter((k) => s.ruby[k] > 0);
     this.api.setStatusIndicator('gold-ruby', playerIs && rubies.length ? {
@@ -2286,7 +2641,9 @@ export class FortuneKit {
   npcCanAdvance(): boolean {
     const s = this.sides.npc;
     if (s.offer) return false;
-    return s.gold >= this.advanceCost('npc') + (s.tycoon.cheapest()?.price ?? 0);
+    // With the tycoon built and the mastery on, it takes turns: an Advance, then a Battle Pass tier.
+    const keep = s.tycoon.cheapest()?.price ?? (this.masteryOn('npc') && s.pass.saving ? tierPrice(s.pass.tier + 1) : 0);
+    return s.gold >= this.advanceCost('npc') + keep;
   }
 
   npcLunging(): boolean { return !!this.sides.npc.lunge; }
@@ -2345,7 +2702,7 @@ export class FortuneKit {
 
   /**
    * Ability tray fill. Advance shows how close the purse is to the price, Billiards counts the
-   * cane down while it is out, and Rebirth fills with the tycoon — and stays empty once the third
+   * cane down while it is out, and Rebirth fills with the tycoon — and stays empty once the last
    * rebirth is spent.
    */
   getBarRatio(abilityId: string, time: number): number {
@@ -2360,7 +2717,7 @@ export class FortuneKit {
       return 0.1 + 0.9 * Phaser.Math.Clamp((s.cue.until - this.now) / CUE_MS, 0, 1);
     }
     if (abilityId === 'fortune-rebirth') {
-      if (s.rebirths >= REBIRTH_MAX) return 0;
+      if (s.rebirths >= this.rebirthMax('player')) return 0;
       return s.tycoon.complete ? cd : Math.min(cd, s.tycoon.progress * 0.95);
     }
     return cd;

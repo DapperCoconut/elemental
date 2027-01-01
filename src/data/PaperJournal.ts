@@ -530,10 +530,10 @@ const JOURNAL_ELEMENTS: Record<string, JournalElement> = {
     pages: [
       ['Shot From Above', 'It was standing on something it built. That is where the forty-five comes from.'],
       ['Mid-Climb', 'While it is on a course it is not chasing you. That is the window, and it is long.'],
-      ['Knock It Down', 'Everything it builds can be knocked over, and it detonates when it goes.'],
-      ['Reloading', 'Two seconds between shots, one if it took the orb. Count them.'],
-      ['The Worm Has A Head', 'Only the head hurts. The rest of it is a wall you can walk through.'],
-      ['Nothing Under It', 'Wait for it to be in the air with no pillar beneath. Twenty of that fall is free.'],
+      ['Count The Scarf', 'Coloured, it can still dash. Grey, it has to come down where you can see.'],
+      ['Reloading', 'Two seconds between shots. Count them.'],
+      ['The Bag', 'A full bag is a bomb it has not bought yet. Hurry it before it sells.'],
+      ['Lowest Swarm', 'The beetles hit for what it has climbed. Fight it while it is on the ground.'],
     ],
   },
   conquest: {

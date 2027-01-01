@@ -26,6 +26,15 @@ export const FISH: FishDef[] = [
 
   { id: 'fish-cinder-sprat', name: 'Cinder Sprat', home: 'isle', isle: 'fire', weight: 9, fight: 1, size: [8, 16], sell: 12, color: 0xff7a2a, fin: 0x8a2a10, shape: 'slim', flavor: 'Thumb-long and warm to the touch.' },
   { id: 'fish-kingscale', name: 'Kingscale', home: 'rare', isle: 'fire', weight: 1, fight: 4, size: [90, 180], sell: 160, color: 0xe03a24, fin: 0xffc24a, shape: 'round', flavor: 'By royal decree, every Kingscale belongs to the Crown.' },
+  // Brandmark's courts: these live in one water each.
+  { id: 'fish-slag-carp', name: 'Slag Carp', home: 'court', water: 'caldera-lava', isle: 'fire', weight: 9, fight: 2, size: [30, 65], sell: 24, color: 0xa8401c, fin: 0xffb040, shape: 'round', flavor: 'Crusted black on top, molten underneath. It sheds sparks when it turns.' },
+  { id: 'fish-ember-eel', name: 'Ember Eel', home: 'court', water: 'caldera-lava', isle: 'fire', weight: 6, fight: 3, size: [50, 120], sell: 38, color: 0xff6a1e, fin: 0xffe06a, shape: 'eel', flavor: 'A yard of moving fire. Do not wear it.' },
+  { id: 'fish-glassback-ray', name: 'Glassback Ray', home: 'court', water: 'caldera-lava', isle: 'fire', weight: 3, fight: 4, wild: 0.4, size: [60, 140], sell: 70, color: 0x3a2c4a, fin: 0x1e1628, shape: 'ray', flavor: 'Its back cooled to obsidian. You can see your face in it.' },
+  { id: 'fish-cinderjaw', name: 'Old Cinderjaw', home: 'court', water: 'caldera-lava', isle: 'fire', weight: 0.7, fight: 5, wild: 1, size: [190, 260], sell: 260, color: 0x5a1a12, fin: 0xff8a2a, shape: 'long', flavor: 'It has eaten eleven rods and the hands that held two of them.' },
+  { id: 'fish-photon-tetra', name: 'Photon Tetra', home: 'court', water: 'corona-glasspool', isle: 'fire', weight: 8, fight: 2, size: [5, 12], sell: 22, color: 0xb0f0ff, fin: 0xc86aff, shape: 'slim', flavor: 'It arrives a moment before you see it.' },
+  { id: 'fish-arc-lamprey', name: 'Arc Lamprey', home: 'court', water: 'corona-glasspool', isle: 'fire', weight: 4, fight: 3, size: [40, 90], sell: 40, color: 0x7a4ae0, fin: 0xf0b0ff, shape: 'eel', flavor: 'It bites the cage\'s cables for the taste.' },
+  { id: 'fish-sunspot', name: 'Sunspot', home: 'court', water: 'corona-glasspool', isle: 'fire', weight: 0.9, fight: 5, wild: 1, size: [70, 130], sell: 240, color: 0xffd24a, fin: 0xff7a3a, shape: 'round', flavor: 'A piece fell off the captive sun one summer. It learned to swim.' },
+
   { id: 'fish-rainbow-shiner', name: 'Rainbow Shiner', home: 'isle', isle: 'water', weight: 9, fight: 2, size: [7, 16], sell: 14, color: 0x4ac8e8, fin: 0xd86ad8, shape: 'slim', flavor: 'Wears the rainbow of the slick, but only in clean water.' },
   { id: 'fish-lanternfish', name: 'Lanternfish', home: 'rare', isle: 'water', weight: 1, fight: 4, size: [20, 48], sell: 160, color: 0x24406a, fin: 0x8af0ff, shape: 'lure', flavor: 'Up from the trench, with its own lamp lit.' },
   { id: 'fish-mossback-mullet', name: 'Mossback Mullet', home: 'isle', isle: 'life', weight: 9, fight: 2, size: [22, 44], sell: 14, color: 0x6a9a4a, fin: 0x3a6a2a, shape: 'plain', flavor: 'Grows a coat of green from grazing the drowned roots.' },
@@ -144,12 +153,15 @@ const WATERS: Record<string, Water[]> = {
     ['mural-river', 'The Pigment River', 'ink'],
   ],
 };
+/** Waters with a reel of their own. */
+const TWISTS: Record<string, FisheryDef['twist']> = { 'caldera-lava': 'heat', 'corona-glasspool': 'surge' };
 export const FISHERIES: FisheryDef[] = Object.entries(WATERS).flatMap(([isle, w]) =>
-  w.map(([id, name, kind], i) => ({ id, name, kind, isle, ocean: i === 0 })));
+  w.map(([id, name, kind], i) => ({ id, name, kind, isle, ocean: i === 0, ...(TWISTS[id] ? { twist: TWISTS[id] } : {}) })));
 
-/** What bites in an isle's waters (`ocean`: off its port). No isle: the plain fish of the Hub's pool. */
-export function fishIn(isle: string | null, ocean: boolean): FishDef[] {
-  return FISH.filter((f) => f.home === 'any' || (f.home === 'ocean' ? ocean : f.isle === isle));
+/** What bites in an isle's waters (`ocean`: off its port). No isle: the plain fish of the Hub's pool. `water` adds that fishery's own; nothing plain lives in lava. */
+export function fishIn(isle: string | null, ocean: boolean, water?: string): FishDef[] {
+  const lava = !!water && FISHERIES.find((w) => w.id === water)?.kind === 'lava';
+  return FISH.filter((f) => (f.home === 'court' ? !!water && f.water === water : f.home === 'any' ? !lava : f.home === 'ocean' ? ocean : f.isle === isle));
 }
 
 // ── Rods ───────────────────────────────────────────────────────────────
@@ -159,7 +171,7 @@ export const RODS: RodDef[] = [
   { id: 'rod-driftwood', name: 'Driftwood Rod', control: 1, price: 60, color: 0xb09a78, flavor: 'A bleached branch, a horsehair line and a bent nail.' },
   { id: 'rod-iron', name: 'Iron-Ringed Rod', control: 1.5, price: 320, color: 0x8a94a0, flavor: 'Iron guides, and a line that holds a thrashing eel.' },
   { id: 'rod-master', name: 'Master Rod', control: 2.1, price: 1200, color: 0x3a6a8a, flavor: 'Split cane, silk line, a reel that sings. As good as money buys.' },
-  { id: 'rod-obsidian', isle: 'fire', name: 'Obsidian Rod', control: 2.1, color: 0x3a2430, flavor: 'Volcanic glass, and wire drawn in the Caldera.' },
+  { id: 'rod-obsidian', isle: 'fire', name: 'Obsidian Rod', control: 2.1, heatproof: 1.25, color: 0x3a2430, flavor: 'Volcanic glass, and wire drawn in the Caldera.' },
   { id: 'rod-whalebone', isle: 'water', name: 'Whalebone Rod', control: 2.1, color: 0xe8e0d0, flavor: 'A rib from the whale that fell on the Abyssal shelf. Bends, never breaks.' },
   { id: 'rod-briarwood', isle: 'life', name: 'Briarwood Rod', control: 2.1, color: 0x6a8a3a, flavor: 'Grown, not cut: nine years bent on a frame. Thorns on, sap in.' },
   { id: 'rod-skyline', isle: 'air', name: 'Skyline Rod', control: 2.1, color: 0xbcdcf4, flavor: 'Kite-cane and a mile of glass-dressed line. You let it fly down.' },
@@ -171,6 +183,8 @@ export const RODS: RodDef[] = [
   { id: 'rod-prism', isle: 'light', name: 'Prism Rod', control: 2.1, color: 0xffe49a, flavor: 'Drawn glass on a brass core, a prism in the tip.' },
   { id: 'rod-dredge', quest: true, name: 'Dredge Rod', control: 1.55, haul: { chance: 0.18 }, color: 0x8a5a3a, flavor: 'Rust, chain and a grapple for a hook. It is not fussy about what it brings up.' },
   { id: 'rod-depths', quest: true, name: 'Depths Rod', control: 3, haul: { chance: 0.32, rich: true }, color: 0x2a5a8a, flavor: 'Cut from a hull nobody has found, with a lamp at the tip for the things that follow lamps.' },
+  { id: 'rod-clinker', court: true, name: 'Clinker Rod', control: 1.45, heatproof: 1, color: 0x6a5a52, flavor: 'Fired slag on a wire line. Ugly, and it does not burn.' },
+  { id: 'rod-brandsteel', court: true, name: 'Brandsteel Rod', control: 2.6, heatproof: 1.7, color: 0xe0683a, flavor: 'Steel from under two courts, drawn out hot. Lava runs off it.' },
 ];
 /** What the grapple found: a crate more often than not from the Depths Rod, a potion more often than not from the Dredge. */
 export function rollHaul(rod: RodDef, rng: () => number = Math.random): { crate: CrateId } | { potion: string } | null {
@@ -185,7 +199,7 @@ export function rollHaul(rod: RodDef, rng: () => number = Math.random): { crate:
   if (kind === 'sea') return { potion: bottleKey(['sea'], rich && rng() < 0.15 ? 'x' : 'b') };
   return { potion: bottleKey([kind], pick(rich ? [['l', 10], ['b', 45], ['g', 37], ['x', 8]] : [['l', 60], ['b', 35], ['g', 5]])) };
 }
-export const BASIC_RODS = RODS.filter((r) => !r.isle && !r.quest);
+export const BASIC_RODS = RODS.filter((r) => !r.isle && !r.quest && !r.court);
 /** How much wider the catch band is, and how much likelier an isle's own fish are, with this rod in these waters. */
 export const rodControl = (rod: RodDef, isle: string | null): number => rod.control + (rod.isle && rod.isle === isle ? 0.6 : 0);
 export const rodPull = (rod: RodDef, isle: string | null): number => (rod.isle && rod.isle === isle ? 2 : 1);

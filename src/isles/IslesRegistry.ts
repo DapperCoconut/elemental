@@ -6,6 +6,9 @@ import type { WorldBossDef } from '../boss/framework/BossDefs';
 import { bindRegistry, hasActive, S } from './IslesSave';
 import { isCheatMode } from '../data/Cheats';
 import { registerBossResolver } from '../boss/bosses';
+import { fishBoss } from './trades/FishBoss';
+import { TRADE_PLACES } from './trades/Places';
+import { TRADE_FOES } from './trades/TradeFights';
 import { FALLPOINT } from './content/meteor/spec';
 import { DOCK_UPGRADES } from './content/sea';
 import { FISH, FISHERIES, RODS } from './content/stores';
@@ -51,7 +54,7 @@ function put<T>(m: Map<string, T>, id: string, v: T, what: string): void {
   m.set(id, v);
 }
 
-registerBossResolver((id) => bosses.get(id));
+registerBossResolver((id) => bosses.get(id) ?? fishBoss(id));
 
 /** The Pinnacle's councilors, by the bench (area id) they sit on. */
 const seatsByBench = new Map<string, string[]>();
@@ -94,6 +97,10 @@ export function fillIsles(content: typeof import('./content/all')): void {
       put(bosses, cb.boss.worldId, cb.boss, 'boss');
     }
   }
+
+  // The courts' trades: their places join the areas, and what guards them joins the foes.
+  for (const [id, pois] of Object.entries(TRADE_PLACES)) { const a = areas.get(id); if (a) a.pois.push(...pois); }
+  for (const e of TRADE_FOES) put(encounters, e.id, e, 'encounter');
 
   // The unrest's street-fight rules.
   for (const g of content.UNREST_GIMMICKS) put(gimmicks, g.id, g, 'gimmick');

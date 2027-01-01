@@ -33,7 +33,7 @@ export interface SecretApi {
   /** The arena, 960×640. */
   readonly width: number;
   readonly height: number;
-  readonly keys: Record<'space' | 'w' | 'a' | 's' | 'd' | 'e' | 'q' | 'r' | 'f' | 'shift', Phaser.Input.Keyboard.Key>;
+  readonly keys: Record<'space' | 'w' | 'a' | 's' | 'd' | 'e' | 'q' | 'r' | 'f', Phaser.Input.Keyboard.Key>;
   gameEnded(): boolean;
   /** Another body the player's attacks can hit. The kit must also answer `owns` for it. */
   addEnemy(f: Fighter): void;

@@ -19,6 +19,11 @@ const click = async (x, y) => { await page.mouse.move(x, y); await step(2); awai
 const key = async (k) => { await page.keyboard.down(k); await step(2); await page.keyboard.up(k); await step(4); };
 const journal = async () => { await page.evaluate(async () => { (await import('/src/quests/QuestHotkey.ts')).openQuestLog(window.game, 'hunter'); }); for (let i = 0; i < 6; i++) { await step(4); await new Promise((r) => setTimeout(r, 120)); } };
 try {
+  // The game's own copy of a module: once a file has been edited the dev server adds ?t= to its URL, and a plain import is a second copy.
+  await page.evaluateOnNewDocument(() => {
+    performance.setResourceTimingBufferSize(9999); // It stops at 250 files otherwise.
+    window.__own = (file) => import(performance.getEntriesByType('resource').map((r) => r.name).find((u) => u.includes(file)) ?? file);
+  });
   await page.goto('http://localhost:5173', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.game?.scene.getScenes(true).some((s) => s.scene.key === 'TitleScene'), { timeout: 60000 });
   await page.evaluate(async (cheat) => {
@@ -69,7 +74,7 @@ const mouse = part('mouse', true, async ({ page, live, step, click, key, journal
   await key('Escape');
   // A normal fight afterwards.
   await page.evaluate(() => window.game.scene.getScenes(true)[0].scene.start('ArenaScene', { elementId: 'fire', enemyElementId: 'water', difficulty: 1 })); await step(20);
-  const fight = await page.evaluate(async () => { const a = window.game.scene.getScene('ArenaScene'), lock = await import('/src/data/ProgressLock.ts'); return { show: a.showcase, cam: [a.cameras.main.x, a.cameras.main.width, a.cameras.main.scrollX], input: a.input.enabled, kb: a.input.keyboard.enabled, own: Object.hasOwn(a.input, 'activePointer'), locked: lock.isProgressLocked(), ups: a.activeUpgrades.length, ult: a.player.ultChargeEnabled, y: a.player.y }; });
+  const fight = await page.evaluate(async () => { const a = window.game.scene.getScene('ArenaScene'), lock = await window.__own('/src/data/ProgressLock.ts'); return { show: a.showcase, cam: [a.cameras.main.x, a.cameras.main.width, a.cameras.main.scrollX], input: a.input.enabled, kb: a.input.keyboard.enabled, own: Object.hasOwn(a.input, 'activePointer'), locked: lock.isProgressLocked(), ups: a.activeUpgrades.length, ult: a.player.ultChargeEnabled, y: a.player.y }; });
   check('the next fight is a normal one', !fight.show && fight.cam.join() === '0,1920,0' && fight.input && fight.kb && !fight.own && !fight.locked && fight.ups === 5 && fight.ult, JSON.stringify(fight));
   await page.keyboard.down('w'); await step(30); await page.keyboard.up('w');
   check('and the real keys work in it', (await page.evaluate(() => window.game.scene.getScene('ArenaScene').player.y)) < fight.y - 30);
@@ -110,7 +115,7 @@ const pages = part('pages', false, async ({ page, live, step, click, key, journa
 const combos = part('combos', false, async ({ page, step, journal }) => {
   const ids = ['one-two', 'furnace', 'sunstruck', 'molten', 'getaway'], have = () => page.evaluate(() => JSON.parse(localStorage.getItem('elemental_journal') ?? '{"combos":[]}').combos.join());
   const run = async (id, locked) => { await page.evaluate(async (id, locked) => {
-    const m = window.game.scene, lock = await import('/src/data/ProgressLock.ts'); m.stop('JournalPreviewScene'); m.stop('ArenaScene'); m.start('JournalPreviewScene', { id: 'fire:' + id, from: 'TitleScene' });
+    const m = window.game.scene, lock = await window.__own('/src/data/ProgressLock.ts'); m.stop('JournalPreviewScene'); m.stop('ArenaScene'); m.start('JournalPreviewScene', { id: 'fire:' + id, from: 'TitleScene' });
     for (let i = 0; i < 3; i++) { window.__draw = false; window.__t += 16; window.game.loop.step(window.__t); } if (!locked) lock.setProgressLocked(false);
   }, id, locked); const len = await page.evaluate(() => window.game.scene.getScene('JournalPreviewScene').show.script.length); await step(Math.floor((len - 100) / 16)); };
   await run('one-two', true);
@@ -139,7 +144,7 @@ const affinity = part('affinity', false, async ({ page, step }) => {
   };
   const cases = {
     Fireball: [[{ at: 600, press: 'Click' }], [20]], 'Flame Dash': [[{ at: 600, press: 'E' }], [18]], 'Pressure Bomb': [[{ at: 600, press: 'R' }], [32]], 'Flame Nuke': [[{ at: 600, press: 'Q' }], [80]],
-    'the burn': [[{ at: 600, press: 'Click' }], [20, 3, 3, 3, 3, 3, 3], { upgrades: ['click'] }], Molten: [[{ at: 600, press: 'Shift' }, { at: 1500, press: 'Click' }], [30, 5, 5, 5], { upgrades: ['click'], binds: { shift: 'heatwave' }, ms: 5500 }],
+    'the burn': [[{ at: 600, press: 'Click' }], [20, 3, 3, 3, 3, 3, 3], { upgrades: ['click'] }], Molten: [[{ at: 600, press: 'C' }, { at: 1500, press: 'Click' }], [30, 5, 5, 5], { upgrades: ['click'], binds: { shift: 'heatwave' }, ms: 5500 }],
   };
   for (const [name, [steps, want, extra]] of Object.entries(cases)) {
     // The doubled hits can set off mastery's bomblets; only the ones the move itself makes are compared.
@@ -158,6 +163,8 @@ const gift = part('gift', 'new', async ({ page, live, step, click, key }) => {
   const marks = () => page.evaluate(() => { const all = [], walk = (o) => { if (o.type === 'Container') { if (o.name === 'alert') all.push(o); o.list.forEach(walk); } }; window.game.scene.getScene('TitleScene').children.list.forEach(walk); return all.filter((o) => { let p = o; while (p) { if (!p.visible) return false; p = p.parentContainer; } return true; }).length; });
   const settle = async () => { for (let i = 0; i < 6; i++) { await step(12); await new Promise((r) => setTimeout(r, 80)); } };
   const title = async () => { await page.evaluate(() => window.game.scene.getScenes(true)[0].scene.start('TitleScene')); await settle(); };
+  // Three fights in: the Quests door has just opened (`FirstSteps.ts`).
+  await page.evaluate(() => localStorage.setItem('elemental_first_steps', JSON.stringify({ done: false, guided: true, fights: 3, told: 3 })));
   await title(); await shot('title');
   check('a mark on the title', (await marks()) === 1, `${await marks()}`);
   await key('Tab'); await settle(); await click(400, 60); await shot('tab');
@@ -180,7 +187,7 @@ const gift = part('gift', 'new', async ({ page, live, step, click, key }) => {
   await title(); await shot('after');
   check('no mark after', (await marks()) === 0, `${await marks()}`);
   await click(700, 200); await settle();
-  check('nor on Quests', (await marks()) === 0 && (await texts('TitleScene')).includes('Seven quest givers'));
+  check('nor on Quests', (await marks()) === 0 && (await texts('TitleScene')).includes('Eight quest givers'));
 });
 await Promise.all([mouse, pages, combos, affinity, gift]);
 await browser.close();

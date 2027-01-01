@@ -1091,7 +1091,7 @@ export class PlasmaKit implements KitModule {
   handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
     const p = this.api.player;
     if (!this.isPlasma('player') || !this.alive(p)) { this.winding = null; return; }
-    const { eKey, rKey, fKey, qKey, shiftKey, spaceKey } = this.api;
+    const { eKey, rKey, fKey, qKey, masteryKey, spaceKey } = this.api;
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
     const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
@@ -1113,7 +1113,7 @@ export class PlasmaKit implements KitModule {
     if (just(rKey) && !p.castAbility(PLASMA_ID.r, ctx())) denied();
     if (just(fKey) && !p.castAbility(PLASMA_ID.f, ctx())) denied();
     if (just(qKey) && !p.castAbility(PLASMA_ID.q, ctx())) denied();
-    if (this.hasOrb('player') && just(shiftKey)) {
+    if (this.hasOrb('player') && just(masteryKey)) {
       if (this.orbReady('player') && Date.now() >= p.disarmedUntil) this.doPlasmorb('player', mouseX, mouseY);
       else denied();
     }

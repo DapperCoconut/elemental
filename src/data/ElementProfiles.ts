@@ -192,7 +192,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   // ── Divine ──────────────────────────────────────────────────────────
   justice: {
     archetype: 'Magistrate',
-    blurb: 'Stance fighter with a ground kit and an air kit sharing one Willpower bar.',
+    blurb: 'Fights on foot and in the air, gathers evidence, and takes you to court.',
     complexity: 5,
   },
   dream: {
@@ -236,7 +236,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   myth: {
     archetype: 'Legend',
-    blurb: 'Showman who wins over the crowd and spends its favour on bigger second acts.',
+    blurb: 'Carries the world\'s legends: a returning hammer, a blade that stores blows, a stone gaze and five guns in first person.',
     complexity: 5,
   },
   marrow: {
@@ -276,13 +276,13 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   bind: {
     archetype: 'Soul Binder',
-    blurb: 'Cursed drain-tank who feeds on lost souls only they can see.',
+    blurb: 'Cursed chain-bearer who ties souls and enemies to its own steps and wounds.',
     complexity: 4,
   },
   // `dune` is Sand; `sand` above is Time.
   dune: {
-    archetype: 'Terraformer',
-    blurb: 'Terrain controller on a live sand floor — bury them or walk beneath it.',
+    archetype: 'Treasure Hunter',
+    blurb: 'Climbs its own parkour for gold, sells it to a djinn and fights with what it buys.',
     complexity: 4,
   },
 
@@ -321,7 +321,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   gluttony: {
     archetype: 'Support',
-    blurb: 'Birch ent healer: brews, swaps and revives allies. Deals no damage alone.',
+    blurb: 'Antlered ent healer: brews, swaps and revives allies. Deals no damage alone.',
     complexity: 4,
   },
   ink: {
@@ -405,8 +405,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 5,
   },
   void: {
-    archetype: 'Juggernaut',
-    blurb: 'Untouchable dark being: hit its shadow crystal, or be hollowed from within.',
+    archetype: 'Tower Defender',
+    blurb: 'Untouchable dark being whose crystal is guarded by the void fish it calls.',
     complexity: 5,
   },
   corrosion: {
@@ -471,7 +471,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   mirror: {
     archetype: 'Controller',
-    blurb: 'Fights with your kit: fractal copies, a stolen ability, a house of mirrors.',
+    blurb: 'Fights with your kit: fractal copies, a stolen ability, your own ultimate.',
     complexity: 5,
   },
   atom: {

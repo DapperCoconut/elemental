@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import { drawCollar, drawScarf, drawSmg, drawSuppressor } from './SilenceUpgradeVisuals';
 
 /**
  * Silence (element id `mute` — `silence` is Fear) — a black-and-white assassin. A chalk-white
@@ -121,6 +122,13 @@ export class SilenceAvatar extends BaseAvatar {
   loading = 0;
   /** A stab just landed: the dagger flashes. Decays on its own. */
   glint = 0;
+  /** Suppressor: 0…1 on the end of the pistol. */
+  can = 0;
+  /** Quiet mode: 0…1 the scarf is up and the submachine gun is out. */
+  quiet = 0;
+  /** The submachine gun's magazine (0…1), and its reload (0 = not reloading). */
+  mag = 1;
+  magLoad = 0;
   private puffs: Puff[] = [];
   private nextPuff = 1.2;
 
@@ -134,7 +142,6 @@ export class SilenceAvatar extends BaseAvatar {
   }
 
   protected applyMastery(on: boolean): void {
-    // No mastery yet: the knuckles stay grey either way.
     this.forEachHandLayer(2, (arc) => arc.setFillStyle(this.tint(on ? SIL.red : SIL.greyDark), 1));
   }
 
@@ -142,6 +149,7 @@ export class SilenceAvatar extends BaseAvatar {
     const col = this.tint;
     g.fillStyle(col(SIL.ink), 0.35 * a);
     g.fillEllipse(x, y + 20, 38, 10);
+    if (this.mastered) drawScarf(g, col, x, y, this.facing, this.t, a);
     g.lineStyle(2, col(SIL.chalk), 0.18 * a);
     g.strokeCircle(x, y, 26);
   }
@@ -152,35 +160,8 @@ export class SilenceAvatar extends BaseAvatar {
     return { x: x + side * 15, y: y + 10 };
   }
 
-  protected drawExtras(g: Gfx, x: number, y: number, _a: number, alpha: number): void {
-    const col = this.tint;
-    const t = this.t;
-    const look = this.facing;
-    const side = Math.cos(look) < 0 ? -1 : 1;
-    const bob = Math.sin(t * 2.6) * 1.1;
-
-    // ── The gash over the left eye: an inked X across the eye and a red cut through the brow. ──
-    const ex = x - 7.2 + Math.cos(look) * 2.4;
-    const ey = y - 4 + Math.sin(look) * 2.0 + bob;
-    g.fillStyle(col(SIL.chalk), alpha);
-    g.fillCircle(ex, ey, 4.8);
-    g.lineStyle(2, col(SIL.ink), alpha);
-    g.lineBetween(ex - 3.6, ey - 3.6, ex + 3.6, ey + 3.6);
-    g.lineBetween(ex - 3.6, ey + 3.6, ex + 3.6, ey - 3.6);
-    g.lineStyle(2.2, col(SIL.redDeep), alpha);
-    g.lineBetween(ex - 5, ey - 10, ex + 4, ey + 9);
-    g.lineStyle(1, col(SIL.red), alpha);
-    g.lineBetween(ex - 4.6, ey - 9.4, ex + 3.6, ey + 8.4);
-    // Stitches across the cut.
-    g.lineStyle(0.8, col(SIL.ink), alpha * 0.9);
-    for (let i = 0; i < 3; i++) {
-      const k = 0.2 + i * 0.3;
-      const cx = ex - 5 + 9 * k;
-      const cy = ey - 10 + 19 * k;
-      g.lineBetween(cx - 2, cy + 1, cx + 2, cy - 1);
-    }
-
-    // ── Cigarette from the corner of the mouth, its ember breathing. ──
+  private drawSmoke(g: Gfx, x: number, y: number, side: number, alpha: number): void {
+    const col = this.tint, t = this.t;
     const mx = x + side * 6;
     const my = y + 8;
     const tip = this.ember(x, y);
@@ -217,6 +198,50 @@ export class SilenceAvatar extends BaseAvatar {
       g.fillCircle(px + r * 0.7, py + r * 0.2, r * 0.7);
       g.fillCircle(px - r * 0.6, py + r * 0.3, r * 0.6);
     }
+  }
+
+  protected drawExtras(g: Gfx, x: number, y: number, _a: number, alpha: number): void {
+    const col = this.tint;
+    const t = this.t;
+    const look = this.facing;
+    const side = Math.cos(look) < 0 ? -1 : 1;
+    const bob = Math.sin(t * 2.6) * 1.1;
+
+    // ── The gash over the left eye: an inked X across the eye and a red cut through the brow. ──
+    const ex = x - 7.2 + Math.cos(look) * 2.4;
+    const ey = y - 4 + Math.sin(look) * 2.0 + bob;
+    g.fillStyle(col(SIL.chalk), alpha);
+    g.fillCircle(ex, ey, 4.8);
+    g.lineStyle(2, col(SIL.ink), alpha);
+    g.lineBetween(ex - 3.6, ey - 3.6, ex + 3.6, ey + 3.6);
+    g.lineBetween(ex - 3.6, ey + 3.6, ex + 3.6, ey - 3.6);
+    g.lineStyle(2.2, col(SIL.redDeep), alpha);
+    g.lineBetween(ex - 5, ey - 10, ex + 4, ey + 9);
+    g.lineStyle(1, col(SIL.red), alpha);
+    g.lineBetween(ex - 4.6, ey - 9.4, ex + 3.6, ey + 8.4);
+    // Stitches across the cut.
+    g.lineStyle(0.8, col(SIL.ink), alpha * 0.9);
+    for (let i = 0; i < 3; i++) {
+      const k = 0.2 + i * 0.3;
+      const cx = ex - 5 + 9 * k;
+      const cy = ey - 10 + 19 * k;
+      g.lineBetween(cx - 2, cy + 1, cx + 2, cy - 1);
+    }
+
+    // Mastered: the cut eye burns red behind its stitches.
+    if (this.mastered) {
+      g.fillStyle(col(SIL.red), alpha * (0.35 + 0.15 * Math.sin(t * 3)));
+      g.fillCircle(ex, ey, 7);
+      g.fillStyle(col(SIL.red), alpha);
+      g.fillCircle(ex, ey, 2.4);
+      g.fillStyle(col(SIL.hollow), alpha);
+      g.fillCircle(ex, ey, 0.9);
+      drawCollar(g, col, x, y, alpha, this.quiet);
+    }
+
+    // ── Cigarette from the corner of the mouth, its ember breathing. Put out to go quiet. ──
+    if (this.quiet < 0.5) this.drawSmoke(g, x, y, side, alpha);
+    else this.puffs = [];
 
     // ── The black fedora, tipped low, with a white band. ──
     const tilt = side * 0.08;
@@ -231,12 +256,21 @@ export class SilenceAvatar extends BaseAvatar {
     poly(g, hx, hy, tilt, [[-12, -9], [-10, -14], [-4, -16], [-6, -10]]);
     if (this.mastered) {
       g.fillStyle(col(SIL.red), alpha);
-      poly(g, hx, hy, tilt, [[-15, -3], [-9, -3], [-9, -5.5], [-15, -5.5]]);
+      poly(g, hx, hy, tilt, [[-15, -2], [15, -2], [14.4, -6], [-14.4, -6]]);
+      // A long black feather with a red spine in the band.
+      g.fillStyle(col(SIL.ink), alpha);
+      poly(g, hx, hy, tilt, [[side * 11, -4], [side * 17, -14], [side * 26, -24], [side * 24, -12], [side * 15, -3]]);
+      g.lineStyle(1.4, col(SIL.red), alpha);
+      g.lineBetween(hx + side * 12, hy - 4, hx + side * 24, hy - 21);
     }
 
     // ── The weapons: pistol in the right hand along the aim, dagger reverse-grip in the left. ──
     const gunAng = this.loading > 0 ? look - side * 1.2 : look;
-    drawPistol(g, col, this.armX[1], this.armY[1], gunAng, alpha, this.hollow);
+    if (this.quiet >= 0.5) drawSmg(g, col, this.armX[1], this.armY[1], this.magLoad > 0 ? look - side * 0.5 : look, alpha, this.mag, this.magLoad);
+    else {
+      drawPistol(g, col, this.armX[1], this.armY[1], gunAng, alpha, this.hollow);
+      if (this.can > 0) drawSuppressor(g, col, this.armX[1], this.armY[1], gunAng, alpha, this.can);
+    }
     // Reverse grip: the pommel leads along the aim and the blade lies back along the forearm.
     drawDagger(g, col, this.armX[0], this.armY[0], look + 0.3 * side, alpha, this.glint);
     if (this.loading > 0) {

@@ -58,7 +58,7 @@ const q: Ability = {
   isUltimate: true,
   // The shortest charged ultimate there is (90 points), so a champion earns it quickly.
   cooldown: 5000,
-  cast(ctx: CastContext) { kit(ctx).doQ(ownerOf(ctx)); },
+  cast(ctx: CastContext) { kit(ctx).doQ(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
 export const immortalityElement: Element = {

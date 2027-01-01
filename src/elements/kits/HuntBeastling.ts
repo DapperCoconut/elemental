@@ -7,9 +7,9 @@ import { BEAST_TONES, HuntFx, HuntTones, MOON_TONES } from './HuntVisuals';
 /**
  * Hunt Mastery — the Beastling. It is not summoned: a mastered hunter has it at heel all match.
  *
- * - Hunter and hybrid: SHIFT sends it forward. It mauls the first enemy it meets, or brings a lobbed
+ * - Hunter and hybrid: C sends it forward. It mauls the first enemy it meets, or brings a lobbed
  *   grenade back red (the kit's `redGrenades`).
- * - Beast: it rides. Entering the form gives a shield, and Slash gets its claws as well. Holding SHIFT
+ * - Beast: it rides. Entering the form gives a shield, and Slash gets its claws as well. Holding C
  *   throws it forward to latch on and scratch; letting go leaps the hunter to it.
  * - Blood Scent (or Blood Moon) turns it red and shaggy, and stronger, for the rest of the match.
  */
@@ -148,7 +148,7 @@ export class HuntPack {
   isChanneling(owner: Owner): boolean { return this.side[owner].channeling; }
   isReleased(owner: Owner): boolean { return this.side[owner].released; }
 
-  /** At the hunter's side (or on their back) and rested: SHIFT would do something. */
+  /** At the hunter's side (or on their back) and rested: C would do something. */
   canSend(owner: Owner): boolean {
     const p = this.own(owner);
     if (!p || this.host.now < this.side[owner].readyAt) return false;
@@ -161,7 +161,7 @@ export class HuntPack {
 
   // ── Orders ─────────────────────────────────────────────────────────────────
 
-  /** SHIFT. `force` skips the cooldown: a replayed cast already paid it on the caster's machine. */
+  /** C. `force` skips the cooldown: a replayed cast already paid it on the caster's machine. */
   send(owner: Owner, tx: number, ty: number, force = false): boolean {
     const p = this.own(owner);
     if (!p || (!force && !this.canSend(owner))) return false;
@@ -178,7 +178,7 @@ export class HuntPack {
     return true;
   }
 
-  /** SHIFT let go: leap to it as soon as it has hold of something. */
+  /** C let go: leap to it as soon as it has hold of something. */
   release(owner: Owner): void { this.side[owner].released = true; }
 
   private launch(p: Beastling, angle: number, latch: boolean): void {

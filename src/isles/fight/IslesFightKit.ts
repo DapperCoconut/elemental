@@ -52,6 +52,8 @@ export interface IslesArenaApi {
   victory(): void;
   /** Lose the fight outright (a co-op party wiped while this player was down). */
   defeat(): void;
+  /** Co-op: a friend's Wood gave this to our fighter. */
+  woodGift(g: import('../../elements/kits/WoodKit').WoodGift): void;
 }
 
 const FIELD_PAD = 40;
@@ -90,7 +92,7 @@ export class IslesFightKit {
   private voyage: SeaVoyageKit | null = null;
 
   /** The rest of the party, when this fight is shared (see `CoopFight`). */
-  private coop: CoopFight;
+  readonly coop: CoopFight;
 
   constructor(private api: IslesArenaApi) { this.coop = new CoopFight(api); }
 
@@ -151,7 +153,7 @@ export class IslesFightKit {
 
     npc.splashWeakMult = payload.weak ? WEAKENED : 1;
     this.foePower = 1;
-    if (payload.kind === 'encounter' || payload.kind === 'warden' || payload.kind === 'councilor' || payload.kind === 'unrest') {
+    if (payload.kind === 'encounter' || payload.kind === 'warden' || payload.kind === 'councilor' || payload.kind === 'unrest' || payload.kind === 'trade') {
       const enc = getEncounter(payload.id);
       if (enc) {
         this.foePower = enc.power ?? 1;
@@ -250,7 +252,7 @@ export class IslesFightKit {
       if (this.internalHit) return;
     };
 
-    if (this.gimmick || payload.kind === 'encounter' || payload.kind === 'unrest') {
+    if (this.gimmick || payload.kind === 'encounter' || payload.kind === 'unrest' || payload.kind === 'trade') {
       const enc = getEncounter(payload.id);
       const g = enc ? getGimmick(enc.gimmick) : undefined;
       if (enc) this.banner(enc.mastered ? `DECREE: ${enc.name.toUpperCase()}` : enc.name.toUpperCase(), enc.mastered ? '#c9b0ff' : '#ffd27a', g?.rules);
@@ -554,7 +556,7 @@ const mixDark = (c: number): number => {
 export function paintIslesFloor(scene: Phaser.Scene, payload: IslesFightPayload, W: number, H: number): void {
   // A voyage has no floor: SeaVoyageKit paints the sea and the ship every frame.
   if (payload.kind === 'voyage') return;
-  const key = payload.court ?? (payload.kind === 'warden' || payload.kind === 'councilor' || payload.kind === 'unrest' ? getEncounter(payload.id)?.court : undefined) ?? 'kiln';
+  const key = payload.court ?? (payload.kind === 'warden' || payload.kind === 'councilor' || payload.kind === 'unrest' || payload.kind === 'trade' ? getEncounter(payload.id)?.court : undefined) ?? 'kiln';
   const floor = getFloor(key) ?? getFloor('kiln');
   const g = scene.add.graphics().setDepth(-100);
   if (floor) {

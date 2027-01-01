@@ -1,9 +1,13 @@
-// Headless smoke test for Gold (element id `fortune`). Needs the dev server and Chrome on :9222.
-//   node .verify-gold.mjs [screenshot-dir]
+// Headless test for Gold (element id `fortune`). Needs the dev server, and Chrome on :9222 or a local shell in CHROME.
+//   node .verify-gold.mjs <base|bot|mirror|pass|passfight|passbot|passlook> [screenshot-dir]   — parts share nothing: run them side by side.
 import puppeteer from 'puppeteer-core';
 const URL = process.env.URL ?? 'http://localhost:5173';
-const SHOTS = process.argv[2] ?? null;
-const browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9222', defaultViewport: { width: 1280, height: 800 } });
+const part = process.argv[2] ?? 'base';
+const SHOTS = process.argv[3] ?? null;
+const defaultViewport = { width: 1280, height: 800 };
+const browser = process.env.CHROME
+  ? await puppeteer.launch({ executablePath: process.env.CHROME, defaultViewport, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] })
+  : await puppeteer.connect({ browserURL: 'http://127.0.0.1:9222', defaultViewport });
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', (e) => { errors.push(e.message); console.log('PAGE EXC', e.message, '\n', (e.stack || '').split('\n').slice(0, 8).join('\n')); });
@@ -27,11 +31,13 @@ async function startMatch(P, N) {
   await sleep(1500);
   await ev(() => { window.game.loop.sleep(); window.__t = performance.now(); });
 }
-const step = (n) => ev((n) => { for (let i = 0; i < n; i++) { window.__t += 16; window.game.loop.step(window.__t); } }, n);
+// Only the last frame of a run is drawn: the software renderer is what takes the time.
+const step = (n) => ev((n) => { const sm = window.game.scene; sm.render = () => { sm.isProcessing = false; }; for (let i = 0; i < n; i++) { if (i === n - 1) delete sm.render; window.__t += 16; window.game.loop.step(window.__t); } }, n);
 const sc = (fn, ...a) => ev((src, ...a) => { const sc = window.game.scene.getScene('ArenaScene'); return (new Function('sc', ...a.map((_, i) => 'a' + i), 'return (' + src + ')(sc,' + a.map((_, i) => 'a' + i).join(',') + ')'))(sc, ...a); }, fn.toString(), ...a);
 const shot = async (name) => { if (SHOTS) { await step(1); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
 const still = () => sc((sc) => { sc.npc.doAI = () => { sc.npc.body.setVelocity(0, 0); return null; }; sc.npc.speed = 0; sc.npc.maxHp = 5000; sc.npc.hp = 5000; });
 
+if (part === 'base') {
 console.log('\n[1] the tycoon');
 await startMatch('fortune', 'fire');
 await step(10);
@@ -39,9 +45,10 @@ await still();
 // The harness has no real cursor; the kit's own input is switched off and its methods called directly.
 await sc((sc) => { sc.fortuneKit.handleInput = () => {}; sc.npc.setPosition(620, 380); sc.player.setPosition(300, 380); });
 check('kit + avatar', await sc((sc) => !!sc.fortuneKit && !!sc.fortuneKit.playerAvatar));
-await step(62 * 8);
+// A piece takes about 7s from the start of the match to reach the refiner.
+await step(62 * 10);
 const g1 = await sc((sc) => sc.fortuneKit.sides.player.gold);
-check('first dropper pays about 1 gold per 2s', g1 >= 2 && g1 <= 4, `gold ${g1} after 8s`);
+check('first dropper pays about 1 gold per 2s', g1 >= 2 && g1 <= 4, `gold ${g1} after 10s`);
 await shot('01-tycoon-start');
 await sc((sc) => { sc.fortuneKit.sides.player.gold = 30; });
 const pads = await sc((sc) => sc.fortuneKit.padsOf('player').map((p) => `${p.id}:${p.price}`));
@@ -116,6 +123,9 @@ await sc((sc) => { sc.fortuneKit.sides.player.tycoon.lifeSupport = false; });
 await step(62 * 4);
 await shot('13-glory-all');
 
+}
+
+if (part === 'bot') {
 console.log('\n[5] a Gold bot on its own');
 await startMatch('fire', 'fortune');
 await step(10);
@@ -129,13 +139,133 @@ const bot2 = await sc((sc) => { const s = sc.fortuneKit.sides.npc; return { owne
 check('...and gets reborn inside two minutes', bot2.rebirths >= 1, JSON.stringify(bot2));
 await shot('15-bot-later');
 
+}
+
+if (part === 'mirror') {
 console.log('\n[6] mirror match');
 await startMatch('fortune', 'fortune');
 await step(62 * 6);
 await shot('16-mirror');
 
+}
+
+/** A mastered Gold with a full purse and its own input off; `npc` puts it on the other side instead. */
+async function passMatch(npc = false) {
+  await startMatch(npc ? 'fire' : 'fortune', npc ? 'fortune' : 'fire');
+  await step(5);
+  await sc((sc, npc) => {
+    const k = sc.fortuneKit;
+    const on = npc ? 'npc' : 'player';
+    const was = k.masteryOn.bind(k);
+    k.masteryOn = (o) => o === on || was(o);
+    if (!npc) k.handleInput = () => {};
+  }, npc);
+}
+const buyTo = (n) => sc((sc, n) => { const k = sc.fortuneKit, s = k.sides.player; while (s.pass.tier < n) { s.gold = 1e12; if (!k.buyTier('player')) return false; } s.gold = 0; return true; }, n);
+
+if (part === 'pass') {
+  console.log('\n[pass] the Battle Pass');
+  await startMatch('fortune', 'fire');
+  await step(5);
+  check('no pass without the mastery', await sc((sc) => { const k = sc.fortuneKit; k.sides.player.gold = 99; return !k.masteryOn('player') && !k.buyTier('player') && k.sides.player.gold === 99; }));
+  await still();
+  await sc((sc) => { sc.fortuneKit.handleInput = () => {}; sc.fortuneKit.sides.player.gold = 50; sc.player.hp = sc.player.maxHp * 0.2; });
+  await step(30);
+  check('Gilded Augment is baseline', await sc((sc) => sc.fortuneKit.sides.player.augment && sc.player.goldHp > 3));
+
+  const aug = await sc((sc) => { const p = sc.player, k = sc.fortuneKit; p.goldHp = 0; k.sides.player.gold = 500; p.hp = p.maxHp * 0.2; return p.maxHp; });
+  await step(63);
+  const g1 = await sc((sc) => sc.player.goldHp);
+  await step(62 * 9);
+  const full = await sc((sc) => ({ share: (sc.player.hp + sc.player.goldHp) / sc.player.maxHp, on: sc.fortuneKit.sides.player.augment }));
+  check('it heals about 24 a second, up to 70%', g1 > 21 && g1 < 27 && !full.on && Math.abs(full.share - 0.7) < 0.02, JSON.stringify({ aug, g1, ...full }));
+  check('Fray is 3 a blade', await sc((sc) => { const k = sc.fortuneKit; k.blades = []; k.doFray('player', 600, 300); const d = k.blades.map((b) => b.dmg); k.blades = []; return d.length === 7 && d.every((x) => x === 3); }));
+
+  await passMatch();
+  await still();
+  const track = await ev(async () => { const m = await import('/src/elements/kits/FortunePass.ts'); let up = true; for (let t = 2; t <= 200; t++) up &&= m.tierPrice(t) > m.tierPrice(t - 1); const names = Array.from({ length: 200 }, (_, i) => m.rewardName(m.rewardAt(i + 1))); return { up, all: names.every(Boolean), n: new Set(names).size }; });
+  check('every tier to 200 has a reward and costs more', track.up && track.all, JSON.stringify(track));
+  const click = await sc((sc) => {
+    const k = sc.fortuneKit, s = k.sides.player; delete k.handleInput;
+    const cam = sc.cameras.main;
+    const press = (i) => { const x = 36 + 47 + 23 + i * 49 + cam.scrollX, y = 115 + 21 + cam.scrollY; k.wasDown = false; k.handleInput(0, { isDown: true, rightButtonDown: () => false }, x, y); k.handleInput(0, { isDown: false, rightButtonDown: () => false }, x, y); };
+    s.gold = 7; press(0); const poor = s.pass.tier;
+    s.gold = 100; press(2); const skip = s.pass.tier;
+    press(0); const out = { poor, skip, tier: s.pass.tier, gold: s.gold, blades: k.blades.length };
+    k.handleInput = () => {}; return out;
+  });
+  check('clicks: refused when poor, no skipping, first card buys, no grass thrown', click.poor === 0 && click.skip === 0 && click.tier === 1 && click.gold === 92 && click.blades === 0, JSON.stringify(click));
+  await buyTo(30);
+  await step(3);
+  const t30 = await sc((sc) => { const s = sc.fortuneKit.sides.player; return { m: Object.keys(s.tycoon.machines).length, might: s.stats.might, max: sc.fortuneKit.rebirthMax('player'), ghp: sc.player.goldHp, chute: s.pass.gear.parachute, coupon: s.tycoon.price('ref3') }; });
+  check('thirty tiers: 8 machines, 6 Might, 4 rebirths, 120 gold health, coupon', t30.m === 8 && t30.might === 6 && t30.max === 4 && t30.ghp === 120 && t30.chute === 1 && t30.coupon === 30, JSON.stringify(t30));
+  await sc((sc) => { const s = sc.fortuneKit.sides.player; s.gold = 9999; for (let i = 0; i < 9; i++) { const p = s.tycoon.cheapest(); if (p) sc.fortuneKit.pressPad('player', p); } sc.fortuneKit.doRebirth('player'); });
+  check('Rebirth keeps the pass, and Head Start its three parts', await sc((sc) => { const s = sc.fortuneKit.sides.player; return s.rebirths === 1 && s.pass.tier === 30 && s.tycoon.owned.size === 3 && s.tycoon.level('goose') === 1; }));
+  const chute = await sc((sc) => { const p = sc.player; p.goldHp = 0; p.takeDamage(99999); const one = { hp: p.hp, ghp: p.goldHp, left: sc.fortuneKit.sides.player.pass.gear.parachute, hook: !!p.deathDefier }; return one; });
+  check('Golden Parachute opens once', chute.hp === 1 && chute.ghp === 80 && chute.left === 0 && !chute.hook, JSON.stringify(chute));
+  await buyTo(300);
+  await step(5);
+  check('tier 300 is reachable and finite', await sc((sc) => { const s = sc.fortuneKit.sides.player; return s.pass.tier === 300 && Object.values(s.stats).every(Number.isFinite) && Number.isFinite(sc.player.maxHp); }));
+}
+
+if (part === 'passfight') {
+  console.log('\n[passfight] what the pass brings to the fight');
+  await passMatch();
+  await still();
+  await buyTo(27);
+  await sc((sc) => { sc.player.setPosition(300, 420); sc.npc.setPosition(640, 420); sc.npc.body.reset(640, 420); const k = sc.fortuneKit, s = k.sides.player; s.gold = 9999; for (let i = 0; i < 9; i++) { const p = s.tycoon.cheapest(); if (p) k.pressPad('player', p); } s.gold = 0; window.__shots = 0; const f = k.launchShell.bind(k); k.launchShell = (...a) => { window.__shots++; f(...a); }; });
+  const kinds = new Set();
+  const flashes = new Set();
+  const hp0 = await sc((sc) => sc.npc.hp);
+  for (let i = 0; i < 40; i++) {
+    await step(31);
+    const r = await sc((sc) => { const t = sc.fortuneKit.sides.player.tycoon; return { k: t.ores.map((o) => o.kind + (o.looped ? '+loop' : '')), f: Object.keys(t.passFlash) }; });
+    r.k.forEach((x) => kinds.add(x)); r.f.forEach((x) => flashes.add(x));
+    if (i === 6) await shot('pass-machines');
+  }
+  const end = await sc((sc) => ({ shots: window.__shots, hp: sc.npc.hp, gold: sc.fortuneKit.sides.player.gold }));
+  check('eggs, meteors and looped pieces on the belt', kinds.has('egg') && kinds.has('meteor') && [...kinds].some((x) => x.endsWith('+loop')), [...kinds].join(' '));
+  check('every clocked machine ran', ['goose', 'meteor', 'tesla', 'vault', 'portal', 'miner', 'cannon'].every((x) => flashes.has(x)), [...flashes].join(' '));
+  check('the cannon fires and hurts', end.shots > 2 && end.hp < hp0, JSON.stringify(end));
+  const ing = await sc((sc) => { const k = sc.fortuneKit; let n = 0; k.sides.player.pass.throws = 0; for (let i = 0; i < 8; i++) { k.doFray('player', 640, 300); } n = k.blades.filter((b) => b.ingot).length; k.blades = []; return n; });
+  check('an ingot every fourth throw', ing === 2, `${ing} in 8`);
+  await sc((sc) => { const k = sc.fortuneKit; k.balls = []; k.doBilliards('player', 420, 420); });
+  await step(30);
+  const boom = await sc((sc) => { const k = sc.fortuneKit; const black = k.balls.filter((b) => k.eights.has(b)); k.fireCannon = () => {}; k.shells = []; const b = black[0]; k.balls = [b]; b.x = sc.npc.x - 50; b.y = sc.npc.y; b.vx = 900; b.vy = 0; window.__hp = sc.npc.hp; return black.length; });
+  await step(4);
+  await shot('pass-eight');
+  await step(6);
+  const after = await sc((sc) => ({ d: window.__hp - sc.npc.hp, balls: sc.fortuneKit.balls.length }));
+  check('one black ball a rack, and it explodes once', boom === 1 && after.balls === 0 && after.d > 30, JSON.stringify({ boom, ...after }));
+  const net = await sc((sc) => { const k = sc.fortuneKit; k.replayNet('gold-net:tier:16'); k.replayNet('gold-net:shot:500:500'); const n = k.sides.npc; return { tier: n.pass.tier, goose: n.tycoon.level('goose'), shells: k.shells.filter((s) => s.owner === 'npc').length }; });
+  check('relays: tier catches up, shot flies', net.tier === 16 && net.goose === 1 && net.shells === 1, JSON.stringify(net));
+}
+
+if (part === 'passlook') {
+  await passMatch();
+  await still();
+  await step(20);
+  await sc((sc) => { const s = sc.fortuneKit.sides.player; s.gold = 12; s.aimX = 36 + 47 + 23 + 98; s.aimY = 136; });
+  await shot('look-start');
+  for (const n of [6, 12, 18, 24]) { await buyTo(n); await sc((sc) => { const k = sc.fortuneKit, s = k.sides.player; s.gold = 9999; const p = s.tycoon.cheapest(); if (p) k.pressPad('player', p); s.gold = 60; s.aimX = 106; }); await step(180); await shot(`look-t${n}`); }
+  await buyTo(34);
+  await step(400);
+  await shot('look-t34');
+  check('drawn', true);
+}
+
+if (part === 'passbot') {
+  console.log('\n[passbot] a mastered Gold bot');
+  await passMatch(true);
+  await sc((sc) => { sc.player.maxHp = 1e6; sc.player.hp = 1e6; sc.npc.maxHp = 1e6; sc.npc.hp = 1e6; });
+  for (let i = 0; i < 30; i++) await step(62 * 5);
+  const b = await sc((sc) => { const s = sc.fortuneKit.sides.npc; return { tier: s.pass.tier, rebirths: s.rebirths, picks: Object.values(s.plain).reduce((a, c) => a + c, 0), gold: s.gold }; });
+  check('it climbs the pass, is reborn, and still takes Advance cards', b.tier >= 5 && b.rebirths >= 1 && b.picks > 0, JSON.stringify(b));
+  await shot('pass-bot');
+}
+
 const bad = results.filter((r) => !r.ok);
 console.log(`\n${results.length - bad.length}/${results.length} checks passed, ${errors.length} page errors`);
 await page.close();
-await browser.disconnect();
+await (process.env.CHROME ? browser.close() : browser.disconnect());
 process.exit(bad.length || errors.length ? 1 : 0);

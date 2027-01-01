@@ -1,13 +1,11 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Myth — the ultimate element.
+ * Myth: one legend from each people, and a gun for the end.
  *
- * Verified against `src/elements/myth.ts` and `kits/MythKit.ts`. Myth has its five shop upgrades
- * (2026-10-17) and its mastery (2026-10-18, the kit's "Mastery" block) but no perks yet; every
- * figure below is a constant at the top of the kit. The
- * tray is five keys; Final Destiny re-arms the same five as guns, and those five are documented
- * as their own entries.
+ * Verified against `src/elements/myth.ts`, `kits/MythKit.ts` (crowd, shards, Final Destiny, mastery)
+ * and `kits/MythArms.ts` (the four legends). Final Destiny re-arms the five keys as guns, and those
+ * are documented as their own entries.
  */
 /** Q+ Slayer: one card on Final Destiny and on the gun that shares its key. */
 const SLAYER = {
@@ -28,13 +26,13 @@ const SLAYER = {
 
 const myth: ElementCodex = {
   identity:
-    'Myth is a storyteller with a crowd. Every ability has a first act you can always cast and a '
-    + 'second act that costs an Echo Shard — the whip\'s phantom maces, Truth Breaker\'s true-damage '
-    + 'dash, the riposte after a parry, the beast\'s recall — and the crowd ringing the arena '
-    + 'throws you a shard whenever you put 45 damage together inside four seconds. Truth Breaker is '
-    + 'the game\'s one source of true damage: nothing on the other side can block it. The ultimate, '
-    + 'Final Destiny, drops you into first person for fifteen seconds with a pistol, a shotgun, a '
-    + 'grenade launcher, a hunter rifle and a shadow rocket on the five keys.',
+    'Myth carries one legend from each people: Mjolnir from the Norse, Excalibur from the knights, the '
+    + 'Gorgon\'s head from the Greeks and the Eye of Horus from Egypt. The hammer flies out and comes back, '
+    + 'the sword blocks what is in front of you and pays it back in cuts, the head turns whoever looks at it '
+    + 'to stone for you to shatter, and the eye wipes you clean and sends ten suns spiralling out. A crowd '
+    + 'rings the arena and throws an Echo Shard for every 45 damage you put together inside four seconds; a '
+    + 'shard buys back E, R or F while it is still on cooldown. The ultimate, Final Destiny, puts you inside '
+    + 'the arena in first person for fifteen seconds with five guns.',
 
   passives: [
     {
@@ -53,47 +51,43 @@ const myth: ElementCodex = {
       ],
       notes: [
         'The whole crowd — both bots in a mirror share it — is one mood: a cheer and a jeer cannot overlap, the newer one wins.',
-        'The bot reads how close the crowd is to cheering and presses with the whip when a shard is near.',
+        'What a statue soaks does not count. Shattering it does, and so does every shard of stone that lands.',
       ],
     },
     {
       emoji: '💠',
       name: 'Echo Shards',
       basics:
-        'The crowd\'s currency, held as spinning cyan crystals over your head, three at most. Every '
-        + 'ability spends one for its second act: right-click enhances the whip for 8 seconds, E again inside '
-        + 'the 3-second window after a slash is a 240px true-damage dash, R again after a parry lands is a '
-        + '35 true-damage riposte, F again while the beast is loose calls it home with its catch. '
-        + 'A recast never touches the ability\'s cooldown, so with three shards E is a slash and three dashes.',
+        'The crowd\'s currency, held as spinning cyan crystals over your head, three at most. Press E, R or F '
+        + 'while it is on cooldown and a shard is spent to cast it anyway, right now. The cooldown already '
+        + 'running is left alone, so with three shards you can open the eye four times in a row.',
       effects: [
         { tag: 'resource', label: 'The cap', detail: '3 shards held at most (5 with Unquenched). A cheer with a full hand is wasted.' },
-        { tag: 'resource', label: 'The spend', detail: 'One shard per recast. A press with none is refused and the base cooldown is untouched.' },
-        { tag: 'utility', label: 'Not a cooldown', detail: 'Recasts stamp nothing: every one is instant and repeatable while the window and the shards hold.' },
+        { tag: 'resource', label: 'The spend', detail: 'One shard per extra cast of Excalibur, the Gorgon\'s head or the Eye of Horus. With none, the press is refused.' },
+        { tag: 'utility', label: 'Not a cooldown', detail: 'An extra cast neither waits for the cooldown nor restarts it.' },
       ],
       notes: [
-        'Final Destiny spends nothing and ends the Truth Breaker window — in there, the shards simply wait.',
-        'The bot spends its own shards: the dash when you are inside 280px of it, the recall when the beast is carrying you off, the riposte the moment a parry lands.',
+        'In Final Destiny shards wait, unless you own Slayer, which spends them on the guns.',
+        'Putting the Gorgon\'s head away is free. Press R again after that, while it is on cooldown, and a shard is spent to bring it back.',
       ],
     },
   ],
 
   abilities: {
-    'myth-whip': {
+    'myth-mjolnir': {
       basics:
-        'Lash a cosmic whip 180px along your aim: everyone within 22px of the lash takes 12. The star mace at '
-        + 'the tip — the last 36px — hits for 24 instead and stuns for 0.6 seconds. Right-click spends an Echo '
-        + 'Shard to enhance the whip for 8 seconds: every lash leaves a phantom mace circling where the tip '
-        + 'landed, 26px wide, for 3 seconds, hitting anyone it touches for 6 every half second.',
-      cast: 'Click, aimed at the cursor; hold to lash every 0.65s. Right-click spends a shard for the enhancement.',
+        'Throw the hammer through your cursor. It bows out to one side, turns, and comes back along the other '
+        + 'to wherever you are standing by then: 16 damage on the way out and 10 on the way home, to everyone it '
+        + 'passes over. Every hit calls lightning down on that spot, 10 more to every other foe within 90px.',
+      cast: 'Click; hold to throw again each time it is back in your hand. 0.9s cooldown. The throw reaches as far as the cursor, 140px at least and 360px at most.',
       effects: [
-        { tag: 'damage', label: 'The lash', detail: '12 damage to everyone within 22px of the 180px line.' },
-        { tag: 'damage', label: 'The star mace', detail: '24 instead of 12 for a body within 18px of the tip (plus its own radius).' },
-        { tag: 'control', label: 'The mace\'s stun', detail: '0.6s stun on a tip hit. Held still and disarmed for the duration.' },
-        { tag: 'summon', label: 'Phantom maces', detail: 'Right-click, 1 shard: for 8s each lash drops a mace that orbits the tip point at 26px for 3s — 6 damage per touch, once per 0.5s per body.', },
+        { tag: 'damage', label: 'The hammer', detail: '16 out, 10 back. Each body is hit once each way.' },
+        { tag: 'area', label: 'The thunder', detail: '10 to every other foe within 90px of a body it hits.' },
+        { tag: 'utility', label: 'The arc', detail: '0.52s to 1.1s there and back, by distance. The way home bends to follow you.' },
       ],
       notes: [
-        'Aim a little past the target so the tip, not the rope, is what lands — that is double damage and a stun.',
-        'A stunned body is where Truth Breaker goes next; the bot knows this.',
+        'Walk after you throw: the return path is drawn to you, so you choose who it passes through.',
+        'There is one Mjolnir. While it is out your hand is empty, and throwing short gets it back sooner.',
       ],
       upgrade: {
         basics:
@@ -108,114 +102,95 @@ const myth: ElementCodex = {
       },
     },
 
-    'myth-truth': {
+    'myth-excalibur': {
       basics:
-        'Draw Excalibur and slash a 150px arc, 45° either side of your aim, for 22 TRUE damage: no armour, '
-        + 'resistance, shield, absorber, dodge roll, flat reduction, damage cap, extra health or menu cut has '
-        + 'any say — only invincibility frames stop it. For 3 seconds after, E again spends an Echo Shard to '
-        + 'dash 240px along your aim in 0.22 seconds, cutting everyone within 46px for 32 more true damage; '
-        + 'each dash reopens the window, so three shards are three dashes.',
-      cast: 'E, aimed at the cursor. 6s cooldown. E again inside the window with a shard is the dash, free of the cooldown.',
+        'Hold the blade out toward your cursor for up to 2.5 seconds. Anything that would hurt you from the '
+        + 'front is stopped by it, and the damage goes into the blade, which grows brighter with each hit. When '
+        + 'you let go, or when the time runs out, you surge forward swinging: one cut for free and one more for '
+        + 'every 12 damage blocked, up to 8 cuts of 9 each.',
+      cast: 'Hold E, aimed at the cursor; let go to strike. 8s cooldown. A tap still holds it for a quarter of a second.',
       effects: [
-        { tag: 'damage', label: 'The slash', detail: '22 true damage in a 150px arc, ±45° off the aim.' },
-        { tag: 'utility', label: 'True damage', detail: 'Skips the entire mitigation stage and every absorb layer: shields, absorbers, weak/clotted/corrupt HP, flat reductions, caps, Clay\'s Fuse, the damage budget. Vulnerability amplifiers still apply. Invincibility and dodge i-frames still stop it.' },
-        { tag: 'movement', label: 'The dash', detail: '1 shard: 240px in 0.22s along the aim, within 3s of a slash.' },
-        { tag: 'damage', label: 'The dash\'s cut', detail: '32 true damage to everyone within 46px of you during the dash, once each.' },
-        { tag: 'resource', label: 'The window', detail: '3s after the slash; a dash sets it to 3.22s again, so the chain only ends when the shards do.' },
+        { tag: 'shield', label: 'The guard', detail: 'Blocks every hit from within 75° of your aim, piercing ones included. Hits from behind land as usual.' },
+        { tag: 'cost', label: 'The weight', detail: 'You walk at 55% speed while it is out.' },
+        { tag: 'damage', label: 'The flurry', detail: '1 cut + 1 per 12 damage blocked, 8 at most, 9 damage each: 72 for a full blade. 0.095s apart.' },
+        { tag: 'movement', label: 'The surge', detail: 'You are carried forward with the cuts. They reach 120px, up to 170px with a full blade, and follow your aim.' },
       ],
       notes: [
-        'High Gravity still kills the dash, as it kills every dash in the game — the shard is kept.',
-        'Online, true damage carries its own relay flag so the victim\'s shields do not catch it on their side either.',
+        'A hit with no direction to it, such as poison, counts as coming from the front.',
+        'Eighty-four blocked damage fills the blade. After that, holding on only keeps you safe.',
       ],
       upgrade: {
         basics:
-          'World Shatter: the slash and every dash leave a rift in the floor along Excalibur\'s path. '
-          + 'Step through one of your own rifts for 30% speed and Indomitable (stuns and slows do nothing) '
-          + 'for 3 seconds; that rift then goes dark for 8 seconds. Four rifts at most — a fifth replaces '
-          + 'the oldest. Spending an Echo Shard on anything relights every rift at once.',
+          'World Shatter: the flurry leaves a rift in the floor along the line you strike. Step through one '
+          + 'of your own rifts for 30% speed and Indomitable (stuns and slows do nothing) for 3 seconds; that '
+          + 'rift then goes dark for 8 seconds. Four rifts at most, and a fifth replaces the oldest. Spending '
+          + 'an Echo Shard on anything relights every rift at once.',
         effects: [
-          { tag: 'summon', label: 'Rifts', detail: 'Left by the slash and by each dash. 4 at most; the oldest goes first.', requiresUpgrade: 'e' },
+          { tag: 'summon', label: 'Rifts', detail: 'One per flurry. 4 at most; the oldest goes first.', requiresUpgrade: 'e' },
           { tag: 'buff', label: 'Crossing', detail: '3s of ×1.3 speed and Indomitable on touching a lit rift of your own.', requiresUpgrade: 'e' },
           { tag: 'resource', label: 'Recharge', detail: '8s dark after it is used. Any Echo Shard spend recharges all of them.', requiresUpgrade: 'e' },
         ],
       },
     },
 
-    'myth-determination': {
+    'myth-gorgon': {
       basics:
-        'Hold Excalibur out for half a second. The first hit that lands on you in that time is turned '
-        + 'aside: it does nothing, the foe who dealt it is stunned for 2 seconds, and you turn Indomitable '
-        + 'for 8 — stuns and slows do nothing to you, and whatever already held you lets go. For 3 seconds '
-        + 'after a parry lands, R again spends an Echo Shard to cut that foe for 35 TRUE damage.',
-      cast: 'R. 9s cooldown. R again inside the riposte window with a shard is the riposte, free of the cooldown.',
+        'Pull out the head of a gorgon. For 3 seconds it throws a green cone 260px long that follows your aim. '
+        + 'Stone creeps up any foe who is in the cone and looking your way; 0.9 seconds of it in all and they are '
+        + 'a statue, stunned for up to 3.5 seconds. Deal 25 damage to the statue and it shatters: 20 damage to '
+        + 'whoever is inside, and ten shards of stone fly out all round for 7 each. Press R again to put the head away early.',
+      cast: 'R, held on the cursor for you. 11s cooldown. R again puts the head away, free; statues stay standing.',
       effects: [
-        { tag: 'shield', label: 'The parry', detail: '0.5s. The first hit inside it is cancelled — piercing hits included.' },
-        { tag: 'control', label: 'The counter', detail: '2s stun on the foe who dealt the hit (the nearest foe — in a duel, always the opponent).' },
-        { tag: 'buff', label: 'Indomitable', detail: '8s immune to stuns, roots, slows and forced movement. Clears a stun already on you.' },
-        { tag: 'damage', label: 'The riposte', detail: '1 shard, within 3s of a parry: 35 true damage straight onto the parried foe.' },
+        { tag: 'area', label: 'The gaze', detail: 'A 260px cone, 28° either side of your aim, for 3s. Looking away (more than 80° off you) stops the stone creeping.' },
+        { tag: 'control', label: 'Stone', detail: '0.9s of looking = stunned until the statue is broken, 3.5s at most.' },
+        { tag: 'utility', label: 'The statue', detail: '25 health. It takes the damage meant for whoever is inside, and breaks when it runs out.' },
+        { tag: 'damage', label: 'Shattering', detail: '20 to whoever was inside once the 25 health is gone. Left alone, it crumbles and does nothing.' },
+        { tag: 'damage', label: 'Shards', detail: '10 of them, 7 damage each to the first other foe in the way, 270px out.' },
+        { tag: 'debuff', label: 'Half turned', detail: 'Freed from stone, or out of the cone after 0.3s of looking: slowed 40% for 2.6s.' },
       ],
-      upgrade: {
-        basics:
-          'Outskilled: a parry that catches nothing can be bought back. For 1.5 seconds after a miss, '
-          + 'R again spends an Echo Shard to raise the sword again at once, no cooldown, for another half '
-          + 'second — and a missed re-parry can be bought back the same way.',
-        effects: [
-          { tag: 'resource', label: 'Re-parry', detail: '1 shard within 1.5s of a missed parry: a fresh 0.5s parry. Repeats while the shards last.', requiresUpgrade: 'r' },
-        ],
-      },
       notes: [
-        'Timing is everything: the window is half a second, so raise it as the shot is about to land, not when it leaves.',
-        'The bot reads incoming swings and shots inside about 100px and parries them; it ripostes the moment one lands.',
-        'Final Destiny refuses it — the sword is put away while the guns are out.',
+        'A player looks where their cursor is. Turning it away from the head is how you escape it.',
+        'Everyone in the cone can turn to stone at once. Each statue has its own health to break.',
+        'The same head turns each foe only once. To do it again, bring it out again: a shard will do.',
+        'The head comes and goes without slowing you: throw Mjolnir with the other hand.',
       ],
+      noUpgrade: true,
     },
 
-    'myth-beast': {
+    'myth-horus': {
       basics:
-        'A portal opens 70px behind you and, after half a second, a beast pours out of it and runs along '
-        + 'your aim at 260 px/s. Everyone within 42px of its head is caught: dragged in front of it and bitten '
-        + 'for 8 every half second until the beast hits a wall and dissolves. If the beast runs through you, '
-        + 'you flip over it for 20% speed for 4 seconds. F again while it is loose spends an Echo Shard to '
-        + 'call it home: it turns back toward its portal dragging its catch, and you can flip again on the way.',
-      cast: 'F, aimed at the cursor. 16s cooldown; refused while a beast of yours is already loose. F again with a shard recalls it.',
+        'Your golden eye opens. Every negative effect on you is gone at once, and ten small suns burst out and '
+        + 'circle you, further and further away, for 4.2 seconds. Each does 8 to the first foe it touches and '
+        + 'goes out.',
+      cast: 'F. 14s cooldown.',
       effects: [
-        { tag: 'summon', label: 'The beast', detail: 'Emerges 0.45s after the portal opens 70px behind you, 260 px/s along the aim, a 30px head and nine body segments.' },
-        { tag: 'control', label: 'The catch', detail: 'Bodies within 42px of the head are held 26px ahead of it and carried until it stops. Unstoppable and knockback-immune bodies cannot be caught.' },
-        { tag: 'dot', label: 'The bite', detail: '8 damage every 0.5s to everything caught.' },
-        { tag: 'buff', label: 'The flip', detail: 'Pass within 50px of the head: a 0.52s vault and 20% speed for 4s. 0.9s before it can happen again.' },
-        { tag: 'movement', label: 'The recall', detail: '1 shard: the beast reverses toward its portal with everything it holds and dissolves on arrival.' },
+        { tag: 'heal', label: 'The purge', detail: 'Slows, burns, poisons and the rest: 100% of them cleared the moment you cast it.' },
+        { tag: 'damage', label: 'The suns', detail: '10 suns, 8 damage each, one hit each.' },
+        { tag: 'area', label: 'The spiral', detail: 'They start 34px out and drift away at 62 px/s, to about 295px, moving with you as you walk.' },
       ],
       notes: [
-        'Cast it with your back to a wall and the portal is pushed inside the arena: it never opens off the floor.',
-        'The bot walks into its own beast\'s path to flip, and recalls it when the beast is carrying you more than 200px away.',
+        'The ring is tight at first. Open the eye while someone is on top of you and several suns land together.',
+        'It answers a slow or a poison better than waiting for it: keep a shard if you know one is coming.',
       ],
-      upgrade: {
-        basics:
-          'Beyonders: the beast is ridden by a beyonder — a black figure with a black spear — who throws '
-          + 'at the nearest foe within 300px every 1.2 seconds for 6. Once you recall the beast, the beyonder '
-          + 'waits at the portal for 8 seconds: F again with an Echo Shard and it rains spears on the foe '
-          + 'nearest your cursor, 3 damage every quarter second to everyone in a 130px patch for 3 seconds.',
-        effects: [
-          { tag: 'damage', label: 'Spears', detail: '6 damage, one every 1.2s while the beast runs, at the nearest foe within 300px. 620 px/s.', requiresUpgrade: 'f' },
-          { tag: 'area', label: 'Barrage', detail: '1 shard, within 8s of a recall: a 130px patch on the foe nearest the cursor, 3 every 0.25s for 3s — 36 to anyone who stays.', requiresUpgrade: 'f' },
-        ],
-      },
+      noUpgrade: true,
     },
 
     'myth-destiny': {
       basics:
-        'Fifteen seconds in first person. The cursor is captured and the mouse turns the camera, like any '
-        + 'shooter: the crosshair stays in the centre of the screen and every shot goes straight down it. '
-        + 'WASD walks forward, back and sideways relative to where you look. The five keys '
-        + 'become five guns, each with its own cooldown, and the whip, the blade, the oath and the beast are '
-        + 'off the keys until it ends.',
+        'Fifteen seconds inside the arena, through your own eyes. The floor, the walls, the crowd and everyone '
+        + 'in the fight are there in 3D, and so is everything thrown at you: shots, puddles and blasts are in the '
+        + 'world where they really are, with brackets on the ones coming your way and arrows for the ones you '
+        + 'cannot see. The mouse turns the camera, the crosshair stays in the centre and every shot goes straight '
+        + 'down it. The five keys become five guns, each with its own cooldown, and the four legends are away '
+        + 'until it ends.',
       cast: 'Q, facing the cursor. 30s cooldown. Cannot be ended early.',
       effects: [
-        { tag: 'utility', label: 'The view', detail: '15s. A 90° field of view, the real walls and the real 80px grid in perspective, every body and shot as a billboard scaled by distance.' },
+        { tag: 'utility', label: 'The view', detail: '15s, 90° across. What any ability draws on the field is drawn here too.' },
         { tag: 'movement', label: 'The controls', detail: 'Mouse-look on a locked pointer; the crosshair is fixed at the centre. If the browser refuses the lock, holding the cursor near a screen edge turns you instead. WASD is forward/back/strafe at full speed.' },
+        { tag: 'utility', label: 'Warnings', detail: 'Brackets close on hostile shots, red when they will hit. Arrows round the crosshair point at the ones out of view, a red arc shows where you were just hit from, and the radar on the left has everyone on it.' },
         { tag: 'utility', label: 'Hit cues', detail: 'Every gun hit flashes a hit marker on the crosshair; a rifle headshot adds a gold X, a ring and a HEADSHOT banner.' },
         { tag: 'utility', label: 'The guns', detail: 'Click Pistol (0.36s), E Shotgun (2.2s), R Grenade Barrage (6s), F Hunter Rifle (4.5s), Q Shadow Rocket (12s) — each documented on its own card.' },
-        { tag: 'cost', label: 'The trade', detail: 'No whip, slash, oath or beast for the duration; the Truth Breaker window closes on cast. Shards are kept.' },
+        { tag: 'cost', label: 'The trade', detail: 'No hammer, sword, head or eye for the duration. Shards are kept.' },
       ],
       notes: [
         'Everyone else sees you standing in the arena with the gun in both hands, firing in two dimensions — your shots are ordinary arena shots.',
@@ -292,7 +267,7 @@ const myth: ElementCodex = {
         { tag: 'utility', label: 'The flight', detail: '190 px/s — slow enough to walk away from, and a registered projectile.' },
       ],
       upgrade: SLAYER,
-      notes: ['Fire it at a body the beast or the mace is holding; the bot does exactly that.'],
+      notes: ['It is slow. Fire it at someone stunned, or cornered.'],
     },
   },
 
@@ -307,14 +282,14 @@ const myth: ElementCodex = {
       cast: 'Passive. Always on while Myth Mastery is enabled and Myth is the element being played.',
       effects: [
         { tag: 'shield', label: 'Held at 1 HP', detail: 'Health cannot fall below 1 while Indomitable is owed or running. Every hit still lands and shows its number.' },
-        { tag: 'resource', label: 'The goal', detail: '75 damage dealt in the 8 seconds, by anything of yours — whip, slash, guns, beast, crowd stars excepted.' },
+        { tag: 'resource', label: 'The goal', detail: '75 damage dealt in the 8 seconds, by anything of yours except the crowd\'s stars.' },
         { tag: 'heal', label: 'Second breath', detail: 'Reach 75 and you return to full health when the eight seconds end.' },
         { tag: 'cost', label: 'Or you fall', detail: 'Short of 75 at the end and you are defeated on the spot.' },
       ],
       notes: [
         'Once per match: after a second breath, the next death is a real one.',
         'Damage done inside the Lands of Myth by your Wormhole counts toward the 75.',
-        'A Myth NPC in its last stand stops retreating and goes for Truth Breaker\'s true damage.',
+        'A Myth NPC in its last stand stops retreating and goes for you with everything.',
       ],
     },
     'myth-wormhole': {
@@ -325,7 +300,7 @@ const myth: ElementCodex = {
         + 'plain of obsidian against things that never stop coming: tanky slow brutes, fast little stalkers, '
         + 'mounted beyonders that throw spears and beyonders on foot that stab. The damage is real. Stand '
         + 'within 110px of the red portal and a window opens above it so you can watch.',
-      cast: 'Press SHIFT to throw at the cursor. 20 second cooldown from the throw. One portal at a time, and not during Final Destiny.',
+      cast: 'Press C to throw at the cursor. 20 second cooldown from the throw. One portal at a time, and not during Final Destiny.',
       effects: [
         { tag: 'control', label: 'Trapped', detail: '8 seconds out of the arena: hidden, untouchable, no abilities. They come back where the portal stands.' },
         { tag: 'damage', label: 'The Lands of Myth', detail: 'Brute 12 a hit (slow, 70 HP), stalker 4 (fast, 14 HP), spearman 8 (28 HP), mounted beyonder 6 a spear (34 HP). Four at least, up to seven.' },

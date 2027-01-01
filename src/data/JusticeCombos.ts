@@ -12,7 +12,7 @@
  * starts again — and it bleeds down the whole time, faster the higher you are, so a rank is
  * something you hold rather than something you reach. Every tier is worth more Willpower
  * regeneration, more movement and more cooldown reduction; **S** is worth one thing more, which
- * is that Judgement Day stops weighing anybody and simply returns the worst verdict there is.
+ * is that the jury stops acquitting.
  *
  * ## Adding a combo
  *
@@ -25,10 +25,10 @@
 export type ComboKind =
   | 'arena'     // the Coliseum, the flame pillar, the arena walls
   | 'chain'     // the grappling chain, a ripped wall, a bind
-  | 'spear'     // the stab, the throw, the angel bites, an execution
+  | 'spear'     // the stab, the throw, the evidence they shake loose, blue fire
   | 'nerve'     // surviving something you should not have
   | 'flight'    // things that only happen in the air
-  | 'verdict';  // the two set pieces
+  | 'verdict';  // court and Executioner
 
 export interface ComboDef {
   /** Stable id. `awardStyle` takes this. */
@@ -104,17 +104,22 @@ export const JUSTICE_COMBOS: ComboDef[] = [
   },
   {
     id: 'bind-then-wall', name: 'Sentenced and Served', kind: 'chain', style: 30,
-    how: 'Drive a wall through somebody who is still in chains from a Judgement Day verdict.',
+    how: 'Drive a wall through somebody who is still in chains from a conviction.',
   },
 
   // ── The spear ──────────────────────────────────────────────────────────────
   {
-    id: 'execute', name: 'Executed', kind: 'spear', style: 40,
-    how: 'Take somebody apart with the Click⁺ execution. Three angel bites open and their health under 15%.',
+    id: 'evidence-full', name: 'Open and Shut', kind: 'spear', style: 18,
+    how: 'Have all three pieces of evidence hanging over one body.',
+    cooldownMs: 5000,
   },
   {
-    id: 'execute-triple-bite', name: 'Three Counts', kind: 'spear', style: 20,
-    how: 'Get three angel bites open on one body at once, at any health.',
+    id: 'burn-kill', name: 'Trial by Will', kind: 'spear', style: 26,
+    how: 'Finish somebody while they are burning blue from a Will Strike.',
+  },
+  {
+    id: 'blaze-pillar', name: 'Both Colours', kind: 'spear', style: 22,
+    how: 'Have somebody burn in your Pillar of Flame while the blue fire is already on them.',
     cooldownMs: 5000,
   },
   {
@@ -173,12 +178,12 @@ export const JUSTICE_COMBOS: ComboDef[] = [
     cooldownMs: 4000,
   },
   {
-    id: 'barrage-cluster', name: 'Rain of Spears', kind: 'flight', style: 28,
-    how: 'Land twenty spears of one Vigilante Vengeance barrage on a single body.',
+    id: 'testament-volley', name: 'Every Word', kind: 'flight', style: 24,
+    how: 'Gather 25 spears in a single Testament. Your feet have to be quick, and on the ground.',
   },
   {
-    id: 'barrage-homing', name: 'Guided Verdict', kind: 'flight', style: 22,
-    how: 'Have barrage spears home in on a body carrying all three angel bites.',
+    id: 'testament-shatter', name: 'Broken Law', kind: 'flight', style: 40,
+    how: 'Dash with Testament into a wall you ripped out, and shatter it on somebody.',
   },
   {
     id: 'stance-dance', name: 'Both Feet, Neither Floor', kind: 'flight', style: 15,
@@ -189,35 +194,27 @@ export const JUSTICE_COMBOS: ComboDef[] = [
   // ── The set pieces ─────────────────────────────────────────────────────────
   {
     id: 'verdict-damned', name: 'Damned', kind: 'verdict', style: 35,
-    how: 'Return a DAMNED verdict on Judgement Day. It needs 300 damage on the record — or S rank, which stops asking.',
+    how: 'Win a conviction with three pieces of evidence, two or more of them reinforced.',
+  },
+  {
+    id: 'blind-verdict', name: 'Justice Is Blind', kind: 'verdict', style: 45,
+    how: 'Win a conviction with three pieces of evidence, every one of them reinforced.',
+  },
+  {
+    id: 'executioner-fed', name: 'Case Closed', kind: 'verdict', style: 24,
+    how: 'Burn three pieces of evidence in one Executioner.',
+  },
+  {
+    id: 'executioner-kill', name: 'Executioner', kind: 'verdict', style: 38,
+    how: 'Finish somebody as Executioner with all three pieces of evidence burned.',
   },
   {
     id: 'verdict-guilty', name: 'Guilty', kind: 'verdict', style: 20,
-    how: 'Return any GUILTY verdict on Judgement Day.',
+    how: 'Win any conviction in Judge, Jury.',
   },
   {
     id: 'verdict-kill', name: 'Capital Sentence', kind: 'verdict', style: 40,
     how: 'Finish somebody while they are still in the chains a verdict put them in.',
-  },
-  {
-    id: 'seraph-trance-kill', name: 'They Walked Into It', kind: 'verdict', style: 32,
-    how: 'Finish somebody who is walking toward you entranced by the Seraph.',
-  },
-  {
-    id: 'seraph-swap', name: 'Swift and Blind', kind: 'verdict', style: 26,
-    how: 'Swap health with somebody on the scales when they have more of it than you do.',
-  },
-  {
-    id: 'vengeance-wall', name: 'Kicked Into the Wall', kind: 'verdict', style: 34,
-    how: 'Kick somebody off the Vigilante Vengeance spear hard enough to put them into a wall.',
-  },
-  {
-    id: 'vengeance-pillar', name: 'Kicked Into the Fire', kind: 'verdict', style: 38,
-    how: 'Kick somebody off the Vigilante Vengeance spear straight into a Pillar of Flame.',
-  },
-  {
-    id: 'vengeance-moving-wall', name: 'Kicked Into the Wall (Moving)', kind: 'verdict', style: 42,
-    how: 'Kick somebody off the spear into a wall that is itself still crossing the arena. Both of them are yours.',
   },
 ];
 
@@ -249,7 +246,7 @@ export const STYLE_RANKS: StyleRank[] = [
 /** Style needed to move up one rank. */
 export const STYLE_PER_RANK = 100;
 
-/** The rank index at which Judgement Day stops weighing anybody. */
+/** The rank index at which the jury stops acquitting. */
 export const BEYOND_JUSTICE_RANK = 4;
 
 export function getCombo(id: string): ComboDef | undefined {
@@ -265,8 +262,8 @@ export function combosOfKind(kind: ComboKind): ComboDef[] {
 export const COMBO_KIND_LABELS: Record<ComboKind, { label: string; blurb: string; color: number }> = {
   arena:   { label: 'THE ARENA', blurb: 'The Coliseum, the Pillar of Flame and the border you are allowed to weaponise.', color: 0xc9a13a },
   chain:   { label: 'THE CHAIN', blurb: 'Hooking a wall out of the world and driving it through somebody.', color: 0x7d5f22 },
-  spear:   { label: 'THE SPEAR', blurb: 'The stab, the throw, the bites they open and the execution they earn.', color: 0xfff3cf },
+  spear:   { label: 'THE SPEAR', blurb: 'The stab, the throw, the evidence they shake loose and the blue fire they leave.', color: 0xfff3cf },
   nerve:   { label: 'NERVE', blurb: 'Style for surviving what you should not have survived.', color: 0x2f7bff },
   flight:  { label: 'THE AIR', blurb: 'Everything that can only be done with your feet off the floor.', color: 0xa8ccff },
-  verdict: { label: 'THE VERDICT', blurb: 'The set pieces, and the vengeance that ends them.', color: 0xff8a3c },
+  verdict: { label: 'THE VERDICT', blurb: 'The court, the sentence and the angel that carries it out.', color: 0xff8a3c },
 };

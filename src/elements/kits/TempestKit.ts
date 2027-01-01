@@ -218,7 +218,7 @@ export interface TempestArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -659,7 +659,7 @@ export class TempestKit {
     // One burst per press: two charges held down would otherwise go in one frame.
     if (clicked) p.castAbility('tempest-gale', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('tempest-kick', ctx);
-    if (this.hasUppercut('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.doUppercut('player', mouseX, mouseY);
+    if (this.hasUppercut('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.doUppercut('player', mouseX, mouseY);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
       p.castAbility('tempest-front', ctx);
     }

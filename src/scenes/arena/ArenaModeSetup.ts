@@ -64,7 +64,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
         isSilencePlayerHidden: () => false,
         silenceStalkerHunt: () => false,
         tryHitSilenceStalker: () => false,
-        huskTargetsView: (list) => arena.slimeKit.huskTargetsView(arena.radiationKit.huskTargetsView(arena.illusionKit.huskTargetsView(list))),
+        huskTargetsView: (list, husk) => arena.emotionKit.huskDespairView(husk) ?? arena.slimeKit.huskTargetsView(arena.radiationKit.huskTargetsView(arena.illusionKit.huskTargetsView(list))),
         absorbDecoyHit: (t, amount) => arena.illusionKit.absorbDecoyHit(t, amount)
           || arena.radiationKit.absorbDecoyHit(t, amount) || arena.slimeKit.absorbDecoyHit(t),
         tryHitIllusionClone: (x, y, r, damage) => arena.illusionKit.tryHitClone(x, y, r, damage),
@@ -327,6 +327,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
         spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
         victory: () => arena.endGame(true),
         defeat: () => arena.endGame(false),
+        woodGift: (g) => (arena.kits.get('gluttony') as WoodKit | undefined)?.receiveGift(g),
       });
     }
     arena.islesKit.reset(arena.isles);
@@ -440,6 +441,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       removeEnemy: (f) => arena.removeMapEnemy(f),
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       spawnDamageNumber: (x, y, n) => arena.spawnDamageNumber(x, y, n),
+      spawnHealNumber: (x, y, n) => arena.spawnHealNumber(x, y, n),
       clearNpc: () => {
         arena.revertFormsOn(arena.npc);
         arena.kits.cancelCharges(arena.npc);

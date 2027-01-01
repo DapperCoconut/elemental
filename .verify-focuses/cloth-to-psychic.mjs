@@ -51,12 +51,17 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
   },
   async myth() {
     await begin('myth', 'myth-morningstar');
-    const w0 = await hp(); const w = await sc((sc) => { sc.npc.setPosition(494, 320); const k = sc.mythKit; const h = sc.npc.hp; k.doWhip('player', 600, 320); const one = h - sc.npc.hp; for (let i = 0; i < 4; i++) k.doWhip('player', 600, 320); return [one, k.maces.length, k.maces[0].until - sc.time.now]; });
-    await step(8); await shot('myth-morningstar-maces'); check('30 a tip, three free maces for 5s', w.join() === '30,3,5000', [w, w0 - await hp()]);
+    const w0 = await hp(); await sc((sc) => { sc.npc.setPosition(500, 320); sc.mythKit.doMjolnir('player', 500, 320); }); await step(70);
+    const out = w0 - await hp(); await shot('myth-stormcaller');
+    const gl = await sc((sc) => { sc.eKey.isDown = true; sc.mythKit.doExcalibur('player', 600, 320); return Math.round(sc.mythKit.arms.guardLeft('player') * 100) / 100; });
+    check('Stormcaller: a heavier hammer, a guard of 1.5s', out > 26 && gl > 0, [out, gl]); await step(100);
+    check('and the guard is down by then', !(await sc((sc) => sc.mythKit.arms.guarding('player'))));
     await begin('myth', 'myth-duelist');
-    await sc((sc) => sc.mythKit.doParry('player')); await step(42); await shot('myth-duelist-parry');
-    const d0 = await hp(); const d = await sc((sc) => { const k = sc.mythKit; const h = sc.player.hp; sc.player.takeDamage(40, { source: sc.npc }); const kept = h === sc.player.hp; const sh = k.sides.player.shards; k.doRiposte('player'); return [kept, sh, k.sides.player.shards]; }); await step(3);
-    check('still parrying at 0.67s, a shard for it, riposte for 50', d.join() === 'true,1,0' && d0 - await hp() === 50, [d, d0 - await hp()]);
+    await sc((sc) => { sc.eKey.isDown = true; sc.mythKit.doExcalibur('player', 600, 320); }); await step(30);
+    const sh = await sc((sc) => { const h = sc.player.hp; const a = sc.mythKit.aimAngle('player'); sc.player.takeDamage(24, { sourceX: sc.player.x + Math.cos(a) * 200, sourceY: sc.player.y + Math.sin(a) * 200 }); return [h === sc.player.hp, sc.mythKit.sides.player.shards]; });
+    await step(130); const up = await sc((sc) => sc.mythKit.arms.guarding('player')); await shot('myth-duelist');
+    const d0 = await hp(); await sc((sc) => { const a = sc.mythKit.aimAngle('player'); sc.npc.setPosition(sc.player.x + Math.cos(a) * 80, sc.player.y + Math.sin(a) * 80); sc.eKey.isDown = false; }); await step(50); const cut = d0 - await hp();
+    check('Duelist: a shard for a block, still up at 2.6s, three cuts of 12', sh.join() === 'true,1' && up && cut === 36, [sh, up, cut]);
     await begin('myth', 'myth-highnoon');
     const g0 = await hp(); const g = await sc((sc) => { const k = sc.mythKit; k.doDestiny('player', 600, 320); const ms = k.sides.player.destinyUntil - sc.time.now; k.doRifle('player', 600, 320); return ms; }); const head = g0 - await hp(); await step(6); await shot('myth-highnoon-fps');
     for (let i = 0; i < 8; i++) { await sc((sc) => sc.mythKit.doPistol('player', 600, 320)); await step(4); } await step(24);

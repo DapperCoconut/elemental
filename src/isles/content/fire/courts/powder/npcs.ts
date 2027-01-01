@@ -42,7 +42,7 @@ export const POWDER_NPCS: NpcDef[] = [
       { when: { all: [PRINCE, { questDone: 'powder-deserter' }] }, lines: ['My boy\'s home. He sulks, he eats, he sands staves badly.', 'I\'d box his ears if I weren\'t so busy hugging him.'] },
       { when: PRINCE, lines: ['Fuse is down. Every keg I made him is still in the store, wet as a herring.', 'That\'s my war, that was. Forty kegs of nothing.'] },
       { when: { questDone: 'powder-wet-powder' }, lines: ['Forty kegs, sealed tight, wet as the moat. Fuse will test them with his match.', 'And nothing will happen. I\'d pay to see his face.'] },
-      { when: { quest: 'powder-wet-powder' }, lines: ['Five rags, from the alley gutters. Quietly. Rags drip; drips talk.'] },
+      { when: { quest: 'powder-wet-powder' }, lines: ['Four lumps, from down the Lode. Quietly. Wet salt drips; drips talk.'] },
       { lines: ['Mind the staves. A keg\'s a promise held together with iron — that\'s the trade.', 'Bram rolls them, Fuse fills them, the King burns them. I just make them. More\'s the pity.'] },
     ],
     barks: [

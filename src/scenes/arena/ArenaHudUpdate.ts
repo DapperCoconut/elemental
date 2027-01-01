@@ -107,11 +107,6 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
       // cooldown whenever that book is open, and a torn body's card counts the rebuild rather
       // than a cooldown nobody can spend — so the kit decides what these cards are counting.
       entry.fill.setSize(entry.maxWidth * arena.paperKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-    } else if (entry.abilityId.startsWith('dune-') || entry.abilityId === 'tempered-temptation') {
-      // The click counts a reload the golden orb can halve, the two obby cards count how much
-      // course is left to climb, and the Q counts a fuse and then a worm. Tempered Temptation
-      // counts the glass down while it is up and its own cooldown afterwards.
-      entry.fill.setSize(entry.maxWidth * arena.sandKit.getBarRatio(entry.abilityId, time), entry.fill.height);
     } else if (entry.abilityId.startsWith('fortune-')) {
       // Advance fills with the purse as well as the cooldown, and Rebirth fills with the tycoon.
       entry.fill.setSize(entry.maxWidth * arena.fortuneKit.getBarRatio(entry.abilityId, time), entry.fill.height);
@@ -150,14 +145,11 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
     } else if (entry.abilityId.startsWith('passion-')) {
       // Devotion: a held sermon, two bottles of holy water and the chariot's wind-up.
       entry.fill.setSize(entry.maxWidth * arena.passionKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-    } else if (entry.abilityId.startsWith('bind-') || entry.abilityId === 'false-idol') {
-      // False Idol (mastery) is cast off the kit's own timer, not the cooldown map.
-      entry.fill.setSize(entry.maxWidth * arena.bindKit.getBarRatio(entry.abilityId, time), entry.fill.height);
     } else if (entry.abilityId.startsWith('magma-')) {
       // The click's charges, drawn pistols, the numb window, an erupting core and the hull
       // all outlast their own cooldowns, so the kit decides what these five cards count.
       entry.fill.setSize(entry.maxWidth * arena.magmaKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-    } else if (entry.abilityId.startsWith('justice-') || entry.abilityId === 'vigilante-vengeance') {
+    } else if (entry.abilityId.startsWith('justice-') || entry.abilityId === 'testament') {
       // Sheer Will, Flight and a hooked chain are states, not cooldowns, and Vigilante
       // Vengeance rides a private timer rather than the cooldown map — the kit owns the bar.
       entry.fill.setSize(entry.maxWidth * arena.justiceKit.getBarRatio(entry.abilityId, time), entry.fill.height);

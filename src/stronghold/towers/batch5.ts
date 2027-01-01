@@ -287,7 +287,7 @@ export const BATCH5_TOWERS: Record<string, TowerDef> = {
     paths: [
       path('Quicksand', 'Pull the pack under, over and over', [
         up('Sinkhole', 90, 'Opens a quicksand pit on the road that drags husks back.', { kind: 'moat', color: 0xe8c87a }, {
-          add: { pit: ab(6, 6000, { kind: 'zone', radius: 80, ms: 5000, color: 0xe8c87a, shape: 'sand', pull: 40 }, 'Quicksand that drags.', { name: 'Cursed Pyramid', rider: { slow: { mult: 0.6, ms: 600 } }, gesture: 'r' }) },
+          add: { pit: ab(6, 6000, { kind: 'zone', radius: 80, ms: 5000, color: 0xe8c87a, shape: 'sand', pull: 40 }, 'Quicksand that drags.', { name: 'Sand Tomb', rider: { slow: { mult: 0.6, ms: 600 } }, gesture: 'r' }) },
         }),
         up('Deeper Pit', 220, 'Pits 30% wider and pull harder.', { kind: 'moat', color: 0xe8c87a }, {
           mods: { pit: { areaMult: 1.3, fx: { pull: 60 } } },
@@ -305,10 +305,10 @@ export const BATCH5_TOWERS: Record<string, TowerDef> = {
       ]),
       path('Pharaoh', 'Ruins, worms, and the sandstorm', [
         up('Sandstone Ruins', 150, 'A ruin rises across the road; husks must chew through it.', 'bricks', {
-          add: { ruins: ab(0, 7000, { kind: 'barrier', ms: 6000, hp: 120, color: 0xc8a85a, label: '🏛️' }, 'A ruin rises across the road.', { name: 'Sandstone Ruins', gesture: 'e' }) },
+          add: { ruins: ab(0, 7000, { kind: 'barrier', ms: 6000, hp: 120, color: 0xc8a85a, label: '🏛️' }, 'A ruin rises across the road.', { name: 'Adventure', gesture: 'e' }) },
         }),
         up('Sandworm', 380, 'A sandworm surfaces along the road every 4s.', 'roots', {
-          add: { worm: ab(30, 4000, { kind: 'line', length: 240, width: 36, color: 0xd8b86a }, 'A sandworm surfaces along the road.', { name: 'Sandwalk', gesture: 'f' }) },
+          add: { worm: ab(30, 4000, { kind: 'line', length: 240, width: 36, color: 0xd8b86a }, 'A sandworm surfaces along the road.', { name: 'Smuggle', gesture: 'f' }) },
         }),
         up('Sandstorm', 1200, 'ABILITY — Sandstorm: a 6s storm over the lead husk drags, slows and scours.', 'crown', {
           active: { name: 'Sandstorm', desc: 'A 180px sandstorm for 6s: 30/s, drags the pack back and slows it.', cooldown: 30000, cast: ab(30, 0, { kind: 'zone', radius: 180, ms: 6000, color: 0xe8c87a, shape: 'sand', pull: 50 }, 'A sandstorm.', { rider: { slow: { mult: 0.5, ms: 700 } } }) },

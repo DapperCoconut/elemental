@@ -38,6 +38,7 @@ import type { HubPickData } from './HubPickScene';
 import { buildAuctionPanel, Offering } from './hub/AuctionPanel';
 import { buildCalls, buildVisit } from './hub/CallPanel';
 import { buildGarden } from './hub/GardenPanel';
+import { buildNexus, freshNexus } from './hub/NexusPanel';
 import { buildTrade } from './hub/TradePanel';
 
 /** What the ground scene does for its menus. */
@@ -244,6 +245,7 @@ export class HubUiScene extends Phaser.Scene {
     if (this.typing === 'name') this.typing = null;
   }
 
+  onWheel(f: (d: number) => void): void { this.wheel = f; }
   redo(): void { if (this.isOpen && this.again) this.show(this.again, true); }
 
   private show(build: () => void, quiet = false): void {
@@ -674,6 +676,7 @@ export class HubUiScene extends Phaser.Scene {
     this.onShut = () => { this.bidding = false; };
   }
 
+  openNexus(): void { freshNexus(); this.show(() => buildNexus(this)); }
   /** The gardener's seeds, or what you hold of them when `bed` is waiting for one. */
   openGarden(bed: number | null = null): void { this.show(() => buildGarden(this, bed)); }
 

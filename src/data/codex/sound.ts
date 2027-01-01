@@ -242,7 +242,7 @@ const sound: ElementCodex = {
         + '40% slower and bleeding 6 HP a second until it is detonated or a stack runs out — and either '
         + 'recast (R or the piano key) sets both stacks off at once, for 55. '
         + '12 second cooldown, from the crash.',
-      cast: 'SHIFT. Click the white keys while seated; press SHIFT again to fling early, and again after the crash to detonate.',
+      cast: 'C. Click the white keys while seated; press C again to fling early, and again after the crash to detonate.',
       effects: [
         { tag: 'resource', label: 'At the keys', detail: '5s rooted. Melodious white keys build charge; black keys count for nothing.' },
         { tag: 'damage', label: 'The crash', detail: '20 → 110 by charge in 90px, 2s after the fling, on the cursor.' },

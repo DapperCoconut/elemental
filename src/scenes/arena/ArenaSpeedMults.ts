@@ -242,7 +242,7 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
     arena.playerSpeedMult *= arena.inkKit.getPlayerSpeedMult();
     arena.npcSpeedMult *= arena.inkKit.getNpcSpeedMult();
   }
-  // Myth: the flip's 20% and a World Shatter rift's 30%. Pulled for the same reason.
+  // Myth: slowed behind a raised Excalibur, and a World Shatter rift's 30%. Pulled for the same reason.
   if (arena.playerIs('myth') || arena.npcElement.id === 'myth') {
     arena.playerSpeedMult *= arena.mythKit.getPlayerSpeedMult();
     arena.npcSpeedMult *= arena.mythKit.getNpcSpeedMult();
@@ -256,8 +256,6 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // the frame's movement has already resolved.
   arena.playerSpeedMult *= arena.radiationKit.getPlayerSpeedMult();
   arena.npcSpeedMult *= arena.radiationKit.getNpcSpeedMult();
-  arena.playerSpeedMult *= arena.bindKit.getPlayerSpeedMult();
-  arena.npcSpeedMult *= arena.bindKit.getNpcSpeedMult();
   // Ice: frost/permafrost slow, block-up slow, own-trail boost, Rink perk (NPC)
   arena.npcSpeedMult *= arena.iceKit.getNpcSpeedMultContribution(time);
   // Ice: frost/permafrost slow, block-up slow, skate-trail boost, Rink perk (player)
@@ -348,6 +346,12 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // ── String: hexed or snared. Online, likewise, through `spd`. ──
   if (!arena.isOnline) arena.playerSpeedMult *= arena.player.stringSlowMult();
   arena.npcSpeedMult *= arena.npc.stringSlowMult();
+  // ── Magma Mastery: standing in a Hand Cannon's pool. Online, likewise, through `spd`. ──
+  if (!arena.isOnline) arena.playerSpeedMult *= arena.player.magmaSlowMult;
+  arena.npcSpeedMult *= arena.npc.magmaSlowMult;
+  // ── Myth: half turned to stone by the Gorgon's head. Online, likewise, through `spd`. ──
+  if (!arena.isOnline) arena.playerSpeedMult *= arena.player.mythSlowMult;
+  arena.npcSpeedMult *= arena.npc.mythSlowMult;
   // ── Sound Mastery: Dissonance, two Out of Tune stacks. Online it reaches us in `spd` too. ──
   if (!arena.isOnline) arena.playerSpeedMult *= arena.player.soundDissonanceSlowMult();
   arena.npcSpeedMult *= arena.npc.soundDissonanceSlowMult();

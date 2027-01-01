@@ -5,8 +5,7 @@ import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
  * Mirror — a being of silvered glass held in bands of dark metal with gilded trim, an ornate hand
  * mirror in its right hand. Everything MirrorKit puts on screen is painted here: the glass of the
  * Distorted Fractal, the gilded Copycat / Alterations cards, the shatter and reform of Positional
- * Reflect, the alteration reflections, and the House of Mirrors (standing panes, funhouse frames,
- * the darkness the enemy sees through).
+ * Reflect. The dark self, the alterations and Stained Glass are in `MirrorUpgradeVisuals.ts`.
  */
 
 export const MR = {
@@ -162,7 +161,7 @@ export class MirrorAvatar extends BaseAvatar {
   flare = 0;
   /** A borrowed kit's colour, seen in the glass of the body and the hand mirror (null when none). */
   reflect: number | null = null;
-  /** 0..1 how glassy and ghostly the body is drawn (House of Mirrors reflections are partly see-through). */
+  /** 0..1 how glassy and ghostly the body is drawn (reflections are partly see-through). */
   ghost = 0;
 
   constructor(scene: Phaser.Scene, tint: ColorFn, depth = 6) {
@@ -290,87 +289,6 @@ export function drawStandingMirror(
   g.fillTriangle(x + sw, y - h / 2 + 3, x + sw + 6, y - h / 2 + 3, x + sw - 8, y + h / 2 - 3);
   g.fillStyle(col(MR.goldLit), alpha);
   g.fillCircle(x, y - h / 2 - 4, 3);
-}
-
-/**
- * One of the House of Mirrors' standing panes: a tall gilded pane seen edge-on from above — a
- * long sliver of silvered glass with gold caps, a sheen that slides along it.
- */
-export function drawHousePane(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, len: number, alpha: number, t: number, seed: number,
-): void {
-  const c = Math.cos(ang), s = Math.sin(ang);
-  const ax = x - c * len / 2, ay = y - s * len / 2, bx = x + c * len / 2, by = y + s * len / 2;
-  // The pane's shadow on the floor.
-  g.lineStyle(9, MR.ink, 0.22 * alpha);
-  g.lineBetween(ax + 3, ay + 6, bx + 3, by + 6);
-  g.lineStyle(7, MR.glassDeep, 0.85 * alpha);
-  g.lineBetween(ax, ay, bx, by);
-  g.lineStyle(4, MR.silver, 0.9 * alpha);
-  g.lineBetween(ax, ay, bx, by);
-  const k = (t * 0.35 + rnd(seed, 1)) % 1;
-  const sx = ax + (bx - ax) * k, sy = ay + (by - ay) * k;
-  g.lineStyle(4, MR.white, 0.8 * alpha);
-  g.lineBetween(sx - c * 10, sy - s * 10, sx + c * 10, sy + s * 10);
-  g.fillStyle(MR.gold, alpha);
-  g.fillCircle(ax, ay, 4.2);
-  g.fillCircle(bx, by, 4.2);
-  g.fillStyle(MR.goldLit, alpha);
-  g.fillCircle(ax - 1, ay - 1, 1.6);
-  g.fillCircle(bx - 1, by - 1, 1.6);
-}
-
-/** A funhouse frame round one of the House of Mirrors' reflecting panes. */
-export function drawFunhouseFrame(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, t: number): void {
-  const b = 7;
-  g.fillStyle(MR.goldDeep, 1);
-  g.fillRoundedRect(x - b - 2, y - b - 2, w + (b + 2) * 2, h + (b + 2) * 2, 10);
-  g.fillStyle(MR.gold, 1);
-  g.fillRoundedRect(x - b, y - b, w + b * 2, h + b * 2, 8);
-  g.lineStyle(1.5, MR.goldLit, 0.9);
-  g.strokeRoundedRect(x - b + 2, y - b + 2, w + b * 2 - 4, h + b * 2 - 4, 6);
-  // Bulbs round the frame, chasing.
-  const per = 2 * (w + h);
-  const n = Math.max(8, Math.round(per / 22));
-  for (let i = 0; i < n; i++) {
-    let d = (i / n) * per;
-    let px: number, py: number;
-    if (d < w) { px = x + d; py = y - b + 1; } else if ((d -= w) < h) { px = x + w + b - 1; py = y + d; } else if ((d -= h) < w) { px = x + w - d; py = y + h + b - 1; } else { d -= w; px = x - b + 1; py = y + h - d; }
-    const on = (Math.floor(t * 6) + i) % 3 === 0;
-    g.fillStyle(on ? 0xfff6c8 : 0x8a6a2a, 1);
-    g.fillCircle(px, py, on ? 2.2 : 1.6);
-  }
-  g.fillStyle(MR.goldLit, 1);
-  g.fillCircle(x + w / 2, y - b - 4, 5);
-}
-
-/** The sheen over a funhouse pane's glass (drawn on top of the camera's reflection). */
-export function drawPaneSheen(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number): void {
-  g.fillStyle(0xffffff, 0.07);
-  g.fillTriangle(x + w * 0.1, y, x + w * 0.35, y, x, y + h * 0.7);
-  g.fillStyle(0xffffff, 0.05);
-  g.fillTriangle(x + w * 0.55, y, x + w * 0.66, y, x + w * 0.25, y + h);
-}
-
-/**
- * The enemy's sight inside the House of Mirrors: everything beyond `r` round (x, y) is dark, with
- * a soft edge. Drawn as nested thick rings, which is cheap and needs no mask.
- */
-export function drawSightFog(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, alpha: number): void {
-  const T = 2600;
-  g.lineStyle(T, MR.ink, 0.94 * alpha);
-  g.strokeCircle(x, y, r + 40 + T / 2);
-  for (let i = 0; i < 5; i++) {
-    g.lineStyle(9, MR.ink, (0.16 + i * 0.15) * alpha);
-    g.strokeCircle(x, y, r + i * 8 + 4);
-  }
-  // Silver glints in the dark: the panes catching what little light there is.
-  for (let i = 0; i < 6; i++) {
-    const a = rnd(11, i) * TAU;
-    const d = r + 60 + rnd(13, i) * 160;
-    g.fillStyle(MR.silver, 0.22 * alpha);
-    g.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d - 8, 2, 16);
-  }
 }
 
 /**

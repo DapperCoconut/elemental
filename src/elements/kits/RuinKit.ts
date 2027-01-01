@@ -5,7 +5,7 @@ import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
 import {
-  RUI, RuinAvatar, RuinColorFn, RuinFx, crackWeb, jitter,
+  RUI, RuinAvatar, RuinColorFn, RuinFx, jitter, ruinFissure,
 } from './RuinVisuals';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
@@ -68,6 +68,8 @@ const MAX_DECAY = 10;
  * on this element without buying this first is buying a hook with nothing to hang on it.
  */
 const CRYSTAL_R = 15;
+/** How big it is drawn: the stand towers over the patch of floor that bites. */
+const CRYSTAL_ART_R = 30;
 const CRYSTAL_TOUCH_DAMAGE = 10;
 /** Per victim, so walking over one costs a bite rather than a frame's worth of them. */
 const CRYSTAL_TOUCH_MS = 800;
@@ -106,6 +108,8 @@ const BLUNT_MAX = 7;
 // ── Ruin Cracks (Q upgrade) ──────────────────────────────────────────────────
 const CRACKS_PER_CAST = 2;
 const CRACK_R = 46;
+/** How long one takes to tear open. */
+const CRACK_OPEN_MS = 420;
 const CRACK_DPS = 12;
 const CRACK_TICK_MS = 500;
 /** Every crystal that goes off widens every crack. Deliberately uncapped. */
@@ -220,6 +224,7 @@ interface Crack {
   /** Starts at CRACK_R and grows 3% every time a crystal goes off. Nothing shrinks it. */
   r: number;
   seed: number;
+  bornAt: number;
 }
 
 /** One ruin spike thrown out of a detonating crystal. Pierces, so it remembers who it hit. */
@@ -335,7 +340,7 @@ export interface RuinArenaApi {
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
   /** The mastery ability's own key. */
-  get shiftKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -608,7 +613,7 @@ export class RuinKit {
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     const clicked = pointer.isDown && !this.api.pointerWasDown;
 
-    if (this.hasSteel('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryScreechingSteel('player');
+    if (this.hasSteel('player') && Phaser.Input.Keyboard.JustDown(this.api.masteryKey)) this.tryScreechingSteel('player');
 
     if (clicked) p.castAbility('ruin-shred', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('ruin-lockdown', ctx);
@@ -823,9 +828,9 @@ export class RuinKit {
 
     this.avatar(owner)?.play('raise');
     const fx = this.fx(owner);
-    fx.ring(f.x, f.y, 20, Math.max(this.api.width, this.api.height) * 0.75, RUI.decay, 900);
+    fx.decayPulse(f.x, f.y, Math.max(this.api.width, this.api.height) * 0.75);
     for (const t of this.targetsOf(owner)) {
-      fx.rustPuff(t.x, t.y, 12, 34, 700, 10);
+      fx.rotSeize(t.x, t.y);
       this.say(owner, t.x, t.y - 44, `🦠 DECAY ×${s.decay}`, RUI.decay);
     }
     this.say(owner, f.x, f.y - 56, '☠️ UNSTOPPABLE DECAY', RUI.decay);
@@ -846,11 +851,13 @@ export class RuinKit {
     const fx = this.fx(owner);
     for (let i = 0; i < CRACKS_PER_CAST; i++) {
       const spot = this.findCrackSpot(owner);
-      this.cracks.push({ owner, x: spot.x, y: spot.y, r: splashOf(this.fighter(owner), CRACK_R), seed: Math.random() * 999 });
-      fx.crack(spot.x, spot.y, splashOf(this.fighter(owner), CRACK_R) * 1.2);
-      fx.ring(spot.x, spot.y, 6, splashOf(this.fighter(owner), CRACK_R), RUI.ancient, 620);
+      this.cracks.push({ owner, x: spot.x, y: spot.y, r: splashOf(this.fighter(owner), CRACK_R), seed: Math.random() * 999, bornAt: this.now });
+      fx.crack(spot.x, spot.y, splashOf(this.fighter(owner), CRACK_R) * 2.1, 900);
+      fx.ring(spot.x, spot.y, 6, splashOf(this.fighter(owner), CRACK_R) * 1.5, RUI.ancient, 620);
+      fx.shatter(spot.x, spot.y, 16, 90, RUI.stone, 700, 9);
       Sfx.playAt('quake', spot.x, { volume: 0.75, rate: 1.1 });
     }
+    this.api.scene.cameras.main.shake(320, 0.007);
     this.say(owner, this.fighter(owner).x, this.fighter(owner).y - 74,
       `🕳️ ${CRACKS_PER_CAST} RUIN CRACKS`, RUI.ancient);
   }
@@ -912,7 +919,7 @@ export class RuinKit {
   }
 
   /**
-   * SHIFT, or the bot's own decision. Answers whether the shriek went off.
+   * C, or the bot's own decision. Answers whether the shriek went off.
    *
    * Nothing here goes through `castAbility` — the ability lives on a private timer because
    * it is not one of the element's abilities. That is also why it can be screamed
@@ -1135,7 +1142,7 @@ export class RuinKit {
     if (mine.length >= CRYSTAL_MAX) {
       const oldest = mine.reduce((a, b) => (a.bornAt <= b.bornAt ? a : b));
       this.removeCrystal(oldest);
-      this.fx(owner).shatter(oldest.x, oldest.y, 5, 20, RUI.ruby, 340, 9);
+      this.fx(owner).shatter(oldest.x, oldest.y, 9, 44, RUI.ruby, 400, 9);
     }
     this.crystals.push({
       owner,
@@ -1148,7 +1155,8 @@ export class RuinKit {
       nextBoltAt: this.now + BOLT_MS,
       blowAt: 0,
     });
-    this.fx(owner).shatter(x, y, 6, 20, RUI.ruby, 380, 9);
+    this.fx(owner).shatter(x, y, 12, 52, RUI.ruby, 460, 9);
+    this.fx(owner).ring(x, y, 6, 44, RUI.ruby, 340);
     Sfx.playAt('crystal-shatter', x, { volume: 0.45, rate: 1.15 });
   }
 
@@ -1298,9 +1306,8 @@ export class RuinKit {
   private blowCrystal(c: Crystal, time: number): void {
     const fx = this.fx(c.owner);
     if (c.owner === 'player') this.api.recordMasteryStat('crystalsBlown', 1);
-    fx.shatter(c.x, c.y, 18, splashOf(this.fighter(c.owner), BLAST_R) * 0.5, RUI.ruby, 640, 11);
-    fx.ring(c.x, c.y, 16, splashOf(this.fighter(c.owner), BLAST_R), RUI.ruby, 560);
-    fx.crack(c.x, c.y, splashOf(this.fighter(c.owner), BLAST_R) * 0.6);
+    fx.crystalBlast(c.x, c.y, splashOf(this.fighter(c.owner), BLAST_R));
+    this.api.scene.cameras.main.shake(140, 0.005);
     Sfx.playAt('explosion-medium', c.x, { volume: 0.85, rate: 1 });
 
     for (const t of this.targetsOf(c.owner)) {
@@ -1653,7 +1660,8 @@ export class RuinKit {
     const ey = Phaser.Math.Clamp(s.y, this.top, this.bottom);
     fx.shatter(ex, ey, 9, 40, RUI.iron, 520, 10);
     if (onWall) {
-      fx.crack(ex, ey, 54);
+      fx.crack(ex, ey, 96, 900);
+      this.api.scene.cameras.main.shake(180, 0.006);
       Sfx.playAt('clang', ex, { volume: 0.85, rate: 0.6 });
     }
     s.riders = [];
@@ -1682,6 +1690,7 @@ export class RuinKit {
     fx.spikeBurst(r.x, r.y, 26, splashOf(this.fighter(r.owner), RING_R), 560, 10, r.seed);
     fx.ring(r.x, r.y, splashOf(this.fighter(r.owner), RING_R) * 0.4, splashOf(this.fighter(r.owner), RING_R) * 1.1, RUI.red, 520, 9, 1);
     fx.crack(r.x, r.y, splashOf(this.fighter(r.owner), RING_R), 620, 4, 1);
+    this.api.scene.cameras.main.shake(260, 0.009);
     Sfx.playAt('quake', r.x, { volume: 1, rate: 1.15 });
 
     for (const t of this.targetsOf(r.owner)) {
@@ -1910,27 +1919,16 @@ export class RuinKit {
     g.clear();
 
     // ── Ruin cracks ──
-    // Under everything: an open sore in the floor with the bedrock showing through it and a
-    // teal seam of ruin running along the bottom, which is where a charged crystal is drinking.
+    // Under everything: round, because the reach that bites is round, with teal ruin burning at
+    // the bottom, which is what a charged crystal is drinking.
     for (const k of this.cracks) {
       const tint = this.col(k.owner);
       if (this.isOrder(k.owner)) { orderMedallion(g, tint, k.x, k.y, k.r, this.vizT, k.seed); continue; }
-      const pulse = 0.9 + Math.sin(this.vizT * 2 + k.seed) * 0.05;
-      g.fillStyle(tint(RUI.voidDark), 0.55);
-      g.fillEllipse(k.x, k.y, k.r * 2 * pulse, k.r * 1.24 * pulse);
-      g.fillStyle(tint(RUI.stone), 0.3);
-      g.fillEllipse(k.x, k.y + 2, k.r * 1.5, k.r * 0.86);
-      g.lineStyle(2, tint(RUI.ancient), 0.35 + Math.sin(this.vizT * 3 + k.seed) * 0.12);
-      g.strokeEllipse(k.x, k.y, k.r * 2 * pulse, k.r * 1.24 * pulse);
-      crackWeb(g, tint, k.x, k.y, k.r * 1.05, k.seed, 0.7, 1,
-        { runs: 9, squash: 0.62, width: 2.2, color: RUI.voidDark });
-      crackWeb(g, tint, k.x, k.y, k.r * 0.7, k.seed + 4, 0.4, 1,
-        { runs: 5, squash: 0.62, width: 1.2, color: RUI.ancient });
+      ruinFissure(g, tint, k.x, k.y, k.r, this.vizT, 1, k.seed, Phaser.Math.Clamp((time - k.bornAt) / CRACK_OPEN_MS, 0, 1));
     }
 
     // ── Ruin crystals ──
-    // Painted at 70% so the floor reads through them — they are meant to look like something
-    // that grew out of the ground rather than something standing on it. A crystal with a fuse
+    // A crystal with a fuse
     // lit under it swells and brightens; a charged one wears a teal core it did not grow.
     for (const c of this.crystals) {
       const tint = this.col(c.owner);
@@ -1938,37 +1936,26 @@ export class RuinKit {
       const fuse = c.blowAt > 0
         ? Phaser.Math.Clamp(1 - (c.blowAt - time) / CHAIN_DELAY_MS, 0, 1)
         : 0.25 + Math.sin(this.vizT * 2 + c.seed) * 0.06;
-      this.art(c.owner).ruinCluster(g, tint, c.x, c.y, CRYSTAL_R * (0.6 + grow * 0.4), fuse, this.vizT, 0.7, c.seed);
+      // Fed by a crack: teal light welling up behind the stand, so the red still reads.
+      if (c.charged) {
+        g.fillStyle(tint(RUI.ancient), 0.22 + Math.sin(this.vizT * 6 + c.seed) * 0.08);
+        g.fillCircle(c.x, c.y - 10, CRYSTAL_ART_R * 1.35);
+      }
+      this.art(c.owner).ruinCluster(g, tint, c.x, c.y, CRYSTAL_ART_R * (0.4 + grow * 0.6), fuse, this.vizT, 0.95, c.seed);
       if (!c.charged) continue;
-      this.art(c.owner).rubyJewel(g, tint, c.x, c.y - 4, CRYSTAL_R * 0.36, this.vizT, 0.85, c.seed);
-      g.fillStyle(tint(RUI.ancient), 0.16 + Math.sin(this.vizT * 6 + c.seed) * 0.07);
-      g.fillCircle(c.x, c.y, CRYSTAL_R * 1.7);
+      this.art(c.owner).rubyJewel(g, tint, c.x, c.y - 4, CRYSTAL_ART_R * 0.2, this.vizT, 0.85, c.seed);
     }
 
     // ── Rusty aura ──
-    // A ragged disc of rust haze riding under him, its edge breathing, with flakes of it
-    // circling slowly inward — and fading out over its last second.
+    // The circular ruin turning under him: thrown open by the shriek, a true circle on the edge
+    // that rusts, and fading out over its last second.
     for (const owner of ['player', 'npc'] as Owner[]) {
       if (!this.rusting(owner)) continue;
       const f = this.fighter(owner);
-      const tint = this.col(owner);
-      const fade = Phaser.Math.Clamp((this.side(owner).rustUntil - time) / 1000, 0, 1);
-      const pts: Phaser.Geom.Point[] = [];
-      for (let i = 0; i <= 32; i++) {
-        const a = (i / 32) * Math.PI * 2;
-        const rr = RUST_AURA_R * (0.94 + jitter(i, 7) * 0.08 + Math.sin(this.vizT * 2 + i * 1.7) * 0.025);
-        pts.push(new Phaser.Geom.Point(f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr * 0.62));
-      }
-      g.fillStyle(tint(RUI.rust), 0.1 * fade);
-      g.fillPoints(pts, true, true);
-      g.lineStyle(2, tint(RUI.rust), 0.45 * fade);
-      g.strokePoints(pts, true, true);
-      for (let i = 0; i < 18; i++) {
-        const a = jitter(i, 3) * Math.PI * 2 + this.vizT * 0.4;
-        const rr = RUST_AURA_R * ((jitter(i, 9) + this.vizT * 0.15) % 1);
-        g.fillStyle(tint(i % 3 ? RUI.rust : RUI.ember), 0.55 * fade);
-        g.fillRect(f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr * 0.62, 2.4, 2.4);
-      }
+      const left = this.side(owner).rustUntil - time;
+      const fade = Phaser.Math.Clamp(left / 1000, 0, 1);
+      const open = Phaser.Math.Clamp((RUST_AURA_MS - left) / 380, 0, 1);
+      this.art(owner).ruinCircle(g, this.col(owner), f.x, f.y, RUST_AURA_R, this.vizT, fade, open);
     }
 
     for (const r of this.rings) {
@@ -2056,9 +2043,11 @@ export class RuinKit {
         const kink = i === segs ? 0 : (jitter(b.seed, i + Math.floor(this.vizT * 30)) - 0.5) * 22;
         const nx = b.x0 + (b.x1 - b.x0) * s - (b.y1 - b.y0) / SKEWER_LEN * kink;
         const ny = b.y0 + (b.y1 - b.y0) * s + (b.x1 - b.x0) / SKEWER_LEN * kink;
-        g.lineStyle(4, tint(RUI.ancient), fade * 0.35);
+        g.lineStyle(11, tint(RUI.ancient), fade * 0.3);
         g.lineBetween(px, py, nx, ny);
-        g.lineStyle(1.6, tint(RUI.bone), fade * 0.9);
+        g.lineStyle(5, tint(RUI.ancient), fade * 0.7);
+        g.lineBetween(px, py, nx, ny);
+        g.lineStyle(2, tint(RUI.bone), fade);
         g.lineBetween(px, py, nx, ny);
         px = nx;
         py = ny;
@@ -2078,16 +2067,7 @@ export class RuinKit {
       const buttX = s.x - Math.cos(s.ang) * SKEWER_LEN * 0.5;
       const buttY = s.y - Math.sin(s.ang) * SKEWER_LEN * 0.5;
       // Drawn from the butt so the point lands where the tip maths says it does.
-      art.rustySpike(g, tint, buttX, buttY,
-        s.ang, SKEWER_LEN, SKEWER_HALF_WIDTH, 1, { seed: s.seed, wear: 0.85, barbs: 4 });
-      // Fed on a crystal: the whole shaft burns red down its length, which is the only tell
-      // that this one is going to take fifteen percent rather than move ten.
-      if (s.fed) {
-        g.lineStyle(7, tint(RUI.ruby), 0.22 + Math.sin(this.vizT * 11) * 0.08);
-        g.lineBetween(buttX, buttY, buttX + Math.cos(s.ang) * SKEWER_LEN, buttY + Math.sin(s.ang) * SKEWER_LEN);
-        g.lineStyle(2.2, tint(RUI.bright), 0.7 + Math.sin(this.vizT * 14) * 0.25);
-        g.lineBetween(buttX, buttY, buttX + Math.cos(s.ang) * SKEWER_LEN, buttY + Math.sin(s.ang) * SKEWER_LEN);
-      }
+      art.ruinSkewer(g, tint, buttX, buttY, s.ang, SKEWER_LEN, SKEWER_HALF_WIDTH, this.vizT, { seed: s.seed, fed: s.fed });
       for (const f of s.riders) {
         // Blood at the entry point, and the shaft passing visibly through them.
         g.fillStyle(tint(RUI.blood), 0.55);
@@ -2102,11 +2082,14 @@ export class RuinKit {
     for (const l of this.locks) {
       if (!this.alive(l.victim)) continue;
       const tint = this.col(l.owner);
-      const y = l.victim.y - 42;
+      const art = this.art(l.owner);
+      const { x, y } = l.victim;
       const fade = Phaser.Math.Clamp((l.until - time) / 600, 0, 1);
-      // A short length of chain still hanging off it, so the lock reads as clamped *on*.
-      this.art(l.owner).chainRun(g, tint, l.victim.x - 14, y - 8, l.victim.x + 14, y - 8, fade * 0.7, 4, l.seed);
-      this.art(l.owner).padlock(g, tint, l.victim.x, y, 13, fade, l.snap, this.vizT * 2 + l.seed);
+      // Two lengths hauled crosswise round the body under the face, tightening as it snaps shut.
+      const slack = (1 - l.snap) * 26;
+      art.chainRun(g, tint, x - 21 - slack, y + 3, x + 17 + slack, y + 17, fade * 0.85, 3, l.seed);
+      art.chainRun(g, tint, x + 21 + slack, y + 3, x - 17 - slack, y + 17, fade * 0.85, 3, l.seed + 3);
+      art.padlock(g, tint, x, y - 46, 17, fade, l.snap, this.vizT * 2 + l.seed);
     }
   }
 

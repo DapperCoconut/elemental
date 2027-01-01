@@ -45,6 +45,13 @@ export const EMO = {
   joyCore: 0xfff8c8,
   rage: 0xff3b2e,
   potion: 0xd43a58,
+  /** The paladin's plate and the forcefield it throws up. */
+  blackPlate: 0x2b2d38,
+  ward: 0xffd98a,
+  mend: 0x8dffb0,
+  /** The mage's fire. */
+  ember: 0xff8a2a,
+  emberDeep: 0xb32a10,
 };
 
 /** Warm is always the player's, cool always the npc's. */
@@ -305,10 +312,10 @@ export function drawGrandStandard(
 
 // ── Troops ────────────────────────────────────────────────────────────────
 
-export type TroopKind = 'knight' | 'archer' | 'barbarian';
+export type TroopKind = 'knight' | 'archer' | 'barbarian' | 'paladin' | 'mage';
 
 /** Body scale per rank, against the fighters' own 20px orb. */
-export const TROOP_SCALE: Record<TroopKind, number> = { knight: 2, archer: 1.8, barbarian: 3.3 };
+export const TROOP_SCALE: Record<TroopKind, number> = { knight: 2, archer: 1.8, barbarian: 3.3, paladin: 3.2, mage: 2.1 };
 
 export interface TroopPose {
   /** Facing, radians. */
@@ -330,6 +337,10 @@ export interface TroopPose {
   drinking?: number;
   /** Picked up by the cursor. */
   held?: boolean;
+  /** Its weapon has left its hand (the barbarian's thrown axe). */
+  unarmed?: boolean;
+  /** 0–1 through calling something down (the mage's meteors): the staff goes up. */
+  casting?: number;
 }
 
 /** Tears: two streams off the eyes and a small pool under the feet. */
@@ -369,7 +380,8 @@ export function drawTroop(g: G, tint: EmotionColorFn, kind: TroopKind, x: number
   const ca = Math.cos(ang), sa = Math.sin(ang);
   const trim = tint(side);
   const steel = tint(EMO.steel);
-  const body = kind === 'knight' ? steel : kind === 'archer' ? trim : tint(EMO.flesh);
+  const body = kind === 'knight' ? steel : kind === 'archer' ? trim : kind === 'paladin' ? tint(EMO.blackPlate)
+    : kind === 'mage' ? dark(trim, 0.42) : tint(EMO.flesh);
 
   groundShadow(g, x, y + 4.6 * s, 10 * s, 3.2 * s, alpha * (p.held ? 0.6 : 1));
 
@@ -432,17 +444,26 @@ export function drawTroop(g: G, tint: EmotionColorFn, kind: TroopKind, x: number
     }
   }
 
+  if (kind === 'paladin') paladinCape(g, x, cy, r, trim, Math.sin(p.march * 0.8) * s, alpha);
+  if (kind === 'mage') mageRobe(g, x, cy, r, dark(trim, 0.42), tint(EMO.gold), Math.sin(p.march * 0.9) * s * 0.8, alpha);
+
   // ── Weapon ──
   // A swing carries the weapon hand through an arc across the facing; at rest it is carried high.
-  const swinging = p.swing > 0 && kind !== 'archer';
+  const swinging = p.swing > 0 && kind !== 'archer' && kind !== 'mage';
   const wa = ang + (swinging ? -1.25 + 2.5 * easeOut(p.swing) : kind === 'archer' ? 0 : -0.55);
+  const mace = kind === 'paladin';
   const wca = Math.cos(wa), wsa = Math.sin(wa);
   const hx = x + wca * r * 1.05, hy = cy + wsa * r * 0.6 + r * 0.3;
   const ox = x - ca * r * 0.95, oy = cy + r * 0.5 + Math.sin(p.march + Math.PI) * 0.7 * s;
   const weaponBehind = wsa < -0.25;
 
   const weapon = (): void => {
-    if (kind === 'knight') {
+    if (p.unarmed) return;
+    if (mace) {
+      paladinMace(g, x, cy, hx, hy, wca, wsa, wa, s, r, swinging ? p.swing : 0, steel, tint(EMO.gold), alpha);
+    } else if (kind === 'mage') {
+      mageStaff(g, hx, hy, s, p.casting ?? p.swing, tint(EMO.timber), tint(EMO.gold), p.t, alpha);
+    } else if (kind === 'knight') {
       const len = 9.5 * s;
       const tx = hx + wca * len, ty = hy + wsa * len - 1.2 * s;
       const da = Math.atan2(ty - hy, tx - hx);
@@ -571,6 +592,10 @@ export function drawTroop(g: G, tint: EmotionColorFn, kind: TroopKind, x: number
       g.fillStyle(tint(EMO.parchment), alpha);
       g.fillTriangle(fx, fy - r * 0.36, fx - r * 0.14, fy, fx + r * 0.14, fy);
     }
+  } else if (kind === 'paladin') {
+    paladinPlate(g, x, cy, r, body, trim, tint(EMO.gold), alpha);
+  } else if (kind === 'mage') {
+    mageSash(g, x, cy, r, tint(EMO.gold), alpha);
   } else {
     // War paint: two bars of the side's colour under the eyes, and a studded belt.
     g.fillStyle(trim, alpha * 0.95);
@@ -581,7 +606,7 @@ export function drawTroop(g: G, tint: EmotionColorFn, kind: TroopKind, x: number
     g.fillRect(x - r * 0.14, cy + r * 0.53, r * 0.28, r * 0.26);
   }
 
-  troopEyes(g, x, cy + r * 0.12, r, ang, alpha, kind === 'knight' ? EMO.rage : p.enraged ? EMO.rage : p.ecstatic ? EMO.joy : undefined);
+  troopEyes(g, x, cy + r * 0.12, r, ang, alpha, kind === 'knight' ? EMO.rage : kind === 'paladin' ? EMO.ward : kind === 'mage' ? EMO.ember : p.enraged ? EMO.rage : p.ecstatic ? EMO.joy : undefined);
 
   // ── Hat ──
   if (kind === 'knight') {
@@ -633,6 +658,10 @@ export function drawTroop(g: G, tint: EmotionColorFn, kind: TroopKind, x: number
     g.fillTriangle(pts[0].x, pts[0].y, x - r * 0.1, by, pts[4].x, pts[4].y);
     g.lineStyle(Math.max(0.8, r * 0.1), tint(EMO.parchment), alpha);
     g.lineBetween(x + r * 0.5, by - r * 0.2, x + r * 0.95 + lean * 0.3, by - r * 1.25);
+  } else if (kind === 'paladin') {
+    paladinHelm(g, x, cy, r, body, trim, tint(EMO.gold), -ca, alpha);
+  } else if (kind === 'mage') {
+    mageHat(g, x, cy, r, dark(trim, 0.3), tint(EMO.gold), -ca, p.t, alpha);
   } else {
     // An iron cap with a fur band and two curled horns.
     const horn = tint(EMO.parchment);
@@ -683,6 +712,198 @@ export function drawTroop(g: G, tint: EmotionColorFn, kind: TroopKind, x: number
   if (p.depressed) drawTears(g, x, cy + r * 0.12, r, p.t + p.march * 0.1, alpha);
 }
 
+// ── The paladin and the mage ──────────────────────────────────────────────
+
+/** Behind the paladin: a heavy cape in the side's colour, torn at the hem. */
+function paladinCape(g: G, x: number, cy: number, r: number, trim: number, sway: number, alpha: number): void {
+  const pts = [
+    { x: x - r * 0.95, y: cy - r * 0.35 }, { x: x + r * 0.95, y: cy - r * 0.35 },
+    { x: x + r * 1.18 + sway, y: cy + r * 1.22 }, { x: x + r * 0.62 + sway, y: cy + r * 1.02 },
+    { x: x + r * 0.2 + sway, y: cy + r * 1.32 }, { x: x - r * 0.3 + sway, y: cy + r * 1.04 },
+    { x: x - r * 0.72 + sway, y: cy + r * 1.3 }, { x: x - r * 1.18 + sway, y: cy + r * 1.08 },
+  ];
+  g.fillStyle(dark(trim, 0.7), alpha);
+  g.fillPoints(pts.map((q) => ({ x: q.x + (q.x < x ? -1.2 : 1.2), y: q.y + 1.2 })), true);
+  g.fillStyle(dark(trim, 0.35), alpha);
+  g.fillPoints(pts, true);
+}
+
+/** A flanged mace nearly as big as the one swinging it. */
+function paladinMace(
+  g: G, x: number, cy: number, hx: number, hy: number, ca: number, sa: number, wa: number, s: number, r: number,
+  swing: number, steel: number, gold: number, alpha: number,
+): void {
+  const len = 7.6 * s;
+  const tx = hx + ca * len, ty = hy + sa * len - 1.8 * s;
+  const da = Math.atan2(ty - hy, tx - hx);
+  const dc = Math.cos(da), ds = Math.sin(da);
+  if (swing > 0) {
+    g.lineStyle(4 * s, EMO.ward, alpha * 0.4 * (1 - swing));
+    g.beginPath();
+    g.arc(x, cy, r * 1.05 + len, wa - 1, wa + 0.15);
+    g.strokePath();
+  }
+  g.lineStyle(2.3 * s, 0x0c0d12, alpha);
+  g.lineBetween(hx - dc * 2.6 * s, hy - ds * 2.6 * s, tx, ty);
+  g.lineStyle(1.2 * s, dark(steel, 0.45), alpha);
+  g.lineBetween(hx - dc * 2.6 * s, hy - ds * 2.6 * s, tx, ty);
+  g.fillStyle(gold, alpha);
+  g.fillCircle(hx - dc * 2.9 * s, hy - ds * 2.9 * s, 1.1 * s);
+  // The head: eight flanges round an iron ball, banded in gold.
+  const R = 3.1 * s;
+  for (let i = 0; i < 8; i++) {
+    const a = da + (i / 8) * TAU;
+    const at = (d: number, off: number) => ({ x: tx + Math.cos(a + off) * d, y: ty + Math.sin(a + off) * d });
+    const fin = [at(R * 0.7, -0.32), at(R * 1.5, -0.12), at(R * 1.5, 0.12), at(R * 0.7, 0.32)];
+    g.fillStyle(0x0c0d12, alpha);
+    g.fillPoints(fin.map((q) => ({ x: tx + (q.x - tx) * 1.14, y: ty + (q.y - ty) * 1.14 })), true);
+    g.fillStyle(i < 4 ? steel : dark(steel, 0.35), alpha);
+    g.fillPoints(fin, true);
+  }
+  orb(g, tx, ty, R, dark(steel, 0.35), alpha);
+  g.lineStyle(0.9 * s, gold, alpha);
+  g.lineBetween(tx - ds * R * 0.9, ty + dc * R * 0.9, tx + ds * R * 0.9, ty - dc * R * 0.9);
+}
+
+/** Black plate: riveted bands, a gold sunburst on the breast and a great pauldron each side. */
+function paladinPlate(g: G, x: number, cy: number, r: number, plate: number, trim: number, gold: number, alpha: number): void {
+  g.lineStyle(Math.max(1, r * 0.08), dark(plate, 0.6), alpha);
+  for (const k of [0.45, 0.68]) {
+    g.beginPath();
+    g.arc(x, cy - r * 0.1, r * (0.35 + k), Math.PI * 0.2, Math.PI * 0.8);
+    g.strokePath();
+  }
+  g.fillStyle(gold, alpha);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    g.fillTriangle(
+      x + Math.cos(a - 0.3) * r * 0.1, cy + r * 0.62 + Math.sin(a - 0.3) * r * 0.1,
+      x + Math.cos(a + 0.3) * r * 0.1, cy + r * 0.62 + Math.sin(a + 0.3) * r * 0.1,
+      x + Math.cos(a) * r * 0.26, cy + r * 0.62 + Math.sin(a) * r * 0.26,
+    );
+  }
+  g.fillCircle(x, cy + r * 0.62, r * 0.12);
+  for (const sd of [-1, 1]) {
+    const px = x + sd * r * 0.92, py = cy + r * 0.02;
+    g.fillStyle(dark(plate, 0.65), alpha);
+    g.fillEllipse(px, py, r * 0.86, r * 0.66);
+    g.fillStyle(light(plate, 0.1), alpha);
+    g.fillEllipse(px, py - r * 0.03, r * 0.72, r * 0.52);
+    g.fillStyle(light(plate, 0.4), alpha * 0.8);
+    g.fillEllipse(px - r * 0.08, py - r * 0.15, r * 0.4, r * 0.13);
+    g.lineStyle(Math.max(1, r * 0.07), gold, alpha);
+    g.beginPath();
+    g.arc(px, py - r * 0.02, r * 0.36, Math.PI * 0.1, Math.PI * 0.9);
+    g.strokePath();
+    g.fillStyle(trim, alpha);
+    g.fillCircle(px, py, r * 0.09);
+  }
+}
+
+/** A closed black great helm: a cross-shaped slit of gold light, and a crest in the side's colour. */
+function paladinHelm(g: G, x: number, cy: number, r: number, plate: number, trim: number, gold: number, back: number, alpha: number): void {
+  const y0 = cy - r * 0.16;
+  const crest = [
+    { x: x - r * 0.12, y: y0 - r * 0.8 }, { x: x + r * 0.12, y: y0 - r * 0.8 },
+    { x: x + r * 0.34 + back * r * 0.4, y: y0 - r * 1.36 }, { x: x + back * r * 1.05, y: y0 - r * 1.42 },
+    { x: x + back * r * 1.15, y: y0 - r * 0.72 }, { x: x + back * r * 0.7, y: y0 - r * 0.62 },
+  ];
+  g.fillStyle(dark(trim, 0.55), alpha);
+  g.fillPoints(crest.map((q) => ({ x: q.x + 1, y: q.y + 1 })), true);
+  g.fillStyle(trim, alpha);
+  g.fillPoints(crest, true);
+  for (const [k, c] of [[0.99, dark(plate, 0.7)], [0.88, light(plate, 0.06)]] as [number, number][]) {
+    g.fillStyle(c, alpha);
+    g.beginPath();
+    g.arc(x, y0, r * k, Math.PI, TAU, false);
+    g.closePath();
+    g.fillPath();
+  }
+  g.fillStyle(gold, alpha);
+  g.fillRect(x - r * 0.88, y0 - r * 0.12, r * 1.76, r * 0.12);
+  g.fillRect(x - r * 0.06, y0 - r * 0.86, r * 0.12, r * 0.8);
+  g.fillStyle(0xffffff, alpha * 0.45);
+  g.fillEllipse(x - r * 0.42, y0 - r * 0.52, r * 0.3, r * 0.16);
+}
+
+/** The mage's robe: a bell of cloth with a gold hem, behind the orb. */
+function mageRobe(g: G, x: number, cy: number, r: number, cloth: number, gold: number, sway: number, alpha: number): void {
+  const pts = [
+    { x: x - r * 0.72, y: cy + r * 0.1 }, { x: x + r * 0.72, y: cy + r * 0.1 },
+    { x: x + r * 1.12 + sway, y: cy + r * 1.24 }, { x: x + sway, y: cy + r * 1.42 }, { x: x - r * 1.12 + sway, y: cy + r * 1.24 },
+  ];
+  g.fillStyle(dark(cloth, 0.55), alpha);
+  g.fillPoints(pts.map((q) => ({ x: q.x + (q.x < x ? -1 : 1), y: q.y + 1 })), true);
+  g.fillStyle(cloth, alpha);
+  g.fillPoints(pts, true);
+  g.lineStyle(Math.max(1, r * 0.14), gold, alpha);
+  g.strokePoints([pts[2], pts[3], pts[4]], false, false);
+}
+
+function mageSash(g: G, x: number, cy: number, r: number, gold: number, alpha: number): void {
+  g.lineStyle(Math.max(1, r * 0.12), gold, alpha * 0.9);
+  g.beginPath();
+  g.arc(x, cy - r * 0.2, r * 0.92, Math.PI * 0.22, Math.PI * 0.78);
+  g.strokePath();
+  g.fillStyle(EMO.ember, alpha);
+  g.fillCircle(x, cy + r * 0.72, r * 0.14);
+}
+
+/** A staff held upright with a live coal caged at the top; it swells as a cast builds. */
+function mageStaff(g: G, hx: number, hy: number, s: number, k: number, wood: number, gold: number, t: number, alpha: number): void {
+  const lift = k * 3 * s;
+  const ty = hy - 8.4 * s - lift, by = hy + 4.2 * s - lift;
+  g.lineStyle(2 * s, dark(wood, 0.55), alpha);
+  g.lineBetween(hx, by, hx, ty);
+  g.lineStyle(0.95 * s, light(wood, 0.15), alpha);
+  g.lineBetween(hx, by, hx, ty);
+  const cy = ty - 1.8 * s;
+  const glow = 1.8 * s * (1 + k * 0.7 + Math.sin(t * 9) * 0.07);
+  g.fillStyle(EMO.ember, alpha * (0.22 + 0.3 * k));
+  g.fillCircle(hx, cy, glow * 2.1);
+  g.fillStyle(EMO.emberDeep, alpha);
+  g.fillCircle(hx, cy, glow);
+  g.fillStyle(EMO.ember, alpha);
+  g.fillCircle(hx, cy, glow * 0.72);
+  g.fillStyle(EMO.joyCore, alpha);
+  g.fillCircle(hx, cy, glow * 0.36);
+  g.lineStyle(0.9 * s, gold, alpha);
+  for (const sd of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(hx, ty + 0.4 * s);
+    g.lineTo(hx + sd * 2.4 * s, cy);
+    g.lineTo(hx + sd * 1.1 * s, cy - 2.6 * s);
+    g.strokePath();
+  }
+}
+
+/** A wide-brimmed pointed hat, its tip bent back off the facing, with embers coming off it. */
+function mageHat(g: G, x: number, cy: number, r: number, cloth: number, gold: number, back: number, t: number, alpha: number): void {
+  const y0 = cy - r * 0.42;
+  const cone = [
+    { x: x - r * 0.72, y: y0 }, { x: x + r * 0.72, y: y0 },
+    { x: x + r * 0.34 + back * r * 0.2, y: y0 - r * 0.95 }, { x: x + back * r * 0.95, y: y0 - r * 1.75 },
+    { x: x - r * 0.34 + back * r * 0.2, y: y0 - r * 0.95 },
+  ];
+  g.fillStyle(dark(cloth, 0.6), alpha);
+  g.fillEllipse(x, y0 + r * 0.04, r * 2.5, r * 0.66);
+  g.fillPoints(cone.map((q) => ({ x: q.x + (q.x < x ? -1 : 1), y: q.y - 0.8 })), true);
+  g.fillStyle(cloth, alpha);
+  g.fillEllipse(x, y0, r * 2.3, r * 0.52);
+  g.fillPoints(cone, true);
+  g.fillStyle(light(cloth, 0.28), alpha);
+  g.fillTriangle(cone[0].x, cone[0].y, cone[4].x, cone[4].y, x - r * 0.2, y0);
+  g.fillStyle(gold, alpha);
+  g.fillPoints([
+    { x: x - r * 0.71, y: y0 }, { x: x + r * 0.71, y: y0 }, { x: x + r * 0.62, y: y0 - r * 0.2 }, { x: x - r * 0.62, y: y0 - r * 0.2 },
+  ], true);
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 0.8 + i / 3) % 1;
+    g.fillStyle(EMO.ember, alpha * (1 - k) * 0.8);
+    g.fillCircle(cone[3].x + Math.sin(t * 3 + i * 2) * r * 0.3, cone[3].y - k * r * 0.9, r * 0.11 * (1 - k) + 0.4);
+  }
+}
+
 /** An arrow in flight: shaft, steel head, two fletchings. */
 export function drawArrow(g: G, tint: EmotionColorFn, x: number, y: number, ang: number, alpha: number, scale = 1): void {
   const ca = Math.cos(ang), sa = Math.sin(ang);
@@ -699,6 +920,20 @@ export function drawArrow(g: G, tint: EmotionColorFn, x: number, y: number, ang:
   for (const sd of [-1, 1]) {
     g.fillTriangle(tx, ty, tx + ca * 5 * scale, ty + sa * 5 * scale, tx + px * sd * 3 * scale - ca * 1.5 * scale, ty + py * sd * 3 * scale - sa * 1.5 * scale);
   }
+}
+
+/** The mage's shot: a coal with a tail of fire. */
+export function drawEmber(g: G, x: number, y: number, ang: number, t: number, r = 5): void {
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  for (let i = 4; i >= 1; i--) {
+    const w = Math.sin(t * 26 + i * 1.7) * 1.6;
+    g.fillStyle(i % 2 ? EMO.ember : EMO.emberDeep, 0.5 - i * 0.08);
+    g.fillCircle(x - ca * i * r * 0.95 - sa * w, y - sa * i * r * 0.95 + ca * w, r * (1 - i * 0.16));
+  }
+  g.fillStyle(EMO.ember, 1);
+  g.fillCircle(x, y, r);
+  g.fillStyle(EMO.joyCore, 1);
+  g.fillCircle(x + ca * r * 0.2, y + sa * r * 0.2, r * 0.5);
 }
 
 /** A soldier's hit points: a pip bar, with anything over the maximum in yellow past its end. */
