@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { ruinMaster } from './mastery/Looks3';
 
 /**
  * Everything Ruin draws.
@@ -1345,6 +1347,8 @@ const RUIN_AVATAR: AvatarSpec = {
  * eyes and wider hand coronas.
  */
 export class RuinAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = ruinMaster;
+  protected formPower(): number { return Math.max(this.ruinLevel, this.flare * 0.6); }
   /** 0–1 — how far gone the frame is. Driven off the fighter's own HP ratio. */
   private ruinLevel = 0;
   /** Ability tell: brightens the spike tips for a moment after a cast. */

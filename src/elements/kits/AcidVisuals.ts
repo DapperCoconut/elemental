@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
 import { ACID_CELL, AcidGrid, CellState } from './AcidGrid';
+import type { MasterLook } from './mastery/Brush';
+import { venomMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Acid renders: the dripping avatar (globule ball hands, a
@@ -884,6 +886,12 @@ const ACID_AVATAR: AvatarSpec = {
  * the pool, five ribbons, orbiting globules and wide caustic-rimmed hand halos.
  */
 export class AcidAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = venomMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') this.drawNeedle(g, x, y, alpha);
+  }
   private fx: AcidFx;
   private tones: AcidTones;
   /** Drip timers for the crest ribbons — each one lets go on its own schedule. */
@@ -1151,16 +1159,9 @@ export class AcidAvatar extends BaseAvatar {
       g.fillCircle(tx - 0.8, ty - 0.8, (0.6 + swell) * scale);
     }
 
-    // The syringe gun in the right hand: levelled along the aim, or turned on its owner to refill.
-    {
-      const hx = this.armX[1], hy = this.armY[1];
-      const stabbing = this.stab > 0;
-      const ang = stabbing ? Math.atan2(y - hy, x - hx) : this.facing;
-      const liquid = this.syringeColor ?? this.tint(this.mastered ? ACID.caustic : this.tones.hot);
-      drawSyringe(g, this.tint, hx, hy, ang, this.syringeFill, liquid, alpha, this.mastered, this.t);
-    }
+    this.drawNeedle(g, x, y, alpha);
 
-    // Bubbles fizzing up off each hand.
+// Bubbles fizzing up off each hand.
     for (let i = 0; i < 2; i++) {
       for (let k = 0; k < 2; k++) {
         const p = (this.t * 1.3 + k * 0.5 + i * 0.25) % 1;
@@ -1184,6 +1185,17 @@ export class AcidAvatar extends BaseAvatar {
         g.fillStyle(this.tint(this.tones.wet), alpha * 0.9);
         g.fillCircle(cx - 1, cy - 1, 1);
       }
+    }
+  }
+
+  private drawNeedle(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    // The syringe gun in the right hand: levelled along the aim, or turned on its owner to refill.
+    {
+      const hx = this.armX[1], hy = this.armY[1];
+      const stabbing = this.stab > 0;
+      const ang = stabbing ? Math.atan2(y - hy, x - hx) : this.facing;
+      const liquid = this.syringeColor ?? this.tint(this.mastered ? ACID.caustic : this.tones.hot);
+      drawSyringe(g, this.tint, hx, hy, ang, this.syringeFill, liquid, alpha, this.mastered, this.t);
     }
   }
 

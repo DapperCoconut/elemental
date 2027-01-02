@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "tsc && node --max-old-space-size=6144 node_modules/vite/bin/vite.js build",
+    "build": "tsc && node .check-charms.mjs crests && node --max-old-space-size=6144 node_modules/vite/bin/vite.js build",
     "preview": "vite preview"
   },
   "dependencies": {

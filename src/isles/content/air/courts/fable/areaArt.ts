@@ -8,6 +8,7 @@ import {
   giantBoot, goose, inRect, inView, inkCircle, inkEllipse, inkRect, inked, magicMirror, noise, openBook,
   picketFence, pigHouse, popupHouse, quill, scribble, segDist, storyLamp, storyTree, tornEdge,
 } from './util';
+import { GARDEN, GARDEN_PIECES, gardenFloor } from './garden';
 
 /**
  * The Fable Court, painted. A storybook town on Highspire's south-western shoulder, where the
@@ -39,8 +40,6 @@ export const southEdge = (x: number): number => 1474 + Math.sin(x * 0.009) * 10 
 export const MOAT: Rect = { x: 250, y: 160, w: 540, h: 460 };
 export const ISLAND: Rect = { x: 300, y: 210, w: 440, h: 360 };
 export const BRIDGE: Rect = { x: 490, y: 570, w: 60, h: 50 };
-/** The fishing reach of the moat: its south-eastern arm. */
-export const FISH_WATER: Rect = { x: 590, y: 572, w: 196, h: 46 };
 export const CASTLE: Pt = { x: 520, y: 572 };
 
 export const SQUARE: Pt = { x: 1150, y: 860 };
@@ -113,13 +112,13 @@ const KEEP_CLEAR: Pt[] = [
   { x: 640, y: 740 }, { x: 740, y: 660 }, { x: 1500, y: 880 }, { x: 2060, y: 530 }, { x: 430, y: 1330 },
   { x: 1700, y: 560 }, { x: 900, y: 1150 }, { x: 1730, y: 1390 }, { x: 1390, y: 640 }, { x: 560, y: 1260 },
   { x: 1150, y: 980 }, { x: 1190, y: 1420 }, { x: 600, y: 1010 }, { x: 380, y: 700 }, { x: 520, y: 690 },
-  { x: 2220, y: 880 }, { x: 2300, y: 1400 }, { x: 1480, y: 290 }, { x: 720, y: 880 },
-  // Collect spots.
-  { x: 1150, y: 1080 }, { x: 1110, y: 1180 }, { x: 1250, y: 1225 }, { x: 1030, y: 1305 }, { x: 1320, y: 1300 },
+  { x: 2220, y: 880 }, { x: 2372, y: 1445 }, { x: 1480, y: 290 }, { x: 720, y: 880 },
+  { x: 1885, y: 1345 }, { x: 1830, y: 1420 }, { x: 1940, y: 748 }, { x: 2195, y: 748 },
 ];
 
 /** Keep-out rects (buildings and their forecourts). */
 const BUILT: Rect[] = [
+  { x: GARDEN.x - 40, y: 1060, w: GARDEN.w + 110, h: 440 },
   { x: MOAT.x - 30, y: MOAT.y - 40, w: MOAT.w + 60, h: MOAT.h + 110 },
   { x: OFFICE.x - 190, y: OFFICE.y - 250, w: 380, h: 300 },
   { x: SHOP.x - 140, y: SHOP.y - 200, w: 280, h: 240 },
@@ -291,6 +290,7 @@ function paintGround(g: G, rng: () => number): void {
     g.fillStyle(0x2a2228, 0.7); g.fillCircle(x + c * 4, y + s * 4, 3);
   }
 
+  gardenFloor(g, rng);
   // The moat: water all round the island, a stone kerb, the drawbridge.
   inkRect(g, MOAT.x - 8, MOAT.y - 8, MOAT.w + 16, MOAT.h + 16, 0xb8ac94, 1, 2);
   for (let x = MOAT.x - 6; x < MOAT.x + MOAT.w + 6; x += 18) { g.lineStyle(1, 0x8a7e66, 0.8); g.lineBetween(x, MOAT.y - 8, x, MOAT.y - 2); g.lineBetween(x, MOAT.y + MOAT.h + 2, x, MOAT.y + MOAT.h + 8); }
@@ -734,6 +734,7 @@ function makePieces(): NonNullable<AreaPainter['pieces']> {
   EAST_GATE.forEach((p, i) => pieces.push({ x: p.x, y: p.y, w: 60, h: 170, draw: (g) => bookPost(g, p, i ? 1 : -1) }));
   pieces.push({ x: EAST_GATE[1].x, y: EAST_GATE[1].y + 1, w: 60, h: 360, draw: (g) => bookArch(g) });
   NORTH_GATE.forEach((p) => pieces.push({ x: p.x, y: p.y, w: 60, h: 130, draw: (g) => northPost(g, p) }));
+  pieces.push(...GARDEN_PIECES);
   // Picket fence round the goose green's back.
   pieces.push({ x: GREEN.x, y: GREEN.y - GREEN.ry - 4, w: 300, h: 60, draw: (g) => picketFence(g, { x: GREEN.x - 120, y: GREEN.y - GREEN.ry - 4 }, { x: GREEN.x + 140, y: GREEN.y - GREEN.ry - 4 }) });
   return pieces;
@@ -758,10 +759,10 @@ function animate(g: G, t: number, view: Rect): void {
     }
     const jump = (t * 0.11) % 1;
     if (jump < 0.08) {
-      const k = jump / 0.08, jx = FISH_WATER.x + 40 + k * 90, jy = FISH_WATER.y + 24 - Math.sin(k * Math.PI) * 20;
+      const k = jump / 0.08, jx = MOAT.x + 90 + k * 90, jy = MOAT.y + MOAT.h - 40 - Math.sin(k * Math.PI) * 20;
       g.fillStyle(GILT, 1); g.fillEllipse(jx, jy, 20, 8);
       g.fillStyle(EMBER, 1); g.fillTriangle(jx - 10, jy, jx - 16, jy - 5, jx - 16, jy + 5);
-      g.lineStyle(1.4, 0xffffff, 0.7 * (1 - k)); g.strokeEllipse(FISH_WATER.x + 40, FISH_WATER.y + 26, 16 + k * 24, 5 + k * 6);
+      g.lineStyle(1.4, 0xffffff, 0.7 * (1 - k)); g.strokeEllipse(MOAT.x + 90, MOAT.y + MOAT.h - 38, 16 + k * 24, 5 + k * 6);
     }
   }
   // The cloud sea below the edge: slow puffs drifting south-west to north-east.

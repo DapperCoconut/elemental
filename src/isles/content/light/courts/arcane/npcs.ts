@@ -14,11 +14,12 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'sigil' } as const;
 const DESPOT = { monarch: 'auriel' } as const;
 
-const Q_NIGHT = 'arcane-q-last-night';
-const Q_CATS = 'arcane-q-black-cats';
-const Q_INK = 'arcane-q-dark-ink';
-const Q_SILENCED = 'arcane-q-silenced';
-const Q_ANCHOR = 'arcane-q-anchor';
+const Q_NIGHT = 'arcane-s-last-night';
+const Q_INK = 'arcane-s-dark-ink';
+const Q_CATS = 'arcane-s-walking-shadows';
+const Q_ANCHOR = 'arcane-s-anchor';
+/** Ambrose has his voice back. */
+const WARD_BROKEN = { quest: Q_ANCHOR, stage: 4 } as const;
 
 export const ARCANE_NPCS: NpcDef[] = [
   // ── Bellamy Thrice — the shop ────────────────────────────────────────
@@ -90,15 +91,15 @@ export const ARCANE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_NIGHT },
         lines: [
-          'My chart is on the wall. Tamsin comes every hour and names them all. She gets Lyra wrong. I don\'t correct her.',
-          'Twenty-two years I\'ve been the last one who remembered. Now there are two of us.',
+          'Tamsin has the new chart on my wall. Every evening a few more stars. She gets Lyra wrong. I don\'t correct her.',
+          'Twenty-two years I\'ve been the last one who remembered. Now there are two of us, and a pond.',
         ],
       },
       {
         when: { quest: Q_NIGHT },
         lines: [
-          'Pinned to the pylons round the Anchor Circle, every piece, face up to the sun to bleach.',
-          'Hurry. Starlight ink fades in the glare. It was never meant to be looked at in the day.',
+          'It\'s on their sides, in silver. Starlight ink never fades in water. It only fades in the glare.',
+          'Mind you catch the real one. The other is only the Font, remembering a fish. It has words on it too. All backwards.',
         ],
       },
       {
@@ -141,8 +142,8 @@ export const ARCANE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_NIGHT },
         lines: [
-          'Corvina says you\'re getting her chart back. The real one. With dots on it for every star.',
-          'I\'m nineteen. I\'ve read about them. I don\'t really believe in them. Is that terrible?',
+          'Corvina says there\'s a whole sky swimming about in the Font. In bits. With WORDS on.',
+          'I\'m nineteen. I\'ve read about stars. I don\'t really believe in them. Is that terrible?',
         ],
       },
       {
@@ -181,14 +182,14 @@ export const ARCANE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_CATS },
         lines: [
-          'All four of them, home, and the Licenser gone off with a headache. I\'ve hidden them in the toad trough.',
-          'They hate it. They\'re black, and they\'re alive, and they hate it. Bless you.',
+          'All four of them, home, and the Licenser gone off with a headache. They sleep in the basket. With the lid down.',
+          'They go up to the Font on their own now, and come back wet. I don\'t ask. They\'re black, and they\'re alive.',
         ],
       },
       {
         when: { quest: Q_CATS },
         lines: [
-          'They\'ll be in shade. A cat always finds the one bit of shade. Under things, behind things, in the cracks.',
+          'They won\'t come for just any fish. It\'s got to be a good one, and it\'s got to be real. Cats can tell.',
           'Bring them back before the Licenser counts the cages. Sootling, Ember, Inkpot and Grave.',
         ],
       },
@@ -231,22 +232,22 @@ export const ARCANE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_INK, stage: 1 },
         lines: [
-          'Is that a Clock Potion? A real one? The dregs are the only dark thing on this terrace. I need every drop.',
+          'Is that going to be a Clock Potion? The dregs are the only dark thing on this terrace. I need every drop.',
           'Then I chalk the sigil backwards, at the edge of the Anchor Circle, where the beam is weakest.',
         ],
       },
       {
         when: { quest: Q_INK },
         lines: [
-          'A Clock Potion. Two eels, from the Font or anywhere, and Halloran on Meridian Quay will brew them down.',
+          'Three eels, from the bottom of the Font. And a Clock Potion, any size. You can brew one at the bench by the market.',
           'Don\'t tell the Proctor what it\'s for. Tell him I\'m late for something. I\'m always late for something.',
         ],
       },
       {
         lines: [
           'I found something. I chalked a sigil backwards by mistake and it cast a shadow. A REAL one. For a second.',
-          'The chalk wasn\'t dark enough to hold it. It needs dark ink. The only thing I know that dark is what\'s left at the bottom of a Clock Potion.',
-          'I could be bleached for this. I could also be the first person in twenty-two years to draw a night.',
+          'The chalk wasn\'t dark enough to hold it. The only dark thing I know of is what\'s at the bottom of a Clock Potion.',
+          'Watch the Font, if you fish it. Everything in there comes up twice, and only one of them has bubbles.',
         ],
       },
     ],
@@ -272,16 +273,16 @@ export const ARCANE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_SILENCED },
+        when: WARD_BROKEN,
         lines: [
           'I can talk! Listen! "Night." "Night." "Night!" I\'m not even asking anything. I just like the word.',
           'The Abjurer took his ward back. He looked ashamed. I didn\'t know abjurers could look anything.',
         ],
       },
       {
-        when: { quest: Q_SILENCED },
+        when: { quest: Q_ANCHOR },
         lines: [
-          '(He chalks on his slate:) THREE SEALS. ROUND MY LECTERN. NULL DREW THEM. SCUFF THEM OUT.',
+          '(He chalks on his slate:) IT HAS TO BE THE REAL FISH. I TRIED THE OTHER ONE. IT SAID "THGIN".',
           '(He underlines it twice:) PLEASE.',
         ],
       },
@@ -293,7 +294,7 @@ export const ARCANE_NPCS: NpcDef[] = [
         ],
       },
     ],
-    barks: [{ when: { questDone: Q_SILENCED }, lines: ['Night!', 'Ahem. Hello! Hello!'] }, { lines: ['…', '(scribbling)', '(a silent sigh)'] }],
+    barks: [{ when: WARD_BROKEN, lines: ['Night!', 'Ahem. Hello! Hello!'] }, { lines: ['…', '(scribbling)', '(a silent sigh)'] }],
   },
 
   // ── Lector Isadora Pell — the lecturer ───────────────────────────────
@@ -319,7 +320,7 @@ export const ARCANE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_SILENCED },
+        when: WARD_BROKEN,
         lines: [
           'Ambrose asked his question again in my lecture this morning. Nobody warded him. I answered it.',
           'Badly. I\'ve never seen a night either. But I answered.',
@@ -400,7 +401,7 @@ export const ARCANE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { quest: Q_ANCHOR },
+        when: WARD_BROKEN,
         lines: [
           'You\'re going in to him. Then you should know: it was Sigil\'s own circle that bleached me. He drew it.',
           'I cast a darkness cantrip. A small one, to sleep under. He tried me in his dome and drew the circle round me.',

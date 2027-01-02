@@ -108,7 +108,7 @@ export const HOUSES: OrbHouse[] = [
 
 /** Brass lamp-posts along the streets — every one bent toward the moon. */
 export const LAMPS: Pt[] = [
-  { x: 240, y: 760 }, { x: 520, y: 760 }, { x: 900, y: 760 }, { x: 1170, y: 470 }, { x: 1250, y: 260 },
+  { x: 240, y: 760 }, { x: 590, y: 760 }, { x: 900, y: 760 }, { x: 1170, y: 470 }, { x: 1250, y: 260 },
   { x: 1490, y: 520 }, { x: 1700, y: 690 }, { x: 1700, y: 930 }, { x: 1050, y: 1040 }, { x: 1420, y: 1060 },
   { x: 2070, y: 590 }, { x: 2300, y: 900 }, { x: 330, y: 1060 }, { x: 900, y: 1400 }, { x: 1600, y: 1400 },
   { x: 2050, y: 1400 }, { x: 420, y: 620 },
@@ -155,6 +155,11 @@ export const ROADS: Pt[][] = [
   [{ x: 300, y: 800 }, { x: 330, y: 560 }],
   [{ x: 300, y: 800 }, { x: 360, y: 1080 }, { x: 420, y: 1335 }, { x: 640, y: 1335 }, { x: 760, y: 1335 }],
 ];
+
+/** The Loose Moon: a piece that came down and has been trying to leave ever since. Its chains run from the pegs over the top. */
+export const DIG: Pt = { x: 860, y: 630 };
+export const PEGS: Pt[] = [{ x: 786, y: 668 }, { x: 940, y: 606 }];
+export const YARD = { spoil: { x: 806, y: 712 }, tub: { x: 962, y: 656 }, props: { x: 968, y: 726 } };
 
 export const WAYSTONE: Pt = { x: 200, y: 700 };
 export const SPAWN: Pt = { x: 120, y: 800 };

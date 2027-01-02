@@ -4,10 +4,9 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
  * The people of the Hearth Court.
  *
  * This is the first court anyone reaches from Emberport, so its people double as the isle's
- * teachers without ever saying so: Wick shows you the rod, Sorrel sends you gathering, Varnaby
- * has you carry things, Pim points you at a fight, Captain Embry at the Prince. Each of them is
- * also somebody — a widow with one coal left, a clerk cooking the tithe books, a climbing boy
- * who has never seen the top of a chimney from outside.
+ * teachers without ever saying so: Marta shows you the beds, Pim the bellows, Varnaby what a
+ * giant is good for, Captain Embry the Prince. Each of them is also somebody: a widow with one
+ * coal left, a clerk cooking the tithe books, a climbing boy who has never seen a roof.
  */
 
 const PRINCE = { prince: 'kindle' } as const;
@@ -38,7 +37,7 @@ export const HEARTH_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'hearth-q-cold-hearth' },
+        when: { questDone: 'hearth-s-cold' },
         lines: [
           'You got old Sorrel\'s fire going. She came in and bought a tin of tea. First in a year.',
           'Have a look at the potions. Every bottle\'s one the tithe-men threw out. I washed them.',
@@ -48,7 +47,7 @@ export const HEARTH_NPCS: NpcDef[] = [
         lines: [
           'Hearthwares. Pokers, tongs, flue-brushes, and a shelf of potions for people who mean trouble.',
           'Drink one before a fight. A small bottle does you one, a bigger one does two. Pick what suits you.',
-          'And if you\'ve been at the cistern, take your fish down to Sal in Emberport. Sal brews. I only sell.',
+          'If you grow your own, the workbench on the square will boil any four of a thing into a bottle. I only sell.',
         ],
       },
     ],
@@ -58,46 +57,46 @@ export const HEARTH_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Wick Dunmore — the cistern, fishing ──────────────────────────────
+  // ── Wick Dunmore, who keeps the cistern ──────────────────────────────
   {
     id: 'hearth-wick',
     name: 'Wick Dunmore',
     title: 'Cistern Keeper',
-    look: { body: 0xb98d6e, accent: 0x3b4a44, hat: 'beanie', traits: ['rod', 'beard', 'pipe'], size: 1.1 },
-    at: { x: 1540, y: 1448 },
+    look: { body: 0xb98d6e, accent: 0x3b4a44, hat: 'beanie', traits: ['tool', 'beard', 'pipe'], size: 1.1 },
+    at: { x: 1325, y: 1412 },
     talks: [
       {
         when: KING,
         lines: [
           'King\'s dead, they say. The water in this cistern\'s the same water it was. Comforting, that.',
-          'The perch have started biting at dusk. They never did, with the tithe-fires all burning.',
+          'It goes on the ash beds now, and nobody meters it. You should see the size of the beans.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'You put the Prince down. The Prince who taxed my perch by the fin. By the FIN.',
-          'Fish the cistern any time. No tithe on it now. I\'ll get used to saying that.',
+          'You put the Prince down. The Prince who taxed my water by the ladle. By the LADLE.',
+          'Take what you like for the garden. No tithe on it now. I\'ll get used to saying that.',
         ],
       },
       {
-        when: { questDone: 'hearth-q-cistern' },
+        when: { questDone: 'hearth-s-ledger' },
         lines: [
-          'Varnaby took the perch and wrote "paid in full". Ha! First time those words were true.',
-          'Minnows bite easy. Eels fight. Watch the bar and don\'t yank it.',
+          'Varnaby bought a whole ream off me. Said it was for "letters home". He lives here.',
+          'That giant flax, though. I\'m still finding bits of it in the pump.',
         ],
       },
       {
         lines: [
-          'This cistern catches every drop that runs off the terraces. Soot, ash, and good eating.',
-          'Got a rod? Stand at the edge and cast. When it bites, keep the fish inside the catch bar.',
-          'Minnows and perch are easy. Eels thrash. Sal in Emberport buys the lot, or brews it.',
+          'This cistern catches every drop that runs off the terraces. Half of it goes straight on the ash beds.',
+          'It had perch in it once. The Prince taxed them by the fin until there weren\'t any.',
+          'Plant two of a kind side by side, that\'s my tip. Now and then they stop arguing and grow into one.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Untaxed perch. Tastes better. I\'m sure of it.'] },
-      { lines: ['Shh. They\'re biting.', 'Mind the edge, it\'s slick with soot.', 'Cistern water. Don\'t drink it. Do fish it.'] },
+      { when: PRINCE, lines: ['Untaxed water. Tastes of soot. But it\'s MY soot.'] },
+      { lines: ['Mind the edge, it\'s slick with soot.', 'Cistern water. Don\'t drink it. The beans love it.', 'Two cans a bed. Three if it\'s sulking.'] },
     ],
   },
 
@@ -124,16 +123,16 @@ export const HEARTH_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'hearth-q-cold-hearth' },
+        when: { questDone: 'hearth-s-cold' },
         lines: [
           'Look at it burn! Pim got it going with one breath. That boy has lungs like a bellows.',
           'If you\'re going up the terraces, mind the tithe-men. They count everything twice.',
         ],
       },
       {
-        when: { quest: 'hearth-q-cold-hearth' },
+        when: { quest: 'hearth-s-cold' },
         lines: [
-          'Five lumps, dear. The gutters on this terrace eat coal like it\'s their supper.',
+          'Cinder Beans, dear, from the beds by the cistern. Dig the feed back in and they come quicker.',
           'Then fetch Pim. Only Pim can start a fire from nothing. He\'s at the foot of the stair.',
         ],
       },
@@ -146,7 +145,7 @@ export const HEARTH_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: PRINCE, lines: ['Warm as toast, and nobody\'s business but mine.'] },
-      { when: { questDone: 'hearth-q-cold-hearth' }, lines: ['Burning nicely. Burning nicely.'] },
+      { when: { questDone: 'hearth-s-cold' }, lines: ['Burning nicely. Burning nicely.'] },
       { lines: ['Oh, my poor fire.', 'Is it dusk yet? Don\'t tell me if it is.'] },
     ],
   },
@@ -175,22 +174,22 @@ export const HEARTH_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'hearth-q-flue' },
+        when: { questDone: 'hearth-s-cold' },
         lines: [
           'You beat the Captain! He gave me back my pay and then he gave me a biscuit. A whole one.',
           'If a flue ever needs doing, I\'m your boy. I can get up anything wider than a cat.',
         ],
       },
       {
-        when: { quest: 'hearth-q-flue' },
+        when: { quest: 'hearth-s-green' },
         lines: [
-          'The brushes are up on the middle terrace, along the cross street. Four of \'em. Hurry!',
+          'Good pumps are the ones in the bright bit. Six good ones and even the slow flowers hurry up.',
         ],
       },
       {
         lines: [
           'I\'m a climbing boy. I go up the flues and knock the soot down. Mostly onto me.',
-          'I\'ve seen the inside of every chimney on this terrace. Never seen one from the roof, though.',
+          'And I do the garden bellows, by the beds. It\'s the only bellows in the whole isle that makes FLOWERS go.',
         ],
       },
     ],
@@ -223,21 +222,19 @@ export const HEARTH_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'hearth-q-ledger' },
+        when: { questDone: 'hearth-s-ledger' },
         lines: [
           'Thirty-one households marked "paid" who were not. The Prince will never read that far.',
           'You\'ll keep it quiet, of course. Of course you will. You have an honest face. Unfortunately.',
         ],
       },
       {
-        when: { quest: 'hearth-q-ledger' },
-        lines: [
-          'The wind took my receipts right across the upper terrace. Gather them before a tithe-man does.',
-        ],
+        when: { quest: 'hearth-s-ledger', stage: 4 },
+        lines: ['Six beds, all the one plant, all at once. That is how you get a big one. I have read a pamphlet.'],
       },
       {
-        when: { quest: 'hearth-q-cistern', stage: 1 },
-        lines: ['You\'re carrying perch. On Wick\'s account, I assume. Bring them here, then.'],
+        when: { quest: 'hearth-s-ledger' },
+        lines: ['Paper, then ink, then silence. You are doing very well at the silence.'],
       },
       {
         lines: [
@@ -273,9 +270,9 @@ export const HEARTH_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'hearth-q-ledger' },
+        when: { questDone: 'hearth-s-ledger' },
         lines: [
-          'Those receipts burned like they were glad to go. Paper knows when it\'s been lying.',
+          'Thirty-one false brands, best work I ever did. I can\'t put a single one in the window.',
         ],
       },
       {
@@ -347,7 +344,7 @@ export const HEARTH_NPCS: NpcDef[] = [
     name: 'Marta Fenn',
     title: 'Lamplighter\'s Mother',
     look: { body: 0xe3c7ad, accent: 0x6b5a3e, hat: 'veil', traits: ['lantern', 'scarf'], size: 0.92 },
-    at: { x: 1880, y: 1560 },
+    at: { x: 1965, y: 1500 },
     talks: [
       {
         when: KING,
@@ -364,6 +361,13 @@ export const HEARTH_NPCS: NpcDef[] = [
         lines: [
           'You fought my boy in the dark and you relit his lamps. He told me. He said you were "rude about it".',
           'He\'s proud, Fenn. Being beaten in the light by someone who lights lamps is the best way to lose.',
+        ],
+      },
+      {
+        when: { questDone: 'hearth-s-green' },
+        lines: [
+          'It all hurries in this garden. It\'s the fire under it. Feed goes half as far again here. He worked that out.',
+          'So do the quick ones first, for the feed, and then put something slow in and spoil it.',
         ],
       },
       {
@@ -438,8 +442,8 @@ export const HEARTH_CROWD: NonNullable<AreaDef['crowd']> = {
   looks,
   paths: [
     // Round the lower square.
-    [{ x: 700, y: 1220 }, { x: 1300, y: 1220 }, { x: 1300, y: 1600 }, { x: 700, y: 1600 }],
-    [{ x: 1150, y: 1640 }, { x: 1150, y: 1200 }, { x: 1740, y: 1200 }, { x: 1740, y: 1620 }],
+    [{ x: 760, y: 1225 }, { x: 1300, y: 1225 }, { x: 1300, y: 1655 }, { x: 680, y: 1655 }],
+    [{ x: 1150, y: 1640 }, { x: 1150, y: 1200 }, { x: 1735, y: 1200 }, { x: 1735, y: 1440 }, { x: 1300, y: 1440 }],
     // Up and down the main climb.
     [{ x: 1220, y: 1500 }, { x: 1220, y: 840 }, { x: 1180, y: 480 }, { x: 1220, y: 840 }],
     // The cross street, both directions.

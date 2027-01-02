@@ -53,7 +53,7 @@ export const FALLEN: FallenBundle = {
       difficulty: 4,
       hpMult: 1.1,
       gimmick: fallenId('remembrance', 'seen-through-gilt'),
-      at: { x: 380, y: 1010 },
+      at: { x: 330, y: 1290 },
       look: { body: 0xc8ac8c, accent: 0x8a6424, hat: 'beret', traits: ['apron', 'tool', 'pipe'], size: 1.1, eye: EYE },
       challenge: [
         'The morning after a Draw I take the drawn ones down. Paint the face out. Hang them back. Tidy work.',

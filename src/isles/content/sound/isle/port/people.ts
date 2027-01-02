@@ -131,8 +131,22 @@ export const CARILLON_NPCS: NpcDef[] = [
       {
         when: { prince: 'reprise' },
         lines: [
-          'Reprise is down. The cave pool in the Echo Caves rings when you so much as breathe on it. Good Chimefish in there.',
-          'Take a Tuning Rod, if I have made you one. It hums along with the water and holds steadier here than any rod money buys.',
+          'Reprise is down. The cave choir came to the jetty and asked what fish sing. I said whatever they like. They wrote it down.',
+          'Most of them had never seen the sea. One of them asked where the other side of it was kept.',
+        ],
+      },
+      {
+        when: { questDone: 'sound-long' },
+        lines: [
+          'You hear that? No. Nobody does. That was my mother, saying the potatoes are done. Do you want potatoes?',
+          'Dad was flat last night. Mother says he is always flat on a Thursday. She opened the window wider.',
+        ],
+      },
+      {
+        when: { quest: 'sound-long' },
+        lines: [
+          'Is it a bell yet? I have not told her. I have told the fish. They took it well.',
+          'The lamp was in the window again last night. I saw it at ten. The stew had gone to glue. It was good glue.',
         ],
       },
       {
@@ -360,11 +374,25 @@ export const CARILLON_NPCS: NpcDef[] = [
     look: { body: 0xc8a898, accent: 0x5a5a6a, hat: 'none', traits: ['scarf', 'cane'], size: 0.92, eye: 0xd8e0f0 },
     talks: [
       {
+        when: { all: [MAESTRO, { questDone: 'sound-long' }] },
+        lines: [
+          '"He came up the jetty at ten past four. Corin. I said, \'You are late.\' I had been saving it for twelve years."',
+          '"He said, \'I left you a gap.\' I said I know you did. Abel has asked him about the ham. He says he never saw a ham."',
+        ],
+      },
+      {
         when: MAESTRO,
         lines: [
           '"...Hello. Hello. Is that — that is me. That is my voice. It sounds old. It has got old without me."',
           '"I have not said a word aloud in eleven years. I keep signing and talking at once. My hands will not stop."',
           '"Abel cried. He has his father\'s face when he cries. I told him so. Out loud. Ha!"',
+        ],
+      },
+      {
+        when: { questDone: 'sound-long' },
+        lines: [
+          '(She signs:) The low one is Corin. I was married to him nineteen years and I thought he was me. Do not tell him.',
+          '(She shows you the bell, and how she holds it, and then she rings it. Out on the jetty a stool falls over.)',
         ],
       },
       {

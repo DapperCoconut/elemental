@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { goldMaster } from './mastery/Looks3';
 
 /**
  * Everything Gold draws.
@@ -1094,6 +1096,14 @@ const GILD_PLATES: [number, number, number, number][] = [
 ];
 
 export class FortuneAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = goldMaster;
+  protected formPower(): number { return this.wealth; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'body' && this.gilding > 0) this.drawGilding(g, x, y, alpha);
+    if (layer === 'extras') this.drawHands(g, x, y, alpha);
+  }
   private glowHand = 0;
   private glowTarget = 0;
   private wealth = 0;
@@ -1350,6 +1360,11 @@ export class FortuneAvatar extends BaseAvatar {
       twinkle(g, this.tint(FOR.hot), gx - 1, gy - 2, 2.2, alpha * pulse);
     }
 
+    this.drawHands(g, x, y, alpha);
+  }
+
+  private drawHands(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const m = this.mastered;
     // ── The transmuting left hand ──
     const lx = this.armX[0], ly = this.armY[0];
     if (Number.isFinite(lx) && this.glowHand > 0.02) {
@@ -1389,8 +1404,6 @@ export class FortuneAvatar extends BaseAvatar {
       const ang = Math.PI / 2 - face * 0.55;
       caneShape(g, this.tint, hx, hy, ang, 24, alpha);
     }
-
-    if (m) this.coinRing(g, x, y, alpha, true);
 
     if (this.rebirthFlash > 0) {
       g.fillStyle(this.tint(FOR.hot), alpha * this.rebirthFlash * 0.9);

@@ -693,7 +693,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
         if (f === arena.player) return f.castAimed(id, arena.buildPlayerContext(x, y));
         // Only a duelling bot has a kit behind it: a boss, a husk or a practice dummy just goes down.
         const bare = arena.isInvasion || arena.isBossFight || !!arena.worldBossId || arena.isles?.kind === 'voyage'
-          || !!arena.reality || arena.dummyPractice || arena.hubRoom || !!arena.secretRun;
+          || arena.dummyPractice || arena.hubRoom || !!arena.secretRun;
         return f === arena.npc && !arena.isOnline && !bare && f.castAimed(id, arena.buildNpcContext(x, y));
       },
       broadcast: (id) => arena.broadcastMasteryCast(id),
@@ -1060,6 +1060,8 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('pressure', arena.rKey); },
       get fKey() { return arena.keyFor('pressure', arena.fKey); },
       get qKey() { return arena.keyFor('pressure', arena.qKey); },
+      get masteryKey() { return arena.keyFor('pressure', arena.masteryKey); },
+      get projectiles() { return arena.projectiles.getChildren() as PressureArenaApi['projectiles'][number][]; },
       get elementId() { return arena.liveElementFor('pressure'); },
       get npcElementId() { return arena.npcElement.id; },
       get bounds() { return arena.physics.world.bounds; },
@@ -1071,9 +1073,10 @@ export function setUpLaterKits(arena: ArenaScene): void {
       setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
       broadcast: (id) => arena.broadcastMasteryCast(id),
       hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('pressure', slot) : arena.hasNpcUpgrade(slot)),
-      // No mastery exists yet; the rig's tell is ready for one.
-      get masteryActive() { return false; },
-      get npcMasteryActive() { return false; },
+      get masteryActive() { return arena.pressureMasteryOn && arena.playerIs('pressure'); },
+      get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'pressure'; },
+      masteryBind: (owner) => (owner === 'player' ? arena.masteryBindForElement('pressure', 'shift') : arena.npcMasteryBindFor('shift')),
+      recordMasteryStat: (key, amount) => { if (arena.playerIs('pressure')) PlayerData.addMasteryStat('pressure', key, amount); },
     };
     arena.pressureKit = new PressureKit(pressureApi);
   }
@@ -1620,7 +1623,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get height() { return arena.scale.height; },
       get bounds() { return arena.physics.world.bounds; },
       get isOnline() { return arena.isOnline; },
-      get plainEdge() { return !arena.journeyIsle && !arena.hubRoom && !arena.secretRun && !arena.isles && !arena.legends && !arena.isBossFight && !arena.reality; },
+      get plainEdge() { return !arena.journeyIsle && !arena.hubRoom && !arena.secretRun && !arena.isles && !arena.legends && !arena.isBossFight; },
       get isInvasion() { return arena.isInvasion; },
       get playerAbilities() { return arena.playerElement.abilities; },
       get abilityBars() { return arena.abilityBars; },

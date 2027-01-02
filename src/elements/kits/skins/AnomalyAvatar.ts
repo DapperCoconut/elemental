@@ -66,6 +66,7 @@ const ANOMALY_AVATAR: AvatarSpec = {
 const P = (x: number, y: number) => new Phaser.Geom.Point(x, y);
 
 export class AnomalyAvatar extends DreamAvatar {
+  protected readonly masterForm = null;
   /** 0 = hazmat captain, 1 = the entity. Eased, so the change is a crossfade. */
   private ent = 0;
   private entTarget = 0;

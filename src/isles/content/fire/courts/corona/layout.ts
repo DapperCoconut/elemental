@@ -27,7 +27,7 @@ export const OBS_W = { x: 560, y: 400, r: 92 };
 export const OBS_NE = { x: 2060, y: 360, r: 104 };
 export const OBS_S = { x: 1890, y: 1430, r: 70 };
 
-/** The glass pool — fishing water. */
+/** The glass pool, the court's fishing water. Its banks are `poolside.ts`. */
 export const POOL = { x: 380, y: 1060, w: 380, h: 220 };
 
 /** The magnetic bottle works: a tokamak torus on a brass cradle. */
@@ -95,7 +95,7 @@ export const LAMPS: Pt[] = [
 /** Fulgurites — branched glass tubes where plasma struck the sand. */
 export const FULGURITES: Pt[] = [
   { x: 180, y: 300 }, { x: 700, y: 250 }, { x: 1700, y: 220 }, { x: 2200, y: 640 }, { x: 2150, y: 1160 },
-  { x: 1980, y: 1500 }, { x: 860, y: 1180 }, { x: 140, y: 1080 }, { x: 1440, y: 1400 }, { x: 560, y: 1240 },
+  { x: 1980, y: 1500 }, { x: 1010, y: 950 }, { x: 140, y: 1080 }, { x: 1440, y: 1400 }, { x: 140, y: 1340 },
 ];
 
 export const WEST_GATE: Pt = { x: 40, y: 800 };

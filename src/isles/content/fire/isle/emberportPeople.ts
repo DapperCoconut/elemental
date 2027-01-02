@@ -54,6 +54,13 @@ export const EMBERPORT_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: 'fire-long' },
+        lines: [
+          'Two ships out on the morning tide, and the tide was there. I logged them both. Under "gone", not "lost".',
+          'Corrow brings me tea now. It is dreadful tea. We drink it and watch the far shore.',
+        ],
+      },
+      {
         when: { questDone: 'emberport-unbranded' },
         lines: [
           'You made it to the Hearth gate and back with all your skin. Good. That is more than most do.',
@@ -133,7 +140,7 @@ export const EMBERPORT_NPCS: NpcDef[] = [
       {
         when: { prince: 'basalt' },
         lines: [
-          'Basalt\'s fallen? Then the Caldera lava\'s open for fishing. Proper fishing! Carp that glow!',
+          'Basalt\'s fallen? Then nobody is guarding the Caldera lava. Proper fishing! Carp that glow!',
           'You want an Obsidian Rod for it. One Kingscale, six Cinder Sprats, a purse of coin, and I will make you one.',
         ],
       },
@@ -149,7 +156,7 @@ export const EMBERPORT_NPCS: NpcDef[] = [
           'Sal Gudgeon, angler. I sell rods and I buy fish. Stand at the pier, press E at the water, mind the tug.',
           'And I brew. Cinder Sprats make a Burning Potion: anything you set alight burns hotter, and for longer.',
           'Perch make a Heal Potion, minnows Speed, eels Clock, pike Damage. Sprats and herring make a Sea Potion.',
-          'Land a Kingscale and I will build you the Obsidian Rod. Nothing on this isle fishes better.',
+          'Land a Kingscale and I will build you the Obsidian Rod. Nothing here fishes better. It even likes lava.',
         ],
       },
     ],
@@ -402,6 +409,13 @@ export const EMBERPORT_NPCS: NpcDef[] = [
         lines: [
           'Prince Kindle\'s orders stopped coming. The court says he is "indisposed". I know what that means.',
           'I still tend the fire. Someone has to. If I stop, they will send someone worse.',
+        ],
+      },
+      {
+        when: { questDone: 'fire-long' },
+        lines: [
+          'Odile asked me what they looked like. The footprints. I said, in no hurry.',
+          'I had carried that one thing nineteen years. I did not know it was heavy until I put it down.',
         ],
       },
       {

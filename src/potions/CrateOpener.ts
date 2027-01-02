@@ -14,7 +14,7 @@ type Waiting = Phaser.Scene & { crateWait?(): boolean; ownsTab?(): boolean };
 /** Let the sale, the toast or the harvest be seen first, and a result be read. */
 const BEAT = 500, RESULT_BEAT = 1500;
 const RESULTS = ['GameOverScene', 'IslesResultScene'];
-const NEVER = [...QUIET, 'JournalPreviewScene', 'OnlineLobbyScene'];
+const NEVER = [...QUIET, 'JournalPreviewScene', 'OnlineLobbyScene', 'HaulScene'];
 
 export function installCrateOpener(game: Phaser.Game): void {
   let was = '', calm = 0;

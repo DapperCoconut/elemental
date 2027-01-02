@@ -1,21 +1,14 @@
 import type { QuestDef } from '../../../../IslesTypes';
+import { BELLWEATHER, DREDGE, HASK, MERCURIO } from './foes';
 
-/**
- * Five small stories from the town in the eye. Each is about something the Prince's weather took
- * and the town taking it back: a widow's things blown off a torn-open street, a sleeping girl's
- * bottled breath, a cook's right to the rain, the truth about the great dial — and, at the last, the
- * calm itself, which was never his.
- */
+/** Stormeye's ships go out on rainwater. What the gale takes from the town comes down in the cloud sea, and has to be fetched. */
 export const STORMEYE_QUESTS: QuestDef[] = [
   {
-    id: 'stormeye-torn-row',
-    area: 'stormeye',
-    name: 'Torn Row: Weather',
-    giver: 'stormeye-tamsin',
+    id: 'stormeye-s-row', area: 'stormeye', name: 'Torn Row: Weather', giver: 'stormeye-tamsin',
     offer: [
-      'Three weeks behind on the calm-rent, and the forecast said "Torn Row: weather".', 'That night they knocked our wall down.',
-      'The gale came over and took my Hob\'s things out the window — his barometer, his pipe, the old kettle.', 'All I had of him.',
-      'Some of it must have come down in the town. Ask the clerk at the Meter Office. He knows where things go.',
+      'Three weeks behind, and the forecast said "Torn Row: weather". That night they knocked our wall down.',
+      'The gale came over and took my Hob\'s things out the window. His barometer, his pipe, the old kettle.',
+      'The clerk at the Meter Office knows where things go. Would you ask? I shouted at him last time.',
     ],
     accept: ['Thank you. Mind the gutters by the Row. They run like rivers when it comes over.'],
     stages: [
@@ -23,59 +16,38 @@ export const STORMEYE_QUESTS: QuestDef[] = [
         objective: {
           kind: 'talk', npc: 'stormeye-crane',
           lines: [
-            'Furrow, Tamsin. Torn Row. Arrears, three weeks. Named for weather on the ninth. ...I wrote that. I\'m sorry.',
-            'After the gale, Wallwarden Hask goes through a named street. He tags what he finds as "salvage".', 'It goes up to the Lung auction.',
-            'Some of it blew clear before he got there — look round the Row\'s ends.', 'He has the rest on his cart, and his maul.',
+            'Furrow, Torn Row. Three weeks. Named for weather on the ninth. ...I wrote that. I have nice handwriting.',
+            'What goes over the wall comes down in the cloud sea and lands on whatever is floating. Wrecks, mostly.',
+            'The sluice is open at the Moorings, east of here. Go out with the water and haul up a wreck. A kettle floats.',
           ],
         },
         hint: 'Ask Tally-Clerk Crane at the Meter Office where the Torn Row\'s things went',
       },
+      { objective: { kind: 'trade', what: 'wreck@air', count: 1 }, hint: 'Cast off from the Stormeye Moorings and strip a wreck off Highspire' },
       {
         objective: {
-          kind: 'collect', area: 'stormeye', label: 'Hob Furrow\'s keepsake', emoji: '🫖', color: 0xc07a44,
-          spots: [{ x: 1660, y: 1250 }, { x: 1830, y: 1235 }, { x: 1975, y: 1140 }],
+          kind: 'talk', npc: 'stormeye-tamsin',
+          lines: [
+            'The kettle! And his pipe. And the barometer, stuck at STORMY. Hob called it the only honest thing in Stormeye.',
+            'Orrin would put the wall back if there was mortar. Nobody sends us mortar. It isn\'t metered, so it gets lost.',
+          ],
         },
-        hint: 'Find Hob Furrow\'s barometer, pipe and kettle blown about the Torn Row',
+        hint: 'Take Hob\'s things back to Tamsin Furrow on the Torn Row',
       },
-      {
-        objective: {
-          kind: 'duel', area: 'stormeye',
-          foe: {
-            id: 'stormeye-torn-row-duel',
-            court: 'stormeye',
-            name: 'Salvage Rights',
-            foeName: 'Wallwarden Hask',
-            foeElement: 'earth',
-            difficulty: 4,
-            gimmick: '',
-            at: { x: 1620, y: 1290 },
-            look: { body: 0xb8a08a, accent: 0x48505c, hat: 'helmet', traits: ['tool', 'beard'], size: 1.35 },
-            challenge: [
-              'That kettle\'s tagged. Salvage of a named street belongs to the court.', 'I knocked that wall down fair and square.',
-              'Three courses off the top, by the forecast.', 'Every stone where I put it. Put the kettle back where the wind put it.',
-            ],
-            beaten: ['...Take the kettle. Take the lot. I\'ve knocked down nine streets\' walls. I can still hear every one of them.'],
-            coins: 80,
-          },
-        },
-        hint: 'Wallwarden Hask is claiming Hob\'s things as salvage — face him by the Torn Row',
-      },
+      { objective: { kind: 'trade', what: 'cargo@air', count: 1 }, hint: 'Land one cargo on Highspire: take it on at another isle\'s quay, CARGO' },
+      { objective: { kind: 'duel', area: 'stormeye', foe: HASK }, hint: 'Wallwarden Hask wants the kettle, as salvage. Face him by the Torn Row' },
     ],
     complete: [
-      'His barometer. Still stuck at STORMY. Hob always said it was the only honest thing in Stormeye.',
-      'And the kettle — dented. It looks braver dented. Like the rest of us.',
-      'Take this. It was for the calm-rent. I don\'t think I\'ll be paying it again.',
+      'The kettle\'s dented. It looks braver dented. Like the rest of us.',
+      'Orrin\'s got his mortar and he\'s singing. He can\'t sing. Take this. It was for the calm-rent.',
     ],
-    reward: { orbs: 6, coins: 70 },
+    reward: { orbs: 6, coins: 70, also: ['good:oil2:3', 'marks:1'] },
   },
   {
-    id: 'stormeye-bottled-breath',
-    area: 'stormeye',
-    name: 'Bottle Four-Four-Seven-One',
-    giver: 'stormeye-ozias',
+    id: 'stormeye-s-breath', area: 'stormeye', name: 'Bottle Four-Four-Seven-One', giver: 'stormeye-ozias',
     offer: [
-      'Every night I light the way for the tax-carts going up to the Lung.', 'Every night. And one night it was my Elsie\'s breath on the cart.',
-      'She\'s asleep in our back room. Becalmed. Eleven years old.', 'Her breath\'s in a bottle on the Meter Office racks, waiting for the next cart.',
+      'Every night I light the way for the tax-carts. And one night it was my Elsie\'s breath on the cart.',
+      'She\'s asleep in our back room. Becalmed. Eleven years old. Her breath\'s in a bottle with a number on it.',
       'If it goes up to the Lung, I\'ll never get it back. Ask Crane which bottle. He\'ll know. He numbers everything.',
     ],
     accept: ['Bless you. I\'ll leave the cart-lamps unlit tonight. Let them find the road in the dark.'],
@@ -84,183 +56,114 @@ export const STORMEYE_QUESTS: QuestDef[] = [
         objective: {
           kind: 'talk', npc: 'stormeye-crane',
           lines: [
-            'Wick, Elsie. Bottle four-four-seven-one. Blue seal — the blue are children.', 'There are three blue seals on the east racks.',
-            'I can\'t give you a bottle. I can turn round and count the window-panes for a while.', 'There are a great many panes.',
-            'Bellweather loads the cart at dusk. He corks them himself. He\'d know if one was missing. He\'d mind.',
+            'Wick, Elsie. Four-four-seven-one. Blue seal. The blue are children. It went by water. The cart was full.',
+            'The bottle boat rides the long currents round the needle. It has no engine. They were saving money.',
+            'Get into a current and stay in it, and you will be where it was. That is not advice. That is geography.',
           ],
         },
-        hint: 'Ask Tally-Clerk Crane which bottle on the racks holds Elsie Wick\'s breath',
+        hint: 'Ask Tally-Clerk Crane which bottle holds Elsie Wick\'s breath',
       },
+      { objective: { kind: 'trade', what: 'current@air', count: 2 }, hint: 'Ride 2 currents to the end off Highspire (Seafaring 5)' },
+      { objective: { kind: 'trade', what: 'gulper@air', count: 1 }, hint: 'Something swallowed the bottle boat. Burst a Gulper off Highspire (Seafaring 8)' },
       {
         objective: {
-          kind: 'collect', area: 'stormeye', label: 'Blue-sealed breath bottle', emoji: '🍾', color: 0x8ec8f0,
-          spots: [{ x: 1010, y: 1200 }, { x: 1060, y: 1205 }, { x: 1185, y: 1262 }],
-        },
-        hint: 'Take the three blue-sealed bottles off the Meter Office\'s east racks and the cart',
-      },
-      {
-        objective: {
-          kind: 'duel', area: 'stormeye',
-          foe: {
-            id: 'stormeye-bottled-breath-duel',
-            court: 'stormeye',
-            name: 'Corked',
-            foeName: 'Corker Bellweather',
-            foeElement: 'air',
-            difficulty: 4,
-            gimmick: '',
-            at: { x: 1000, y: 1270 },
-            look: { body: 0xe0ccb8, accent: 0xc9a440, hat: 'tophat', traits: ['satchel', 'glasses'], size: 1.1 },
-            challenge: [
-              'Three bottles short on the cart. Three. Do you know what a bottle short costs? A breath for a breath, friend.',
-              'I have corked four thousand people. I can cork one more without even taking off my gloves.',
-            ],
-            beaten: ['Keep them. Keep the bottles. ...I\'ll write "broken in transit". It happens. Glass is glass.'],
-            coins: 75,
-          },
-        },
-        hint: 'Corker Bellweather wants his bottles back — stop him at the Meter Office yard',
-      },
-    ],
-    complete: [
-      'Blue seal. Four-four-seven-one.', 'That\'s her handwriting on the tag — they make them write their own number. She dotted the sevens.',
-      'I won\'t uncork it. They say it\'s dangerous before the King goes.', 'But I\'ll keep it by her bed so she can hear it.',
-      'The other two blues — I\'ll find their families tonight. I know every door in this town; I light them all.',
-    ],
-    reward: { orbs: 6, coins: 60 },
-  },
-  {
-    id: 'stormeye-cistern-supper',
-    area: 'stormeye',
-    name: 'Rain Belongs to Everybody',
-    giver: 'stormeye-nan',
-    offer: [
-      'I feed the becalmed. Broth, mostly — you can\'t chew asleep.', 'Cistern fish make the best of it, and the cistern\'s right there.',
-      'But Sluicewarden Dredge says the rain is the Prince\'s, so the fish in it are the Prince\'s.', 'So it\'s permits or nothing.',
-      'Catch me three perch and an eel, and I\'ll cook in plain sight.', 'Let him come and take a sleeping girl\'s supper.',
-    ],
-    accept: ['Perch first — striped as a warning, they rise in the rain.', 'Any rod does. Eel after; they lie in the hail on the bottom.'],
-    stages: [
-      { objective: { kind: 'fish', fish: 'fish-perch', count: 3 }, hint: 'Catch 3 Perch in the Great Cistern' },
-      {
-        objective: {
-          kind: 'deliver', npc: 'stormeye-nan', item: 'fish-eel', count: 1,
+          kind: 'talk', npc: 'stormeye-ozias',
           lines: [
-            'Oh, look at him. Long as a gutter and twice as cold.', 'Mashed fine with the perch, he\'ll go down a sleeper\'s throat like milk.',
-            'There. Pot\'s on, smoke\'s up, and here comes a brass helmet down the cistern steps. Right on time.',
+            'Blue seal. That\'s her writing on the tag. They make them write their own number. She dotted the sevens.',
+            'And two more blues, in the same belly. That\'s somebody\'s. I know every door in this town. I light them all.',
+            'Bellweather corks them himself, and he counts them at dusk. He\'ll have smelled the fish by now.',
           ],
         },
-        hint: 'Catch 1 Eel in the Great Cistern and bring it to Nan Drizzle beside it',
+        hint: 'Take the bottles to Ozias Wick on the main street',
       },
-      {
-        objective: {
-          kind: 'duel', area: 'stormeye',
-          foe: {
-            id: 'stormeye-cistern-supper-duel',
-            court: 'stormeye',
-            name: 'Permits Only',
-            foeName: 'Sluicewarden Dredge',
-            foeElement: 'depths',
-            difficulty: 4,
-            gimmick: '',
-            at: { x: 1750, y: 1060 },
-            look: { body: 0xa8b8c0, accent: 0x3a5a6e, hat: 'diving', traits: ['tool', 'satchel'], size: 1.25 },
-            challenge: [
-              'Unpermitted fish. Unpermitted fire. An unpermitted pot. That\'s three infractions and a smell.',
-              'The rain falls on the Prince\'s town, so the rain is the Prince\'s.', 'I go down to the bottom of it so he doesn\'t have to.',
-            ],
-            beaten: ['...It does smell good. Fine. I didn\'t see a pot. I don\'t see very much through this glass anyway.'],
-            coins: 75,
-          },
-        },
-        hint: 'Sluicewarden Dredge has come for Nan\'s pot — stand by the cistern',
-      },
+      { objective: { kind: 'duel', area: 'stormeye', foe: BELLWEATHER }, hint: 'Corker Bellweather wants his bottles back. Stop him in the Meter Office yard' },
     ],
     complete: [
-      'Perch stew for the sleepers, every Thursday, permit or no permit. You\'re the first name on the list of cooks.',
-      'Take a Heal Potion for your trouble. It\'s only perch again, with the bones out. Fen in Windlass has the knack.',
+      'I won\'t uncork it. They say it\'s dangerous before the King goes. But I\'ll keep it where she can hear it.',
+      'I took the other two home. One of the mothers hit me with a broom first. Then she saw what I was holding.',
     ],
-    reward: { orbs: 5, coins: 50, potions: ['heal:b'] },
+    reward: { orbs: 7, coins: 70, also: ['good:oil2:4', 'good:sea2:3'] },
   },
   {
-    id: 'stormeye-false-glass',
-    area: 'stormeye',
-    name: 'The Glass Is Lying',
-    giver: 'stormeye-maud',
+    id: 'stormeye-s-rain', area: 'stormeye', name: 'Rain Belongs to Everybody', giver: 'stormeye-nan', skill: { id: 'seafaring', at: 26 },
     offer: [
-      'I\'ve read the weather here for fifty years, and the great dial on the Tower has not told the truth for twenty.',
-      'His Glass-Reader, Mercurio, sets the needle by the arrears book, not the air.', 'STORMY over the poor streets. FAIR over the Tower.',
-      'My three posts read true. Take their readings, set them against the great dial, and you\'ll see.', 'Then tell him to his face.',
+      'I feed the becalmed. Broth, mostly. You can\'t chew asleep. Broth is water, and the water\'s right there.',
+      'But Sluicewarden Dredge says the rain is the Prince\'s, so it\'s permits. I said show me where. He did.',
+      'So I read the rest of the page. "The water is held by whoever last won the Cup." It\'s a boat race, love.',
     ],
-    accept: ['By me, by the Lightning Jar, and by the east cisterns. Read the little glass on each and bring it to the dial.'],
+    accept: ['Nobody\'s raced him in nine years, so he\'s been winning by himself. Ask Orrin. He built the sluice.'],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'stormeye', label: 'Weather-post reading', emoji: '🌡️', color: 0xd04848,
-          spots: [{ x: 862, y: 434 }, { x: 1540, y: 1312 }, { x: 1980, y: 655 }],
+          kind: 'talk', npc: 'stormeye-orrin',
+          lines: [
+            'The Cup? It\'s a bucket. I made it. Round the red buoys in order. The quicker you are, the better the bucket.',
+            'Get your sails right before you go. And don\'t look at the wall on the first turn. Everybody looks at the wall.',
+          ],
         },
-        hint: 'Read the rain-glass on Maud\'s three weather posts',
+        hint: 'Ask Orrin Stack, by the Torn Row, about the Stormeye Cup',
       },
-      { objective: { kind: 'visit', area: 'stormeye', at: { x: 1200, y: 560 }, r: 80, label: 'Under the great dial' }, hint: 'Hold the readings up against the great dial of the Barometer Tower' },
+      { objective: { kind: 'trade', what: 'race@air', count: 1 }, hint: 'Win a medal in a race off Highspire: sail to the red buoys outside the Moorings (Seafaring 26)' },
       {
         objective: {
-          kind: 'duel', area: 'stormeye',
-          foe: {
-            id: 'stormeye-false-glass-duel',
-            court: 'stormeye',
-            name: 'High Pressure',
-            foeName: 'Glass-Reader Mercurio',
-            foeElement: 'pressure',
-            difficulty: 5,
-            gimmick: '',
-            at: { x: 1090, y: 590 },
-            look: { body: 0xe8e0d8, accent: 0xd0d8e0, hat: 'wizard', traits: ['glasses', 'book', 'cane'], size: 1.0, eye: 0xd0d8e0 },
-            challenge: [
-              'Readings? From a weatherwife\'s sticks? The great dial is calibrated.', 'By me. Against the ledger. Which is accurate.',
-              'The pressure on the poor streets is very high. I know because I apply it. Shall I show you?',
-            ],
-            beaten: ['...Low. Everything low. Very well — I will set the needle by the sky tomorrow. If the Prince allows. If.'],
-            coins: 80,
-          },
+          kind: 'talk', npc: 'stormeye-nan',
+          lines: [
+            'A bucket! I\'ve put it on the shelf. Now he says once could be luck. It has to be twice.',
+            'And I want something in the broth besides winning. Whatever\'s in the nets, or in the cloud off Galeward.',
+          ],
         },
-        hint: 'Glass-Reader Mercurio has seen you at the dial — prove the glass is lying',
+        hint: 'Bring the bucket to Nan Drizzle beside the Great Cistern',
       },
+      { objective: { kind: 'trade', what: 'fish@air', count: 4 }, hint: 'Catch 4 fish on Highspire for the pot' },
+      { objective: { kind: 'trade', what: 'race@air', count: 1 }, hint: 'Medal in one more race off Highspire' },
+      { objective: { kind: 'duel', area: 'stormeye', foe: DREDGE }, hint: 'Sluicewarden Dredge has come for Nan\'s pot. Face him by the sluice' },
     ],
     complete: [
-      'Heavy over the Row, light over the Tower.', 'And now half the town has stood at the dial and seen it for themselves.',
-      'Fifty years I\'ve said the weather here was made, not born.', 'Nobody listens to a weatherwife till the glass breaks.',
-      'Take my spare glass-money. A good forecast should always pay the one who carried it.',
+      'Two buckets. I ladle out of one and I sit on the other. Broth every Thursday, permit or no permit.',
+      'Take a Heal Potion for your trouble. It\'s only perch with the bones out. Fen in Windlass has the knack.',
     ],
-    reward: { orbs: 7, coins: 60 },
+    reward: { orbs: 7, coins: 80, potions: ['heal:b'], also: ['part:mast:2', 'marks:3'] },
   },
   {
-    id: 'stormeye-into-the-eye',
-    area: 'stormeye',
-    name: 'The Calm Was Never His',
-    giver: 'stormeye-orrin',
-    requires: { questDone: 'stormeye-torn-row' },
+    id: 'stormeye-s-eye', area: 'stormeye', name: 'The Calm Was Never His', giver: 'stormeye-orrin', requires: { questDone: 'stormeye-s-row' },
     offer: [
-      'I built that wall, and I built the tower before it.', 'I know what\'s under the floor of the gallery: storm-anchors.',
-      'Three iron keys lock the eye to the tower: one at each gate, one in the Row\'s wall.', 'I set them there forty years ago.',
-      'He holds the calm open with them, and shrinks it as he likes.', 'Turn the keys, and the eye\'s held by nothing but the weather.',
-      'Then go up and tell him so.',
+      'I built that wall, and I built the tower before it. I know what\'s under the gallery floor: storm-anchors.',
+      'Three iron chains, out through the sluice and down. He holds the calm open with them, or shrinks it.',
+      'Cut them, and the eye\'s held by nothing but the weather. But will the weather hold it? Ask Maud.',
     ],
-    accept: ['West gate, south gate, and the broken wall behind the Row.', 'Turn them widdershins — the old way. He never learned it.'],
+    accept: ['If Maud says the calm will stand by itself, we cut. If she says it won\'t, forget I spoke, and buy a helmet.'],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'stormeye', label: 'Storm-anchor key', emoji: '🗝️', color: 0x6a7380,
-          spots: [{ x: 250, y: 760 }, { x: 1200, y: 1400 }, { x: 1790, y: 1235 }],
+          kind: 'talk', npc: 'stormeye-maud',
+          lines: [
+            'I\'ve read this weather fifty years, and the great dial on the Tower hasn\'t told the truth for twenty.',
+            'His Glass-Reader sets the needle by the arrears book. STORMY over the poor streets. FAIR over the Tower.',
+            'So I can\'t tell you from in here. Take my glass out past the wall, on the long currents, and read it there.',
+          ],
         },
-        hint: 'Turn the three storm-anchor keys at the West Gate, the South Gate and the Torn Row',
+        hint: 'Ask Maud Isobar, north of the main street, if the calm will hold',
       },
+      { objective: { kind: 'trade', what: 'current@air', count: 2 }, hint: 'Ride 2 currents off Highspire and read Maud\'s glass out there' },
+      {
+        objective: {
+          kind: 'talk', npc: 'stormeye-maud',
+          lines: [
+            'Steady. Steady. Steady. Look at that. It doesn\'t need holding at all. Storms just HAVE a middle.',
+            'Twenty years we\'ve paid rent on a hole in the weather. I\'m going to chalk this on the Tower. Cover your ears.',
+          ],
+        },
+        hint: 'Bring the readings back to Maud Isobar',
+      },
+      { objective: { kind: 'duel', area: 'stormeye', foe: MERCURIO }, hint: 'Glass-Reader Mercurio has read the chalk. Face him under the great dial' },
+      { objective: { kind: 'trade', what: 'wreck@air', count: 2 }, hint: 'The chains are made fast to drowned hulls. Strip 2 wrecks off Highspire to slip them' },
       { objective: { kind: 'prince', prince: 'squall' }, hint: 'Climb the Barometer Tower and bring down Prince Squall' },
     ],
     complete: [
-      'The eye\'s holding on its own. No grip on it, no one shrinking it.', 'Turns out the storm keeps a calm because storms do.',
-      'I\'m relaying every wall he had knocked down.', 'Nobody will point the gale at a street again — not while I\'ve hands.',
-      'This crate was in his forecast-box, under a stack of tomorrows. Spend it on something that doesn\'t need a roof.',
+      'The eye\'s holding on its own. Turns out the storm keeps a calm because storms do.',
+      'I\'m relaying every wall he knocked down. Nobody will point the gale at a street again. Not while I\'ve hands.',
+      'This crate was in his forecast-box, under a stack of tomorrows. Spend it on something without a roof.',
     ],
-    reward: { orbs: 9, coins: 100, crate: 'treasure-rare' },
+    reward: { orbs: 10, coins: 100, crate: 'treasure-rare' },
   },
 ];

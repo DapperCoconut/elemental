@@ -7,7 +7,11 @@ import { GameOverScene } from './scenes/GameOverScene';
 import { LegendsScene } from './scenes/LegendsScene';
 import { LegendsMapScene } from './scenes/LegendsMapScene';
 import { PauseMenuScene } from './scenes/PauseMenuScene';
-import { RealityPickScene } from './scenes/RealityPickScene';
+import { MountainPickScene } from './mountain/MountainPickScene';
+import { MountainScene } from './mountain/MountainScene';
+import { MountainBattleScene } from './mountain/MountainBattleScene';
+import { GroveScene } from './mountain/GroveScene';
+import { KiriEndScene } from './mountain/KiriEndScene';
 import { CrateScene } from './scenes/CrateScene';
 import { RespiteScene } from './scenes/RespiteScene';
 import { IslesSlotScene } from './isles/scenes/IslesSlotScene';
@@ -15,12 +19,12 @@ import { IslesJoinScene } from './isles/scenes/IslesJoinScene';
 import { IsleWorldScene } from './isles/world/IsleWorldScene';
 import { ShipyardScene } from './isles/sea/ShipyardScene';
 import { OblivionScene } from './isles/sea/OblivionScene';
+import { IslandScene } from './skills/seafaring/IslandScene';
 import { IslesResultScene } from './isles/scenes/IslesResultScene';
 import { CrestScene } from './scenes/CrestScene';
 import { IslesGeneScene } from './isles/scenes/IslesGeneScene';
 import { IslesMapScene } from './isles/scenes/IslesMapScene';
 import { IslesCutsceneScene } from './isles/scenes/IslesCutsceneScene';
-import { DigScene } from './isles/trades/DigScene';
 import { OnlineLobbyScene } from './scenes/OnlineLobbyScene';
 import { AchievementsScene } from './scenes/AchievementsScene';
 import { DisgracedLabScene } from './scenes/DisgracedLabScene';
@@ -47,6 +51,8 @@ import { NightScene } from './night/NightScene';
 import { HighLabScene } from './highlab/HighLabScene';
 import { installCrateOpener } from './potions/CrateOpener';
 import { installQuestHotkey } from './quests/QuestHotkey';
+import { HaulScene } from './skills/mine/HaulScene';
+import { installSkillNews } from './ui/bag/SkillNews';
 import { installPotionStrip } from './ui/bag/PotionStrip';
 import { Net } from './network/NetworkManager';
 
@@ -56,13 +62,14 @@ import { Net } from './network/NetworkManager';
  */
 
 /** In drawing order: a later scene lies over an earlier one. */
-const SCENES = { DigScene, MenuScene, ShopScene, LabScene, ArenaScene, HauntOfficeScene, HauntMapScene, GameOverScene, LegendsScene, LegendsMapScene, PauseMenuScene, RealityPickScene, CrateScene, RespiteScene, PotionBenchScene, OnlineLobbyScene, AchievementsScene, DisgracedLabScene, QuantumLabScene, AudioSettingsScene, StrongholdSetupScene, StrongholdScene, StrongholdJournalScene, RankedScene, RankedBanScene, RankedSelectScene, RankedIntermissionScene, EncounterScene, IslesSlotScene, IslesJoinScene, IsleWorldScene, ShipyardScene, OblivionScene, IslesResultScene, IslesGeneScene, IslesMapScene, IslesCutsceneScene, CrestScene, HubScene, HubUiScene, HubPickScene, QuestScene, NightScene, QuestLogScene, JournalPreviewScene, HighLabScene };
+const SCENES = { MenuScene, ShopScene, LabScene, GroveScene, KiriEndScene, ArenaScene, MountainScene, MountainBattleScene, HauntOfficeScene, HauntMapScene, GameOverScene, LegendsScene, LegendsMapScene, PauseMenuScene, MountainPickScene, CrateScene, RespiteScene, PotionBenchScene, OnlineLobbyScene, AchievementsScene, DisgracedLabScene, QuantumLabScene, AudioSettingsScene, StrongholdSetupScene, StrongholdScene, StrongholdJournalScene, RankedScene, RankedBanScene, RankedSelectScene, RankedIntermissionScene, EncounterScene, IslesSlotScene, IslesJoinScene, IsleWorldScene, ShipyardScene, OblivionScene, IslandScene, IslesResultScene, HaulScene, IslesGeneScene, IslesMapScene, IslesCutsceneScene, CrestScene, HubScene, HubUiScene, HubPickScene, QuestScene, NightScene, QuestLogScene, JournalPreviewScene, HighLabScene };
 
 export function installGame(game: Phaser.Game): void {
   // Every scene's key is its class name. (Spelled as keys here: a build shortens the classes' own names.)
   for (const [key, scene] of Object.entries(SCENES)) game.scene.add(key, scene, false);
   installQuestHotkey(game);
   installPotionStrip(game);
+  installSkillNews(game);
   installCrateOpener(game);
   (window as unknown as { net: typeof Net }).net = Net;
 }

@@ -2,10 +2,11 @@ import type { FishDef, FisheryDef, RecipeDef, RodDef, ShopDef } from '../IslesTy
 import type { CrateId } from '../../potions/PotionSave';
 import { bottleKey, bottleWorth, COMMON, ISLE_POTION, getPotion } from '../../potions/PotionDefs';
 import { CRATES } from '../../potions/Crates';
+import { COURT_FISH, LEGENDS, SPIRITS } from '../../skills/fishing/Kinds';
+import { SEA_WATERS } from '../../skills/fishing/Waters';
 
 /**
- * Everything the campaign's counters, anglers and waters hold, for all ten isles in one place: the thirty fish, the
- * fifteen rods, every fishery, what an angler makes, and what a shop has in. An isle's own files hold none of this.
+ * Everything the campaign's counters, anglers and waters hold, for all ten isles in one place: the fish, the rods, every fishery, what an angler makes, and what a shop has in. An isle's own files hold none of this.
  */
 
 // ── Fish ───────────────────────────────────────────────────────────────
@@ -53,6 +54,7 @@ export const FISH: FishDef[] = [
   { id: 'fish-whisper-whiting', name: 'Whisper Whiting', home: 'rare', isle: 'sound', weight: 1, fight: 5, size: [20, 38], sell: 195, color: 0xf0ecf8, fin: 0xb8a8d8, shape: 'long', flavor: 'Hold it to your ear and it hushes you.' },
   { id: 'fish-glint-herring', name: 'Glint Herring', home: 'isle', isle: 'light', weight: 9, fight: 2, size: [16, 30], sell: 20, color: 0xfff0b0, fin: 0xe0b840, shape: 'slim', flavor: 'A shoal of them looks like the sea has broken into change.' },
   { id: 'fish-zenith-koi', name: 'Zenith Koi', home: 'rare', isle: 'light', weight: 1, fight: 5, size: [32, 74], sell: 200, color: 0xffffff, fin: 0xf0b020, shape: 'round', flavor: 'One black spot on its crown, like the shadow of a stopped sundial.' },
+  ...COURT_FISH, ...SPIRITS, ...LEGENDS,
 ];
 
 export const isleFish = (isle: string): FishDef => FISH.find((f) => f.home === 'isle' && f.isle === isle)!;
@@ -61,107 +63,28 @@ export const rareFish = (isle: string): FishDef => FISH.find((f) => f.home === '
 // ── Waters ─────────────────────────────────────────────────────────────
 
 type Water = [id: string, name: string, kind: FisheryDef['kind']];
+/** An isle's port first, then its fishing courts. The ponds of the other courts are only to look at (`skills/Courts.ts`). What each strange one asks for is in `skills/fishing/Waters.ts`. */
 const WATERS: Record<string, Water[]> = {
-  fire: [
-    ['emberport-sea', 'The Brandmark Shallows', 'sea'],
-    ['hearth-cistern', 'The Hearth Cistern', 'pond'],
-    ['powder-moat', 'The Powder Moat', 'pond'],
-    ['boilerworks-pond', 'The Cooling Pond', 'steam'],
-    ['candlewick-waxpond', 'The Wax Pond', 'wax'],
-    ['corona-glasspool', 'The Glass Pool', 'pond'],
-    ['caldera-lava', 'The Caldera Lake', 'lava'],
-  ],
-  water: [
-    ['brinehollow-sea', 'The Brinehollow Roads', 'sea'],
-    ['tidewater-pools', 'The Tide Pools', 'pond'],
-    ['sailmaker-cove', 'Lowstitch Cove', 'sea'],
-    ['slickharbor-slick', 'The Slick', 'oil'],
-    ['inkwell-canal', 'The Grand Canal Reach', 'ink'],
-    ['rimefast-holes', 'The Rimefast Holes', 'ice'],
-    ['abyssal-trench', 'The Abyssal Trench', 'abyss'],
-  ],
-  life: [
-    ['mossgate-sea', 'The Rootwater', 'sea'],
-    ['bloom-pond', 'The Lily Pond', 'pond'],
-    ['confection-syrup', 'The Treacle Pool', 'syrup'],
-    ['wildhunt-ford', 'The Ford Pool', 'pond'],
-    ['spore-bog', 'The Black Mere', 'bog'],
-    ['ossuary-well', 'The Deep Marrow Well', 'abyss'],
-    ['heartwood-pool', 'The Root Pool', 'pond'],
-  ],
-  air: [
-    ['windlass-sea', 'The Upwelling', 'sea'],
-    ['galeward-cloudbank', 'The Cloudbank', 'cloud'],
-    ['slumber-lake', 'The Lake of Nod', 'pond'],
-    ['fable-moat', 'The Castle Moat', 'pond'],
-    ['orbit-moonpool', 'The Moonpool', 'pond'],
-    ['stormeye-cistern', 'The Great Cistern', 'pond'],
-    ['starfall-pool', 'The Starpool', 'aurora'],
-  ],
-  earth: [
-    ['quarrymouth-sea', 'The Drowned Pit', 'sea'],
-    ['stonehold-pool', 'The Quarry Pool', 'pond'],
-    ['potter-slip', 'The Slip Pond', 'bog'],
-    ['dunesea-sands', 'The Sand Sea', 'sand'],
-    ['geode-pool', 'The Crystal Pool', 'pond'],
-    ['forge-quench', 'The Quench Pond', 'steam'],
-    ['rubble-well', 'The Well of the Capital', 'cavern'],
-  ],
-  electricity: [
-    ['terminus-sea', 'The Landfall', 'sea'],
-    ['dynamo-race', 'The Mill Race', 'charged'],
-    ['circuit-sump', 'The Coolant Sump', 'oil'],
-    ['bounce-latex', 'The Latex Pool', 'syrup'],
-    ['lodestar-tarn', 'The Aurora Tarn', 'aurora'],
-    ['halflife-pond', 'The Cooling Pond', 'coolant'],
-    ['superposition-well', 'The Quantum Well', 'quantum'],
-  ],
-  slime: [
-    ['stilthaven-sea', 'The Scum-Line', 'sea'],
-    ['fang-fen', 'The Venom Fen', 'venom'],
-    ['web-pool', 'The Silk Pool', 'bog'],
-    ['shackle-moat', 'The Chain Moat', 'pond'],
-    ['cloak-cistern', 'The Letter Cistern', 'ink'],
-    ['umbral-mere', 'The Shadow Mere', 'blackwater'],
-    ['grave-pool', 'The Lych Pool', 'blackwater'],
-  ],
-  fate: [
-    ['tosswater-sea', 'The Stakewater', 'sea'],
-    ['card-pond', 'The Baize Pond', 'pond'],
-    ['clockwork-sump', 'The Oil Sump', 'oil'],
-    ['treasury-pool', 'The Gilded Pool', 'gilded'],
-    ['remembrance-lethe', 'The Lethe', 'lethe'],
-    ['mind-well', 'The Séance Well', 'quantum'],
-    ['war-trench', 'The Flooded Sap', 'bog'],
-  ],
-  sound: [
-    ['carillon-sea', 'The Bell Roads', 'sea'],
-    ['brass-bandlake', 'The Bandlake', 'pond'],
-    ['cavern-pool', 'The Ringing Pool', 'resonant'],
-    ['libretto-inkwell', 'The Inkwell', 'ink'],
-    ['masque-canal', 'The Rio dei Mascherai', 'sea'],
-    ['hush-mere', 'The Hush Mere', 'still'],
-    ['cathedral-cloister', 'The Cloister Pond', 'ice'],
-  ],
-  light: [
-    ['meridian-sea', 'The White Water', 'sea'],
-    ['noon-pool', 'The Reflecting Pool', 'sunpool'],
-    ['tribunal-fountain', 'The Fountain of Testimony', 'pond'],
-    ['lantern-lake', 'The Lantern Lake', 'lethe'],
-    ['arcane-font', 'The Mana Font', 'mana'],
-    ['workshop-tank', 'The Quench Tank', 'steam'],
-    ['mural-river', 'The Pigment River', 'ink'],
-  ],
+  fire: [['emberport-sea', 'The Brandmark Shallows', 'sea'], ['corona-glasspool', 'The Glass Pool', 'pond'], ['caldera-lava', 'The Caldera Lake', 'lava']],
+  water: [['brinehollow-sea', 'The Brinehollow Roads', 'sea'], ['tidewater-pools', 'The Tide Pools', 'pond'], ['rimefast-holes', 'The Rimefast Holes', 'ice'], ['abyssal-trench', 'The Abyssal Trench', 'abyss']],
+  life: [['mossgate-sea', 'The Rootwater', 'sea'], ['wildhunt-ford', 'The Ford Pool', 'pond'], ['confection-syrup', 'The Treacle Pool', 'syrup']],
+  air: [['windlass-sea', 'The Upwelling', 'sea'], ['galeward-cloudbank', 'The Cloudbank', 'cloud']],
+  earth: [['quarrymouth-sea', 'The Drowned Pit', 'sea'], ['dunesea-sands', 'The Sand Sea', 'sand']],
+  electricity: [['terminus-sea', 'The Landfall', 'sea'], ['dynamo-race', 'The Mill Race', 'charged'], ['superposition-well', 'The Quantum Well', 'quantum']],
+  slime: [['stilthaven-sea', 'The Scum-Line', 'sea'], ['umbral-mere', 'The Shadow Mere', 'blackwater'], ['web-pool', 'The Silk Pool', 'bog']],
+  fate: [['tosswater-sea', 'The Stakewater', 'sea'], ['card-pond', 'The Baize Pond', 'pond'], ['remembrance-lethe', 'The Lethe', 'lethe']],
+  sound: [['carillon-sea', 'The Bell Roads', 'sea'], ['hush-mere', 'The Hush Mere', 'still']],
+  light: [['meridian-sea', 'The White Water', 'sea'], ['lantern-lake', 'The Lantern Lake', 'lethe'], ['arcane-font', 'The Mana Font', 'mana']],
 };
-/** Waters with a reel of their own. */
-const TWISTS: Record<string, FisheryDef['twist']> = { 'caldera-lava': 'heat', 'corona-glasspool': 'surge' };
-export const FISHERIES: FisheryDef[] = Object.entries(WATERS).flatMap(([isle, w]) =>
-  w.map(([id, name, kind], i) => ({ id, name, kind, isle, ocean: i === 0, ...(TWISTS[id] ? { twist: TWISTS[id] } : {}) })));
+export const FISHERIES: FisheryDef[] = Object.entries(WATERS).flatMap(([isle, w]) => w.map(([id, name, kind], i) => ({ id, name, kind, isle, ocean: i === 0 })));
 
-/** What bites in an isle's waters (`ocean`: off its port). No isle: the plain fish of the Hub's pool. `water` adds that fishery's own; nothing plain lives in lava. */
+/**
+ * What bites in an isle's waters (`ocean`: off its port, or at sea). No isle: the plain fish. `water` adds that water's own, or those of the
+ * court it is kin to; nothing plain lives in lava. Spirits and Legends are not in the ordinary odds: `skills/fishing` brings them.
+ */
 export function fishIn(isle: string | null, ocean: boolean, water?: string): FishDef[] {
-  const lava = !!water && FISHERIES.find((w) => w.id === water)?.kind === 'lava';
-  return FISH.filter((f) => (f.home === 'court' ? !!water && f.water === water : f.home === 'any' ? !lava : f.home === 'ocean' ? ocean : f.isle === isle));
+  const sea = SEA_WATERS.find((w) => w.id === water), own = sea?.kin ?? water, lava = own === 'caldera-lava';
+  return FISH.filter((f) => !f.legend && f.home !== 'spirit' && (f.home === 'court' ? !!own && f.water === own : f.home === 'any' ? !lava : f.home === 'ocean' ? ocean : f.isle === isle));
 }
 
 // ── Rods ───────────────────────────────────────────────────────────────

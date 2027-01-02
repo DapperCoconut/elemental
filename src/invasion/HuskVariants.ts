@@ -177,7 +177,7 @@ export const HUSK_FAMILIES: HuskFamily[] = [
   { elementId: 'memory', name: 'Memory', emoji: '🎩', color: 0x4a4458, category: 'corrupt', behavior: 'ranged', marker: 'mask', quirk: 'lean', hp: 0.95, speed: 1, damage: 0.95, preferredRange: 290 },
   { elementId: 'string', name: 'String', emoji: '🕸️', color: 0xd9c8a6, category: 'corrupt', behavior: 'ranged', marker: 'spool', quirk: 'lean', hp: 0.9, speed: 1.05, damage: 0.9, preferredRange: 300 },
   { elementId: 'space', name: 'Space', emoji: '🔲', color: 0xe3202f, category: 'corrupt', behavior: 'melee', marker: 'dagger', quirk: 'lean', hp: 0.95, speed: 1.1, damage: 1, preferredRange: 60 },
-  { elementId: 'joviality', name: 'Joviality', emoji: '🧝', color: 0x2fa84f, category: 'corrupt', behavior: 'ranged', marker: 'orb', quirk: 'halo', hp: 0.95, speed: 1.05, damage: 0.95, preferredRange: 240 },
+  { elementId: 'joviality', name: 'Festivity', emoji: '🧝', color: 0x2fa84f, category: 'corrupt', behavior: 'ranged', marker: 'orb', quirk: 'halo', hp: 0.95, speed: 1.05, damage: 0.95, preferredRange: 240 },
   { elementId: 'snow', name: 'Snow', emoji: '☃️', color: 0xdcecff, category: 'corrupt', behavior: 'ranged', marker: 'snow', quirk: 'bulk', hp: 1.1, speed: 0.9, damage: 0.9, preferredRange: 260 },
   { elementId: 'leather', name: 'Leather', emoji: '🤠', color: 0x8b5a2b, category: 'corrupt', behavior: 'melee', marker: 'ring', quirk: 'lean', hp: 1.05, speed: 1.1, damage: 1.05, preferredRange: 90 },
   { elementId: 'stone', name: 'Stone', emoji: '🗿', color: 0x8a857d, category: 'corrupt', behavior: 'melee', marker: 'ring', quirk: 'lean', hp: 1.15, speed: 0.9, damage: 1.0, preferredRange: 80 },

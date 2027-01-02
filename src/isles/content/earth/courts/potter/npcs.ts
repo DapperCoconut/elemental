@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'glaze' } as const;
 const REGENT = { monarch: 'gravane' } as const;
 
-const Q_RING = 'potter-q-ringing';
-const Q_CARP = 'potter-q-loach';
-const Q_SONGS = 'potter-q-songs';
-const Q_DONKEY = 'potter-q-donkey';
-const Q_GLOST = 'potter-q-glost';
+const Q_RING = 'potter-s-rings';
+const Q_SOUP = 'potter-s-stew';
+const Q_SONGS = 'potter-s-songs';
+const Q_GLOST = 'potter-s-glost';
 
 export const POTTER_NPCS: NpcDef[] = [
   // ── Mabyn Tregear — the shop ─────────────────────────────────────────
@@ -48,8 +47,8 @@ export const POTTER_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_RING },
         lines: [
-          'Nan Fettle\'s soldier rang true at muster. True! With grog in the crack. The whole street heard it.',
-          'I\'ve sold three pouches of grog since. People mending things. In this court. Imagine.',
+          'Nan Fettle\'s soldier rang true at muster. True! With a mend in it. The whole street heard it.',
+          'There\'s people queuing at Elwin\'s for pitcher clay now. People mending things. In this court. Imagine.',
         ],
       },
       {
@@ -92,15 +91,16 @@ export const POTTER_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_RING },
         lines: [
-          'It rang. You heard it. My Davey\'s soldier rang like a bell, grog and all, and Davey\'s at home.',
-          'I\'ve put my hand on it every morning since. Just to feel it standing there. Stupid old woman.',
+          'It rang. You heard it. My Davey\'s soldier rang like a bell, mend and all, and Davey\'s at home.',
+          'It\'s flowering now. By the boot. I give it a drop of tea when nobody\'s looking.',
         ],
       },
       {
         when: { quest: Q_RING },
         lines: [
-          'Grog, love. Old fired clay, ground fine. You\'ll find the best pieces round the Shard Ruck.',
-          'Pack it in the crack with slip and it fires in. Then take it to Tallis. He taps honest, Tallis.',
+          'Clay that never saw a kiln, love. Elwin grows it.',
+          'Then Tobiah mills it, if he\'s stopped crying about that donkey.',
+          'And then take it to Tallis. He taps honest, Tallis. He doesn\'t enjoy it, but he taps honest.',
         ],
       },
       {
@@ -160,52 +160,55 @@ export const POTTER_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Elwin Slipper — the old pond fisher ──────────────────────────────
+  // ── Elwin Slipper — keeps the pot garden ──────────────────────────────
   {
     id: 'potter-elwin',
     name: 'Elwin Slipper',
-    title: 'Fishes the Slip',
-    look: { body: 0xc8a888, accent: 0x8a5f42, hat: 'straw', traits: ['rod', 'beard', 'pipe'], size: 1.05 },
-    at: { x: 720, y: 1240 },
+    title: 'Keeps the Pot Garden',
+    look: { body: 0xc8a888, accent: 0x8a5f42, hat: 'straw', traits: ['tool', 'beard', 'pipe'], size: 1.05 },
+    at: { x: 764, y: 1262 },
     talks: [
       {
         when: REGENT,
         lines: [
-          'Three carp come up in the pond this morning glazed all over, green as the Prince\'s roof. A sign, that is.',
-          'Of what I don\'t know. I\'m going to cook one and find out.',
+          'Gourd came up this morning glazed all over, green as the Prince\'s roof. A sign, that is.',
+          'Of what I don\'t know. I\'m going to cook it and find out.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'No Slip-Reeve on the bank today. I fished all morning and nobody wrote down a single carp.',
-          'Didn\'t taste any different. I thought it might. Freedom, I thought, might be in the flavour.',
+          'No Slip-Reeve on the path today. I left every pot exactly where it was, all morning. It felt reckless.',
+          'Moved one at noon anyway. For the exercise.',
         ],
       },
       {
-        when: { questDone: Q_CARP },
+        when: { questDone: Q_SOUP },
         lines: [
-          'The placers ate. You should\'ve seen them — black to the eyebrows, spoons going like wheels.',
-          'The Reeve\'s gone quiet. I think he\'s scared of you. I think he\'s scared of carp.',
+          'The placers ate. You should\'ve seen them. Black to the eyebrows, and the spoons going like wheels.',
+          'The Reeve\'s on his third bowl. He\'s writing it down.',
+          '"Soup, one." He\'s lost count on purpose. I\'m proud of him.',
         ],
       },
       {
-        when: { quest: Q_CARP },
+        when: { quest: Q_SOUP },
         lines: [
-          'Cast in near the jetty. Carp lie on the bottom, in the thick. Strike slow, mind — it\'s a bog.',
-          'Three carp for the pot. Take them to Jory on Kiln Row. Don\'t let the Reeve see the creel.',
+          'Kettle Gourds. Quick things. Plant them, have a sit down, and they whistle.',
+          'And if the Reeve comes, pick one up and walk about with it. He can\'t count a thing that\'s walking about.',
         ],
       },
       {
         lines: [
-          'Slip pond. Clay from the pits, runs down the channel, settles here. The fish don\'t mind. Fish never do.',
-          'Carp on the bottom. Eels by the warm outfall. Boulder carp, if you\'re lucky and patient and strong.',
-          'The Slip-Reeve says the fish are slip, and the slip is the Prince\'s. Says it every morning. Writes it down.',
+          'Half the slip pond went dry, so I dug a garden in it. Clay\'s no good for roots. So it\'s pots, sunk to the rim.',
+          'And a thing in a pot can be lifted. Growing or not.',
+          'That\'s the beauty of it. Put any plant beside any other you like.',
+          'That\'s how you get crosses. Two different ones, and an empty bed between.',
+          'Two the same side by side, and you get a big one.',
         ],
       },
     ],
     barks: [
-      { lines: ['Thick today.', 'Bite\'s slow in the slip.', 'Carp on the bottom.', 'Don\'t splash, lad.'] },
+      { lines: ['Was that there yesterday? It was not.', 'It\'s whistling. That\'s lunch.', 'Lift with your knees.', 'Good side to the sun.'] },
     ],
   },
 
@@ -232,9 +235,9 @@ export const POTTER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_CARP },
+        when: { questDone: Q_SOUP },
         lines: [
-          'Carp stew! I had two bowls. Big Tam had four and was sick behind number three kiln.',
+          'GOURD SOUP! I had two bowls. And then I had the bowls. Big Tam had four and was sick behind number three kiln.',
           'You\'re the best person. Except Mum. And maybe Elwin. You\'re third best. That\'s very good.',
         ],
       },
@@ -275,17 +278,17 @@ export const POTTER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_DONKEY },
+        when: { questDone: Q_RING },
         lines: [
           'Biscuit! Look at her. Home on the mill, ears up, a crust of Wenna\'s bread in her.',
           'Wenna sent the bread. Said sorry. I didn\'t know Wenna could say sorry. She\'s never had to before.',
         ],
       },
       {
-        when: { quest: Q_DONKEY },
+        when: { quest: Q_RING },
         lines: [
-          'Ask the Steward up at the Glost House where they\'ve put her. He knows everything that\'s been taken.',
-          'And if she\'s turning the Great Wheel, you\'ll have to have it out with Wenna. Nobody else will.',
+          'She\'s on the great wheel, in the Square. You can hear her. She brays on every ninth turn. It\'s a protest.',
+          'Wenna\'s not wicked. She\'s behind. They\'re all behind. But that\'s my DONKEY.',
         ],
       },
       {
@@ -297,7 +300,7 @@ export const POTTER_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_DONKEY }, lines: ['Walk on, Biscuit.', 'Good girl, good girl.'] },
+      { when: { questDone: Q_RING }, lines: ['Walk on, Biscuit.', 'Good girl, good girl.'] },
       { lines: ['Red on top, grey below.', 'Who took my donkey.', 'Mill won\'t turn itself.', 'Mind the pit edge.'] },
     ],
   },
@@ -327,15 +330,16 @@ export const POTTER_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SONGS },
         lines: [
-          'All four fired. All four under celadon, where nobody can bury them. Songs in the glaze.',
-          'One day someone will break one of those jars, and there it\'ll be, the whole song, in the shard.',
+          'They\'re coming up all along the saggar wall, dear. Singing. Somebody\'s taken a cutting to Quarrymouth.',
+          'I\'ve started on the rude ones.',
         ],
       },
       {
         when: { quest: Q_SONGS },
         lines: [
-          'Four jars, love, hidden among the greenware on the terraces. You\'ll know them — dark slip, my scratching.',
-          'Take them to Wren at the glaze house. She knows which glaze keeps a secret.',
+          'Wren will tell you what to plant.',
+          'Then it\'s only a matter of who\'s standing next to whom. So much of life is, dear.',
+          'A big one for the Quarry Song. It goes on rather. The man who wrote it was paid by the verse.',
         ],
       },
       {
@@ -377,8 +381,9 @@ export const POTTER_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SONGS },
         lines: [
-          'Four jars, celadon over Granny\'s scratching. I fired them in the Prince\'s own kiln, with his tea set.',
-          'If anybody asks, they\'re tea caddies. Very good tea caddies. Hum quietly when you pass them.',
+          'It\'s celadon over Granny\'s scratching, and the jar\'s still growing, so the song\'s getting longer.',
+          'I don\'t know who\'s writing it.',
+          'If anybody asks, it\'s a shrub.',
         ],
       },
       {
@@ -419,22 +424,22 @@ export const POTTER_NPCS: NpcDef[] = [
       {
         when: { quest: Q_GLOST },
         lines: [
-          'Granny Sgraffito first, then the Ruck. He will not come out until you have stood at the Ruck.',
+          'Granny Sgraffito first, then the Ruck. And bring something he cannot tap. I leave it to you to think what.',
           'I have swept the forecourt twice. There is nothing to sweep. I keep finding things to sweep.',
         ],
       },
       {
-        when: { questDone: Q_DONKEY },
+        when: { questDone: Q_RING },
         lines: [
           'The donkey. Yes. I signed for the donkey. I sign for everything that is taken. It is in the ledger.',
           'I have struck it through. I have never struck anything through. It felt like dropping a pot.',
         ],
       },
       {
-        when: { quest: Q_DONKEY },
+        when: { quest: Q_RING },
         lines: [
           'The donkey Biscuit was requisitioned for the Great Wheel in Wheel Square. Thrower Wenna has her.',
-          'I would not go and ask Wenna for it. People who ask Wenna for things end up on the wheel.',
+          'I signed for her. I sign for everything. She ate the first receipt. I had to do it twice.',
         ],
       },
       {

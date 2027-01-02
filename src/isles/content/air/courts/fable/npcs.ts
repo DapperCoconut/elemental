@@ -24,11 +24,10 @@ export const NPC_WICK = 'fable-wick';
 export const NPC_LACEY = 'fable-lacey';
 export const NPC_BRAMWELL = 'fable-bramwell';
 
-export const Q_PAGE = 'fable-the-unburnt-page';
-export const Q_CRUMBS = 'fable-breadcrumbs';
-export const Q_STRINGS = 'fable-no-strings';
-export const Q_MIDNIGHT = 'fable-before-midnight';
-export const Q_CHAPTER = 'fable-the-last-chapter';
+export const Q_PAGE = 'fable-s-page';
+export const Q_CRUMBS = 'fable-s-crumbs';
+export const Q_STRINGS = 'fable-s-strings';
+export const Q_CHAPTER = 'fable-s-chapter';
 
 const PRINCE = { prince: 'legend' } as const;
 const KING = { monarch: 'aerion' } as const;
@@ -75,7 +74,7 @@ export const FABLE_NPCS: NpcDef[] = [
         'He doesn\'t, mind. But they\'re allowed to say he does. That\'s the whole of it, dear. Being allowed.',
       ] },
       { when: { questDone: Q_PAGE }, lines: [
-        'Quire bound it back up, scorch and all. I keep it under my shawl. I read it to myself without moving my lips.',
+        'Two hundred pages on drains, under my shawl. I read it to myself without moving my lips.',
         'Blotwell\'s been stamping licences with his left hand. Funny, that.',
       ] },
       { lines: [
@@ -153,18 +152,18 @@ export const FABLE_NPCS: NpcDef[] = [
       { when: PRINCE, lines: [
         'I\'ve quit the scullery. I\'m going to sweep chimneys instead. At least the soot doesn\'t keep a ledger.',
       ] },
-      { when: { questDone: Q_MIDNIGHT }, lines: [
-        'Midnight came and went and the meter on my chest never moved. Twelve stopped him. You stopped Twelve.',
-        'I keep wishing on the carp anyway. Small things. Dry socks. It\'s nice to wish for small things.',
+      { when: { questDone: Q_STRINGS }, lines: [
+        'Midnight came and went and the meter on my chest never moved. The clock was asleep. You stopped Twelve.',
+        'The coal money came in at a quarter to. I sat on the step for the rest of it. Best eleven minutes of my life.',
       ] },
       { lines: [
         'Our household\'s three breaths short. At midnight the Clockwarden strikes, and our book shuts on us.',
         'Stepsisters, mother, me. All folded up together in the dark till somebody pays. Somebody never pays.',
-        'They say a carp in the moat will grant one wish if you catch it fair. I can\'t fish. Can you?',
+        'I sweep the clock, so I hear it first. It has a very smug tick.',
       ] },
     ],
     barks: [
-      { when: { questDone: Q_MIDNIGHT }, lines: ['Dry socks. That\'s my wish today.'] },
+      { when: { questDone: Q_STRINGS }, lines: ['Hear that? No ticking.'] },
       { lines: ['Is it eleven yet?', 'Mind the ashes, I\'ve only just swept.'] },
     ],
   },
@@ -206,13 +205,13 @@ export const FABLE_NPCS: NpcDef[] = [
       { when: PRINCE, lines: [
         'Drawbridge is down and it\'s staying down. I chopped through the chain myself. Felt like a wish come true.',
       ] },
-      { when: { questDone: Q_MIDNIGHT }, lines: [
-        'Heard you hooked a carp for the Hearthstone girl. Fair catch too. The carp\'ll honour that.',
+      { when: { questDone: Q_STRINGS }, lines: [
+        'Heard the castle clock snoring from here. The carp came up to listen. They know a professional.',
       ] },
       { lines: [
         'I keep the moat. Skim the lilies, feed the carp, fish out the odd licence somebody threw in.',
-        'Moat carp — slow, heavy, wise old faces. Catch one fair and it owes you a small wish. Small, mind.',
-        'And the cirrus sprat. Sing near the water and they hum it back for a year. Half the town\'s songs live in there.',
+        'No rods in the moat. A carp caught fair grants a wish, so the Prince had wishes licensed. Rods went with them.',
+        'You want the garden, past the brick house. Gardening 26 for a beanstalk. Ours pay half as much again.',
       ] },
     ],
     barks: [
@@ -260,7 +259,7 @@ export const FABLE_NPCS: NpcDef[] = [
       { lines: [
         'The giant left this boot when Jem first chopped the stalk. I moved in. Then the children came.',
         'Twenty-two of them. Becalmed households\' little ones, the ones whose books were shut while they were out.',
-        'They sleep up in the cuff in rows, meters ticking. I tuck them in. I can\'t do more than tuck them in.',
+        'I grow what they eat, in the garden past the brick house. One beanstalk feeds the lot, if you fight for it.',
       ] },
     ],
     barks: [

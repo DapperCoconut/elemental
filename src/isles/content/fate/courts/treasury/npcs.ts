@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'bullion' } as const;
 const KING = { monarch: 'lucan' } as const;
 
-const Q_WEIGHT = 'treasury-q-short-weight';
-const Q_FOOLS = 'treasury-q-fools-gold';
-const Q_REGISTER = 'treasury-q-lot-register';
-const Q_PASSAGE = 'treasury-q-free-passage';
-const Q_STANDARD = 'treasury-q-gold-standard';
+export const Q_WEIGHT = 'treasury-s-short-weight';
+export const Q_FOOLS = 'treasury-s-fools-gold';
+export const Q_REGISTER = 'treasury-s-lot-register';
+export const Q_STANDARD = 'treasury-s-gold-standard';
 
 export const TREASURY_NPCS: NpcDef[] = [
   // ── Ottilie Ledgerwhite — the shop ───────────────────────────────────
@@ -99,8 +98,8 @@ export const TREASURY_NPCS: NpcDef[] = [
       {
         when: { quest: Q_WEIGHT },
         lines: [
-          'Nell Hammerly at the mint keeps the Standard — the true pound, locked in the yard. Ask her nicely.',
-          'Then put it on the Scales. If the pan sinks for a true pound, the House\'s weights are light. I KNOW it.',
+          'One true pound. That\'s all it wants. If the pan sinks for it, the House\'s weights are light. I KNOW it.',
+          'I\'ve brought the cat, in case. She\'s in the bag. She\'s furious.',
         ],
       },
       {
@@ -146,8 +145,8 @@ export const TREASURY_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_WEIGHT },
         lines: [
-          'The Standard\'s back in its box. Bit of gilt rubbed off the handle. Worth it, for Agnes.',
-          'Forty years I\'ve kept that pound true. First time it\'s ever been used for anything.',
+          'The new pound\'s in the box. I let people come and hold it. You\'d be surprised how many cry.',
+          'Forty years I\'ve struck coins to order. First thing I ever made that was just exactly what it was.',
         ],
       },
       {
@@ -169,7 +168,7 @@ export const TREASURY_NPCS: NpcDef[] = [
     id: 'treasury-jory',
     name: 'Jory Farthing',
     title: 'No. 2211, Busted',
-    look: { body: 0xd4b294, accent: 0x111014, hat: 'cap', traits: ['rod', 'bandage'], size: 0.76 },
+    look: { body: 0xd4b294, accent: 0x111014, hat: 'cap', traits: ['satchel', 'bandage'], size: 0.76 },
     at: { x: 1560, y: 1206 },
     talks: [
       {
@@ -181,33 +180,75 @@ export const TREASURY_NPCS: NpcDef[] = [
       },
       {
         when: PRINCE,
-        lines: ['The Pool-Reeve\'s gone. The Prince let the pool go free. Anybody can fish it now. Anybody!'],
+        lines: ['The Pool-Reeve\'s gone. The Prince let the pool go free. Gerald came up and sat in it! He waved! Sort of.'],
       },
       {
         when: { questDone: Q_FOOLS },
         lines: [
-          'Ma\'s paid the interest. Not the loan — the interest. But it\'s a week we don\'t owe. A whole week.',
+          'Ma\'s paid the interest. Not the loan. The interest. But it\'s a month we don\'t owe. A whole month.',
           'I\'m still busted. Still 2211. But Ma says Jory at home. I like being Jory at home.',
         ],
       },
       {
         when: { quest: Q_FOOLS },
         lines: [
-          'The carp swallow the mint\'s spill — there\'s a gold flake in every belly. Two would do.',
-          'They\'re heavy. You need a proper rod, not string. Silas in Tosswater sells them. Take the carp to Ma.',
+          'You have to get past him to go deeper, so he\'s used to people. He likes gold. He likes a tune, as well.',
+          'If there\'s a ring, take it to Ma. Don\'t tell her about the inside of him. Say it was on a shelf.',
         ],
       },
       {
         lines: [
           'I\'m not supposed to say my name. I\'m 2211. That\'s what the chip says. Black chip, busted.',
           'Ma bet our house against the House for a re-draw. She lost. Everybody loses. Then they bust you.',
-          'I fish here when the Reeve isn\'t looking. The fish eat the mint\'s spill. Their bellies are GOLD.',
+          'I sit here because it\'s over Gerald. You can hear him sometimes, under the pool. He goes: glop.',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_FOOLS }, lines: ['A whole week!', 'Jory at home.'] },
-      { lines: ['Two-two-one-one.', 'Gold in their bellies.', 'Don\'t tell the Reeve.', 'Bite, bite, bite.'] },
+      { when: { questDone: Q_FOOLS }, lines: ['A whole month!', 'Jory at home.'] },
+      { lines: ['Two-two-one-one.', 'Glop. Did you hear?', 'Don\'t tell the Reeve.', 'As big as a SHOP.'] },
+    ],
+  },
+
+  // ── Digby Fathom — at the mine mouth ─────────────────────────────────
+  {
+    id: 'treasury-digby',
+    name: 'Digby Fathom',
+    title: 'Shaft Captain of the Undervault',
+    look: { body: 0xc49a78, accent: 0x6a5a3c, hat: 'miner', traits: ['tool', 'beard', 'satchel'], size: 1.15, eye: 0xf0c030 },
+    at: { x: 1828, y: 384 },
+    talks: [
+      {
+        when: KING,
+        lines: [
+          'The King came and looked down the shaft. "What\'s it for?" He\'s owned it forty years. I gave him a sandwich.',
+          'Anybody can dig here now. Most come up in ten minutes. The ones who stay come up rich and talk to themselves.',
+        ],
+      },
+      {
+        when: PRINCE,
+        lines: [
+          'The Prince went down, with a bucket. He brought up one ordinary rock. He said it was his favourite. Nice lad.',
+        ],
+      },
+      {
+        when: { questDone: Q_WEIGHT },
+        lines: [
+          'You\'re getting the idea. Every floor past the first pays a bit over, and it stacks. Twice as fast, in here.',
+          'So do your shopping first. Kegs, lamp, sandwich. Then go down and don\'t come up till you\'re sorry.',
+          'Duskgold all the way. Onyx lower down. And something deeper that only shows in the dark. I don\'t whistle there.',
+        ],
+      },
+      {
+        lines: [
+          'The Undervault. They built a vault on a gold mine and put a lock on the VAULT. I\'ve never said anything.',
+          'Duskgold, and Onyx below. Stay down in one go and each rock gives more. It builds twice as quick here.',
+          'Come up, and it starts again from nothing. So the whole trick is not wanting your tea.',
+        ],
+      },
+    ],
+    barks: [
+      { lines: ['One more floor!', 'Did you bring a sandwich?', 'My knees can feel the sixth.', 'Ssh. He\'s asleep.', 'That\'s how the House got like this, you know.'] },
     ],
   },
 
@@ -233,7 +274,7 @@ export const TREASURY_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_FOOLS },
         lines: [
-          'You brought me gold out of a fish. Out of a FISH. And then you thrashed the Reeve for it.',
+          '"On a shelf," he told me. I\'ve washed shirts for thirty years. I know what toad smells like. Bless you both.',
           'Jory\'s been telling everyone. He says you\'re his friend. Be careful — he means it.',
         ],
       },
@@ -279,8 +320,8 @@ export const TREASURY_NPCS: NpcDef[] = [
       {
         when: { quest: Q_REGISTER },
         lines: [
-          'The pages blew out of my satchel when the Warden saw me — four of them. Round the vault and the road.',
-          'Get them before Warden Hasp does. He reads very slowly, but he reads.',
+          'It sits right above the sixth floor. I paced it out. I told the Warden I was doing a dance.',
+          'Don\'t drop it on your head. It\'s got every number on the isle in it. It would be a very fair way to go.',
         ],
       },
       {
@@ -316,15 +357,15 @@ export const TREASURY_NPCS: NpcDef[] = [
         lines: ['The toll\'s down to a copper. Levy\'s still on the bridge, mind. Just likes the view now, he says.'],
       },
       {
-        when: { questDone: Q_PASSAGE },
+        when: { questDone: Q_REGISTER },
         lines: [
-          'Over the bridge on a token, and Levy laid out in the road. I\'ll be telling that one to my grandsons.',
+          'Over the bridge at a GALLOP, and Levy laid out in the road. I\'ll be telling that one to my grandsons.',
           'The bakers on the Row will have bread this week. Bread! Without the House buttering it first.',
         ],
       },
       {
-        when: { quest: Q_PASSAGE },
-        lines: ['Tokens went in the race when Levy kicked my cart. They wash up on the banks. Four, there were.'],
+        when: { quest: Q_REGISTER },
+        lines: ['I\'ve left a gap in the grain the shape of a book. Clover\'s had extra oats. She knows something\'s up.'],
       },
       {
         lines: [
@@ -335,7 +376,7 @@ export const TREASURY_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_PASSAGE }, lines: ['Free passage!', 'Bread for the Row!'] },
+      { when: { questDone: Q_REGISTER }, lines: ['Free passage!', 'Bread for the Row!'] },
       { lines: ['Third time this month.', 'A man with a brush.', 'Whoa, Clover. Whoa.', 'Upkeep, he says.'] },
     ],
   },

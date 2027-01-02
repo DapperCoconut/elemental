@@ -79,7 +79,7 @@ export const SPORE_ENCOUNTERS: EncounterDef[] = [
     look: { body: 0xbfe4ff, accent: 0x34502a, hat: 'veil', traits: ['lantern', 'scarf'], eye: 0x4c7fb0 },
     challenge: [
       'Follow the lights. Everyone does, out here. The ground under a wisp is the only ground that holds.',
-      'They are not marsh-gas, whatever the fishers say. They are lanterns. Somebody is still carrying them.',
+      'They are not marsh-gas, whatever the peat-rakers say. They are lanterns. Somebody is still carrying them.',
     ],
     beaten: [
       'You stood under my lights and they came with you. They have never come with anyone but me.',

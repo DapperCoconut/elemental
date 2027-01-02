@@ -14,11 +14,12 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'hue' } as const;
 const DESPOT = { monarch: 'auriel' } as const;
 
-const Q_UMBER = 'mural-q-umber';
-const Q_BLACK = 'mural-q-lampblack';
-const Q_WALL = 'mural-q-face-to-wall';
-const Q_CHALK = 'mural-q-chalk-shadows';
-const Q_GALLERY = 'mural-q-gallery';
+const Q_UMBER = 'mural-s-umber';
+const Q_BLACK = 'mural-s-lampblack';
+const Q_CHALK = 'mural-s-chalk-shadows';
+const Q_FRAME = 'mural-s-empty-frame';
+/** Ombretta has her canvas back. */
+const LIESL_HOME = { quest: Q_FRAME, stage: 4 } as const;
 
 export const MURAL_NPCS: NpcDef[] = [
   // ── Ottavio Madder — the colourman, the shop ─────────────────────────
@@ -103,8 +104,8 @@ export const MURAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_UMBER },
         lines: [
-          'The carp in the river below the bridge. They root in the old umber, real umber, and it sticks to them.',
-          'Two carp. Bring them to me and I\'ll go up on the boards and do it. Before the sun bleaches me out of nerve.',
+          'Any dye at all, in every colour you can grow. Ochre knows what happens when you\'re clumsy with it.',
+          'Bring it to me and I\'ll go up on the boards and do it. Before the sun bleaches me out of nerve.',
         ],
       },
       {
@@ -153,8 +154,8 @@ export const MURAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_BLACK },
         lines: [
-          'Four bags of lamp-black I hid round the court before the censors came. Soot in a sack. You\'ll know them.',
-          'Bring them to Indigo at the dye works. He knows what to do with black. Somewhere under all that blue.',
+          'Anything burns, dear. Paper burns blackest. Then something that won\'t wash out, to hold it. Then Indigo.',
+          'He knows what to do with black. Somewhere under all that blue.',
         ],
       },
       {
@@ -203,8 +204,8 @@ export const MURAL_NPCS: NpcDef[] = [
       {
         lines: [
           'The vats let into the river through five sluices. Red, yellow, green, blue, rose. Five stripes. By law.',
+          'It gets into the ground. That\'s why things come up golden in the garden here. Three times the crop, off a golden one.',
           'They mix down by the sea, Sepp says. Go brown. Muddy. A shadow-colour. Nobody inspects the sea.',
-          'I dye the court\'s banners and the censors\' tabards. Lime-white. I hate lime-white. It\'s not a colour.',
         ],
       },
     ],
@@ -237,17 +238,17 @@ export const MURAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_WALL },
+        when: LIESL_HOME,
         lines: [
-          'She\'s hanging in my window now, face to the street. Liesl, at six, with her shadow beside her on the floor.',
-          'People stop. They\'re not looking at Liesl. They\'re looking at the shadow. They\'ve forgotten what one is.',
+          'She\'s hanging in my window now, face to the street. Liesl, at six, with two shadows beside her on the floor.',
+          'People stop. They\'re not looking at Liesl. They\'re looking at the shadows. They\'ve forgotten what one is.',
         ],
       },
       {
-        when: { quest: Q_WALL },
+        when: { quest: Q_FRAME },
         lines: [
-          'The Curator keeps confiscated canvases in the Gallery\'s back room, faces to the wall. Ask him.',
-          'He\'s not unkind, Lustre. He\'s frightened. Everyone with a key in this court is frightened.',
+          'Madder will have the soap. He will say that he has not. Give him the leaves and wait.',
+          'Then it is Likeness you want. He isn\'t unkind. He is neat. It does the same damage.',
         ],
       },
       {
@@ -289,15 +290,15 @@ export const MURAL_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_CHALK },
         lines: [
-          'My chalks! Charcoal and all. I drew a shadow under Mister Madder\'s stall and he pretended not to see.',
-          'He gave me a biscuit. Then he swept it out a bit, so it\'d look like dust. That\'s nearly helping.',
+          'I\'ve done Mister Madder\'s stall, and the bridge, and the bill-sticker\'s LADDER. All blue. Nobody can tell what I did.',
+          'They just say it looks nice here today. It DOES. It looks like there\'s a floor.',
         ],
       },
       {
         when: { quest: Q_CHALK },
         lines: [
-          'The censor tipped my satchel out and kicked the sticks everywhere. Four charcoals. They\'re black, you\'ll see.',
-          'Don\'t let the bill-sticker see you pick them up. He papers over anything I draw. With HIS face.',
+          'It\'s a blue, but not one of THEIR blues. You have to make two plants have a baby, and then that one has a baby.',
+          'Leave an empty bed in between them. That\'s where it comes. Don\'t let the bill-sticker see you water it.',
         ],
       },
       {
@@ -309,7 +310,7 @@ export const MURAL_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_CHALK }, lines: ['Charcoal\'s back!', 'Stand still, I\'ll give you a shadow.'] },
+      { when: { questDone: Q_CHALK }, lines: ['They\'re BLUE!', 'Stand still, I\'ll give you a shadow.'] },
       { lines: ['Stand still! Just a second!', 'There. Now you\'ve got one.', 'Don\'t tell the censor.', 'What\'s a sunset?'] },
     ],
   },
@@ -337,10 +338,10 @@ export const MURAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_WALL },
+        when: LIESL_HOME,
         lines: [
-          'One canvas fewer in the back room. I counted. I shall have to tell the Prince the count is wrong.',
-          'I shall tell him the damp got it. There\'s no damp on Solmara. He won\'t check. He never looks back there.',
+          'One canvas fewer on the Row. I counted. I shall have to tell the Prince the count is wrong.',
+          'I shall tell him the damp got it. There\'s no damp on Solmara. He won\'t check. He only ever looks at the frame.',
         ],
       },
       {
@@ -368,22 +369,22 @@ export const MURAL_NPCS: NpcDef[] = [
       {
         when: DESPOT,
         lines: [
-          'The river runs black at night now. All the stripes, gone to one dark. You can\'t tell where the fish are.',
-          'Haven\'t caught a thing in a week. Never been happier. Sat here and watched the stars come out in it.',
+          'The river runs black at night now. All the stripes, gone to one dark. You can\'t tell where the water stops.',
+          'I sat here last night with no line, no hook and no hat, and watched the stars come out in it.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'Perch are biting in the red stripe. They always do when nobody\'s watching the river.',
-          'Censors used to count my catch for anything dark. A muddy carp was a crime to land, did you know? Not now.',
+          'I saw brown in the river this morning, as high up as the bridge. Brown! And nobody came running with a bucket.',
+          'I took my hat off to it. I had to put it back on. But I took it off.',
         ],
       },
       {
         lines: [
-          'The pigment river. Five stripes off the dye works. Any rod will do, but wipe the line. The colour gums it.',
-          'Perch in every stripe, painted like the stripe they live in. Pike in the red, if you\'re patient.',
-          'And carp, at the bottom where it\'s darkest. They come up brown. Rinse them, or the censors call it a shadow.',
+          'The pigment river. Five stripes off the dye works. Nothing lives in it. I ran a barge up it for thirty years.',
+          'I water the beds from it, when the censors are at lunch. You get a golden one now and then. Three times the crop.',
+          'Just the once I saw one come up in every colour there is. I told nobody. I\'m telling you because you\'ve got a trowel.',
         ],
       },
     ],

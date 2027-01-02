@@ -292,7 +292,6 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // ── Venom, the boss: what is on the floor slows you ───
   if (arena.isBossFight && arena.bossKit) arena.playerSpeedMult *= arena.bossKit.getPlayerSpeedMult();
   if (arena.secretBoss) arena.playerSpeedMult *= arena.secretBoss.speedMult();
-  if (arena.reality?.kind === 'boss' && arena.realityBossKit) arena.playerSpeedMult *= arena.realityBossKit.getPlayerSpeedMult();
   // ── World Sovereigns hold their slows the same way ────────────────
   if (arena.worldBossId && arena.worldBossKit) arena.playerSpeedMult *= arena.worldBossKit.getPlayerSpeedMult();
   if (arena.isles && arena.islesKit) arena.playerSpeedMult *= arena.islesKit.getPlayerSpeedMult();

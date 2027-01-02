@@ -1,272 +1,223 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { ASTRO, BRIDGES, CUT, HOUR_CART } from './area';
+import { AFTERNOON, OIL, THIRTEENTH } from './foes';
+import { Q_AFTERNOON, Q_OIL, Q_REGULATOR, Q_STROKE } from './npcs';
 
 /**
- * The Clockwork Court's five side quests.
- *
- * Between them they show how the hours are taken: the slip and the window (Hettie), the oil that
- * keeps the Row's clocks honest (Gus), the great clock's thirteenth stroke that rings the week's
- * hours up the tube (Wren), the drawn children swung as counterweights (Wick), and finally where
- * all those hours go — the Regulator, and the boy who wears them (Marguerite).
+ * The Clockwork Court's four stories, grown in the plot by the watch shop. They show how the hours are taken: the oil that keeps the
+ * Row's clocks honest (Gus), the slip and the window (Hettie), the boys swung as counterweights and the bell that rings the week's
+ * hours up the tube (Wren), and where all those hours go (Marguerite). A garden that looks after itself is what this court is for:
+ * everybody here has had their afternoons taken, and somebody has to do the watering.
  */
 export const CLOCKWORK_QUESTS: QuestDef[] = [
-  // ── 1. An Afternoon in the Queue — talk + collect + duel ─────────────
   {
-    id: 'clockwork-q-afternoon',
-    area: 'clockwork',
-    name: 'An Afternoon in the Queue',
-    giver: 'clockwork-hettie',
+    id: Q_OIL, area: 'clockwork', name: 'Oil for Number Four', giver: 'clockwork-gus',
     offer: [
-      'Lot four-four-seven-one. Four hours due tomorrow — the afternoon. Posy\'s seventh birthday afternoon.',
+      'Old Ottilie at number four, Cuckoo Row. Her gable clock\'s dry. Losing a minute a day.',
+      'A minute slow on the Row is an hour fined. She\'s paid three hundred hours this year, and she\'s no time left.',
+      'I used to slip her an eel out of the sump. All oil, an eel. But I\'ve had the last one. He\'d gone stringy.',
+      'There\'s a garden up by the watch shop. Florian says he\'s got a weed that\'s nine parts clock oil. Ask him.',
+    ],
+    accept: ['Don\'t let Gallon see you carry it. He\'s got a nose. It\'s the whole of his qualifications.'],
+    stages: [
+      {
+        objective: {
+          kind: 'talk', npc: 'clockwork-florian', lines: [
+            'Cogweed! Everybody pulls it up. I\'m the only man who puts it back. Quarter of an hour, seed to pick.',
+            'Squeeze the leaves, there\'s your oil. It leaves feed behind, too. Dig that into the next lot and up it comes.',
+            'So it pays for itself, and then it pays for its friends. I wish my brother-in-law were a Cogweed.',
+          ],
+        },
+        hint: 'Ask Florian Tick in the garden by the watch shop about clock oil',
+      },
+      { objective: { kind: 'trade', what: 'harvest:cogweed', count: 3 }, hint: 'Grow Cogweed and harvest 3 beds of it. It takes 15 minutes' },
+      { objective: { kind: 'trade', what: 'fed@fate', count: 2 }, hint: 'Plant some more, and dig feed into a growing plant on Lotterhaven twice' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'clockwork-pennywhistle', item: 'good:leaf4', count: 6, lines: [
+            'One squeeze on the pallets, one on the pivots. Listen. LISTEN to her! She\'s caught up already!',
+            'Mrs Hob at number six heard that. She\'s opened her window. Hers has been dry since the spring.',
+            'And now they\'ve all opened their windows. Oh dear. I don\'t suppose Gus said anything about the whole Row?',
+          ],
+        },
+        hint: 'Bring Ottilie Pennywhistle at No. 4, Cuckoo Row 6 Duskleaf, off the Cogweed',
+      },
+      { objective: { kind: 'trade', what: 'harvest@fate', count: 6 }, hint: 'The whole Row is dry. Harvest 6 more beds on Lotterhaven, of anything with a leaf' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'clockwork-gus', item: 'good:leaf4', count: 8, lines: [
+            'I\'ll do them from the ladder, two drops each. …Hear that? Forty clocks agreeing. I\'ve come over peculiar.',
+            'And there\'s boots on the setts. I know those boots. He oils them. He\'s the only man here who can afford to.',
+          ],
+        },
+        hint: 'Bring Gus Sumpwell by the oil sump 8 Duskleaf for the other clocks',
+      },
+      { objective: { kind: 'duel', area: 'clockwork', foe: OIL }, hint: 'See off Oil-Warden Gallon on Cuckoo Row' },
+    ],
+    complete: [
+      'All forty, on the second. Ottilie cried. Then all the cuckoos came out at once and she screamed.',
+      'Nobody was fined this morning. The fines man walked up and down twice and then he asked somebody the time.',
+      'Here, a Clock Potion. I make it in the pump-house. Nobody\'s ever asked what I do in there.',
+    ],
+    reward: { orbs: 12, coins: 100, potions: ['clock:b'], also: ['seed:cogweed:5', 'keep:feed:6', 'xp:gardening:1000'] },
+  },
+
+  {
+    id: Q_AFTERNOON, area: 'clockwork', name: 'An Afternoon in the Queue', giver: 'clockwork-hettie',
+    offer: [
+      'Lot four-four-seven-one. Four hours due tomorrow. The afternoon. Posy\'s seventh birthday afternoon.',
       'I\'ve missed two of her birthdays already, sat on that bench with my eyes shut, being paid.',
-      'I can\'t pay twice. I can\'t buy a re-draw — nobody wins at the House. But Ida at the fourth window…',
-      'Ida knows how the slips work. Will you ask her? Quietly. The Collector walks the queue.',
+      'She\'s stopped asking if I\'ll be there. She just sets the plate, and puts a saucer over the top.',
+      'Ida at the fourth window knows how the slips work. Will you ask her? Quietly. The Collector walks the queue.',
     ],
     accept: ['Fourth window. Green visor. Tell her Hettie sent you. Tell her it\'s for Posy.'],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'clockwork-ida',
-          lines: [
-            'Larkwell. Four-four-seven-one. Four hours. I have the ledger open. I can\'t close it. I\'m a clerk.',
-            'But. A slip is posted three ways: on the board, on the cart, and in the hopper at the tube\'s foot.',
-            'No slip, no collection. That is the rule. The rule was written by someone who never lost a slip.',
-            'I didn\'t say any of that. I stamped something. Good afternoon.',
+          kind: 'talk', npc: 'clockwork-ida', lines: [
+            'Larkwell. Four hours due. I have the ledger open. I can\'t close it. I\'m a clerk.',
+            'But. "Hours to be paid whole, in any fit vessel." That\'s the rule. It means a person. It doesn\'t SAY a person.',
+            'If somebody put four hours on this counter that hadn\'t come out of anybody, I would have to stamp them.',
+            'I didn\'t say any of that. I coughed. Good afternoon.',
           ],
         },
         hint: 'Ask Ida Quarterly at the fourth window of the Hour Office',
       },
       {
         objective: {
-          kind: 'collect', area: 'clockwork', label: 'Hettie\'s hour-slip', emoji: '🧾', color: 0xf4ecd8,
-          spots: [{ x: 1690, y: 684 }, { x: HOUR_CART.x, y: HOUR_CART.y + 36 }, { x: 2196, y: 560 }],
-        },
-        hint: 'Lift Hettie\'s 3 hour-slips: the board, the cart of paid hours and the hopper at the tube\'s foot',
-      },
-      {
-        objective: {
-          kind: 'duel', area: 'clockwork',
-          foe: {
-            id: 'clockwork-q-afternoon-duel',
-            court: 'clockwork',
-            name: 'Hours Due',
-            foeName: 'Collector Ledgerwind',
-            foeElement: 'sand',
-            difficulty: 4,
-            hpMult: 0.95,
-            gimmick: '',
-            at: { x: 1900, y: 690 },
-            look: { body: 0xa8a8a0, accent: 0x3a3a40, hat: 'tophat', traits: ['book', 'glasses'], size: 1.15, eye: 0xd8d8d0 },
-            challenge: [
-              'Three slips missing for one Lot. One is an accident. Three is a person. You are the person.',
-              'Hours owed are hours owed. If Larkwell can\'t pay, the Office takes them off whoever stood in her way.',
-              'Hold still. This won\'t take more than an afternoon.',
-            ],
-            beaten: ['…No slip, no collection. That is the rule. I hate the rule. I wrote the rule.'],
-            coins: 110,
-          },
-        },
-        hint: 'Face Collector Ledgerwind by the queue rail',
-      },
-    ],
-    complete: [
-      'No slip, no collection! Ida wrote "mislaid" in the ledger! In INK!',
-      'I\'ll be there. Every hour of it. Here — it was the money for the re-draw. I won\'t need it now.',
-    ],
-    reward: { orbs: 10, coins: 120 },
-  },
-
-  // ── 2. Oil for Number Four — fish + deliver + duel ───────────────────
-  {
-    id: 'clockwork-q-oil',
-    area: 'clockwork',
-    name: 'Oil for Number Four',
-    giver: 'clockwork-gus',
-    offer: [
-      'Old Ottilie at number four, Cuckoo Row. Her gable clock\'s dry. Losing a minute a day.',
-      'A minute slow on the Row is an hour fined. She\'s paid three hundred hours this year, and she\'s no time left.',
-      'Clock oil\'s sold by the hour at the Oil Office. But an eel out of the sump\'s full of it. The best there is.',
-      'Catch me two out of the sump. Take them to her. Don\'t let Gallon see you carry them.',
-    ],
-    accept: ['Eels in the sump swim in jerks, tick, tick. They\'ll try to knot your line. Keep them in the bar and don\'t let go.'],
-    stages: [
-      {
-        objective: { kind: 'fish', fish: 'fish-eel', count: 2 },
-        hint: 'Catch 2 Eels in the Oil Sump',
-      },
-      {
-        objective: {
-          kind: 'deliver', npc: 'clockwork-pennywhistle', item: 'fish-eel', count: 2,
-          lines: [
-            'Eels! Oh, look at the shine on them. Gus sent you? Of course. He used to carry my shopping.',
-            'One drop on the pallets, one on the pivots — listen! Listen to her! She\'s caught up already!',
-            'Oh dear. That\'s Gallon. The Oil-Warden. He smells unlicensed oil like a dog smells sausages.',
+          kind: 'talk', npc: 'clockwork-florian', lines: [
+            'Hours that haven\'t come out of anybody? I grow those. There. Hourflower. It opens on the hour, all on its own.',
+            'Press it and you get a good Clock Potion. Two hours to the bottle. It\'s only weather and patience.',
+            'It wants six hours. You needn\'t sit with it. That\'s the thing about this garden, it gets on without you.',
           ],
         },
-        hint: 'Bring the 2 Eels to Ottilie Pennywhistle at No. 4, Cuckoo Row',
+        hint: 'Ask Florian Tick in the garden where hours come from',
       },
+      { objective: { kind: 'trade', what: 'harvest:hourflower', count: 2 }, hint: 'Grow Hourflowers and harvest 2. They take 6 hours, less if you feed them' },
+      { objective: { kind: 'trade', what: 'harvest@fate', count: 6 }, hint: 'Posy is having nine friends and a goat. Harvest 6 beds of anything on Lotterhaven for the table' },
       {
         objective: {
-          kind: 'duel', area: 'clockwork',
-          foe: {
-            id: 'clockwork-q-oil-duel',
-            court: 'clockwork',
-            name: 'Unlicensed Oil',
-            foeName: 'Oil-Warden Gallon',
-            foeElement: 'oil',
-            difficulty: 5,
-            hpMult: 0.95,
-            gimmick: 'clockwork-cogwork',
-            at: { x: 2160, y: 1410 },
-            look: { body: 0xc0a080, accent: 0x15120f, hat: 'souwester', traits: ['satchel', 'glasses'], size: 1.2, eye: 0x6a4aa8 },
-            challenge: [
-              'Every drop of oil on this hill is an hour to the Office. A clock oiled free is a clock oiled from theft.',
-              'Two eels, unlicensed, on a gable. That\'s an hour a drop, madam. I\'ve counted the drops.',
-              'You, stranger. You smell of sump. Come and stand on the gears and let\'s see you keep your footing.',
-            ],
-            beaten: ['…Fine. One clock. One. If the whole Row comes for eels, I\'ll — I\'ll write it down.'],
-            coins: 110,
-          },
+          kind: 'deliver', npc: 'clockwork-ida', item: 'potion-clock', count: 2, lines: [
+            'Two bottles. Four hours. No person attached. …They\'re rather beautiful, aren\'t they? Ours are always grey.',
+            'Stamped. Larkwell, H., paid in full. Twenty years of this, and I never enjoyed a stamp before.',
+            'You should go now. The Collector is holding a bottle up to the light, and he\'s smiling. He doesn\'t do that.',
+          ],
         },
-        hint: 'See off Oil-Warden Gallon on Cuckoo Row',
+        hint: 'Put 2 Clock Potions on Ida Quarterly\'s counter. Hourflowers leave them, and so does a workbench',
       },
+      { objective: { kind: 'duel', area: 'clockwork', foe: AFTERNOON }, hint: 'Face Collector Ledgerwind by the queue rail' },
     ],
     complete: [
-      'Ottilie\'s clock is keeping the Regulator\'s time to the second. She stood in the lane and cried at it.',
-      'Here — have a Clock Potion too. That\'s what Silas in Tosswater makes of my eels. Nobody\'s counted that one.',
+      'I lifted the saucer off my own plate. She didn\'t say anything. She just budged up.',
+      'She blew out all seven and I SAW it. She spits a bit. Nobody told me that. Nobody thought to mention it.',
+      'The goat ate the tablecloth. Here. It was the money for the re-draw. I won\'t need it now.',
     ],
-    reward: { orbs: 11, coins: 100, potions: ['clock:b'] },
+    reward: { orbs: 13, coins: 140, also: ['seed:hourflower:2', 'keep:feed:4', 'xp:gardening:1400'] },
   },
 
-  // ── 3. The Thirteenth Stroke — collect + visit + duel ────────────────
   {
-    id: 'clockwork-q-thirteenth',
-    area: 'clockwork',
-    name: 'The Thirteenth Stroke',
-    giver: 'clockwork-wren',
+    id: Q_STROKE, area: 'clockwork', name: 'The Thirteenth Stroke', giver: 'clockwork-wren', skill: { id: 'gardening', at: 72 },
     offer: [
-      'The great clock strikes thirteen on Draw day. The thirteenth is the hour-bell — it rings the hours up the tube.',
-      'Every hour owed that week, all at once, up to the Regulator. You can feel it go out of you. In your teeth.',
-      'I can\'t stop the gearing. Reprise would know. But a bell with felt in its mouth doesn\'t ring.',
-      'Bring me three pieces of baize — the card-folk\'s green felt, thick — and I\'ll wedge the clapper.',
+      'The great clock strikes thirteen on Draw day. The thirteenth rings every hour that\'s owed up the tube.',
+      'I want to stop it. I\'ve got a plan. It\'s got a picture. That\'s the bell, and that\'s me, and that\'s a sock.',
+      'But the bell\'s driven off the big bobs, over the Cut. And there are boys tied on those. For weights.',
+      'If it jams with them on it they\'ll all go round. So the boys come off first. I\'ve no picture of that bit.',
     ],
-    accept: ['The lawns round the court. Folk leave old table-cloth on the benches. Thick ones. Green.'],
+    accept: ['Ask Wick Ashby on the west road. One of them\'s his. He looks about ninety. He\'s thirty-one. Don\'t say.'],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'clockwork', label: 'A square of green baize', emoji: '🟩', color: 0x2f6b3f,
-          spots: [{ x: 880, y: 852 }, { x: 1480, y: 1480 }, { x: 1080, y: 470 }],
+          kind: 'talk', npc: 'clockwork-wick', lines: [
+            'My nephew Jory. Eleven. Bob books it as hours paid, an hour a swing. He\'s got grey hair already.',
+            'You can\'t just cut them down. The bob goes light, the hill loses a second, and Bob\'s on you with a wrench.',
+            'They want something the same weight as a boy. That\'ll hang still and not complain. I said, try the Prince.',
+          ],
         },
-        hint: 'Gather 3 squares of green baize left on the court\'s lawns',
+        hint: 'Ask Wick Ashby on the west road about the boys on the bobs',
       },
+      { objective: { kind: 'trade', what: 'giant@fate', count: 2 }, hint: 'Harvest 2 giants on Lotterhaven, each as heavy as a boy. Some try to walk off: hold them down (Gardening 65)' },
+      { objective: { kind: 'defeat', encounter: 'clockwork-pendulum' }, hint: 'Beat Swinger Bob (Pendulum) under the gantries, and swap the boys for vegetables' },
       {
-        objective: { kind: 'visit', area: 'clockwork', at: { x: ASTRO.x, y: ASTRO.y + 40 }, r: 80, label: 'The great clock\'s door' },
-        hint: 'Climb to the bell with Wren: go to the great clock\'s door',
+        objective: {
+          kind: 'talk', npc: 'clockwork-wren', lines: [
+            'They\'re down! Jory\'s been sick in a flowerbed. He says it\'s the best he\'s ever felt. And look at the bobs!',
+            'Nobody\'s noticed! There\'s a marrow up there keeping the time for the entire isle!',
+            'Now the bell. I tried the sock. It rang right through it. It wants stuffing. Leaf. Great wads of it.',
+          ],
+        },
+        hint: 'Go back to Wren Tolley at the great clock',
       },
       {
         objective: {
-          kind: 'duel', area: 'clockwork',
-          foe: {
-            id: 'clockwork-q-thirteenth-duel',
-            court: 'clockwork',
-            name: 'The Bell Must Ring',
-            foeName: 'Bellfounder Clangor',
-            foeElement: 'metal',
-            difficulty: 5,
-            gimmick: '',
-            at: { x: 1440, y: 770 },
-            look: { body: 0xc89a78, accent: 0x7a5a22, hat: 'helmet', traits: ['tool', 'apron', 'beard'], size: 1.35, eye: 0xf0d58a },
-            challenge: [
-              'I cast that bell. Eight ton of bronze. Its voice carries to the House and the King hears it every Draw.',
-              'Felt. FELT. In my bell. The girl I can forgive. She\'s twelve. You I\'ll ring like a clapper.',
-              'Stand still and I\'ll hammer you in tune.',
-            ],
-            beaten: ['…Thup. My bell goes "thup." Forty years. Go away and let me hear it in peace.'],
-            coins: 110,
-          },
+          kind: 'deliver', npc: 'clockwork-wren', item: 'good:leaf4', count: 16, lines: [
+            'Sixteen! In it all goes. I\'m inside the bell. Can you hear me? I can hear me. I\'m ENORMOUS in here.',
+            'It\'s one minute to. Put your fingers in your teeth. That\'s what Reprise says, for Draws. …Ten. Eleven. Twelve.',
+            'THUP. It went THUP! …Oh. That\'s Clangor. He cast it. He\'s taken his hat off. I think that\'s worse.',
+          ],
         },
-        hint: 'Stand up to Bellfounder Clangor at the foot of the great clock',
+        hint: 'Bring Wren Tolley 16 Duskleaf to stuff the bell with',
       },
+      { objective: { kind: 'duel', area: 'clockwork', foe: THIRTEENTH }, hint: 'Stand up to Bellfounder Clangor at the foot of the great clock' },
     ],
     complete: [
-      'The Draw came. Twelve strokes, and then… thup. The tube never even rattled. Not one hour went up.',
-      'They\'ll fix it. But one week — one whole week, nobody on the hill paid an hour. Take this. I\'d saved it.',
+      'Not one hour went up the tube! The Hour Office stood there with their hands out. Ida said they looked like cats.',
+      'They\'ll fix it. But for one week nobody on the hill paid an hour. Wick slept right through it.',
+      'And Jory\'s hair is staying grey. He says he looks like a sea captain. He\'s got a pipe. It\'s liquorice.',
+      'I\'d saved this. It was for a bigger sock.',
     ],
-    reward: { orbs: 12, coins: 110 },
+    reward: { orbs: 15, coins: 185, also: ['stone:fast:1', 'good:giantsap:3', 'seed:hourflower:2', 'marks:15'] },
   },
 
-  // ── 4. Counterweights — collect + defeat ─────────────────────────────
   {
-    id: 'clockwork-q-counterweights',
-    area: 'clockwork',
-    name: 'Counterweights',
-    giver: 'clockwork-wick',
-    offer: [
-      'My nephew Jory\'s on the bobs. Tied to the gantry rods as a counterweight, with two other boys.',
-      'Bob books it as hours paid — an hour a swing. They swing all day. Jory\'s eleven and he\'s got grey hair.',
-      'The tethers are knotted on the gantries, both bridges. Cut them and the boys drop on the bank.',
-      'Bob will come for whoever did it. I can\'t fight him. I\'m thirty-one. Look at me.',
-    ],
-    accept: ['Both bridges. The south bank and the north. Three tethers. Cut them all and get clear.'],
-    stages: [
-      {
-        objective: {
-          kind: 'collect', area: 'clockwork', label: 'Counterweight tether', emoji: '🪢', color: 0xc9a04a,
-          spots: [{ x: BRIDGES[0], y: CUT.y + CUT.h + 50 }, { x: BRIDGES[1], y: CUT.y + CUT.h + 50 }, { x: BRIDGES[0] + 14, y: CUT.y - 50 }],
-        },
-        hint: 'Cut the 3 counterweight tethers at the pendulum gantries over the Escapement Cut',
-      },
-      {
-        objective: { kind: 'defeat', encounter: 'clockwork-pendulum' },
-        hint: 'Face Swinger Bob (Pendulum) on the road under the gantries',
-      },
-    ],
-    complete: [
-      'Jory\'s home. He walked in and sat down and ate four bowls of soup and fell asleep in the fourth.',
-      'His hair will stay grey, they say. He doesn\'t mind. He says he looks like a sea captain. Take this.',
-    ],
-    reward: { orbs: 9, coins: 100 },
-  },
-
-  // ── 5. The Regulator — talk + visit + prince ─────────────────────────
-  {
-    id: 'clockwork-q-regulator',
-    area: 'clockwork',
-    name: 'The Regulator',
-    giver: 'clockwork-fusee',
-    requires: { courtReady: 'clockwork' },
+    id: Q_REGULATOR, area: 'clockwork', name: 'The Regulator', giver: 'clockwork-fusee', requires: { courtReady: 'clockwork' },
     offer: [
       'All five. The Prince will have felt every one of them in his spring. He will be counting the seconds.',
-      'Before you go in, ask the clerk where the hours go. Not the rule. Where they actually go.',
-      'Then go and look at what the hours look like, on the cart. And then go and see him.',
+      'I built that spring. He was a boy who hated being late. I have been making it worse for sixty-four years.',
+      'If you simply beat him it will all let go at once. I saw a spring do that. We found the clock in two counties.',
+      'It wants letting down slowly. And he wants something to look at. It is not comfortable, growing up.',
     ],
-    accept: ['Ida at the fourth window. The cart. Then the Regulator. He will be expecting you to be punctual.'],
+    accept: ['Start at the fourth window. Ask Ida where the hours go. Not the rule. Where they actually go.'],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'clockwork-ida',
-          lines: [
-            'Where do they go? Up the tube. To the Regulator. To the spring at the heart of the great case.',
-            'He winds himself on them. Every Draw. That\'s why he never ages. We all know. We stamp it anyway.',
-            'Once, a vial came back down the tube. Mine, from when I was twenty. I drank it. I remembered a picnic.',
+          kind: 'talk', npc: 'clockwork-ida', lines: [
+            'Where do they go? Up the tube. To the spring. He winds himself on them, every Draw. That\'s why he never ages.',
+            'We all know. We stamp it anyway.',
+            'Once a vial came back down. Mine, from when I was twenty. I drank it. It was a picnic. There were wasps.',
+            'I\'d forgotten I ever liked anybody that much. Tell him that\'s what he\'s got up there. Wasps and all.',
           ],
         },
         hint: 'Ask Ida Quarterly where the paid hours really go',
       },
       {
-        objective: { kind: 'visit', area: 'clockwork', at: { x: HOUR_CART.x, y: HOUR_CART.y + 40 }, r: 70, label: 'The cart of paid hours' },
-        hint: 'Look at the cart of paid hours outside the Hour Office',
+        objective: {
+          kind: 'deliver', npc: 'clockwork-plumb', item: 'good:duskgold', count: 8, lines: [
+            'A let-down key? For the REGULATOR? I\'ve only seen a drawing. Gold, it must be, so it won\'t spark.',
+            'There. Turn it left. Forty times, and count, and don\'t let go in the middle for anything. Not a sneeze.',
+            'I\'ve put a ribbon on it. I don\'t know why. It seemed a bit bare, for what it\'s for.',
+          ],
+        },
+        hint: 'Bring Mendel Plumb at the watch shop 8 Duskgold from the Undervault, for a let-down key',
       },
+      { objective: { kind: 'trade', what: 'harvest:cogweed', count: 4 }, hint: 'Harvest 4 Cogweed. The key wants oiling, and so will he' },
+      { objective: { kind: 'trade', what: 'harvest:hourflower', count: 1 }, hint: 'Grow an Hourflower and pick it, for his window. He has never seen anything take its time' },
       {
-        objective: { kind: 'prince', prince: 'tock' },
-        hint: 'Face Prince Tock at the Regulator',
+        objective: {
+          kind: 'talk', npc: 'clockwork-fusee', lines: [
+            'The flower on the sill. So. And the key in your left hand. He thinks that if he stops, he stops.',
+            'He asked me once, when he was eight, if a clock minds being wound. I said no. I never asked him.',
+            'Go on. You\'re four minutes late. I\'ve told him so. It\'ll be doing him good.',
+          ],
+        },
+        hint: 'Show Marguerite Fusee the key and the flower, by the Regulator',
       },
+      { objective: { kind: 'prince', prince: 'tock' }, hint: 'Face Prince Tock at the Regulator' },
     ],
     complete: [
-      'He has let the spring run down. You can hear it from here: the Regulator ticking like an ordinary clock.',
+      'Forty turns. I counted from here. You can hear it: the Regulator, ticking like an ordinary clock.',
+      'He watched that flower the whole way down. It opened at ten past. He said, "It\'s LATE." He was delighted.',
       'He asked me to wind his watch for him. Just a watch. I have not been asked that since he was eight.',
       'Take what was in the hopper. He said to give it to whoever made him late.',
     ],
-    reward: { orbs: 13, coins: 220 },
+    reward: { orbs: 13, coins: 200, also: ['stone:yield:1', 'seed:hourflower:2', 'marks:12'] },
   },
 ];

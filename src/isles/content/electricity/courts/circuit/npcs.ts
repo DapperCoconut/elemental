@@ -1,4 +1,5 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
+import { Q_OFF, Q_RECKON, Q_SEVEN, Q_SPARK } from './quests';
 
 /**
  * The people of the Circuit Court.
@@ -14,12 +15,6 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 
 const PRINCE = { prince: 'byte' } as const;
 const EMPRESS = { monarch: 'ohmrine' } as const;
-
-export const Q_OFF = 'circuit-q-off-by-one';
-export const Q_SPARK = 'circuit-q-unmetered';
-export const Q_SEVEN = 'circuit-q-unit-seven';
-export const Q_RADIO = 'circuit-q-radio-candle';
-export const Q_RECKON = 'circuit-q-reckoning';
 
 export const CIRCUIT_NPCS: NpcDef[] = [
   // ── Ferrule Pennywhistle — the shop ──────────────────────────────────
@@ -39,17 +34,17 @@ export const CIRCUIT_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: Q_RECKON },
+        lines: [
+          'Was that you? The aerial on the can tower? I heard Radio Candle last night through my own shop wall.',
+          'A woman reading out names. Just names. Of the earthed. I sat on the floor and listened to all of them.',
+        ],
+      },
+      {
         when: PRINCE,
         lines: [
           'The Tabulator\'s stopped reckoning. Just stopped. Its lights are on and it\'s reading nobody.',
           'I had a fellow in asking for a fuse that would blow ON purpose. I said I\'d see what I had.',
-        ],
-      },
-      {
-        when: { questDone: Q_RADIO },
-        lines: [
-          'Was that you? The aerial on the can tower? I heard Radio Candle last night through my own shop wall.',
-          'A woman reading out names. Just names. Of the earthed. I sat on the floor and listened to all of them.',
         ],
       },
       {
@@ -104,8 +99,8 @@ export const CIRCUIT_NPCS: NpcDef[] = [
       {
         when: { quest: Q_OFF },
         lines: [
-          'The misfed cards blow about the mill floor before the sweepers get them. Ours is one of them.',
-          'Bring them all to Operator Dekker at the Tabulator. She\'s the only one who\'ll actually read them.',
+          'The mine mouth\'s past the windery, where the street broke. He sits on the third floor down, with a clipboard.',
+          'Take the card to Operator Dekker at the Tabulator. She\'s the only one who\'ll actually read it.',
         ],
       },
       {
@@ -138,17 +133,17 @@ export const CIRCUIT_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: PRINCE,
-        lines: [
-          'The Prince came out and sat on the steps with me. He asked me what my name was. My NAME.',
-          'Nine years I\'ve run his machine. He knew my rating, my band, my tolerance. Not my name.',
-        ],
-      },
-      {
         when: { questDone: Q_RECKON },
         lines: [
           'He used to sit in the tape bay when he was small and read the reckoning off the tape, out loud.',
           'Numbers. Just numbers, all night. I used to think he was singing.',
+        ],
+      },
+      {
+        when: PRINCE,
+        lines: [
+          'The Prince came out and sat on the steps with me. He asked me what my name was. My NAME.',
+          'Nine years I\'ve run his machine. He knew my rating, my band, my tolerance. Not my name.',
         ],
       },
       {
@@ -221,7 +216,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'I took the handle off our crank. Look! I\'m using it as a sword. Gran says I\'m terrible at sword.',
-          'We had Volt Herring for supper and nobody said "theft" once. Gran had THREE.',
+          'We had fish for supper, off the Dynamo cart, and nobody said "theft" once. Gran had THREE.',
         ],
       },
       {
@@ -240,7 +235,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SPARK },
         lines: [
-          'Volt Herring are in the sump. The black pool past the Rail. They glow blue. Two, then Gus in Terminus brews.',
+          'Red copper and a Small Heart. You can make it at the workbench by the Junction. Ohnesorg won\'t look.',
           'Take the potion to Gran. She\'s in the dark house by the mill. Number 1-0-7, with the red lock.',
         ],
       },
@@ -332,7 +327,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SEVEN },
         lines: [
-          'THE SPARES ARE IN THE SCRAP ABOUT THE WINDERY. THEN THE VALVE-MENDER. THEN — GEARLOCK.',
+          'A HEART THAT IS ALREADY BEATING. THE VALVE-MENDER KNOWS THE KIND. THEN GEARLOCK. I AM STANDING VERY STILL.',
         ],
       },
       {
@@ -340,6 +335,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
           'I AM UNIT SEVEN. I CRANK THE DRAW FOR HOUSE 2-1-1, WHICH HAS NO ONE LEFT WHO CAN.',
           'THEY PAY GEARLOCK A FEE FOR ME. THE FEE IS LARGER THAN THE QUOTA. I HAVE CALCULATED THIS. IT IS WRONG.',
           'I HAVE STOPPED. GEARLOCK WILL REWIND ME TONIGHT. I WOULD PREFER NOT TO BE REWOUND.',
+          'THE MINE IS BEHIND ME. LEAVE LOOSE ORE ON THE BELTS. THE CRUSHER GIVES BACK TWO FOR ONE. I RECOMMEND IT.',
         ],
       },
     ],
@@ -365,6 +361,13 @@ export const CIRCUIT_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: Q_RECKON },
+        lines: [
+          'Radio Candle reaches the whole Circuit side now. The whole side! Off a can-tower and your nerve.',
+          'Wren Filament reads the names. The earthed, every one. So nobody up the Coil is only a number.',
+        ],
+      },
+      {
         when: PRINCE,
         lines: [
           'The Prince sent for a valve-mender. Me. He wanted a radio. He wanted to hear the broadcast himself.',
@@ -372,16 +375,10 @@ export const CIRCUIT_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_RADIO },
+        when: { quest: Q_RECKON },
         lines: [
-          'Radio Candle reaches the whole Circuit side now. The whole side! Off a can-tower and your nerve.',
-          'Wren Filament reads the names. The earthed, every one. So nobody up the Coil is only a number.',
-        ],
-      },
-      {
-        when: { quest: Q_RADIO },
-        lines: [
-          'Three good valves from the burn-out heaps by the pylons. Then string the wire up the can on the east bus.',
+          'A crystal set wants a geode. They\'re in the walls of the Line, if you\'ve the pick for it. Purple inside.',
+          'Shaped kegs are kinder to them. So is not hitting them as if they\'d said something.',
         ],
       },
       {
@@ -393,7 +390,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_RADIO }, lines: ['…this is Radio Candle…', '(whistling the call-sign)'] },
+      { when: { questDone: Q_RECKON }, lines: ['…this is Radio Candle…', '(whistling the call-sign)'] },
       { lines: ['Glass and grid.', 'A little flame in a bottle.', 'That one\'s gassy.'] },
     ],
   },
@@ -481,6 +478,7 @@ const barks: Talk[] = [
       'Don\'t say the number out loud.',
       'Brown-black-red. Barely enough.',
       'Is that a candle? No. Good.',
+      'One in, two out. Shh.',
       'Crank, crank, crank.',
     ],
   },

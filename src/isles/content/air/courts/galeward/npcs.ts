@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'zephyr' } as const;
 const KING = { monarch: 'aerion' } as const;
 
-export const Q_CORKED = 'galeward-q-corked';
-export const Q_LOAVES = 'galeward-q-loaves';
-export const Q_NORTH = 'galeward-q-true-north';
-export const Q_KITEMAIL = 'galeward-q-kite-mail';
-export const Q_HOUSE = 'galeward-q-weather-house';
+export const Q_LOAVES = 'galeward-s-loaves';
+export const Q_CORKED = 'galeward-s-corked';
+export const Q_NORTH = 'galeward-s-north';
+export const Q_HOUSE = 'galeward-s-house';
 
 export const NPC = {
   lanyard: 'galeward-lanyard',
@@ -58,7 +57,7 @@ export const GALEWARD_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_KITEMAIL },
+        when: { questDone: Q_NORTH },
         lines: [
           'Tuck\'s letters got through. He came in to buy a whole spool with the coppers the families gave him.',
           'I gave it him for nothing. Don\'t tell anyone. Glass line\'s dear and the Prince taxes the yard.',
@@ -109,7 +108,7 @@ export const GALEWARD_NPCS: NpcDef[] = [
       {
         when: { quest: Q_LOAVES, stage: 1 },
         lines: [
-          'Skeet sent you? Three sprats and I can fill a tray for the cots. The oven\'s hot. It\'s always hot.',
+          'Skeet sent you? Four sprats and I can make a start for the cots. The oven\'s hot. It\'s always hot.',
           'Every loaf\'s rise is taxed, you know. Air in the crumb. I bake flat, mostly. Mostly.',
         ],
       },
@@ -159,15 +158,15 @@ export const GALEWARD_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_LOAVES },
         lines: [
-          'Quern says the sprat baps went round every cot. Every one. Off three little sprats and your casting arm.',
-          'You\'ve the wrist for it. Keep at it and you might see a comet minnow. One bite in forty. They fight like the wind.',
+          'Quern says the baps went round every cot. Every one. Off your casting arm and half of Windlass harbour.',
+          'Get your Fishing to 34 and this edge is yours. They bite on the gust. You will hear it before you see it.',
         ],
       },
       {
         lines: [
-          'Cloud fishing. Any rod does it. My cousin Fen makes the best, down at Windlass. The Skyline. Line for a mile.',
-          'You cast off the edge, into the white. Cirrus sprat bite in the tops. Fen brews them into Swift-Skip Potions.',
-          'Air\'s cheaper down there below the cloud line. Fish don\'t pay the tax. Lucky fish.',
+          'Cloud fishing. They only bite in a gust, and then it takes your line up with it. Fishing 34, or don\'t.',
+          'There is a ray in there you will find in no other water. Cirrus sprat too. Fen brews those into Swift-Skip.',
+          'Set a crab trap on the edge as well. What crawls about in a cloud, I could not say. It pinches, though.',
         ],
       },
     ],
@@ -201,8 +200,8 @@ export const GALEWARD_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CORKED },
         lines: [
-          'Her bottle\'s on the end rack by the bellows. TOLLEY, it says, on a brass tag. Third row.',
-          'The lift goes up at dusk. If it goes up with her in it, she never wakes. Please hurry.',
+          'Seventy-two on the rack, and he counts them every hour. So I need something that breathes, in a bottle.',
+          'The lift goes up at dusk. If it goes up with Ma in it, she never wakes. Please hurry.',
         ],
       },
       {
@@ -245,6 +244,7 @@ export const GALEWARD_NPCS: NpcDef[] = [
       {
         lines: [
           'You\'re the one who uncorked me. Wren told me. Wren tells everybody. Thank you — I mean it.',
+          'There\'s a carp on my shelf of the rack. Same expression I had, Wren says.',
           'It\'s like breathing through a wet sheet, being becalmed. You hear everything. You can\'t say a word.',
           'I heard the bellows every night. In, out. In, out. Like the whole spire was breathing for the King.',
         ],
@@ -285,8 +285,8 @@ export const GALEWARD_NPCS: NpcDef[] = [
       {
         when: { quest: Q_NORTH },
         lines: [
-          'The pins are at the foot of each pole, in the collar. Big brass ones with the Prince\'s mark. Pull them.',
-          'The square\'s north-west vane, its north-east, the one by the bakery path, and the one on the east road.',
+          'The pins are out. The vanes are not moving. I have sworn at all four of them, individually.',
+          'Cloud fish oil. Six good fish off the Cloudbank. Skeet knows when they bite. Something to do with the wind.',
         ],
       },
       {
@@ -319,17 +319,17 @@ export const GALEWARD_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_KITEMAIL },
+        when: { questDone: Q_NORTH },
         lines: [
-          'All three letters got where they were going! The Hollins\' boy is coming home on the next lift down.',
+          'The Hollins\' boy got his letter! He\'s coming home on the next lift down. It had teeth marks in it.',
           'Oriel came by after. Said she\'d fly the post for us herself. Glass line and all. Weird day.',
         ],
       },
       {
-        when: { quest: Q_KITEMAIL },
+        when: { quest: Q_NORTH },
         lines: [
-          'The letters came down on the Kite Field when Oriel cut the lines. Over the bridges, in the grass by the posts.',
-          'Find them before she does. She takes them to the Prince and he reads them out at supper. Out loud.',
+          'The ray went that way. Big. Flappy. Our letters in it. It looked really pleased with itself.',
+          'Get them before Oriel does. She takes them to the Prince and he reads them out at supper. Out loud.',
         ],
       },
       {
@@ -495,7 +495,7 @@ export const GALEWARD_CROWD: NonNullable<AreaDef['crowd']> = {
     // Mill Row and down to the Grindstone.
     [{ x: 160, y: 450 }, { x: 900, y: 465 }, { x: 610, y: 462 }, { x: 610, y: 840 }],
     // Round the square.
-    [{ x: 1040, y: 790 }, { x: 1360, y: 790 }, { x: 1360, y: 930 }, { x: 1040, y: 930 }],
+    [{ x: 1040, y: 790 }, { x: 1360, y: 790 }, { x: 1360, y: 930 }, { x: 1090, y: 940 }],
     // Over the bridges to the Kite Field.
     [{ x: 1300, y: 1180 }, { x: 1620, y: 1180 }, { x: 1840, y: 1180 }, { x: 2260, y: 1180 }, { x: 1840, y: 1180 }, { x: 1620, y: 1180 }],
     // To the bakery and back.

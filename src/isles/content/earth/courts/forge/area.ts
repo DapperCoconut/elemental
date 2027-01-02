@@ -6,10 +6,11 @@ import {
   scrapPile, slagHeap, smithy, strata, titheHook, tripHammerFrame, tripHammerHead,
 } from './art';
 import {
-  CINDER, CINDER_DARK, FORGE_COLOR, HEAT_ORANGE, HEAT_RED, HEAT_WHITE, HEAT_YELLOW, IRON, IRON_DARK, IRON_LIT,
+  CINDER, CINDER_DARK, QUENCH, QUENCH_DEEP, FORGE_COLOR, HEAT_ORANGE, HEAT_RED, HEAT_WHITE, HEAT_YELLOW, IRON, IRON_DARK, IRON_LIT,
   IRONSTONE, IRONSTONE_DARK, OCHRE, OCHRE_DARK, QUENCH_LIT, RUST, SLAG, STEAM, STONE, STONE_DARK, TIMBER,
   TIMBER_DARK, TIMBER_LIT,
 } from './palette';
+import { anchor, bollard, netRack, plateStack } from '../../workArt';
 import { FORGE_CROWD, FORGE_NPCS } from './npcs';
 import { heatColor } from './util';
 
@@ -47,8 +48,10 @@ export const HOOK: Pt = { x: 1200, y: 740 };
 export const TRIP: Pt = { x: 1460, y: 700 };
 /** The three blast furnaces (hearth fronts). */
 export const FURNACES: Pt[] = [{ x: 360, y: 420 }, { x: 620, y: 420 }, { x: 880, y: 420 }];
-/** The quench pond — the court's fishing water. */
+/** The quench pond, which is now the wharf's basin, and the cut that brings ships' iron up to it. */
 export const QUENCH_POND: Rect = { x: 170, y: 1040, w: 380, h: 180 };
+export const CUT: Rect = { x: -20, y: 1088, w: 200, h: 84 };
+export const QUAY: Pt = { x: 360, y: 1274 };
 /** The bell pit. */
 export const BELL_PIT: Pt = { x: 820, y: 1200 };
 const PIT_R = 110;
@@ -121,7 +124,7 @@ addSmithy(2150, 960, 200, 112, 'anvil', false, 0x3a3e44);
 
 // Street lamps and odds and ends along the row.
 for (const x of [120, 560, 1060, 1340, 1760, 2280]) addPiece(x, 742, 30, 70, (g) => lamp(g, x, 742, HEAT_YELLOW, IRON_DARK));
-for (const x of [340, 820, 1500, 2000]) addPiece(x, 870, 30, 70, (g) => lamp(g, x, 870, HEAT_YELLOW, IRON_DARK));
+for (const x of [340, 900, 1500, 2000]) addPiece(x, 870, 30, 70, (g) => lamp(g, x, 870, HEAT_YELLOW, IRON_DARK));
 addPiece(820, 724, 30, 40, (g) => barrel(g, 820, 724, 16, TIMBER, IRON_DARK), { kind: 'circle', x: 820, y: 718, r: 12 });
 addPiece(330, 964, 30, 40, (g) => crate(g, 330, 964, 22, TIMBER), { kind: 'circle', x: 330, y: 956, r: 13 });
 addPiece(1530, 964, 30, 40, (g) => barrel(g, 1530, 964, 16, TIMBER, IRON_DARK), { kind: 'circle', x: 1530, y: 958, r: 12 });
@@ -140,6 +143,14 @@ addPiece(BELL_PIT.x, BELL_PIT.y + 10, 300, 280, (g) => bellDerrick(g, BELL_PIT.x
 
 // The quench pond keeps you to its kerb.
 solids.push({ kind: 'rect', x: QUENCH_POND.x - 10, y: QUENCH_POND.y - 10, w: QUENCH_POND.w + 20, h: QUENCH_POND.h + 20 });
+
+solids.push({ kind: 'rect', x: 0, y: CUT.y - 10, w: CUT.x + CUT.w, h: CUT.h + 20 });
+// The wharf's odds and ends: plate off somebody's warship, an anchor, a net nobody will own to.
+addPiece(560, 1350, 110, 70, (g) => plateStack(g, 560, 1350, 5, 0x6a7078, RUST), { kind: 'rect', x: 520, y: 1334, w: 80, h: 16 });
+addPiece(110, 1326, 80, 80, (g) => anchor(g, 110, 1326, 0x5a626c), { kind: 'circle', x: 110, y: 1318, r: 20 });
+addPiece(112, 1246, 130, 90, (g) => netRack(g, 112, 1246, 104, TIMBER, 0xa8b0a0, 0xc0682e), { kind: 'rect', x: 58, y: 1238, w: 108, h: 10 });
+addPiece(206, 1262, 40, 50, (g) => bollard(g, 206, 1262, IRON), { kind: 'circle', x: 206, y: 1258, r: 10 });
+addPiece(512, 1262, 40, 50, (g) => bollard(g, 512, 1262, IRON), { kind: 'circle', x: 512, y: 1258, r: 10 });
 
 // The Runnel: solid between and beyond its two bridges, the sump at its foot.
 {
@@ -285,6 +296,14 @@ const painter: AreaPainter = {
 
     // The quench pond.
     quenchKerb(g, QUENCH_POND);
+    // The cut, in from the west: the kerb opened, and iron kept to either side of it.
+    g.fillStyle(QUENCH_DEEP, 1); g.fillRect(CUT.x, CUT.y, CUT.w + 8, CUT.h);
+    g.fillStyle(QUENCH, 1); g.fillRect(CUT.x, CUT.y + 8, CUT.w + 12, CUT.h - 16);
+    for (const y of [CUT.y, CUT.y + CUT.h]) {
+      g.fillStyle(IRON_DARK, 1); g.fillRect(CUT.x, y - 5, CUT.w - 10, 10); g.fillStyle(IRON, 1); g.fillRect(CUT.x, y - 5, CUT.w - 10, 6);
+      for (let x = 6; x < CUT.x + CUT.w - 16; x += 20) { g.fillStyle(IRON_LIT, 1); g.fillCircle(x, y - 2, 1.5); }
+    }
+    for (const x of [30, 96]) { g.lineStyle(1.4, QUENCH_LIT, 0.35); g.lineBetween(x, CUT.y + 30, x + 34, CUT.y + 30); g.lineBetween(x + 16, CUT.y + 54, x + 42, CUT.y + 54); }
     // The bell pit.
     bellPitGround(g, BELL_PIT.x, BELL_PIT.y, PIT_R, rng);
 
@@ -443,7 +462,9 @@ export const FORGE_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 160, y: 920 } },
     { kind: 'prince', id: 'anvil', at: { x: HALL.x, y: HALL.y + 54 } },
-    { kind: 'water', id: 'forge-quench', shape: QUENCH_POND, fishery: 'forge-quench' },
+    { kind: 'trade', id: 'bench:forge', at: { x: 760, y: 935 } },
+    { kind: 'trade', id: 'board:forge', at: { x: 570, y: 930 } },
+    { kind: 'trade', id: 'quay:forge', at: QUAY },
     { kind: 'encounter', id: 'forge-ore-carts' },
     { kind: 'encounter', id: 'forge-crucible' },
     { kind: 'encounter', id: 'forge-quench-fight' },
@@ -456,6 +477,10 @@ export const FORGE_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 300, y: 860 },
       text: 'HAMMER ROW. Strike to the Great Hammer\'s time. Hammer-songs are buried, by order. A smith who sings is short.',
+    },
+    {
+      kind: 'sign', at: { x: 232, y: 1352 },
+      text: 'THE FORGE WHARF. Wrecks bought by weight, plate sold by the sheet. The cut goes down to Quarrymouth by eleven locks. Mind the ninth.',
     },
     {
       kind: 'sign', at: { x: 1540, y: 700 },

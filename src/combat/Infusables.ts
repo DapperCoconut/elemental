@@ -67,19 +67,24 @@ const NOT_KITS = new Set([
 ]);
 
 /** Gunpowder's own short-lived bits that the hands should not catch on. */
-const NOT_FIELDS = new Set(['gunpowder.fires', 'gunpowder.infusions', 'gunpowder.balls', 'gunpowder.powders', 'gunpowder.burns', 'lead.sides.arsenal', 'leather.sides.guns',
+const NOT_FIELDS = new Set(['gunpowder.fires', 'gunpowder.infusions', 'gunpowder.balls', 'gunpowder.powders', 'gunpowder.burns', 'lead.sides.arsenal', 'lead.sides.pistols', 'lead.sides.flames', 'lead.timed', 'leather.sides.guns',
   // A bank job is only its owner's to break, and loose cash lies there until it is picked up.
   'subterfuge.heist.loot', 'subterfuge.heist.safes',
   // Earth's plates: shieldsOf has them, with the right way to break one.
   'earth.sides.main', 'earth.sides.back', 'earth.sides.left', 'earth.sides.right',
   // Likewise Clay's and Magic's.
-  'clay.sides.shield', 'arcana.spells.orbits.shields']);
+  'clay.sides.shield', 'arcana.spells.orbits.shields',
+  // Space's great cubes hang outside its world and always come back; splinters are gone at once.
+  'space.world.w.bigs', 'space.world.w.shards']);
+
+/** Looked into, but not a thing itself: Space's little world is a place. */
+const PLACES = new Set(['space.world.w']);
 
 /**
  * Per-side lists whose things come and go. Any other list inside a side or a thing may be a fixed set of
  * parts (Slime's three slimes, the points of a strand): those are never taken out of it.
  */
-const SIDE_LISTS = /^(snow\.sides\.(balls|piles|machines|walls|spikes)|joviality\.sides\.(ornaments|gifts)|space\.sides\.blocks|mute\.sides\.(bullets|knives)|flint\.sides\.shards|silence\.sides\.grenades|gas\.sides\.ghouls|slime\.sides\.bubbles|air\.sides\.clouds|stone\.sides\.slabs|earth\.sides\.rocks|memory\.sides\.echoes|friction\.sides\.zones|leather\.sides\.bullets|laser\.sides\.missiles)$/;
+const SIDE_LISTS = /^(snow\.sides\.(balls|piles|machines|walls|spikes)|joviality\.sides\.(ornaments|gifts|presents|mimics|rolls|canes)|space\.sides\.blocks|space\.world\.w\.(litter|saws)|mute\.sides\.(bullets|knives)|flint\.sides\.shards|silence\.sides\.grenades|gas\.sides\.ghouls|slime\.sides\.bubbles|air\.sides\.clouds|stone\.sides\.slabs|earth\.sides\.rocks|memory\.sides\.echoes|friction\.sides\.zones|leather\.sides\.bullets|lead\.sides\.(rockets|grenades)|laser\.sides\.missiles)$/;
 
 const RADII = ['r', 'radius', 'size', 'rad', 'len'];
 /** Its own clock: put to zero and the kit clears it away by itself, sprites and all. */
@@ -251,7 +256,7 @@ class Scan {
       // One thing per side (a cannon, a comet, a golem): it has an owner, a clock or health.
       const keys = Object.keys(v);
       const thing = !isSide && keys.length > 3 && !!posOf(v) && keys.some((k) => /^(owner|by|born.*|start.*|until|expiresAt|hp|seed|r|radius)$/.test(k));
-      if (thing) this.add(v, h, field, `${name}.${field}`, own);
+      if (thing && !PLACES.has(`${name}.${field}`)) this.add(v, h, field, `${name}.${field}`, own);
       if (depth < 3) this.walk(v, isSide ? name : `${name}.${field}`, own, depth + 1, plays);
     }
   }

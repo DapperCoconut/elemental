@@ -10,6 +10,7 @@ import {
   BAIZE_DARK, BAIZE_DEEP, BRASS, BRASS_DARK, BRASS_LIT, GOLD, GOLD_LIT, GOLD_PALE, LACQUER, MARBLE, MARBLE_DARK,
   MARBLE_LIT, POOL, POOL_DEEP, POOL_LIT, RACE, RACE_DEEP, RACE_LIT, TIMBER, TIMBER_DARK, TIMBER_LIT, TREASURY_COLOR,
 } from './palette';
+import { oreTub, propStack, spoil, track } from '../../workArt';
 import { TREASURY_CROWD, TREASURY_NPCS } from './npcs';
 
 /**
@@ -24,7 +25,7 @@ import { TREASURY_CROWD, TREASURY_NPCS } from './npcs';
  * • **the Royal Mint** (north-west): the long sooty hall with its presses thumping in front, the
  *   crucibles and the stacked ingots of the yard, where Minter Stamp keeps the beat;
  * • **the Great Vault** (north-east): a round steel door as tall as a house, set in the hill —
- *   the Lot Register is kept in there, and Miser Gilt keeps the step;
+ *   the Lot Register is kept in there, and Miser Gilt keeps the step; and beside it, in the same wall, the mouth of the Undervault;
  * • **Prince Bullion's Exchequer** (west): the gilt palace with its coin-stack dome at the end of
  *   the Square's west road;
  * • **Counting-House Row** (south-west): narrow marble bank fronts, lamps lit in every window,
@@ -54,7 +55,11 @@ const PRESS_Y = 446;
 export const VAULT: Pt = { x: 1650, y: 300 };
 /** Prince Bullion's Exchequer — the middle of its front step. */
 export const EXCHEQUER: Pt = { x: 360, y: 860 };
-/** The gilded pool — the court's fishing water. */
+/** The mouth of the Undervault, let into the retaining wall, and the bench and job board by the main road. */
+const DIG: Pt = { x: 1916, y: 268 };
+const BENCH: Pt = { x: 1614, y: 694 };
+const BOARD: Pt = { x: 1838, y: 690 };
+/** The gilded pool. What drops into it does not stay in it. */
 export const GILDED_POOL: Rect = { x: 1460, y: 1250, w: 420, h: 200 };
 /** Counting-House Row: the house fronts' x, their base line, and the street before them. */
 const BANKS = [230, 400, 570, 740, 910];
@@ -106,6 +111,10 @@ for (const x of [1500, 1800]) {
 }
 addPiece(1500, 480, 50, 40, (g) => moneyBag(g, 1500, 480, 1.1), { kind: 'circle', x: 1500, y: 474, r: 12 });
 addPiece(1784, 430, 60, 40, (g) => ingotPile(g, 1784, 430, 5, 0.8), { kind: 'rect', x: 1756, y: 418, w: 56, h: 14 });
+
+// The mine yard: what came up, what holds it up, and what is waiting to go to the mint.
+pieces.push(spoil(1946, 420, 112, 0x8a8478, ['duskgold', 'onyx', 'relic']), propStack(1940, 500, TIMBER), oreTub(1822, 500, 0x3a3f4a, 'duskgold', 0x7a9a5a), oreTub(1736, 590, 0x3a3f4a, 'onyx'));
+solids.push({ kind: 'rect', x: 1896, y: 390, w: 100, h: 28 }, { kind: 'rect', x: 1892, y: 484, w: 96, h: 16 }, { kind: 'circle', x: 1822, y: 492, r: 18 }, { kind: 'circle', x: 1736, y: 582, r: 18 });
 
 // The Royal Mint and the presses before it (the presses are drawn live in `animate`).
 addPiece(MINT.x, MINT.y, 700, 340, (g, rng) => mintHall(g, MINT.x, MINT.y, 640, 176, 5, rng), { kind: 'rect', x: MINT.x - 324, y: 116, w: 648, h: MINT.y - 116 });
@@ -167,7 +176,7 @@ const TOPI: [number, number, Suit][] = [
   [960, 690, 'club'], [1440, 690, 'diamond'], [1000, 980, 'spade'], [1440, 910, 'heart'],
 ];
 for (const [x, y, s] of TOPI) addPiece(x, y, 50, 70, (g) => suitTopiary(g, x, y, s, 1), { kind: 'circle', x, y: y - 6, r: 14 });
-for (const [x, y] of [[1130, 640], [1270, 640], [1500, 730], [1800, 730], [700, 740], [880, 740]] as [number, number][]) {
+for (const [x, y] of [[1130, 640], [1270, 640], [1480, 730], [1740, 742], [700, 740], [880, 740]] as [number, number][]) {
   addPiece(x, y, 30, 90, (g) => bankLamp(g, x, y), { kind: 'circle', x, y: y - 4, r: 7 });
   lamps.push({ x, y });
 }
@@ -279,6 +288,9 @@ const painter: AreaPainter = {
     g.fillStyle(MARBLE, 1); g.fillEllipse(VAULT.x, VAULT.y + 58, 444, 246);
     g.lineStyle(3, GOLD, 0.6); g.strokeEllipse(VAULT.x, VAULT.y + 60, 360, 190);
     for (let i = 0; i < 9; i++) { const a = Math.PI * 0.1 + (i / 8) * Math.PI * 0.8; g.fillStyle(GOLD, 0.6); g.fillCircle(VAULT.x + Math.cos(a) * 180, VAULT.y + 60 + Math.sin(a) * 95, 4); }
+    // The mine's tramway, down from the mouth to the road, where the mint's men fetch the tubs.
+    for (let i = 0; i < 46; i++) { g.fillStyle(rng() < 0.5 ? 0x8a8478 : 0x6a6458, 0.35); g.fillEllipse(DIG.x + (rng() - 0.5) * 190, DIG.y + 6 + rng() * 130, 6 + rng() * 16, 3 + rng() * 6); }
+    track(g, [{ x: DIG.x - 30, y: DIG.y + 8 }, { x: DIG.x - 62, y: 420 }, { x: DIG.x - 128, y: 560 }, { x: DIG.x - 150, y: MAIN_Y - 62 }], TIMBER_DARK);
     // The Exchequer forecourt: gold-veined marble, steps down to the road.
     g.fillStyle(MARBLE_DARK, 1); g.fillRect(EXCHEQUER.x - 230, EXCHEQUER.y - 30, 460, 110);
     flagstones(g, { x: EXCHEQUER.x - 226, y: EXCHEQUER.y - 26, w: 452, h: 102 }, 34, MARBLE_LIT, MARBLE_DARK, rng);
@@ -404,7 +416,9 @@ export const TREASURY_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 2250, y: 740 } },
     { kind: 'prince', id: 'bullion', at: { x: EXCHEQUER.x, y: EXCHEQUER.y + 40 } },
-    { kind: 'water', id: 'treasury-pool', shape: GILDED_POOL, fishery: 'treasury-pool' },
+    { kind: 'trade', id: 'bench:treasury', at: BENCH },
+    { kind: 'trade', id: 'board:treasury', at: BOARD },
+    { kind: 'trade', id: 'dig:treasury', at: DIG },
     { kind: 'encounter', id: 'treasury-coin-press' },
     { kind: 'encounter', id: 'treasury-interest' },
     { kind: 'encounter', id: 'treasury-gilded' },
@@ -425,6 +439,10 @@ export const TREASURY_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1440, y: 470 },
       text: 'THE GREAT VAULT. Within: the Treasury of the House, and the Lot Register. No admittance by number.',
+    },
+    {
+      kind: 'sign', at: { x: 1830, y: 302 },
+      text: 'THE UNDERVAULT. The longer you stay down, the more it pays. The House accepts no blame for people who stay down.',
     },
     { kind: 'chest', id: 'treasury-chest-mint', at: { x: 940, y: 600 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'treasury-chest-row', at: { x: 120, y: 1320 }, crate: 'treasure-common', orbs: 2 },

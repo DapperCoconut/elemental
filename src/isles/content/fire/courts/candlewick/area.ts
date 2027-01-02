@@ -8,6 +8,7 @@ import {
   candleTower, chandlery, citizenEffigy, gateCandle, hiveTower, honeyedWick, jetty, lanternPost,
   royalApiary, sag, skepStand, taperCathedral, titheTaper, workshop,
 } from './buildings';
+import { barrow, coldFrame, crow, gardenGround, hurdle, scarecrow, toolRail, waterButt } from '../../courtArt';
 import { CANDLEWICK_NPCS, CROWD_BARKS, CROWD_LOOKS } from './npcs';
 import { ENC_BOTH_ENDS, ENC_DRIP, ENC_EFFIGIES, ENC_HIVE, ENC_VIGIL } from './encounters';
 import { PIP_HOUSE } from './quests';
@@ -19,7 +20,7 @@ import { PIP_HOUSE } from './quests';
  * streets are pale poured wax with drip-runnels down their middles; the Taper Cathedral raises
  * five tapers for spires; the beehive towers in the north-east make the wax; the chandlers dip
  * on their lane in the south; the wax pond in the south-west keeps everything the court throws
- * away; and in the east stands Prince Tallow's palace, a single colossal candle.
+ * away; the wax beds and the two wild hives lie where the apiary meadow meets the lane; and in the east stands Prince Tallow's palace, a single colossal candle.
  *
  * Layout (2400×1600): Wick Street runs in from the west gate to Drip Square in the middle;
  * Taper Row runs up from the square to the north gate; the cathedral sits off Taper Row's west
@@ -46,6 +47,9 @@ const POND: Rect = { x: 330, y: 1130, w: 470, h: 250 };
 const NAVE_YARD: Rect = { x: 550, y: 470, w: 420, h: 150 };
 const PALACE_YARD: Rect = { x: 1890, y: 1000, w: 340, h: 150 };
 const MEADOW: Rect = { x: 1640, y: 160, w: 740, h: 520 };
+/** The wax beds, three by two, with the wild hives at their east end so a swarm has no road to cross. */
+const GARDEN: Rect = { x: 1388, y: 356, w: 404, h: 182 };
+const BEDS: Pt[] = [0, 1].flatMap((row) => [0, 1, 2].map((i) => ({ x: 1460 + i * 130, y: 404 + row * 96 })));
 
 // ── Houses ───────────────────────────────────────────────────────────
 
@@ -57,9 +61,9 @@ const HOUSES: HouseSpec[] = [
   { x: 180, y: 470, w: 110, h: 200, wax: mixC(WAX, 0xe8f0d8, 0.3), melt: 0.2, lean: 2 },
   { x: 380, y: 420, w: 100, h: 170, wax: mixC(WAX, 0xf0d0d8, 0.3), melt: 0.45, lean: -4 },
   { x: 1030, y: 330, w: 96, h: 170, wax: WAX, melt: 0.3, lean: 6 },
-  { x: 1350, y: 380, w: 110, h: 180, wax: mixC(WAX, 0xd8e4f0, 0.35), melt: 0.25, lean: -5 },
-  { x: 1560, y: 300, w: 100, h: 160, wax: mixC(WAX, HONEY, 0.15), melt: 0.4, lean: 3 },
-  { x: 1380, y: 610, w: 96, h: 140, wax: mixC(WAX, 0xf0d0d8, 0.25), melt: 0.5, lean: 8 },
+  { x: 1345, y: 262, w: 110, h: 180, wax: mixC(WAX, 0xd8e4f0, 0.35), melt: 0.25, lean: -5 },
+  { x: 1510, y: 176, w: 100, h: 130, wax: mixC(WAX, HONEY, 0.15), melt: 0.4, lean: 3 },
+  { x: 2050, y: 1470, w: 96, h: 140, wax: mixC(WAX, 0xf0d0d8, 0.25), melt: 0.5, lean: 8 },
   { x: 180, y: 1060, w: 110, h: 170, wax: mixC(WAX, 0xe8f0d8, 0.3), melt: 0.3, lean: -6 },
   { x: 200, y: 1520, w: 120, h: 160, wax: WAX, melt: 0.55, lean: 9 },
   { x: 660, y: 1540, w: 100, h: 140, wax: mixC(WAX, 0xd8e4f0, 0.3), melt: 0.2, lean: -3 },
@@ -76,7 +80,7 @@ const HOUSES: HouseSpec[] = [
 
 const WORKSHOPS: Pt[] = [{ x: 1040, y: 1110 }, { x: 1360, y: 1110 }, { x: 1040, y: 1240 }, { x: 1400, y: 1500 }];
 const HIVE_TOWERS: [number, number, number][] = [[1840, 380, 3], [2040, 300, 4], [2240, 440, 3]];
-const SKEPS: Pt[] = [{ x: 1690, y: 420 }, { x: 1990, y: 460 }, { x: 2130, y: 580 }, { x: 2330, y: 560 }, { x: 1790, y: 250 }];
+const SKEPS: Pt[] = [{ x: 1960, y: 210 }, { x: 2050, y: 462 }, { x: 2130, y: 580 }, { x: 2330, y: 560 }, { x: 1790, y: 250 }];
 const EFFIGY_STATUES: [number, number, number][] = [[1570, 1200, 0x3a2a4a], [1770, 1196, 0x7a2a2a], [1790, 1400, 0x2a3a5a], [1560, 1400, 0x4a4a2a]];
 const LANTERN_POSTS: Pt[] = [
   { x: 150, y: 742 }, { x: 450, y: 744 }, { x: 760, y: 764 }, { x: 1040, y: 770 },
@@ -121,6 +125,7 @@ const SOLIDS: Solid[] = [
   ...HIVE_TOWERS.map(([x, y]): Solid => ({ kind: 'circle', x, y: y - 8, r: 40 })),
   ...SKEPS.map((p): Solid => ({ kind: 'circle', x: p.x, y: p.y - 4, r: 16 })),
   ...EFFIGY_STATUES.map(([x, y]): Solid => ({ kind: 'circle', x, y: y - 6, r: 18 })),
+  { kind: 'circle', x: 1344, y: 390, r: 7 }, { kind: 'rect', x: 1638, y: 324, w: 68, h: 12 }, { kind: 'rect', x: 1274, y: 578, w: 38, h: 10 },
   { kind: 'circle', x: 1960, y: 1022, r: 18 },                 // gate candles
   { kind: 'circle', x: 2160, y: 1022, r: 18 },
   { kind: 'rect', x: 2246, y: 960, w: 112, h: 40 },            // royal apiary rack
@@ -177,6 +182,10 @@ function ground(g: G, rng: () => number): void {
       hexPath(g, x, y, r - 1.5, gold ? mixC(HONEY, WAX, 0.4) : mixC(WAX, 0xffffff, rng() * 0.2), 1, dim(WAX_SHADE, 0.2));
     }
   }
+
+  // The wax beds lie in a shallow tray of set wax, clover all round.
+  for (let i = 0; i < 26; i++) blob(g, GARDEN.x - 40 + rng() * (GARDEN.w + 130), GARDEN.y - 30 + rng() * (GARDEN.h + 40), 36 + rng() * 40, 18 + rng() * 20, mixC(0x9ab868, 0xc8c890, rng() * 0.5), 0.6, rng);
+  gardenGround(g, GARDEN, { soil: 0x6e5030, kerb: 0xe8d4a0, path: 0xa8875a, sprig: 0x8aa84a }, rng);
 
   for (const pts of [WICK_STREET, TAPER_ROW, GILT_ROAD, CHANDLERS_LANE, APIARY_LANE]) runnel(g, pts);
 
@@ -237,6 +246,12 @@ const PIECES: NonNullable<AreaDef['painter']['pieces']> = [
   { x: 1960, y: 1026, w: 60, h: 150, draw: (g, rng) => addFlame(gateCandle(g, 1960, 1026, rng), 8) },
   { x: 2160, y: 1026, w: 60, h: 150, draw: (g, rng) => addFlame(gateCandle(g, 2160, 1026, rng), 8) },
   { x: 2302, y: 1000, w: 130, h: 90, draw: (g) => royalApiary(g, 2302, 1000) },
+  { x: 1344, y: 392, w: 110, h: 140, draw: (g) => scarecrow(g, 1344, 392, { coat: 0x7a3a5a, trim: HONEY, sack: 0xe0c890, straw: 0xd8b45a, hat: 'candle' }) },
+  { x: 1672, y: 338, w: 90, h: 70, draw: (g) => coldFrame(g, 1672, 338, 0x8a6238, 0x9ab85a) },
+  { x: 1560, y: 338, w: 110, h: 60, draw: (g, rng) => barrow(g, 1560, 338, 0x8a6238, 0xf0d890, rng) },
+  { x: 1300, y: 500, w: 90, h: 80, draw: (g) => toolRail(g, 1306, 500, 0x8a6238) },
+  { x: 1298, y: 596, w: 80, h: 70, draw: (g) => waterButt(g, 1292, 590, 0x9a7044, 0x8ac0c8) },
+  { x: 1560, y: 566, w: 100, h: 50, draw: (g) => hurdle(g, 1450, 566, 90, 0xb08a54) },
   ...LANTERN_POSTS.map((p) => ({ x: p.x, y: p.y, w: 20, h: 90, draw: (g: G) => { lanternPost(g, p.x, p.y); } })),
 ];
 
@@ -273,6 +288,8 @@ function animate(g: G, t: number, view: Rect): void {
 }
 
 function animateOver(g: G, t: number, view: Rect): void {
+  // The scarecrow is a candle too, and it is lit. So is the crow's opinion of it.
+  if (inView(view, 1344, 330, 90)) { flame(g, 1344, 392 - 76 - 15.5 * 0.72 - 27, 5, t, 4, 0.07); crow(g, 1378, 342, t, 0.85); }
   // Every wick in the court, alight.
   for (const f of FLAMES) {
     if (!inView(view, f.p.x, f.p.y, 80)) continue;
@@ -362,7 +379,12 @@ export const CANDLEWICK_AREA: AreaDef = {
     { kind: 'encounter', id: ENC_BOTH_ENDS },
     { kind: 'encounter', id: ENC_EFFIGIES },
     { kind: 'prince', id: 'tallow', at: { x: 2060, y: 1090 } },
-    { kind: 'water', id: 'candlewick-waxpond', shape: POND, fishery: 'candlewick-waxpond' },
+    { kind: 'trade', id: 'bench:candlewick', at: { x: 380, y: 712 } },
+    { kind: 'trade', id: 'board:candlewick', at: { x: 690, y: 716 } },
+    ...BEDS.map((at, i): AreaDef['pois'][number] => ({ kind: 'trade', id: `bed:candlewick:${i}`, at })),
+    { kind: 'trade', id: 'seeds:candlewick', at: { x: 1385, y: 618 } },
+    { kind: 'trade', id: 'hive:candlewick:0', at: { x: 1838, y: 480 } },
+    { kind: 'trade', id: 'hive:candlewick:1', at: { x: 1742, y: 330 } },
     { kind: 'chest', id: 'candlewick-belfry-chest', at: { x: 2330, y: 200 }, crate: 'treasure-common', orbs: 1 },
     { kind: 'chest', id: 'candlewick-pondside-chest', at: { x: 250, y: 1420 }, crate: 'treasure-rare' },
   ],

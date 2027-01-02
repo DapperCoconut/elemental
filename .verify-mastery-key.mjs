@@ -50,7 +50,7 @@ async function match(el, mastery) {
     step(5);
     sc.npc.doAI = () => { sc.npc.body?.setVelocity(0, 0); return null; };
     sc.npc.maxHp = sc.npc.hp = 5000; sc.player.maxHp = Math.max(sc.player.maxHp, 100);
-    sc.npc.setPosition(560, 320); sc.player.setPosition(380, 320);
+    sc.npc.setPosition(560, 320); sc.player.setPosition(sc.elementId === 'space' ? 150 : 380, 320); // Thousand Paths wants a wall in reach
     sc.player.ultCharge = 99999;
     const p = sc.input.activePointer; p.updateWorldPoint = () => {}; p.worldX = 545; p.worldY = 320;
     window.__calls = [];

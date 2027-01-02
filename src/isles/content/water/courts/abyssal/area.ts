@@ -33,7 +33,7 @@ const gilly: NpcDef = {
       'No more lure over the houses. My till doesn\'t know what to do with itself — folk are buying for joy.',
       'Charms on the counter. Same prices. I\'m kind, not daft.',
     ] },
-    { when: { questDone: 'abyssal-lamps' }, lines: [
+    { when: { questDone: 'abyssal-s-lamps' }, lines: [
       'Nell says you kept the lamps lit on her row. That\'s the row my mother lives on. Thank you.',
       'Have a look at the wares. A diver who keeps lamps lit deserves something that keeps her lit.',
     ] },
@@ -59,25 +59,25 @@ const nell: NpcDef = {
   talks: [
     { when: QUEEN, lines: [
       'I lit the whole row last night and nobody came down the stair after the light. Not one.',
-      'I sat on a step and cried into my roe-bucket. Good crying. The anglers watched me like they understood.',
+      'I sat on a step and cried into my bait bucket. Good crying. The anglers watched me like they understood.',
     ] },
     { when: PRINCE, lines: [
       'His lure\'s out. The big one over the Gape. You can see the ceiling of the bubble for the first time in years.',
       'It\'s just water. Black, cold water. I thought it would be scarier. It isn\'t, without him hanging in it.',
     ] },
-    { when: { questDone: 'abyssal-lamps' }, lines: [
+    { when: { questDone: 'abyssal-s-lamps' }, lines: [
       'Every lamp on the row is feeding and fat. Pike\'s snuffing-pole is in my woodpile. Lovely kindling.',
       'A lamp that\'s lit means a house that\'s paid, as far as the prince is concerned. Paid or not, they\'re lit now.',
     ] },
     { lines: [
-      'Every lamp in this city is a live angler in a jar. Feed it glow-roe, it lights your door. Starve it, it dies.',
+      'Every lamp in this city is a live angler in a jar. Feed it, it lights your door. Starve it, it dies.',
       'The prince says a dark door is a door that hasn\'t paid for its light. Dark doors are the ones his lure finds.',
       'I light them anyway. Somebody has to.',
     ] },
   ],
   barks: [
-    { when: PRINCE, lines: ['Lamps for everyone!', 'Who wants roe? Nobody? Fine, the anglers do.'] },
-    { lines: ['There, there, little lamp.', 'Hungry, aren\'t you.', 'Roe\'s short again.', 'Keep your door lit, love.'] },
+    { when: PRINCE, lines: ['Lamps for everyone!', 'Who wants scraps? Nobody? Fine, the anglers do.'] },
+    { lines: ['There, there, little lamp.', 'Hungry, aren\'t you.', 'Scraps are short again.', 'Keep your door lit, love.'] },
   ],
 };
 
@@ -96,7 +96,7 @@ const coddle: NpcDef = {
       'The Gape\'s doors were open this morning. Folk walked right into his jaws and nobody got bit.',
       'I\'ve been asked to carve a plaque for the gate. I\'m thinking: "MIND THE TEETH". Just that.',
     ] },
-    { when: { questDone: 'abyssal-ribs' }, lines: [
+    { when: { questDone: 'abyssal-s-ribs' }, lines: [
       'Old Grey\'s ribs are ours again. Vey\'s chisels are at the bottom of the trench where they belong.',
       'I\'m carving the names of the left-under into the long rib. Every house. Take your time reading them.',
     ] },
@@ -127,7 +127,7 @@ const mira: NpcDef = {
       'You beat the prince. Quell says that\'s one door, and the stair has six locks. Five more to go, then.',
       'I\'m writing Da about it. A long one. With pictures.',
     ] },
-    { when: { questDone: 'abyssal-letters' }, lines: [
+    { when: { questDone: 'abyssal-s-letters' }, lines: [
       'Quell took my letters down himself. He said he\'d put them in Da\'s hand. Quell hasn\'t the face for lying.',
       'Grell\'s hook bent right in half. I kept a bit. It\'s on a string. It\'s my lucky hook.',
     ] },
@@ -163,7 +163,7 @@ const quell: NpcDef = {
       'The amber lamp on the arch is dark. That was his. I watched it gutter out like a candle.',
       'Five still burn. Until all six go out, the stair will not let down anyone who means to come back.',
     ] },
-    { when: { questDone: 'abyssal-letters' }, lines: [
+    { when: { questDone: 'abyssal-s-letters' }, lines: [
       'I put the girl\'s letter in her father\'s hand. He did not wake. But his fingers closed on it.',
       'Do not tell her that part. Tell her he has it. That is true enough.',
     ] },
@@ -193,14 +193,14 @@ const dorrit: NpcDef = {
       'The prince used to fish here at night. Didn\'t need a rod. Just hung his lure over the drop and waited.',
       'Everything came up to look. Then it didn\'t go back down.',
     ] },
-    { when: { questDone: 'abyssal-gulper' }, lines: [
-      'You\'ve the wrist for it now. Come back in spring — the pike come up from the bottom white as ghosts.',
+    { when: { questDone: 'abyssal-s-ribs' }, lines: [
+      'You\'ve the wrist for it now. Hold a cast down in the deep, when you can. The pike down there are white as ghosts.',
       'And if you see Volta\'s eel-pots, kick them in. I\'ll pretend I didn\'t see.',
     ] },
     { lines: [
       'Any rod\'ll fish the trench. It\'s holding on that\'s hard. A soft one bends like a biscuit in tea.',
       'Whalebone, that\'s what you want. Jory Gullet in Brinehollow carves one for a lanternfish and six rainbow shiners.',
-      'Eels shallow, pike deeper, and a lanternfish right at the bottom of the line. If you\'re patient.',
+      'The shallows are for anyone. Get good, and you can hold a cast and sink it. Everything down there is bigger.',
     ] },
   ],
   barks: [
@@ -223,7 +223,7 @@ const ilse: NpcDef = {
       'I opened the valves. All of them. The whole city took a breath at once — you could hear it, like a sigh.',
       'Rusk\'s locked out of the Breathworks. The air belongs to whoever is breathing it. That\'s the rule now.',
     ] },
-    { when: { questDone: 'abyssal-lanternjaw' }, lines: [
+    { when: { questDone: 'abyssal-s-valves' }, lines: [
       'Every house breathing, no meter, no tithe. I keep checking the gauges in case it\'s a mistake.',
       'It isn\'t a mistake. It\'s just air.',
     ] },
@@ -364,6 +364,9 @@ export const ABYSSAL_AREA: AreaDef = {
       lockedText: 'Six lamps burn on the jaw-arch, one for each of the Queen\'s children. The stair stays shut till all are out.',
     },
     { kind: 'water', id: 'abyssal-trench', shape: { x: TRENCH.x, y: TRENCH.y, w: TRENCH.w, h: TRENCH.h }, fishery: 'abyssal-trench' },
+    { kind: 'trade', id: 'trap:abyssal', at: { x: 1764, y: 1298 } },
+    { kind: 'trade', id: 'bench:abyssal', at: { x: 1413, y: 1341 } },
+    { kind: 'trade', id: 'board:abyssal', at: { x: 1494, y: 1552 } },
     { kind: 'sign', at: { x: 1262, y: 1560 }, text: 'North: Lamplight Square, the Gape and the Maelstrom Stair. East: the trench. West: Old Grey.' },
     { kind: 'sign', at: { x: 1740, y: 1140 }, text: 'THE TRENCH. Hold on to your rod. Do not lean over the drop. — D. Gulpwell' },
     { kind: 'sign', at: { x: 980, y: 950 }, text: 'BREATHWORKS. Every household pays its share. Valves in arrears will be turned down. — by order of the Prince' },

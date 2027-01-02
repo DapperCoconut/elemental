@@ -53,6 +53,7 @@ const vampTint: ColorFn = (c) => skinColor(VAMPIRE_SKIN, c);
 const pts = (arr: number[][]) => arr.map(([px, py]) => new Phaser.Geom.Point(px, py));
 
 export class VampireAvatar extends HuntAvatar {
+  protected readonly masterForm = null;
   private vfx: VampireFx;
 
   constructor(scene: Phaser.Scene, _tint: ColorFn, depth = 6) {

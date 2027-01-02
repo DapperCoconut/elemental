@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { waterMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Water renders: the living-water avatar (ball arms + eyes
@@ -754,6 +756,7 @@ const WATER_AVATAR: AvatarSpec = {
  * hands grow a foam rim and a wider halo.
  */
 export class WaterAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = waterMaster;
   private fx: WaterFx;
 
   constructor(scene: Phaser.Scene, tint: WaterColorFn, depth = 6) {

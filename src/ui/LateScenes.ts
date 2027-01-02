@@ -17,13 +17,13 @@ export function gameReady(g: Phaser.Game): Promise<void> {
 }
 
 /** Screens that read the isles' content (`IslesRegistry`). Online play is here so both machines enter a run at the same moment. */
-const ISLES = ['IslesSlotScene', 'IslesJoinScene', 'IsleWorldScene', 'ShipyardScene', 'OblivionScene', 'IslesResultScene', 'IslesGeneScene',
-  'IslesMapScene', 'IslesCutsceneScene', 'DigScene', 'HubScene', 'OnlineLobbyScene'];
+const ISLES = ['IslesSlotScene', 'IslesJoinScene', 'IsleWorldScene', 'ShipyardScene', 'OblivionScene', 'IslandScene', 'IslesResultScene', 'IslesGeneScene',
+  'IslesMapScene', 'IslesCutsceneScene', 'HubScene', 'OnlineLobbyScene'];
 
 function needsIsles(key: string, data: object | undefined): boolean {
   const d = (data ?? {}) as { mode?: string; isles?: unknown; hub?: unknown; secret?: unknown; bossId?: string };
   if (key === 'MenuScene') return d.mode === 'invasion';
-  if (key === 'ArenaScene') return d.mode === 'invasion' || !!d.isles || !!d.hub || !!d.secret || !!d.bossId?.startsWith('isle:');
+  if (key === 'ArenaScene') return d.mode === 'invasion' || !!d.isles || !!d.hub || (!!d.secret && !['mountain', 'splice'].includes((d.secret as { id: string }).id)) || !!d.bossId?.startsWith('isle:');
   return ISLES.includes(key);
 }
 

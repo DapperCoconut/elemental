@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { magnetMaster } from './mastery/Looks2';
 
 /**
  * Shared drawing kit for everything Magnet renders: the polarised avatar (one north hand, one
@@ -1159,6 +1161,7 @@ const MAGNET_AVATAR: AvatarSpec = {
  * glowing behind it, amber eyes, and a wider corona with an amber rim on each hand.
  */
 export class MagnetAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = magnetMaster;
   private fx: MagnetFx;
   /** Warm for the player, cold for the NPC, so two magnet fighters never blur together. */
   private accent: number;

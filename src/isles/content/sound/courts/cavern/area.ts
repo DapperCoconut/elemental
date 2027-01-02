@@ -6,12 +6,14 @@ import {
   northCliff, poolRings, ringingPool, ropeBridge, ropeCoil, soundingShell, stalagmite, wallMass, wormLamp,
 } from './art';
 import { CAVERN_CROWD, CAVERN_NPCS } from './npcs';
+import { earTrumpet, oreTub, propStack, ringStone, spoil, track, yardFloor } from '../../workArt';
 import {
-  BRONZE_LIT, CAVERN_COLOR, FLOW_LIT, GHOST, GLOW, GLOW_SOFT, LAMP, LAMP_HOT, REPRISE_LIT, ROCK_DEEP,
+  BRONZE, BRONZE_LIT, CAVERN_COLOR, FLOW_LIT, GHOST, GLOW, GLOW_SOFT, LAMP, LAMP_HOT, PLANK, PLANK_DARK, REPRISE_LIT,
+  ROCK_DEEP, ROCK_LIT, ROCK_PALE,
 } from './palette';
 import {
   BRIDGES, BRIDGE_HALF, CAVERN_H, CAVERN_W, CHASM, CHASM_W, CHIME_HALL, CHOIR, DEAD_SPOT, ECHO_WALL, ECHO_WALL_W,
-  EAST_X, EXIT_E_Y, EXIT_S_X, GALLERY, GALLERY_RX, GALLERY_RY, GATE_HALF, HOUSES, NORTH_Y, POOL_RECT, POST, ROOST,
+  EAST_X, EXIT_E_Y, EXIT_S_X, GALLERY, GALLERY_RX, GALLERY_RY, GATE_HALF, HOUSES, NORTH_Y, PIT, POOL_RECT, POST, ROOST,
   SHELL, SOUTH_Y, STALL, WAYSTONE, WEST_X,
 } from './spots';
 
@@ -106,11 +108,17 @@ addPiece(1080, 520, 40, 30, (g) => ropeCoil(g, 1080, 520, 1.1), { kind: 'circle'
 addPiece(1110, 540, 40, 30, (g) => ropeCoil(g, 1110, 540, 0.9));
 addPiece(1140, 960, 70, 70, (g) => chimeCrates(g, 1140, 960), { kind: 'rect', x: 1112, y: 944, w: 56, h: 16 });
 
+// The yard of the Long Echo: a rock to ring, a trumpet to hear it with, and what came up.
+pieces.push(oreTub(PIT.x + 4, PIT.y + 92, 0x4a6a7a, 'sunsteel', { fur: 0x54586a, cap: 0x2a5a6a, braid: BRONZE_LIT }), ringStone(1712, 470, ROCK_PALE, GLOW), earTrumpet(1726, 560, BRONZE, PLANK_DARK, 0x24303a), spoil(1884, 500, 88, ROCK_LIT, ['onyx', 'prism', 'sunsteel']), propStack(1880, 590, PLANK));
+solids.push({ kind: 'rect', x: PIT.x - 24, y: PIT.y + 74, w: 56, h: 18 }, { kind: 'rect', x: 1676, y: 454, w: 72, h: 16 }, { kind: 'rect', x: 1698, y: 546, w: 60, h: 14 }, { kind: 'rect', x: 1846, y: 478, w: 76, h: 22 }, { kind: 'rect', x: 1832, y: 572, w: 96, h: 18 });
+// The pool is for looking at.
+solids.push({ kind: 'rect', x: POOL_RECT.x + 14, y: POOL_RECT.y + 14, w: POOL_RECT.w - 28, h: POOL_RECT.h - 28 });
+
 // Stalagmites standing about the cave.
 const STALAGMITES: [number, number, number][] = [
   [150, 620, 1.2], [300, 1100, 1], [700, 1120, 0.9], [620, 610, 0.8], [980, 1290, 1.1], [720, 1300, 0.8],
   [1100, 1180, 0.9], [1560, 1300, 1], [2280, 1260, 1.2], [2290, 560, 1], [1450, 660, 0.8], [180, 1500, 1.3],
-  [1960, 900, 0.8], [1030, 300, 1], [2120, 1360, 0.9],
+  [1030, 300, 1], [2120, 1360, 0.9],
 ];
 for (const [x, y, s] of STALAGMITES) {
   addPiece(x, y, 60, 110 * s, (g) => stalagmite(g, x, y, s, mulberry(x * 31 + y)), { kind: 'circle', x, y: y - 4, r: 12 * s });
@@ -128,6 +136,7 @@ const SIGNS: { at: Pt; text: string }[] = [
   { at: { x: 2120, y: 860 }, text: 'THE ECHO CAVES. Every household gives its verse at the Wall each Matins. The Repeat must never run thin.' },
   { at: { x: 1360, y: 470 }, text: 'THE ECHO WALL. One verse a household, in your own Part. A verse not given is noise owed to the Hush.' },
   { at: { x: 2150, y: 1240 }, text: 'TUNERS\' LISTENING POST. Voices that come back wrong are noted, and referred.' },
+  { at: { x: 1700, y: 380 }, text: 'THE LONG ECHO. Dark from the first step. Break a rock, stand still, and dig where it answers.' },
   { at: { x: 720, y: 590 }, text: 'TO THE SOUNDING SHELL AND THE GALLERY. Keepers, and the summoned.' },
   { at: { x: 1290, y: 1490 }, text: 'DOWN TO THE LIBRETTO COURT. Sheets for the Repeat come up this road.' },
 ];
@@ -168,6 +177,9 @@ const painter: AreaPainter = {
     cavePath(g, [{ x: 1200, y: 1050 }, { x: 980, y: 1044 }], 48, rng);
     cavePath(g, [{ x: 1900, y: 810 }, { x: 2000, y: 600 }, { x: 2080, y: 480 }], 48, rng);
     cavePath(g, [{ x: 1500, y: 790 }, { x: 1600, y: 540 }, { x: 1640, y: 420 }], 40, rng);
+    yardFloor(g, 1800, 440, 118, 150, 0x3a3a40, rng);
+    cavePath(g, [{ x: 1900, y: 810 }, { x: 1810, y: 640 }, { x: PIT.x, y: 480 }], 44, rng);
+    track(g, [{ x: PIT.x, y: PIT.y + 4 }, { x: PIT.x + 4, y: PIT.y + 96 }, { x: PIT.x - 2, y: PIT.y + 190 }], PLANK, 0x8aa0ac);
     cavePath(g, [{ x: 1900, y: 810 }, { x: 1880, y: 1000 }, { x: 1980, y: 1220 }], 46, rng);
     cavePath(g, [{ x: 1200, y: 1380 }, { x: 1700, y: 1400 }, { x: 2250, y: 1400 }], 44, rng);
     cavePath(g, [{ x: 784, y: 556 }, { x: 640, y: 500 }, { x: 430, y: 450 }], 52, rng);
@@ -311,7 +323,9 @@ export const CAVERN_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: WAYSTONE.x, y: WAYSTONE.y + 40 } },
     { kind: 'prince', id: 'reprise', at: { x: SHELL.x - 20, y: SHELL.y + 50 } },
-    { kind: 'water', id: 'cavern-pool', shape: POOL_RECT, fishery: 'cavern-pool' },
+    { kind: 'trade', id: 'dig:cavern', at: PIT },
+    { kind: 'trade', id: 'bench:cavern', at: { x: 2100, y: 1030 } },
+    { kind: 'trade', id: 'board:cavern', at: { x: 1950, y: 1000 } },
     { kind: 'encounter', id: 'cavern-whispering-gallery' },
     { kind: 'encounter', id: 'cavern-stalactite-chimes' },
     { kind: 'encounter', id: 'cavern-call-and-answer' },

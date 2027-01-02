@@ -3,6 +3,8 @@ import {
   AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut,
   drawCritterBall, drawCritterEyes, drawCritterGlint, drawCritterOrb, mixRgb, shadeDark, shadeLight,
 } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { soulMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Soul renders: the shade avatar (ball arms + eyes + a torn
@@ -1851,6 +1853,8 @@ const SOUL_AVATAR: AvatarSpec = {
  * grave-light underfoot and the cowl above.
  */
 export class SoulAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = soulMaster;
+  protected masterOff(): boolean { return this.ascended; }
   private fx: SoulFx;
   private tones: SoulTones;
   private readonly baseTones: SoulTones;
@@ -1880,12 +1884,17 @@ export class SoulAvatar extends BaseAvatar {
     if (on === this.ascended) return;
     this.ascended = on;
     this.tones = on ? GOLD_TONES : this.baseTones;
+    this.redress();
+    if (!on) this.ascendT = 0;
+  }
+
+  protected redress(): void {
+    const on = this.ascended;
     this.paintHands(this.tones);
     this.forEachHandLayer(3, (spark) => spark.setFillStyle(this.tint(on ? SOUL.halo : SOUL.pale), 1));
     // Re-run the mastery tell against the new tones: it owns the outer halo and the eye white.
     this.applyMastery(this.mastered);
     this.forEachHandLayer(0, (halo) => { if (on) halo.setFillStyle(this.tint(SOUL.gold), 0.32); });
-    if (!on) this.ascendT = 0;
   }
 
   /**

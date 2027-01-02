@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { deathMaster } from './mastery/Looks3';
 
 /**
  * Everything Death draws.
@@ -1207,6 +1209,14 @@ const DEATH_AVATAR: AvatarSpec = {
  * grows a gold ring, the hood rises taller with a lit seam and the blade lengthens.
  */
 export class DeathAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = deathMaster;
+  protected formAccent(): number { return this.doom > 0.75 ? 0xff2a3a : this.doom > 0.4 ? DEA.gold : 0; }
+  protected formPower(): number { return this.doom; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') this.drawKatana(g, x, y, alpha);
+  }
   /** 0 = the minute has just started, 1 = midnight. Lerped so the change creeps in. */
   protected doom = 0;
   private doomTarget = 0;
@@ -1365,6 +1375,11 @@ export class DeathAvatar extends BaseAvatar {
     g.lineStyle(m ? 1.6 : 1.2, this.tint(seam), alpha * Math.min(1, (m ? 0.55 : 0.25) + this.doom * 0.55));
     g.lineBetween(tip, peak, x + lean, crown + 5);
 
+    this.drawKatana(g, x, y, alpha);
+  }
+
+  private drawKatana(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const m = this.mastered, heat = 0.5 + this.flare * 0.5;
     // ── The katana, in the right hand ──
     // Resting upright beside the body by default; levelled along the aim while Riposte is up.
     const hx = this.armX[1];

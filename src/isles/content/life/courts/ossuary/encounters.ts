@@ -67,7 +67,7 @@ export const OSSUARY_ENCOUNTERS: EncounterDef[] = [
     ],
     beaten: [
       'You put me in my own well. Up to the knees. I can still feel my knees, which is the good news.',
-      'Don\'t fish too deep, mind. Some of what\'s down there bites back, and it has teeth it found.',
+      'Don\'t lean in too deep, mind. Some of what\'s down there bites back, and it has teeth it found.',
     ],
     coins: 80,
   },

@@ -5,7 +5,7 @@ import { ElementCodex } from '../AbilityCodex';
  *
  * Verified against `src/elements/pressure.ts` and `kits/PressureKit.ts`. Every number below is a
  * constant at the top of the kit; the five shop upgrades sit in the same blocks as the abilities
- * they change. No mastery yet. No perks.
+ * they change, and the mastery is at the end. No perks.
  */
 const pressure: ElementCodex = {
   identity:
@@ -21,7 +21,7 @@ const pressure: ElementCodex = {
         'Click, E and R are held to charge: the pressure bar under you climbs from 0 to 100 over 6 '
         + 'seconds, and letting go casts the ability at whatever it reached. You walk slower while '
         + 'holding (45% slower for the punch, 30% for E and R, 15% for Release). Only one key '
-        + 'charges at a time; a stun or a disarm empties it.',
+        + 'charges at a time until the mastery; a stun or a disarm empties it.',
       effects: [
         { tag: 'resource', label: 'Charge rate', detail: '100 pressure in 6s (16.7 a second). The cooldown starts when you let go.' },
         { tag: 'cost', label: 'Slow walk', detail: 'Holding: Click ×0.55 speed, E/R ×0.7, F ×0.85.' },
@@ -149,6 +149,30 @@ const pressure: ElementCodex = {
           { tag: 'resource', label: 'Overcharge', detail: 'Pressure cap 125 while Exceed lasts.', requiresUpgrade: 'q' },
         ],
       },
+    },
+  },
+
+  mastery: {
+    'pressure-dual-cycle': {
+      basics: 'Hold two abilities at once and both charge, at their full rate. Each has its own bar and goes off when you let go of its own key. Any two work together, Release included.',
+      effects: [
+        { tag: 'resource', label: 'Two gauges', detail: '2 keys at once, 16.7 pressure a second each (5.6 for Release). Everything that speeds charging speeds both.' },
+        { tag: 'cost', label: 'Slow walk', detail: 'You walk at the slower of the two: ×0.55 with Click held, ×0.7 with E or R.' },
+      ],
+      notes: ['A full slam lets go first and grounds them for 3s; the punch in the other fist is already wound.'],
+    },
+    'pressure-build': {
+      basics:
+        'Hold your fists out for 2 seconds. Every attack that hits you does no damage and becomes pressure instead, and your '
+        + 'smoke turns thick and black with it. The next ability you hold uses all of it up and starts that far charged.',
+      cast: 'C. Lasts 2s. 14s cooldown.',
+      effects: [
+        { tag: 'shield', label: 'Fists out', detail: 'All damage is negated for 2s, from every side, damage over time included. Slows, stuns and your own costs still work on you.' },
+        { tag: 'resource', label: 'Built up', detail: '2 pressure for each point of damage, up to 100. It waits until you use it.' },
+        { tag: 'buff', label: 'Head start', detail: 'The next key you hold starts with all of it, on top of Pressure-gear. 50 damage taken is a full charge at once.' },
+        { tag: 'cost', label: 'Busy hands', detail: '×0.5 walking speed, and no other ability. Keys already held keep their pressure and wait.' },
+      ],
+      notes: ['Holding F banks it into Release. A tap of F only vents what is already there.'],
     },
   },
 };

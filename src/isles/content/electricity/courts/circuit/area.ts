@@ -9,6 +9,8 @@ import {
   BAND_COLORS, BOLT, CIRCUIT_COLOR, COPPER, COPPER_DARK, DIODE, FAULT, FILAMENT, GOLD, GOLD_DARK, GOLD_LIT,
   MASK, MASK_DARK, MASK_DEEP, MASK_LIT, NIXIE, OIL_SHEEN, PULSE, SOLDER, SOLDER_DARK, SOLDER_LIT,
 } from './palette';
+import { belt, type Belt, beltRun, crusher, crusherTurn, oreTub, propStack, rails, spoilHeap } from '../../courtArt';
+import { brokenBoard, yardGround } from './mineArt';
 import { CIRCUIT_CROWD, CIRCUIT_NPCS } from './npcs';
 
 /**
@@ -18,10 +20,12 @@ import { CIRCUIT_CROWD, CIRCUIT_NPCS } from './npcs';
  * • **the bus** (east): the high street is a data bus, six copper traces side by side, coming in
  *   off the Dynamo road past the waystone (a crystal oscillator on a plinth), Etcher Solde's acid
  *   trays to the south and Pennywhistle's components shop and Gearlock's windery to the north;
- * • **the Junction** (centre): a great tinned pad where the streets meet, with the Draw board and
- *   its Brownout Bell, and Gatekeeper Nand's lodge built in the shape of an AND gate;
+ * • **the Junction** (centre): a great tinned pad where the streets meet, with the Draw board,
+ *   its Brownout Bell, a workbench and the job board, and Gatekeeper Nand's lodge built in the shape of an AND gate;
  * • **the Tabulator** (north): the valve computer the size of a chapel that reckons every Draw, up
  *   a short trace from the Junction;
+ * • **the Understreet Line** (north-east): where the board has cracked and the rock come through,
+ *   the way down into the court's mine, with its belt, its crusher and its tip;
  * • **the Die** (north-west): Prince Byte's palace, a black chip on a socket of gold pins;
  * • **the west street**: out past the valve-mender's to the Core Store, Archivist Rom's house of
  *   ferrite memory at the board's west end;
@@ -43,7 +47,7 @@ export const TABULATOR: Pt = { x: 1200, y: 480 };
 export const DIE: Pt = { x: 520, y: 470 };
 const DIE_W = 380;
 const DIE_H = 280;
-/** The Coolant Sump — the court's fishing water. */
+/** The Coolant Sump. Nothing lives in it. */
 export const SUMP: Rect = { x: 1640, y: 1150, w: 400, h: 170 };
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
@@ -74,6 +78,8 @@ const STREETS: { pts: Pt[]; w: number }[] = [
   { pts: [{ x: 1200, y: 1010 }, { x: 1250, y: 1060 }, { x: 2260, y: 1060 }], w: 50 },
   // The windery spur, off the bus.
   { pts: [{ x: 1960, y: 760 }, { x: 1960, y: 612 }], w: 40 },
+  // The haul road up to the Understreet Line.
+  { pts: [{ x: 1786, y: 760 }, { x: 1786, y: 470 }, { x: 1830, y: 420 }], w: 40 },
   // The crank-row lane under the mills.
   { pts: [{ x: 1150, y: 1300 }, { x: 1100, y: 1350 }, { x: 1100, y: 1560 }, { x: 600, y: 1560 }], w: 34 },
   // The sump's south lane to the east crank-houses.
@@ -94,6 +100,17 @@ addPiece(DIE.x, DIE.y, DIE_W + 120, DIE_H + 80, (g, rng) => diePalace(g, DIE.x, 
 
 // Gearlock's windery and Unit Seven's stand in front of it.
 addPiece(1960, 600, 300, 180, (g, rng) => windery(g, 1960, 600, 260, 120, rng), { kind: 'rect', x: 1826, y: 572, w: 268, h: 28 });
+
+// The Understreet Line: the crag, the mouth in it, and what comes out of the mouth.
+const MINE: Pt = { x: 1990, y: 236 };
+const BELT: Belt = { a: { x: 2074, y: 256 }, b: { x: 2160, y: 214 }, lane: 292 };
+const CRUSHER: Pt = { x: 2200, y: 316 };
+addPiece(MINE.x, MINE.y - 22, 560, 260, (g, rng) => brokenBoard(g, MINE.x, MINE.y - 22, 500, rng), { kind: 'rect', x: MINE.x - 250, y: 140, w: 500, h: 74 });
+addPiece(2117, 293, 130, 110, (g) => belt(g, BELT), { kind: 'rect', x: 2078, y: 282, w: 78, h: 12 });
+addPiece(CRUSHER.x, CRUSHER.y, 120, 130, (g) => crusher(g, CRUSHER.x, CRUSHER.y, 0x4a7a6a), { kind: 'rect', x: CRUSHER.x - 40, y: CRUSHER.y - 16, w: 84, h: 18 });
+addPiece(1822, 300, 140, 80, (g, rng) => spoilHeap(g, 1822, 300, 118, 0x3a5a54, ['redcopper', 'brandsteel', 'redcopper'], rng), { kind: 'rect', x: 1766, y: 282, w: 112, h: 18 });
+addPiece(2124, 412, 120, 70, (g) => propStack(g, 2124, 412, 5, 0x9a6a3c), { kind: 'rect', x: 2074, y: 398, w: 100, h: 14 });
+addPiece(1916, 372, 80, 70, (g, rng) => oreTub(g, 1916, 372, 0xc8763a, 'redcopper', rng), { kind: 'rect', x: 1886, y: 358, w: 60, h: 16 });
 
 // Rom's Core Store at the west end.
 addPiece(300, 720, 300, 240, (g, rng) => coreStore(g, 300, 720, 260, 180, rng), { kind: 'rect', x: 160, y: 682, w: 280, h: 38 });
@@ -185,14 +202,19 @@ for (const [x, y] of [[2000, 1080], [640, 1100], [1640, 600]] as [number, number
 const LAMPS: Pt[] = [
   { x: 1360, y: 735 }, { x: 1760, y: 735 }, { x: 2060, y: 735 }, { x: 1360, y: 868 }, { x: 2000, y: 868 },
   { x: 1050, y: 740 }, { x: 860, y: 765 }, { x: 600, y: 765 }, { x: 420, y: 838 }, { x: 760, y: 838 },
-  { x: 1150, y: 600 }, { x: 1250, y: 600 }, { x: 1150, y: 1000 }, { x: 1250, y: 1180 }, { x: 1150, y: 1420 },
+  { x: 1150, y: 600 }, { x: 1250, y: 600 }, { x: 1150, y: 1060 }, { x: 1250, y: 1180 }, { x: 1150, y: 1420 },
   { x: 900, y: 1270 }, { x: 260, y: 1270 }, { x: 1600, y: 1030 }, { x: 2100, y: 1090 }, { x: 560, y: 600 },
 ];
 for (const [i, l] of LAMPS.entries()) addPiece(l.x, l.y, 30, 70, (g) => diodeLamp(g, l.x, l.y, i % 7 === 3 ? FAULT : DIODE, i % 11 === 5 ? 0 : 1));
 
+// The sump: a rim to walk round, now that nobody has a reason to lean over it.
+solids.push({ kind: 'rect', x: SUMP.x - 12, y: SUMP.y - 12, w: SUMP.w + 24, h: SUMP.h + 24 });
+
 // The waystone.
 const WAYSTONE: Pt = { x: 2300, y: 900 };
 addPiece(WAYSTONE.x, WAYSTONE.y, 60, 90, (g) => oscillatorStone(g, WAYSTONE.x, WAYSTONE.y));
+
+const ORES = ['redcopper', 'redcopper', 'brandsteel', 'redcopper', 'clinker', 'geode'];
 
 // ── Painter ──────────────────────────────────────────────────────────
 
@@ -248,6 +270,9 @@ const painter: AreaPainter = {
     }
     // The sump.
     sump(g, SUMP, rng);
+    // The mine's yard, and the rails out to the tub.
+    yardGround(g, 1760, 212, 470, 226, rng);
+    rails(g, [{ x: 1990, y: 258 }, { x: 1990, y: 318 }, { x: 1962, y: 360 }, { x: 1876, y: 376 }]);
     // Silkscreen: a house number beside every door, part numbers, the Draw's arrows.
     for (const hs of RES_HOUSES) silkMark(g, hs.x, hs.y + 12, String(100 + Math.floor(rng() * 900)), 10, 0.5);
     for (const c of CRANK_HOUSES) silkMark(g, c.x + 10, c.y + 12, String(100 + Math.floor(rng() * 900)), 9, 0.5);
@@ -307,9 +332,6 @@ const painter: AreaPainter = {
         const x = SUMP.x + 60 + i * 90, y = SUMP.y + SUMP.h - 30 - ph * 20;
         g.lineStyle(1.2, 0x8a7aaa, 0.5 * (1 - ph)); g.strokeCircle(x, y, 3 + ph * 6);
       }
-      // A Volt Herring's glow passing under the surface now and then.
-      const dx = SUMP.x + 40 + ((t * 60) % (SUMP.w - 80));
-      glow(g, dx, SUMP.y + SUMP.h / 2 + Math.sin(t * 2) * 30, 14, DIODE, 0.05, 3);
     }
     // Valve glow at the Tabulator's door bay, breathing.
     if (inView(TABULATOR.x, TABULATOR.y, 300)) {
@@ -321,6 +343,7 @@ const painter: AreaPainter = {
 
   animateOver(g, t, view) {
     const inView = (x: number, y: number, m = 200) => x > view.x - m && x < view.x + view.w + m && y > view.y - m && y < view.y + view.h + m;
+    if (inView(2140, 280, 200)) { beltRun(g, BELT, t, ORES); crusherTurn(g, CRUSHER.x, CRUSHER.y, t, ORES); }
     // The Grid overhead: cables sagging pylon to pylon, a crackle racing along them.
     for (const [a, b] of SPANS) {
       const pa = PYLONS[a], pb = PYLONS[b];
@@ -403,7 +426,9 @@ export const CIRCUIT_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: WAYSTONE.x, y: WAYSTONE.y + 30 } },
     { kind: 'prince', id: 'byte', at: { x: DIE.x, y: DIE.y + 40 } },
-    { kind: 'water', id: 'circuit-sump', shape: SUMP, fishery: 'circuit-sump' },
+    { kind: 'trade', id: 'bench:circuit', at: { x: 1034, y: 996 } },
+    { kind: 'trade', id: 'board:circuit', at: { x: 1290, y: 1006 } },
+    { kind: 'trade', id: 'dig:circuit', at: MINE },
     { kind: 'encounter', id: 'circuit-traces' },
     { kind: 'encounter', id: 'circuit-logic-gates' },
     { kind: 'encounter', id: 'circuit-punch-cards' },
@@ -423,11 +448,15 @@ export const CIRCUIT_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1600, y: 1110 },
-      text: 'COOLANT SUMP. Fish taken from the sump are unmetered current. Eating or brewing them is a theft from the Grid.',
+      text: 'COOLANT SUMP. Nothing lives in this. If something looks back at you, report it to the Tabulator.',
     },
     {
       kind: 'sign', at: { x: 760, y: 1340 },
       text: 'MILLS ONE & TWO. One card per household per night. A misfeed is the household\'s fault.',
+    },
+    {
+      kind: 'sign', at: { x: 1856, y: 428 },
+      text: 'UNDERSTREET LINE. Put it on the belt. One lump in, two lumps out. Do not tell the Tabulator.',
     },
     { kind: 'chest', id: 'circuit-chest-sump', at: { x: 2200, y: 1390 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'circuit-chest-die', at: { x: 800, y: 500 }, crate: 'treasure-common', orbs: 2, open: { prince: 'byte' } },

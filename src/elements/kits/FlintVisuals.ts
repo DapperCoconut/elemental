@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import { VIGIL_SEAT, drawCrossBlades, drawVigilSpear, drawWarMask, drawWarPlate } from './FlintUpgradeVisuals';
 
 /**
  * Flint — a knapped flint body with red and orange flames licking up around it, behind an imposing
- * flint mask. Everything the kit casts is drawn here: the shards (thrown, barraged, fractal), the
- * flint-on-steel sparks, the Arson heat counter (a draining pepper and a vertical spice meter), the
+ * flint mask. Everything the kit casts is drawn here: the shards (thrown, barraged), the
+ * Firestriker's raked sparks and flame trail, the flint-on-steel sparks, the Arson heat counter (a draining pepper and a vertical spice meter), the
  * burn on a body, Thermal Shock's flaming blade, its molten lines and the eruption.
  */
 
@@ -88,12 +89,29 @@ export class FlintAvatar extends BaseAvatar {
   burning = false;
   /** Thermal Shock: the flaming blade is out. */
   blade = 0;
+  /** Firestriker: the way the dash is going, with the blade dragged behind, or null. */
+  drag: number | null = null;
   /** 0…1 flare on a strike or a throw. Decays on its own. */
   flare = 0;
   private bladeAng = 0;
+  /** Flint Finisher: the two blades crossing, 1…0. */
+  private crossed = 0;
+  private crossAng = 0;
+  /** Midnight Vigil: how far back each spear is, 0…1. Empty without the mastery. */
+  spears: number[] = [];
+  private hue = 0;
 
   constructor(scene: Phaser.Scene, tint: FlintColorFn, depth = 6) {
     super(scene, tint, depth, FLINT_AVATAR);
+  }
+
+  cross(angle: number): void { this.crossed = 1; this.crossAng = angle; }
+
+  /** Geomancy: the tint has changed under the hands, which are not redrawn by themselves. */
+  setHue(hue: number): void {
+    if (hue === this.hue) return;
+    this.hue = hue;
+    this.applyMastery(this.mastered);
   }
 
   swing(angle: number): void { this.blade = 1; this.bladeAng = angle; }
@@ -101,6 +119,7 @@ export class FlintAvatar extends BaseAvatar {
   update(delta: number, x: number, y: number, alpha: number): void {
     this.flare = Math.max(0, this.flare - delta / 450);
     this.blade = Math.max(0, this.blade - delta / 380);
+    this.crossed = Math.max(0, this.crossed - delta / 300);
     super.update(delta, x, y, alpha);
   }
 
@@ -116,6 +135,12 @@ export class FlintAvatar extends BaseAvatar {
     g.fillCircle(x, y, 30 + 4 * heat);
     g.fillStyle(col(FLINT.stoneDeep), 0.35 * a);
     g.fillEllipse(x, y + 20, 38, 10);
+    // Midnight Vigil: two flaming spears crossed on the back.
+    this.spears.forEach((k, i) => {
+      if (k <= 0) return;
+      const [sx, sy] = VIGIL_SEAT[i];
+      drawVigilSpear(g, col, x + sx, y + sy, Math.atan2(-52, sx > 0 ? 44 : -44), t, a * k / 0.7);
+    });
     // Flames licking up all round the body, behind it.
     const n = 9;
     for (let i = 0; i < n; i++) {
@@ -129,6 +154,7 @@ export class FlintAvatar extends BaseAvatar {
 
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
     const col = this.tint;
+    if (this.mastered) { drawWarMask(g, col, x, y, alpha, this.t, this.flare); return; }
     // The flint mask: a knapped plate over the whole face, a heavy brow, two burning slits.
     g.fillStyle(col(FLINT.stoneDeep), alpha);
     g.beginPath();
@@ -190,6 +216,8 @@ export class FlintAvatar extends BaseAvatar {
   protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
     const col = this.tint;
     const t = this.t;
+    if (this.mastered) drawWarPlate(g, col, x, y, alpha, t, this.flare);
+    if (this.crossed > 0) drawCrossBlades(g, col, x, y, this.crossAng, 1 - this.crossed, alpha);
     // A crown of flames bursting from the top of the mask.
     const big = this.mastered ? 1.3 : 1;
     for (let i = 0; i < 5; i++) {
@@ -231,6 +259,25 @@ export class FlintAvatar extends BaseAvatar {
         flameTongue(g, col, x - 12 + i * 8, y + 14 - (i % 2) * 6, 14, 4, t * 1.3, i * 3.1, 0.75 * alpha, (i - 1.5) * 0.15);
       }
     }
+    // Firestriker: the blade trails low behind, its edge white-hot where it meets the floor.
+    if (this.drag !== null) {
+      const back = this.drag + Math.PI;
+      const hx = x + Math.cos(back + 0.5) * 15;
+      const hy = y + Math.sin(back + 0.5) * 12 + 5;
+      const tx = x + Math.cos(back) * 46;
+      const ty = y + Math.sin(back) * 40 + 15;
+      g.lineStyle(7, col(FLINT.flame), 0.4 * alpha);
+      g.lineBetween(hx, hy, tx, ty);
+      g.lineStyle(3.4, col(FLINT.stoneDark), alpha);
+      g.lineBetween(hx, hy, tx, ty);
+      g.lineStyle(1.2, col(FLINT.edge), alpha);
+      g.lineBetween(hx, hy, tx, ty);
+      g.fillStyle(col(FLINT.flameLit), 0.7 * alpha);
+      g.fillCircle(tx, ty, 5 + 1.5 * Math.sin(t * 40));
+      g.fillStyle(col(FLINT.flameCore), alpha);
+      g.fillCircle(tx, ty, 2.4);
+      for (let i = 0; i < 3; i++) flameTongue(g, col, hx + (tx - hx) * (0.4 + i * 0.25), hy + (ty - hy) * (0.4 + i * 0.25), 9 + i * 2, 3, t, i * 1.9, 0.9 * alpha, Math.cos(back) * 0.8);
+    }
     // Thermal Shock: a flaming blade sweeping the full circle.
     if (this.blade > 0) {
       const k = 1 - this.blade;
@@ -256,11 +303,20 @@ export class FlintAvatar extends BaseAvatar {
  */
 export function drawShard(
   g: Phaser.GameObjects.Graphics, col: FlintColorFn, x: number, y: number, ang: number, size: number,
-  refine: number, t: number, seed: number, alpha = 1,
+  refine: number, t: number, seed: number, alpha = 1, scorching = false,
 ): void {
   const c = Math.cos(ang);
   const s = Math.sin(ang);
   const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * size, y + (fx * s + fy * c) * size];
+  // Supreme Scorch: soot rolls off it, and a black heart in the flame.
+  if (scorching) {
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 2.4 + rnd(seed, i + 11)) % 1;
+      const [sx, sy] = P(-10 - k * 30, (rnd(seed, i + 4) - 0.5) * 11);
+      g.fillStyle(0x0a0605, 0.6 * (1 - k) * alpha);
+      g.fillCircle(sx, sy - k * 5, (2.5 + k * 4) * size);
+    }
+  }
   // Trail: flickering tongues streaming back.
   const trail = 18 + refine * 6;
   for (let i = 0; i < 3; i++) {
@@ -275,6 +331,12 @@ export function drawShard(
     g.fillStyle(col(FLINT.flameCore), 0.25 * refine * alpha);
     const [hx, hy] = P(0, 0);
     g.fillCircle(hx, hy, (8 + refine * 2) * size);
+  }
+  if (scorching) {
+    const [ax, ay] = P(-5, 0);
+    const [bx, by] = P(-16, 0);
+    g.lineStyle(2.4 * size, 0x0a0605, 0.8 * alpha);
+    g.lineBetween(ax, ay, bx, by);
   }
   // The blade itself.
   const pts = [P(10, 0), P(2, -4), P(-6, -2.6), P(-7, 1.5), P(1, 4)];
@@ -335,18 +397,48 @@ export function drawStrike(
   }
 }
 
-/** The small burst where a shard breaks into its children. */
-export function drawSplinter(g: Phaser.GameObjects.Graphics, col: FlintColorFn, x: number, y: number, k: number, seed: number, r: number): void {
+/**
+ * Firestriker's blade raking the floor at (x, y): a glowing score that cools, and a fan of sparks thrown
+ * back along `ang`, falling as they die. `power` 1 = unrefined.
+ */
+export function drawRake(
+  g: Phaser.GameObjects.Graphics, col: FlintColorFn, x: number, y: number, ang: number, k: number, seed: number, power: number,
+): void {
   const a = 1 - k;
-  g.fillStyle(col(FLINT.flameLit), 0.5 * a);
-  g.fillCircle(x, y, r * (0.4 + 0.6 * k));
-  for (let i = 0; i < 7; i++) {
-    const ang = rnd(seed, i) * TAU;
-    const d = r * (0.3 + 1.1 * k) * (0.6 + 0.4 * rnd(seed, i + 9));
-    g.fillStyle(col(i % 2 ? FLINT.stone : FLINT.stoneLit), a);
-    g.fillTriangle(x + Math.cos(ang) * d, y + Math.sin(ang) * d,
-      x + Math.cos(ang + 0.25) * (d - 3), y + Math.sin(ang + 0.25) * (d - 3),
-      x + Math.cos(ang - 0.25) * (d - 3), y + Math.sin(ang - 0.25) * (d - 3));
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  g.lineStyle(4, col(FLINT.stoneDeep), 0.5 * a);
+  g.lineBetween(x - c * 13, y - s * 13, x + c * 13, y + s * 13);
+  g.lineStyle(1.8, col(k < 0.35 ? FLINT.flameCore : k < 0.7 ? FLINT.molten : FLINT.ember), a);
+  g.lineBetween(x - c * 13, y - s * 13, x + c * 13, y + s * 13);
+  const n = Math.round(8 * power);
+  for (let i = 0; i < n; i++) {
+    const sa = ang + (rnd(seed, i) - 0.5) * 1.9;
+    const reach = (20 + 44 * rnd(seed, i + 20)) * power;
+    const d0 = reach * (1 - (1 - k) * (1 - k));
+    const d1 = d0 + 7 * a;
+    const lift = Math.sin(Math.min(1, k * 1.2) * Math.PI) * (6 + 14 * rnd(seed, i + 40));
+    g.lineStyle(1.4, col(i % 3 ? FLINT.flameLit : FLINT.flameCore), a);
+    g.lineBetween(x + Math.cos(sa) * d0, y + Math.sin(sa) * d0 - lift, x + Math.cos(sa) * d1, y + Math.sin(sa) * d1 - lift);
+  }
+}
+
+/** One patch of a refined Firestriker's trail. `k` 0…1 grows it in and dies it out; `heat` 0…1 is how refined it was. */
+export function drawFlameTrail(
+  g: Phaser.GameObjects.Graphics, col: FlintColorFn, x: number, y: number, r: number, k: number, heat: number, t: number, seed: number,
+): void {
+  if (k <= 0) return;
+  g.fillStyle(col(FLINT.stoneDeep), 0.45 * k);
+  g.fillEllipse(x, y, r * 2, r * 1.3);
+  g.fillStyle(col(FLINT.ember), (0.24 + 0.06 * Math.sin(t * 10 + seed)) * k);
+  g.fillEllipse(x, y, r * 1.6, r);
+  if (heat > 0.6) {
+    g.fillStyle(col(FLINT.flameLit), 0.22 * k);
+    g.fillEllipse(x, y, r, r * 0.6);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = seed + i * 2.1;
+    flameTongue(g, col, x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.3 + 3, (13 + 10 * heat) * k * (0.8 + 0.4 * rnd(seed, i)), 4 + heat * 1.5, t, seed + i * 1.9, 0.9 * k);
   }
 }
 
@@ -377,7 +469,7 @@ export function drawBurn(
  */
 export function drawHeatCounter(
   g: Phaser.GameObjects.Graphics, col: FlintColorFn, x: number, y: number, left: number, heat: number,
-  t: number, alpha: number, shaking = false,
+  t: number, alpha: number, shaking = false, haste = 0,
 ): void {
   const jx = shaking ? Math.sin(t * 70) * 1.2 : 0;
   const px = x - 6 + jx;
@@ -405,6 +497,11 @@ export function drawHeatCounter(
   }
   g.closePath();
   g.strokePath();
+  // Accelerant: a hot bar under the pepper for each time the flame was sped up.
+  for (let i = 0; i < haste; i++) {
+    g.fillStyle(col(FLINT.flameCore), alpha * (0.6 + 0.4 * Math.sin(t * 16 - i)));
+    g.fillRect(x - 11 + i * 4.6, y + 14, 3.4, 2.2);
+  }
   // Stem.
   g.fillStyle(col(FLINT.stem), alpha);
   g.fillEllipse(px, py - 7, 9, 3);

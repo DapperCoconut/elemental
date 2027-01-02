@@ -176,7 +176,7 @@ export const TAMSIN: WandererDef = {
         when: { prince: 'gauge' },
         lines: [
           'Gauge is down and somebody opened the relief valves. The whole yard sighed like an old dog.',
-          'The cooling ponds are clearing. Good fishing: fat carp, and sprats that glow when the water is hot.',
+          'They have the big crane going day and night. Wrecks, mostly. Half a ship at a time, with crabs in it.',
           'He measured everything. Hours worked, coal burned, words spoken. I hope he finds something worth not counting.',
         ],
       },
@@ -191,7 +191,7 @@ export const TAMSIN: WandererDef = {
         lines: [
           'The Boilerworks. Pipes, pistons, gauges, steam. The King\'s ships run on what is made here.',
           'Prince Gauge runs it like a pocket watch. Every worker\'s day is measured in pressure.',
-          'Those ponds are hot enough to poach an egg. Fish live in them anyway. Fish are braver than us.',
+          'There is a steam harbour in the south yard. They haul wrecks up in pieces and the pieces get a tally number.',
           'Mind the vents. They whistle before they blow. They always whistle. Listen.',
         ],
       },
@@ -225,7 +225,7 @@ export const TAMSIN: WandererDef = {
         lines: [
           'The Candlewick Court. A city of candles, melting into its own streets. Watch your boots.',
           'Prince Tallow is the eldest. He has burned so long they say there is barely any of him left.',
-          'The wax pond has fish in it. Sprats at dusk, carp whenever they want. Do not ask how they breathe.',
+          'There are wax beds up by the apiary. Flowers near a hive bring the honey faster. Bring a sting plaster.',
           'I love it here and I hate it here. It is beautiful, and every light in it is a tithe.',
         ],
       },

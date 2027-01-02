@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
 import { QC } from './QuantumCoreVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { spliceMaster } from './mastery/Looks2';
 
 /**
  * Quantum's character — the one body a Quantum wears all fight.
@@ -35,6 +37,7 @@ const SHELL_RX = 33;
 const SHELL_RY = 9;
 
 export class QuantumAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = spliceMaster;
   constructor(scene: Phaser.Scene, _tint?: ColorFn, depth = 6) {
     super(scene, (c) => c, depth, QUANTUM_AVATAR);
   }

@@ -44,7 +44,7 @@ export const FALLEN: FallenBundle = {
       id: fallenId(COURT, 'ground-fine'), court: COURT, name: 'Ground Fine',
       foeName: 'Evadne Smalt, Assayer of Colours', foeElement: 'dune', difficulty: 4,
       gimmick: fallenId(COURT, 'ground-fine'),
-      at: { x: 760, y: 790 },
+      at: { x: 540, y: 1400 },
       look: { body: 0xd8b088, accent: 0xd49a3a, hat: 'headwrap', traits: ['apron', 'glasses', 'satchel'], size: 1, eye: EYE },
       challenge: [
         'Red, yellow, blue. The three the Canon allows. Any two make a lawful colour. All three make mud.',

@@ -6,10 +6,12 @@ import {
   mirrorSheen, palazzo, palina, quay, rocketStand, rooftops, squero, teatrino, wellhead, gondola as gondolaArt,
 } from './art';
 import {
-  CANAL_LIT, CANDLE, FIREWORKS, GILT, ISTRIA, LAGOON, LAGOON_DEEP, MASQUE_COLOR, STUCCO_CREAM,
+  CANAL_LIT, CANDLE, FACADE, FACADE_LIT, FIREWORKS, GILT, ISTRIA, LACQUER_LIT, LAGOON, LAGOON_DEEP, MASQUE_COLOR, OAK, OAK_LIT,
+  PORCELAIN, SEQ_GOLD, SEQ_PINK, STUCCO_CREAM,
   STUCCO_OCHRE, STUCCO_ROSE, STUCCO_SIENNA, STUCCO_TEAL, VELVET,
 } from './palette';
 import { MASQUE_CROWD, MASQUE_NPCS } from './npcs';
+import { cargoStack, maskRail, mooringPole } from '../../workArt';
 
 /**
  * The Masquerade Court — Choirholm's canal town of masked balls, on the terrace east of the
@@ -23,9 +25,10 @@ import { MASQUE_CROWD, MASQUE_NPCS } from './npcs';
  * • **the Campo Facciata** (north): Prince Facade's palazzo, whose whole front is a face — two eye
  *   windows behind gilt lashes, a mouth for a water-door, a plume of carved feathers on the roof;
  * • **the Fondamenta dei Mascherai** (south of the riva): four mask-makers' workshops opening onto
- *   the Rio dei Mascherai, where the court fishes; Ottavia Gesso's is the second;
+ *   the Rio dei Mascherai; Ottavia Gesso's is the second;
  * • **across the Rio**: the Hall of Mirrors and a quiet campiello, and the road south to the Hush;
- * • **over the Grand Canal** (east): the fireworks quay on the lagoon with its moored barges, the
+ * • **over the Grand Canal** (east): the fireworks quay on the lagoon with its moored barges and, between
+ *   them, **the Masquerade Stairs**, where ships tie up and Tonio Ciurma signs on masked crews; the
  *   Campo del Teatro with the commedia's Teatrino, and the Squero, the gondola yard on its basin.
  */
 
@@ -39,8 +42,8 @@ const GRAND: Rect = { x: 1480, y: 330, w: 120, h: 1270 };
 const LAGOON_R: Rect = { x: 1480, y: 0, w: 920, h: 330 };
 /** The Rio dei Mascherai (east–west) behind the mask shops. */
 const RIO: Rect = { x: 240, y: 1100, w: 1240, h: 80 };
-/** The fishing reach of the Rio — between its two bridges. */
-export const CANAL_WATER: Rect = { x: 700, y: 1100, w: 420, h: 80 };
+/** The Masquerade Stairs, the quay, in the gap between the two fireworks barges. */
+const STAIRS: Pt = { x: 2080, y: 362 };
 
 /** Buildings: base centre points. */
 export const FACCIATA: Pt = { x: 1150, y: 360 };
@@ -102,8 +105,11 @@ addPiece(900, 1460, 220, 260, (g, rng) => palazzo(g, 900, 1460, 200, 210, { wall
   { kind: 'rect', x: 800, y: 1270, w: 200, h: 190 });
 
 // Over the Grand Canal: the quay, the Teatrino, the palazzi, the Squero on its basin.
-addPiece(1850, 250, 300, 160, (g) => fireworksBarge(g, 1850, 250, 260));
-addPiece(2230, 200, 240, 160, (g) => fireworksBarge(g, 2230, 200, 200));
+addPiece(1760, 250, 300, 160, (g) => fireworksBarge(g, 1760, 250, 260));
+addPiece(2300, 200, 220, 160, (g) => fireworksBarge(g, 2300, 200, 180));
+// The Stairs: poles in the court's colours, tomorrow's crew hung up by the face, and what the last ship brought.
+pieces.push(mooringPole(STAIRS.x - 142, 348, 104, FACADE, GILT), mooringPole(STAIRS.x + 142, 348, 104, SEQ_PINK, ISTRIA), maskRail(1842, 384, OAK, [PORCELAIN, SEQ_PINK, LACQUER_LIT, SEQ_GOLD, FACADE_LIT], GILT), cargoStack(2312, 396, OAK_LIT, FACADE, 'sea5'));
+solids.push({ kind: 'rect', x: 1772, y: 374, w: 140, h: 12 }, { kind: 'rect', x: 2256, y: 378, w: 112, h: 18 });
 for (const x of [1660, 2060]) addPiece(x, 520, 60, 70, (g) => rocketStand(g, x, 520), { kind: 'circle', x, y: 512, r: 16 });
 addPiece(TEATRINO.x, TEATRINO.y, 360, 240, (g, rng) => teatrino(g, TEATRINO.x, TEATRINO.y, 280, rng),
   { kind: 'rect', x: TEATRINO.x - 140, y: 600, w: 280, h: 220 });
@@ -261,7 +267,9 @@ export const MASQUE_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 150, y: 700 } },
     { kind: 'prince', id: 'facade', at: { x: FACCIATA.x, y: FACCIATA.y + 50 } },
-    { kind: 'water', id: 'masque-canal', shape: CANAL_WATER, fishery: 'masque-canal' },
+    { kind: 'trade', id: 'quay:masque', at: STAIRS },
+    { kind: 'trade', id: 'bench:masque', at: { x: 530, y: 736 } },
+    { kind: 'trade', id: 'board:masque', at: { x: 820, y: 736 } },
     { kind: 'encounter', id: 'masque-masked-ball' },
     { kind: 'encounter', id: 'masque-hall-of-mirrors' },
     { kind: 'encounter', id: 'masque-fireworks-barge' },
@@ -274,6 +282,10 @@ export const MASQUE_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1000, y: 430 },
       text: 'THE PALAZZO FACCIATA. His Highness receives no one. Cards may be left with the major-domo.',
+    },
+    {
+      kind: 'sign', at: { x: 1930, y: 560 },
+      text: 'THE MASQUERADE STAIRS. Crew signed on here, half price. Masks supplied. No names taken, no faces either.',
     },
     {
       kind: 'sign', at: { x: 740, y: 1460 },

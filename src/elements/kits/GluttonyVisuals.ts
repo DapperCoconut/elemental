@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { woodMaster } from './mastery/Looks3';
 
 /**
  * Everything Wood draws. (The element id is still `gluttony` — it has been the chef and then the
@@ -998,6 +1000,13 @@ export type ThornForm = 'snipe' | 'barrage' | 'shotgun';
  * antlers fork again and again, moss hangs off its chin, and bracket mushrooms grow on its shoulders.
  */
 export class GluttonyAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = woodMaster;
+  protected formPower(): number { return this.rings / 10; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') this.drawHeld(g, x, y, alpha);
+  }
   /** 0..1 how much Sap HP is on it. */
   private sap = 0;
   private sapTarget = 0;
@@ -1223,6 +1232,12 @@ export class GluttonyAvatar extends BaseAvatar {
       }
     }
 
+    this.drawHeld(g, x, y, alpha);
+  }
+
+  private drawHeld(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const lean = Math.cos(this.facing) * 1.6;
+    const m = this.mastered;
     // What it holds: the cup, or the thorn it is about to throw.
     const hx = this.armX[0], hy = this.armY[0];
     if (!Number.isFinite(hx)) return;

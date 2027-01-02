@@ -13,6 +13,7 @@ type G = Phaser.GameObjects.Graphics;
 const P = (x: number, y: number): Phaser.Geom.Point => new Phaser.Geom.Point(x, y);
 
 export class EmperorAvatar extends AcidAvatar {
+  protected readonly masterForm = null;
   constructor(scene: Phaser.Scene, depth = 6) {
     super(scene, (c) => c, TONES, depth);
   }

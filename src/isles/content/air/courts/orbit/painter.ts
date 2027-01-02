@@ -7,10 +7,12 @@ import {
   METER, NAVY, NAVY_DARK, NAVY_LIT, PAVE, PAVE_LIT, POOL, POOL_DEEP, POOL_LIT, SKY, SKY_DEEP, SKY_PALE, STONE,
   STONE_DARK, STONE_LIT, TURF, TURF_DARK, TURF_LIT, VERD, VERD_DARK,
 } from './palette';
+import { oreTub, propStack, spoilHeap } from '../../courtArt';
+import { bigChain, moonPeg } from '../../courtPieces';
 import {
-  ANCHORS, ARCHIVE, AREA_H, AREA_W, CRADLE_R, E_BRIDGES, EDGE_N, EDGE_S, GULF_E, GULF_S, GULF_W, HOOPS, HOUSES, LAMPS,
-  MANOR, MOON, NORTH_GAP, OrbHouse, ORRERY, PINES, POOL_AT, POOL_CRADLE, RING, ROADS, S_BRIDGES, SHOP, W_BRIDGES,
-  ZEROG,
+  ANCHORS, ARCHIVE, AREA_H, AREA_W, CRADLE_R, DIG, E_BRIDGES, EDGE_N, EDGE_S, GULF_E, GULF_S, GULF_W, HOOPS, HOUSES, LAMPS,
+  MANOR, MOON, NORTH_GAP, OrbHouse, ORRERY, PINES, PEGS, POOL_AT, POOL_CRADLE, RING, ROADS, S_BRIDGES, SHOP,
+  W_BRIDGES, YARD, ZEROG,
 } from './layout';
 import {
   breathMeter, chain, chainLite, clockFace, cloudPuff, dashedEllipse, filings, gear, hoop, inView, lodestone, pebble,
@@ -616,6 +618,10 @@ export const ORBIT_PAINTER: AreaPainter = {
     { x: HOOPS.x - 70, y: HOOPS.y, w: 110, h: 120, draw: (g: G) => hoop(g, HOOPS.x - 70, HOOPS.y, 40, 1, 1) },
     { x: HOOPS.x + 30, y: HOOPS.y + 30, w: 90, h: 100, draw: (g: G) => hoop(g, HOOPS.x + 30, HOOPS.y + 30, 32, 1, 1) },
     { x: HOOPS.x + 120, y: HOOPS.y + 10, w: 60, h: 80, draw: (g: G) => drawPostBox(g) },
+    { x: YARD.spoil.x, y: YARD.spoil.y, w: 120, h: 70, draw: (g: G, rng: () => number) => spoilHeap(g, YARD.spoil.x, YARD.spoil.y, 84, 0x9aa4c8, ['moonrock', 'boneiron'], rng) },
+    { x: YARD.tub.x, y: YARD.tub.y, w: 90, h: 70, draw: (g: G, rng: () => number) => oreTub(g, YARD.tub.x, YARD.tub.y, NAVY_LIT, 'moonrock', rng) },
+    { x: YARD.props.x, y: YARD.props.y, w: 100, h: 70, draw: (g: G) => propStack(g, YARD.props.x, YARD.props.y, 4, 0x8a6a44) },
+    ...PEGS.map((p) => ({ x: p.x, y: p.y, w: 60, h: 70, draw: (g: G) => moonPeg(g, p.x, p.y, 0x5a5e70) })),
     ...HOUSES.map((h) => ({ x: h.x, y: h.y, w: h.w + 80, h: h.h + h.w + 40, draw: (g: G, rng: () => number) => drawHouse(g, h, rng) })),
     ...LAMPS.map((p) => ({ x: p.x, y: p.y, w: 60, h: 90, draw: (g: G) => drawLamp(g, p) })),
     ...ANCHORS.map((p) => ({ x: p.x, y: p.y, w: 120, h: 110, draw: (g: G) => drawAnchor(g, p) })),
@@ -663,6 +669,13 @@ export const ORBIT_PAINTER: AreaPainter = {
       const minY = Math.min(c.from.y, c.to.y), maxY = Math.max(c.from.y, c.to.y) + c.sag;
       if (maxX < view.x - 20 || minX > view.x + view.w + 20 || maxY < view.y - 20 || minY > view.y + view.h + 20) continue;
       chainLite(g, c.from, c.to, c.sag + Math.sin(t * 0.6 + c.seed) * 6, 0.9);
+    }
+    // The Loose Moon pulls at its chains, and every so often it pulls harder.
+    if (inView(view, DIG.x, DIG.y, 200)) {
+      const tug = Math.max(0, Math.sin(t * 0.7)) ** 6, shake = tug * Math.sin(t * 30) * 1.4;
+      const top = { x: DIG.x + 4 + shake, y: DIG.y - 104 - tug * 3 };
+      bigChain(g, { x: PEGS[0].x, y: PEGS[0].y - 27 }, top, -14 + tug * 8, 0x6c7084);
+      bigChain(g, top, { x: PEGS[1].x, y: PEGS[1].y - 27 }, -14 + tug * 8, 0x6c7084);
     }
     if (inView(view, SPHERE.x, SPHERE.y, MOON.r + 260)) {
       // The sheen sliding over the moon's face, and moonlets of rubble circling it.

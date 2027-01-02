@@ -9,7 +9,7 @@
  *
  * Keyed by element id (mind the traps: `sand` is Time, `dune` is Sand, `slime` is Venom,
  * `gum` is Savor, `passion` is Devotion, `fortune` is Gold, `gluttony` is Wood). `king` is
- * Venom as the boss, `reality` the finale, `myth` a mirror. Anything unlisted — husks, odd
+ * Venom as the boss, `myth` a mirror. Anything unlisted — husks, odd
  * bosses — gets `default` through `banterFor`.
  */
 
@@ -920,22 +920,6 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
     closer: [
       m('Every cure is a story the next patient tells badly.'),
       f('Tell it well, Myth. Tell them I fought.'),
-    ],
-  },
-  reality: {
-    opener: [
-      m('Reality. The crack in the title screen. The thing the whole roster pledged against.'),
-      f('I am what the stars are painted on, Myth. You are a very confident brushstroke.'),
-      m('I decide my own fate. The eye on my hilt has never once blinked at that.'),
-      f('Deciding is permitted. It changes nothing. Trials first, then the chapel.'),
-    ],
-    mid: [
-      m('A fake death, a defeated boss that fires forever. You cheat, Reality.'),
-      f('I am the rules. Cheating is what you call the ones you did not read.'),
-    ],
-    closer: [
-      m('Every reality is somebody\'s myth, in the end.'),
-      f('And every myth is a reality that lost. Choose which you are.'),
     ],
   },
   myth: {

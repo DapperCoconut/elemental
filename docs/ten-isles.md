@@ -300,7 +300,7 @@ A new isle gets a new file here before its builders launch.
   use `ctx.float` text pop-ups.
 - Still to do: remove the Classic campaign — blocked on a design pass, because Classic is load-bearing (the Vault's
   57 chests are paid in Classic keys, the ten unstable elements' upgrades unlock from its Corrupt worlds, and the
-  Amalgam / Reality finale lives in it). User chose to keep it for now (2026-11-24).
+  Amalgam finale lives in it; Reality was replaced by Mount Kiri, 2026-12-31). User chose to keep it for now (2026-11-24).
 - 2026-11-24: **sailing is fought from the deck.** `SeaVoyageScene` is gone; `SeaVoyageKit` runs inside ArenaScene
   (isles payload `kind: 'voyage'`, launched by `IsleWorldScene.sail`, hosted and updated last by IslesFightKit; the npc
   is shelved and `this.isles?.kind === 'voyage'` keeps its AI dormant). The boat sails herself and is a deck to walk on

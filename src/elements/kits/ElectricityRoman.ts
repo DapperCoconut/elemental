@@ -3,6 +3,8 @@ import { ArmHold, ArmPose, AvatarSpec, BaseAvatar, TAU } from './ElementVisuals'
 import {
   BoltTones, ELECTRIC, ElectricColorFn, ElectricityFx, LIVE_TONES, Pt, boltLayered, boltPoints,
 } from './ElectricityVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { electricityMaster } from './mastery/Looks1';
 
 /**
  * Electricity's Roman half: the soldier (Spartan helmet and breastplate, toga, Zeus Spear) and
@@ -520,6 +522,12 @@ const ROMAN_AVATAR: AvatarSpec = {
  * bronze to gold, the horsehair crest to standing lightning, and sets arcs crawling over the plate.
  */
 export class ElectricityAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = electricityMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') this.drawBolts(g, x, y, alpha);
+  }
   /** Whether he has a spear ready: 0 (empty-handed) to 1. Written by the kit off the battery. */
   spear = 1;
   /** Shocks held in his own body. */
@@ -735,6 +743,11 @@ export class ElectricityAvatar extends BaseAvatar {
       }
     }
 
+    this.drawBolts(g, x, y, alpha);
+  }
+
+  private drawBolts(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const T = this.tint;
     // Spear in the right hand, levelled along the aim.
     if (this.spear > 0.05) {
       const hx = this.armX[1], hy = this.armY[1];

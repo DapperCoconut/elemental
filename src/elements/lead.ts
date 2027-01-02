@@ -14,9 +14,9 @@ const led = (ctx: CastContext): LeadKit => ctx.kit<LeadKit>('lead');
 const handgun: Ability = {
   id: 'lead-handgun',
   name: 'Hand Gun',
-  description: 'Fire the lead bullet floating over your hand. It flies straight and pierces. Recast to make it arc back to you, piercing again. If it goes off the screen, a new bullet takes 2 seconds to form. The recast also pulls in every bit of Disposal shrapnel on the field: it arcs to you, flies past you, then curls back to your cursor.',
+  description: 'Fire the lead bullet floating over your hand. It flies straight and pierces. Hold to form more, up to 5, and let go to fire them all at once. Each click after that calls one bullet back to you, piercing again. A bullet that goes off the screen takes 2 seconds to make again, and every other one you lose adds 1.2 seconds. A recast also pulls in every bit of Disposal shrapnel on the field: it arcs to you, flies past you, then curls back to your cursor.',
   displayKey: 'Click',
-  cooldown: 200,
+  cooldown: 80,
   cast(ctx: CastContext) { led(ctx).doHandgun(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
@@ -41,7 +41,7 @@ const accumulate: Ability = {
 const disposal: Ability = {
   id: 'lead-disposal',
   name: 'Disposal',
-  description: 'Throw your selected gun (right-click to change it) at the cursor. It explodes into a large blast of shrapnel bullets — the bigger its magazine, the more shrapnel. The shrapnel stays on the field until a Hand Gun recast pulls it in.',
+  description: 'Throw your selected gun (right-click to change it) at the cursor. It explodes into a large blast of shrapnel bullets — the bigger its magazine, the more shrapnel, but guns that hit harder leave pieces that hit harder. The shrapnel stays on the field until a Hand Gun recast pulls it in.',
   displayKey: 'F',
   cooldown: 4000,
   cast(ctx: CastContext) { led(ctx).doDisposal(ownerOf(ctx), ctx.targetX, ctx.targetY); },
@@ -50,7 +50,7 @@ const disposal: Ability = {
 const builder: Ability = {
   id: 'lead-builder',
   name: 'Bullet Builder',
-  description: 'Pull out a tactical shotgun and suck in every enemy projectile that drifts into its cone for 5 seconds (Q again to stop early). Your next click blasts the whole hoard back out of the shotgun — each shot as itself, with its own look and effects, dealing 100% more damage — along with a spread of lead.',
+  description: 'Pull out a tactical shotgun and suck in every enemy projectile that drifts into its cone for 5 seconds (Q again to stop early). Your next click blasts the whole hoard back out of the shotgun — each shot as itself, with its own look, damage and effects — along with a spread of lead.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 22000,

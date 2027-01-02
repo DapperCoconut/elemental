@@ -6,9 +6,10 @@ import {
   nameBooth, queueRope, shutteredHouse, street, twoCupsSign, washLine, watchtower, type HouseLook,
 } from './art';
 import {
-  BONE, CISTERN_LIT, CLOAK_COLOR, COBBLE_DARK, FLAG, FLAG_DARK, FLAG_LIT, LAMP, MASK_GOLD, MIRE, MOSS, PLASTER,
-  PLASTER_DARK, PLASTER_LIT, ROOF, ROOF_LIT, SHUTTER, SHUTTER_LIT, SHUTTER_RED, TIMBER, WAX,
+  BONE, CISTERN_LIT, CLOAK_COLOR, CLOAKS, COBBLE_DARK, FLAG, FLAG_DARK, FLAG_LIT, LAMP, MASK_GOLD, MIRE, MOSS, PLASTER,
+  PLASTER_DARK, PLASTER_LIT, ROOF, ROOF_LIT, SHUTTER, SHUTTER_LIT, SHUTTER_RED, TIMBER, TIMBER_LIT, WAX,
 } from './palette';
+import { coveredCargo, netRack, seaLamp } from '../../workArt';
 import { CLOAK_CROWD, CLOAK_NPCS } from './npcs';
 
 /**
@@ -27,8 +28,8 @@ import { CLOAK_CROWD, CLOAK_NPCS } from './npcs';
  * • **the Hall of Letters** (north-east), Prince Whisper's seat, its whole front nailed with paper;
  * • **the Two Cups** on Hush Street east, the Taster's tavern;
  * • **the Mask Market** (south-west), stalls hung with faces;
- * • **the Letter Cistern** (south-east), the court's fishing water, ink-black and scummed with
- *   sodden letters; and the duckboard road south to the Umbral Court.
+ * • **the Cloak Landing** (north-west, behind the Pay Office): the quay that is on no map, where things go out under cloths;
+ * • **the Letter Cistern** (south-east), ink-black and scummed with sodden letters; and the duckboard road south to the Umbral Court.
  */
 
 export const CLOAK_W = 2400;
@@ -49,7 +50,7 @@ export const TAVERN: Pt = { x: 1560, y: 715 };
 export const PAY: Pt = { x: 520, y: 520 };
 /** The Asp's Mouth, the denunciation box in Tattle Square. */
 export const MOUTH: Pt = { x: 1080, y: 715 };
-/** The Letter Cistern — the court's fishing water. */
+/** The Letter Cistern. */
 export const CISTERN: Rect = { x: 1690, y: 1160, w: 360, h: 170 };
 /** The watchtower over the square. */
 const TOWER: Pt = { x: 1330, y: 720 };
@@ -174,6 +175,11 @@ for (const [ax, ay, bx, by, seed] of [
   for (const [x, y] of [[ax, ay], [bx, by]]) addPiece(x, y, 30, 130, (g) => linePole(g, x, y, 110), { kind: 'circle', x, y: y - 2, r: 6 });
   lines.push({ a: { x: ax, y: ay - 108 }, b: { x: bx, y: by - 108 }, seed });
 }
+// The Cloak Landing: covered cargo (some of it breathing), a lamp with a shutter, and nets nobody has wet.
+pieces.push(coveredCargo(352, 300, CLOAKS[0], TIMBER_LIT), coveredCargo(660, 290, CLOAKS[1], TIMBER_LIT), seaLamp(372, 212, TIMBER_LIT, LAMP),
+  netRack(674, 190, 58, TIMBER_LIT, 0x6a7a6a, WAX));
+solids.push({ kind: 'rect', x: 314, y: 276, w: 76, h: 24 }, { kind: 'rect', x: 622, y: 266, w: 76, h: 24 }, { kind: 'circle', x: 372, y: 208, r: 8 },
+  { kind: 'rect', x: 645, y: 182, w: 58, h: 8 });
 // Mangroves round the shore, standing in the mire.
 for (const [x, y, s] of [
   [60, 300, 1.1], [40, 1150, 1.2], [140, 1540, 1], [520, 1560, 1.15], [880, 1540, 0.95], [1520, 1560, 1.1], [1880, 1540, 1],
@@ -228,6 +234,8 @@ const painter: AreaPainter = {
     street(g, [{ x: 280, y: 1245 }, { x: 1200, y: 1245 }], 110, rng);
     street(g, [{ x: 1200, y: 1080 }, { x: 2150, y: 1080 }], 80, rng);
     street(g, [{ x: 360, y: HUSH_Y }, { x: 360, y: 460 }, { x: 900, y: 460 }], 60, rng);
+    street(g, [{ x: 360, y: 470 }, { x: 360, y: 340 }, { x: 510, y: 340 }, { x: 510, y: 290 }], 60, rng);
+    cobbles(g, { x: 376, y: 246, w: 270, h: 62 }, rng, 26);
 
     // Tattle Square: pale flags in rings round the tower and the Mouth.
     g.fillStyle(FLAG_DARK, 1); g.fillEllipse(SQUARE.x, SQUARE.y, SQ_RX * 2 + 16, SQ_RY * 2 + 16);
@@ -345,7 +353,9 @@ export const CLOAK_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 240, y: 920 } },
     { kind: 'prince', id: 'whisper', at: { x: HALL.x, y: HALL.y + 50 } },
-    { kind: 'water', id: 'cloak-cistern', shape: CISTERN, fishery: 'cloak-cistern' },
+    { kind: 'trade', id: 'bench:cloak', at: { x: 540, y: 960 } },
+    { kind: 'trade', id: 'board:cloak', at: { x: 735, y: 956 } },
+    { kind: 'trade', id: 'quay:cloak', at: { x: 510, y: 235 } },
     { kind: 'encounter', id: 'cloak-informer' },
     { kind: 'encounter', id: 'cloak-masquerade' },
     { kind: 'encounter', id: 'cloak-dead-drop' },
@@ -370,6 +380,10 @@ export const CLOAK_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1640, y: 1390 },
       text: 'THE LETTER CISTERN. Do not drop correspondence in the water. (Correspondence for the Hall excepted.)',
+    },
+    {
+      kind: 'sign', at: { x: 300, y: 500 },
+      text: 'NOTHING UP HERE. Ships at the Cloak Landing: none. Cargoes, covered or otherwise: none. By order.',
     },
     { kind: 'chest', id: 'cloak-chest-cistern', at: { x: 2150, y: 1400 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'cloak-chest-hall', at: { x: 2190, y: 600 }, crate: 'treasure-common', orbs: 2, open: { prince: 'whisper' } },

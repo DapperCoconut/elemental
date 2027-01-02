@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'mute' } as const;
 const MAESTRO = { monarch: 'cadenza' } as const;
 
-export const Q_CLAPPER = 'hush-q-clapper';
-export const Q_TABLE = 'hush-q-quiet-table';
-export const Q_SIGN = 'hush-q-sign-name';
-export const Q_TRUMPETS = 'hush-q-listening-trumpets';
-export const Q_HOUSE = 'hush-q-quiet-house';
+export const Q_CLAPPER = 'hush-s-clapper';
+export const Q_TABLE = 'hush-s-quiet-table';
+export const Q_SIGN = 'hush-s-fifth-shape';
+export const Q_HOUSE = 'hush-s-register';
 
 export const HUSH_NPCS: NpcDef[] = [
   // ── Fleece Hartwell — the shop ───────────────────────────────────────
@@ -45,9 +44,9 @@ export const HUSH_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_TRUMPETS },
+        when: { questDone: Q_SIGN },
         lines: [
-          '(whispering) The trumpets are gone off the eaves. I said "blast" in my own kitchen and nobody came.',
+          '(whispering) Tiptoe\'s off the boards. Wet socks, I heard. I said "blast" in my own kitchen and nobody came.',
           'I said it again, louder. Nobody came. Potions on the rail, love — and I\'m not whispering that bit.',
         ],
       },
@@ -103,8 +102,8 @@ export const HUSH_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CLAPPER },
         lines: [
-          '(whispering) Three pieces. The mill yard, the boardwalk end, the drift by the Sign School.',
-          '(whispering) My husband buried them where nobody digs. Snow nobody shovels. Bring them to me.',
+          '(whispering) "Like a duck," he said. Well, he signed it. It was a very good duck. I knew just what he meant.',
+          '(whispering) If something\'s eaten it, mind how you land it. It weighs what I weigh.',
         ],
       },
       {
@@ -147,14 +146,14 @@ export const HUSH_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_TABLE },
         lines: [
-          '(whispering) Carp soup, three days running, and the fine book closed. The table\'s full every night.',
+          '(whispering) Tench soup, three days running, and the fine book closed. The table\'s full every night.',
           '(whispering) Pennywhisper hasn\'t been back. If she comes, there\'s a bowl for her. Even her.',
         ],
       },
       {
         when: { quest: Q_TABLE },
         lines: [
-          '(whispering) Three Carp off the mere. Gaffer Hollin will lend you the knack of it. Then bring them.',
+          '(whispering) Tench, love, off the mere. Gaffer Hollin has the knack. I\'ve chopped the onion. I\'m committed.',
         ],
       },
       {
@@ -197,14 +196,14 @@ export const HUSH_NPCS: NpcDef[] = [
         when: { questDone: Q_SIGN },
         lines: [
           '(he signs it, grinning: a little bird on the palm, flying off) That\'s me. That\'s my name. Mam made it.',
-          '(whispering) The posts are scrubbed white again, but I\'ve got it in my hands now. You can\'t scrub hands.',
+          '(whispering) It\'s gone off the water, but I\'ve got it in my hands now. You can\'t scrub hands.',
         ],
       },
       {
         when: { quest: Q_SIGN },
         lines: [
-          '(whispering) Mam chalked it under three of the signing-posts so I\'d find it. Before they scrub them.',
-          '(whispering) Copy them down — the green one, the north road, the school. Then take them to Mam.',
+          '(whispering) Did you tell her I\'m taller? Did you do the toes? What did she SAY? I mean, what did she do?',
+          '(whispering) I look at the mere every night from the dormitory. Miss thinks I like ducks.',
         ],
       },
       {
@@ -286,17 +285,17 @@ export const HUSH_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_TRUMPETS },
+        when: { questDone: Q_SIGN },
         lines: [
-          '(whispering, then not) The trumpets are down, and Tiptoe\'s beat. People are talking in their kitchens.',
+          '(whispering, then not) I had the trumpets off the eaves myself. People are talking in their kitchens.',
           'Not loud. Just talking. Do you know what that sounds like through a wall? Like rain. Like being alive.',
         ],
       },
       {
-        when: { quest: Q_TRUMPETS },
+        when: { quest: Q_SIGN },
         lines: [
-          '(whispering) Four trumpets: the cottage by the gate, under the green, the house on the east road, north road.',
-          '(whispering) Pull them off the eaves. Tiptoe listens at them on his rounds. He\'ll come looking.',
+          '(whispering) A name. In sign. As big as the mere. …I\'d have sewn them all slippers that squeak, if I\'d known.',
+          '(whispering) He\'s lightest on his left foot. I had it on a last for a month. I know that foot like a friend.',
         ],
       },
       {
@@ -382,10 +381,10 @@ export const HUSH_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          '(whispering) Still mere. Mirror flat. A splash carries to the far bank and the wardens fine you for it.',
-          '(whispering) Any rod will do, if you\'re gentle. Abel down the Carillon makes a Tuning Rod. That\'s gentler.',
-          '(whispering) Carp bite easy, and pull heavy. The Whisper Whiting — once a winter, that one, and it shushes you.',
-          '(whispering) Cast soft. Reel soft. Land him in the snow, not on the boards. Boards creak.',
+          '(whispering) Still mere. Mirror flat. Drop a cast on top of the fish here and you\'ve scared the lot.',
+          '(whispering) Cast past them, and wait. Velvet Tench, mostly. A Whisper Whiting, once a winter. It shushes you.',
+          '(whispering) There\'s my trap on the far bank, if you\'d sooner do nothing. Traps are the quietest fishing there is.',
+          '(whispering) And at night, take a lantern. There\'s fish of light down there that only come to look at another one.',
         ],
       },
     ],

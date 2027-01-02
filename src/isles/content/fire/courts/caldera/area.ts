@@ -3,6 +3,8 @@ import { CAL } from './palette';
 import { H, KEEP, KILN_DOOR, LAKE, W } from './layout';
 import { SOLIDS } from './layout';
 import { makeCalderaPainter } from './painter';
+import { Q_COUNT, Q_HOOKED, Q_VENTS } from './quests';
+import { BANKSIDE_SOLIDS } from './bankside';
 
 /**
  * The Caldera Court — inside the crater on Brandmark's peak. Prince Basalt keeps the miners
@@ -31,8 +33,8 @@ const scoria: NpcDef = {
       'You did it. The tower bell has not rung all day. Do you know how loud quiet is?',
       'Potions are on the counter. I will not give them away — I have grandchildren — but I will smile while I sell.',
     ] },
-    { when: { questDone: 'caldera-quota' }, lines: [
-      'Pell\'s crew made tally because of you. They bought nothing but bread with the coin. Good.',
+    { when: { questDone: Q_COUNT }, lines: [
+      'Pell\'s crew made tally on a bucket of sprats. Rule nineteen! Nine years here and I never read it.',
       'Potions on the counter. Pick wisely — down here the careful ones live longer than the strong ones.',
     ] },
     { lines: [
@@ -62,7 +64,7 @@ const pell: NpcDef = {
       'Picks down. That was the best order I ever gave.',
       'Some of the crews are walking down to the Hearth to see family. First time in years.',
     ] },
-    { when: { questDone: 'caldera-quota' }, lines: [
+    { when: { questDone: Q_COUNT }, lines: [
       'We made tally, and nobody rode the cart. I will remember your face when I am old.',
       'If you are going after the Prince... the crews are with you. Quietly. But with you.',
     ] },
@@ -91,7 +93,7 @@ const joss: NpcDef = {
       'I sharpened picks for that man for twenty years. Today I melted three of them down for door hinges.',
       'There is one door left, up on the rim. My hinges will not help you with that one.',
     ] },
-    { when: { questDone: 'caldera-waterboy' }, lines: [
+    { when: { questDone: Q_COUNT }, lines: [
       'The trough fills when it rains now. The boy stands under it with his mouth open. Leave him be.',
       'Quench water, too. My blades have not been this good since I was young.',
     ] },
@@ -121,7 +123,7 @@ const wren: NpcDef = {
     { when: PRINCE, lines: [
       'You beat the PRINCE. You beat the actual prince. Joss says I am not allowed to try it too.',
     ] },
-    { when: { questDone: 'caldera-waterboy' }, lines: [
+    { when: { questDone: Q_COUNT }, lines: [
       'The trough is full! I can fill every bucket in two trips now. I timed it.',
       'I am going to be a rainmaker when I grow up. A nice one.',
     ] },
@@ -151,7 +153,7 @@ const clinker: NpcDef = {
       'I burned the tally board. Eleven years. It went up like paper.',
       'I would like to say I was only following orders. I was. That is the trouble with it.',
     ] },
-    { when: { questDone: 'caldera-quota' }, lines: [
+    { when: { questDone: Q_COUNT }, lines: [
       'Pell\'s crew made tally. I ticked it. I would tick it again.',
       'Do not tell the Prince I said that. Do not tell anybody.',
     ] },
@@ -184,7 +186,7 @@ const ysolde: NpcDef = {
       'He cracked, did he not? When he boiled over. The vents told you. The vents always tell.',
       'Now there is only the door. The vents will not speak of the door. They are afraid of it.',
     ] },
-    { when: { questDone: 'caldera-omens' }, lines: [
+    { when: { questDone: Q_VENTS }, lines: [
       'Wait for the crack. Wait for the crack. I say it to myself at night, for you.',
     ] },
     { lines: [
@@ -212,11 +214,14 @@ const ferro: NpcDef = {
       'The Prince used to come down to the jetty and watch me fish. Never said a word. Just watched.',
       'I think he wanted to be something that floated. Well. He is not floating now.',
     ] },
-    { when: { questDone: 'caldera-hooked' }, lines: [
+    { when: { questDone: Q_HOOKED }, lines: [
       'The eels have gone deep. Come back anyway. The Slag Carp do not have seasons, they have moods.',
+      'And if you ever see something down there with a jaw like a furnace door, cut the line. Then tell me where.',
     ] },
     { lines: [
-      'Lava fishing. The board up the road sells a clinker rod. An Obsidian Rod is better, if Sal Gudgeon ever makes you one.',
+      'Lava fishing. You want a Cinder Line on your rod, or an Obsidian Rod, if Sal Gudgeon ever makes you one.',
+      'The line heats while you pull. Let it go dark, then pull again. It is a conversation. Do not shout.',
+      'Slag Carp oil goes into a Magmaskin. Drink one and part of every hit goes back where it came from.',
       'The patch, before you ask: a Slag Carp. I leaned over. Do not lean over.',
     ] },
   ],
@@ -298,7 +303,7 @@ export const CALDERA_AREA: AreaDef = {
   weather: 'embers',
   spawn: { x: 1200, y: 1680 },
   painter: makeCalderaPainter(),
-  solids: SOLIDS,
+  solids: [...SOLIDS, ...BANKSIDE_SOLIDS],
   exits: [
     { side: 's', to: 'hearth', label: 'Down to the Hearth Court' },
   ],
@@ -320,6 +325,9 @@ export const CALDERA_AREA: AreaDef = {
       lockedText: 'Six locks bind the Kiln door, one burning for each of the King\'s children. All six princes must fall first.',
     },
     { kind: 'water', id: 'caldera-lava', shape: { x: LAKE.x, y: LAKE.y, w: LAKE.w, h: LAKE.h }, fishery: 'caldera-lava' },
+    { kind: 'trade', id: 'bench:caldera', at: { x: 1456, y: 1690 } },
+    { kind: 'trade', id: 'board:caldera', at: { x: 1310, y: 1420 } },
+    { kind: 'trade', id: 'trap:caldera', at: { x: 1722, y: 790 } },
     { kind: 'sign', at: { x: 1255, y: 1530 }, text: 'North: the Prince\'s keep and the Kiln door. West: the forge camp and quarry. East: the lake.' },
     { kind: 'sign', at: { x: 1255, y: 1185 }, text: 'Crust bridge. Walk, do not stop. — by order of the Overseer' },
     { kind: 'chest', id: 'caldera-chest-vents', at: { x: 2250, y: 410 }, crate: 'treasure-rare', orbs: 1 },

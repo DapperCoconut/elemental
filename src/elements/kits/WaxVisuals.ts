@@ -3,6 +3,8 @@ import {
   AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut,
   drawCritterBall, drawCritterEyes, drawCritterGlint, drawCritterOrb,
 } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { waxMaster } from './mastery/Looks2';
 
 /**
  * Everything Wax draws (the swarm revamp, 2026-12-18).
@@ -496,6 +498,7 @@ const WAX_AVATAR: AvatarSpec = {
  * kit draws the swarm itself and never stands this rig up. The mastery tell is the royal crown.
  */
 export class WaxAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = waxMaster;
   constructor(scene: Phaser.Scene, tint: WaxColorFn, depth = 6) {
     super(scene, tint, depth, WAX_AVATAR);
   }

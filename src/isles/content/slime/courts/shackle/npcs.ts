@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'fetter' } as const;
 const MATRIARCH = { monarch: 'nyxa' } as const;
 
-const Q_FILES = 'shackle-q-files';
-const Q_SHAD = 'shackle-q-shad';
-const Q_BLOT = 'shackle-q-blot';
-const Q_PRESS = 'shackle-q-press';
-const Q_KEYS = 'shackle-q-keys';
+const Q_HALF = 'shackle-s-half-again';
+const Q_TEETH = 'shackle-s-teeth';
+const Q_EATEN = 'shackle-s-eaten';
+const Q_PAGE = 'shackle-s-longest-page';
 
 export const SHACKLE_NPCS: NpcDef[] = [
   // ── Mother Hock — the shop ───────────────────────────────────────────
@@ -45,7 +44,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_FILES },
+        when: { questDone: Q_TEETH },
         lines: [
           'Old Rivet came in and redeemed her late husband\'s ring. Paid in coin. Where does a gang woman get coin?',
           'I didn\'t ask. In my trade you learn not to ask. You learn it twice.',
@@ -94,17 +93,17 @@ export const SHACKLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_FILES },
+        when: { questDone: Q_TEETH },
         lines: [
-          'Four files in four loaves, and Brank face-down in the ruts. Best day on the causeway in forty years.',
+          'A file full of teeth in a seeded loaf, and Brank face-down in the ruts. Best day on the causeway in forty years.',
           'We\'ll not run yet. Not till the Prince falls. But we can cut the links when we choose. That\'s a start.',
         ],
       },
       {
-        when: { quest: Q_FILES },
+        when: { quest: Q_TEETH },
         lines: [
-          'The bread-wives leave loaves at the foot of the causeway piles. Four of them have files baked in.',
-          'Fetch them before Brank does his rounds. He breaks every loaf he finds. Says it\'s for weevils.',
+          'The Wren girl, at the Works. Ask her what cuts Works iron. She\'ll look over her shoulder first. They all do.',
+          'Mind Brank on your way back. He breaks every loaf he finds. Says it\'s for weevils.',
         ],
       },
       {
@@ -133,41 +132,41 @@ export const SHACKLE_NPCS: NpcDef[] = [
         when: MATRIARCH,
         lines: [
           'Uncle Ansel\'s colour\'s back. Proper pink! They gave him a real dose, a whole one, from her own still.',
-          'I\'m going to fish the moat every day anyway. Nobody can stop me now. Nobody wants to.',
+          'I\'m going down the mine with him when I\'m ten. I\'ve got a hat. I\'ve got the candle. I\'m seven.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'They let Uncle Ansel off his chain. He sat on the bank and fished with me. He\'s rubbish at it.',
+          'They let Uncle Ansel off his chain. He showed me how you feed an Eater. We used a bun. He did the noises.',
           'The cage is empty! I threw a stone in it. It went clang. Best sound in the world.',
         ],
       },
       {
-        when: { questDone: Q_SHAD },
+        when: { questDone: Q_HALF },
         lines: [
-          'Uncle Ansel ate both perch, bones and all. He said they were the best he ever had. They\'re bony as anything.',
+          'Uncle Ansel\'s pink to the wrist! He had a whole dose, and nobody lent it, so nobody can write it down.',
           'And you knocked the Turnkey in the moat! Everyone saw. Everyone\'s pretending they didn\'t.',
         ],
       },
       {
-        when: { quest: Q_SHAD },
+        when: { quest: Q_HALF },
         lines: [
-          'Cast in by the posts, where the chains go down. The perch hang round the chains. Don\'t hook a chain.',
-          'Two\'s enough. Uncle Ansel\'s on the east bank, on his post. Mind the Turnkey.',
+          'The mine\'s past the square, by the causeway. They keep a tame Eater in a pen there. It had my other shoe.',
+          'Let them eat till they\'re nearly full, Uncle Ansel says. NEARLY. Full ones dig off with everything.',
         ],
       },
       {
         lines: [
           'That\'s my Uncle Ansel on the post over there. He owes. They give him half a dose and he\'s going grey.',
           'Debtors on the moat get what\'s thrown them. The Turnkey says a fish given is a fish lent. He writes it down.',
-          'So nobody throws. But a fish CAUGHT isn\'t lent, is it? Not if somebody else catches it. Is it?',
+          'So nobody throws. There\'s no fish left in here to throw, anyhow. The Turnkey counted them, and they left.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['The cage is empty!', 'Clang! Ha!'] },
-      { lines: ['Bite, bite, bite.', 'Not a chain again.', 'Perch are bony but it\'s food.', 'Uncle Ansel, look!'] },
+      { lines: ['Uncle Ansel, look!', 'I\'m not fishing. I\'m holding a rod.', 'It ate my shoe. The Eater did.', 'Seven\'s nearly ten.'] },
     ],
   },
 
@@ -194,9 +193,9 @@ export const SHACKLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_SHAD },
+        when: { questDone: Q_HALF },
         lines: [
-          'Two perch. My nephew\'s fish, cooked over a candle-end. I won\'t forget it. I\'ve not much left to forget with.',
+          'A full dose. First in three years. And an Eater paid for it. I\'d shake its hand, if I trusted it with the hand.',
           'Don\'t tell Tadge I\'m grey past the elbow. He thinks it\'s the cold.',
         ],
       },
@@ -205,6 +204,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
           'Pardon me not getting up. The chain\'s short. Ansel Gray, debtor, eleven doses owing, interest on nine.',
           'Half a dose a moon, they give a debtor. Enough to keep you working. Not enough to keep your colour.',
           'See my fingers? Grey to the second knuckle. When it reaches the heart, it\'s the Grave Court for me.',
+          'I was a digger. Best Eater man in the Deep. You lend them ten and they pay you fifteen. Try that at the Ledger.',
         ],
       },
     ],
@@ -237,17 +237,17 @@ export const SHACKLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_BLOT },
+        when: { questDone: Q_EATEN },
         lines: [
-          'The Wick children\'s page is a blot. A beautiful, black, perfect blot. Arrears can\'t read a word of it.',
-          'He\'s copying it from memory. He has a very good memory. I\'ve given him the wrong ink.',
+          'The Wick twins are eaten. Their page, I mean. The twins are very well. One of them has a tooth.',
+          'Arrears came back for his hat. He asked if I had seen Quarter Nine. I said it was sick in the inkwell.',
         ],
       },
       {
-        when: { quest: Q_BLOT },
+        when: { quest: Q_EATEN },
         lines: [
-          'The soot-traps on the square\'s lamps. Scrape them out. Lampblack and mire-water makes a blot nothing lifts.',
-          'Then bring it to the Ledger and tip it on the Wick page. Arrears will be there. He always is.',
+          'An Eater on a chain will hold twenty-four lumps in our mine. Twelve anywhere else. It\'s the chains, they say.',
+          'Don\'t let it eat anybody\'s page but the Wicks\'. Well. If it\'s still hungry, I won\'t be looking.',
         ],
       },
       {
@@ -260,7 +260,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: PRINCE, lines: ['The ink\'s dry. Still dry.', 'Nobody\'s owed anything today.'] },
-      { lines: ['Carried forward. Carried forward.', 'Neatly, Hesper. Neatly.', 'Two new pages. Twins.', 'Blot it. Don\'t.'] },
+      { lines: ['Carried forward. Carried forward.', 'Neatly, Hesper. Neatly.', 'Two new pages. Twins.', 'Is there a column for eaten?'] },
     ],
   },
 
@@ -287,17 +287,17 @@ export const SHACKLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_PRESS },
+        when: { questDone: Q_TEETH },
         lines: [
-          'The press is jammed solid. Three days, Gorse reckons, to strip it. Three days, four hundred pair not made.',
+          'There\'s a bite out of the press. Three days, Gorse reckons, to cast a new ram. Four hundred pair not made.',
           'That\'s four hundred people not chained this week. I worked it out. I worked it out twice.',
         ],
       },
       {
-        when: { quest: Q_PRESS },
+        when: { quest: Q_TEETH },
         lines: [
-          'Three cotter pins off the cooling racks — the bent ones nobody counts. Wedge them in the press\'s ram.',
-          'Then get clear. Forgemaster Gorse will be out of that door like a dropped ingot.',
+          'Teeth come out of the full ones, mostly. The more it ate, the looser they get. I\'d be the same.',
+          'I\'ll need three for a good file. Don\'t put them in your pocket. I did. I had trousers then.',
         ],
       },
       {
@@ -337,7 +337,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_KEYS },
+        when: { questDone: Q_PAGE },
         lines: [
           'You read his page. Everyone has heard. They say he wept in the Counting Hall. They say a great many things.',
           'Go gently. He owes more than anyone on this isle, and he has paid every installment. Imagine it.',
@@ -387,11 +387,10 @@ export const SHACKLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { quest: Q_KEYS },
+        when: { quest: Q_PAGE },
         lines: [
-          'You want to know about the boy? Sit. My knees are bad and the keys are many.',
-          'His mother keeps a page for each of her brood. What they cost her: the egg, the milk, the dose that kept them.',
-          'Fetter\'s is the longest. He was sickly. She spent on him. And she told him the sum the day he could count.',
+          'Button, he called it. It was the size of a bun. It used to sit on his slate while he did his sums.',
+          'He was never frightened while he had it. Something in the house ate more than he cost, you see.',
         ],
       },
       {
@@ -440,13 +439,14 @@ export const SHACKLE_NPCS: NpcDef[] = [
         lines: [
           'Every hour I ring the debt-peal and cry the names: who\'s behind, who\'s for the gang, who\'s for the stocks.',
           'The Ledger sends me the list. I ring, I cry, and somebody\'s mother starts weeping. Every hour, friend.',
-          'The bell\'s brass. The rope\'s new. My voice is the only thing in this square that\'s worn out.',
+          'And that behind me\'s the Chained Deep. Best mine on ten isles for Ore Eaters. Don\'t hit them. Feed them first.',
+          'Chains are strong down there. Collar one and it\'ll hold twice what it holds anywhere else. Twice! I cried that, too.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['WET! AND NOBODY OWES!', 'Hear ye: nothing!'] },
-      { lines: ['Hear ye, the arrears!', 'Weavers\' Row, two doses behind!', 'Stocks at noon!', 'Ding. Dong. Debt.'] },
+      { lines: ['Hear ye, the arrears!', 'Weavers\' Row, two doses behind!', 'Stocks at noon!', 'Ding. Dong. Debt.', 'Don\'t pet the Eater!'] },
     ],
   },
 

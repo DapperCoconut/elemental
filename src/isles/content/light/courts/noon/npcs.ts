@@ -14,11 +14,12 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'lumen' } as const;
 const DESPOT = { monarch: 'auriel' } as const;
 
-const Q_HOUR = 'noon-q-an-hour';
-const Q_FOCUS = 'noon-q-out-of-focus';
-const Q_DARK = 'noon-q-something-dark';
-const Q_CURTAIN = 'noon-q-cradle-curtain';
-const Q_SHADOW = 'noon-q-unshadowed';
+const Q_HOUR = 'noon-s-an-hour';
+const Q_CURTAIN = 'noon-s-cradle-curtain';
+const Q_DARK = 'noon-s-something-dark';
+const Q_SHADOW = 'noon-s-unshadowed';
+/** Kindler is beaten and the rope is down. */
+const GLASS_COLD = { quest: Q_SHADOW, stage: 3 } as const;
 
 export const NOON_NPCS: NpcDef[] = [
   // ── Ottavia Squint — the shop ────────────────────────────────────────
@@ -47,7 +48,7 @@ export const NOON_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_DARK },
         lines: [
-          'Old Halloran came in for the darkest lens I had. Said he\'d three dark fish in a bowl and wanted a better look.',
+          'Old Halloran came in for the darkest lens I had. Said he\'d a whole sky in a garden bed and wanted a better look.',
           'I gave him my own, no charge. Man\'s eyes are older than the Noon. Somebody ought to look after them.',
         ],
       },
@@ -166,7 +167,7 @@ export const NOON_NPCS: NpcDef[] = [
       {
         when: { quest: Q_HOUR },
         lines: [
-          'Ask Gran — she\'s on the bench by the hatch. She saw what he did with the watch. She sees everything.',
+          'Ask Gran, she\'s on the bench by the hatch. She\'d see what he does with that watch if only she had a bit of shade.',
         ],
       },
       {
@@ -243,15 +244,17 @@ export const NOON_NPCS: NpcDef[] = [
         lines: ['They put a sheet over the Glass. A big white sheet. Mam says it looks like a ghost. I say good.'],
       },
       {
-        when: { questDone: Q_FOCUS },
+        when: GLASS_COLD,
         lines: [
           'Mam\'s home! She\'s home and she\'s still got all her colour. Her hair\'s still red! I told you it was red!',
-          'Kindler says without the wedges the Glass only warms. He said it smiling. I think he was glad.',
+          'Kindler says the Glass only warms now. He made a bun in it. It took all day. He gave me half.',
         ],
       },
       {
-        when: { quest: Q_FOCUS },
-        lines: ['Talk to Mam first. She\'s at the rope. She knows about the Glass — she cleaned it, before.'],
+        when: { quest: Q_SHADOW },
+        lines: [
+          'Go to Mam. She\'s at the front of the rope. She knows about the Glass, she cleaned it, before. She\'ll want the leaves.',
+        ],
       },
       {
         lines: [
@@ -262,7 +265,7 @@ export const NOON_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_FOCUS }, lines: ['Her hair\'s still red!', 'Mam\'s home!'] },
+      { when: GLASS_COLD, lines: ['Her hair\'s still red!', 'Mam\'s home!'] },
       { lines: ['Don\'t look at the Glass, Mam.', 'Next bell. Next bell.', 'I\'m not crying. It\'s the glare.'] },
     ],
   },
@@ -274,7 +277,7 @@ export const NOON_NPCS: NpcDef[] = [
     title: 'Shade-Thief, Accused',
     look: { body: 0xe6c2a4, accent: 0xc4573e, hat: 'none', traits: ['apron'], size: 1, eye: 0x4a6a3a },
     at: { x: 480, y: 766 },
-    present: { not: { questDone: Q_FOCUS } },
+    present: { not: GLASS_COLD },
     talks: [
       {
         when: DESPOT,
@@ -285,11 +288,10 @@ export const NOON_NPCS: NpcDef[] = [
         lines: ['They let us all off the rope. I keep standing here. I don\'t know where else to stand yet.'],
       },
       {
-        when: { quest: Q_FOCUS },
+        when: { quest: Q_SHADOW },
         lines: [
-          'You\'re Tam\'s stranger. Listen — I swept under that Glass for six years. I know how it\'s set.',
-          'The lens hangs on two trunnions. Kindler packs brass wedges under them to tilt the focus true.',
-          'Pull the wedges and it drops a hair. A hair is enough. The focus spreads. It only warms, then.',
+          'You\'re Tam\'s stranger. Sunleaf, love, six good leaves. Papyra has them, and it\'s up in a quarter of an hour.',
+          'They still hand me the cloth, you know. Every bell. Nobody thought to take me off that list.',
         ],
       },
       {
@@ -324,24 +326,27 @@ export const NOON_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_DARK },
         lines: [
-          'I keep the minnows in a bowl on my sill. Three little dark shapes going round. I watch them for hours.',
-          'Star-gazing, I call it. Don\'t laugh. It\'s the closest I have.',
+          'I go and sit by that tree when the bell goes. Eleven stars and a moon. I know them all by their first names.',
+          'A child comes too. She is learning them wrong, which is how I learnt them. Don\'t laugh. It\'s the closest we have.',
         ],
       },
       {
         when: { quest: Q_DARK },
-        lines: ['Minnows, from the pool. Three. Watch the float and not the water, or the glare will have your eyes too. Go on.'],
+        lines: [
+          'Mooncaps, Ewan says. In the shade of something tall. And one of them a great deal bigger than the rest, for the moon.',
+          'Put two or three side by side, then, and leave them be. That is how you get a moon, I am told. I have always wondered.',
+        ],
       },
       {
         lines: [
           'I kept the observatory on the Arcane terrace. Thirty years. Then the sun stopped and the night with it.',
-          'I haven\'t seen anything dark in twenty-two years. Not truly dark. Except — there, in the pool.',
-          'The fish. You can\'t see them for the glare, only their shapes. Dark shapes. The last dark on Solmara.',
+          'I haven\'t seen anything dark in twenty-two years. Not truly dark. I look at the pool. It only looks back.',
+          'The sun crops like it, at least. On the east terrace they come up in half the time. They never get to sleep either.',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_DARK }, lines: ['Round and round, three dark stars.', 'Patient things.'] },
+      { when: { questDone: Q_DARK }, lines: ['Corvus. And Lyra, a little left.', 'Patient things.'] },
       { lines: ['There. There goes one.', 'Thirty years of tables.', 'A dark shape. A small night.'] },
     ],
   },
@@ -368,19 +373,22 @@ export const NOON_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_CURTAIN },
         lines: [
-          'I stitched them back together. It\'s ugly. Four colours and a patch. Bea slept six hours under it.',
+          'White one side and blue-black the other. I drew it, and I couldn\'t see my own needle. Bea slept six hours.',
           'Six hours. She woke up and she was a different baby. Pink and furious. Perfect.',
         ],
       },
       {
         when: { quest: Q_CURTAIN },
-        lines: ['He pins them up on the Clarity boards as evidence. Four boards round the court. Take them down.'],
+        lines: [
+          'Dawnweaver, for the cloth. It takes twelve hours anywhere else, and six here. The only good the Noon ever did anyone.',
+          'And dye for the lining. Reedquill will do. He can smell linen, that man. He can\'t smell a tree.',
+        ],
       },
       {
         lines: [
           'My Bea is four months old and she has never once slept more than an hour. Babies need the dark.',
-          'I sewed a little curtain for her cradle. Scraps. Four scraps. The Draper-Confiscator found it.',
-          'He cut it up and pinned the pieces on the notice boards. "Evidence." Of a baby wanting to sleep.',
+          'I sewed a little curtain for her cradle. Scraps. Four scraps. The Draper-Confiscator found it. He\'s wearing it.',
+          'They grow sun crops on the east terrace, in half the time. There\'s one that spins. I go and look at it.',
         ],
       },
     ],

@@ -11,6 +11,7 @@ import {
   POOL_LIT, ROCK, ROCK_LIT, RUBBER, RUBBER_SHEEN, SULPHUR, TIN, TOY_BLUE, TOY_COLORS, TOY_GREEN, TOY_PINK, TOY_RED,
   TOY_YELLOW, WINDOW,
 } from './palette';
+import { bandFence, bellJar, blowUpCrow, gardenGround, latexDrum, sheetLine, toolRail } from '../../gardenArt';
 import { BOUNCE_CROWD, BOUNCE_NPCS } from './npcs';
 
 /**
@@ -25,8 +26,8 @@ import { BOUNCE_CROWD, BOUNCE_NPCS } from './npcs';
  *   four sunk trampolines, the Brownout Bell on its tower at the north-east corner;
  * • **the Ball Court** (south): a walled rubber handball court where the town's children used to
  *   play, until the balls were confiscated;
- * • **the plantation** (south-west): tapped rubber trees in rows, the latex pool where the milk
- *   is gathered;
+ * • **the plantation** (south-west): the town's garden, kerbed in rubber hose, in a clearing among
+ *   the tapped trees, with the latex pool where the milk is gathered beside it;
  * • **the Stretching Walk** (west): the ropewalk where bands are stretched between iron posts;
  * • **the vulcanizing works** (north-west): the only licensed fire on the isle, curing the Grid's
  *   insulation in sulphur, with Ma Gussie's back door onto the yard;
@@ -46,8 +47,13 @@ const SQ_RX = 240;
 const SQ_RY = 170;
 /** The four sunk trampolines round the Great Spring. */
 export const TRAMPOLINES: Pt[] = [{ x: 1075, y: 765 }, { x: 1325, y: 765 }, { x: 1075, y: 890 }, { x: 1325, y: 890 }];
-/** The latex pool — the court's fishing water. */
-export const LATEX_POOL: Rect = { x: 380, y: 1262, w: 340, h: 166 };
+/** The latex pool, where the cups are emptied. */
+export const LATEX_POOL: Rect = { x: 130, y: 1338, w: 226, h: 102 };
+/** The garden in the clearing, and its beds. */
+const GARDEN: Rect = { x: 396, y: 1216, w: 484, h: 206 };
+const BEDS_AT: Pt[] = [1272, 1368].flatMap((y) => [560, 690, 820].map((x) => ({ x, y })));
+const CROW: Pt = { x: 420, y: 1420 };
+const SHEETS: [Pt, Pt] = [{ x: 396, y: 1560 }, { x: 640, y: 1560 }];
 /** The Toy Works — the middle of its front step. */
 export const TOY_WORKS: Pt = { x: 1760, y: 420 };
 /** The Toy Box beside it. */
@@ -196,24 +202,25 @@ addPiece(BC.x + 56, BC.y + 50, 40, 40, (g) => ballSack(g, BC.x + 56, BC.y + 50),
 // The plantation: tapped rubber trees in rows.
 const TREE_ROWS: [number, number[]][] = [
   [1040, [150, 250, 350, 450, 550, 650, 750, 850]],
-  [1190, [150, 250, 350, 450, 550, 650, 750, 850]],
-  [1562, [150, 250, 350, 450, 550, 650, 750, 850]],
+  [1190, [150, 250, 350]],
+  [1562, [150, 250, 750, 850]],
 ];
-/** Trees whose cups the Lattimers' latex comes from (quest spots). */
-export const TAPPED: Pt[] = [];
 for (const [y, xs] of TREE_ROWS) {
   for (const x of xs) {
     const s = 0.9 + ((x * 7 + y) % 5) / 20;
     addPiece(x, y, 90, 170, (g, rng) => rubberTree(g, x, y, s, rng, true), { kind: 'circle', x, y: y - 4, r: 10 });
-    if (y === 1190 && x % 200 === 50) TAPPED.push({ x: x + 22, y: y + 26 });
   }
 }
-addPiece(160, 1340, 90, 170, (g, rng) => rubberTree(g, 160, 1340, 1, rng, true), { kind: 'circle', x: 160, y: 1336, r: 10 });
-addPiece(850, 1340, 90, 170, (g, rng) => rubberTree(g, 850, 1340, 0.95, rng, false), { kind: 'circle', x: 850, y: 1336, r: 10 });
+// The garden's fence, its tools and its stores.
+for (const [x, w] of [[404, 150], [646, 226]]) addPiece(x + w / 2, 1206, w + 20, 50, (g) => bandFence(g, x, 1206, w, [TOY_RED, TOY_YELLOW, TOY_BLUE]), { kind: 'rect', x, y: 1198, w, h: 8 });
+addPiece(700, 1552, 100, 80, (g) => toolRail(g, 700, 1552, 0x7a5a3a, TOY_BLUE), { kind: 'rect', x: 666, y: 1542, w: 74, h: 10 });
+addPiece(330, 1310, 90, 70, (g) => latexDrum(g, 330, 1310, TOY_RED, LATEX), { kind: 'rect', x: 300, y: 1298, w: 64, h: 12 });
+addPiece(470, 1410, 50, 50, (g) => bellJar(g, 470, 1410, 0x4a8a5a, TOY_YELLOW, LATEX), { kind: 'circle', x: 470, y: 1408, r: 10 });
+solids.push({ kind: 'circle', x: CROW.x, y: CROW.y - 3, r: 10 }, { kind: 'circle', x: SHEETS[0].x, y: 1557, r: 5 }, { kind: 'circle', x: SHEETS[1].x, y: 1557, r: 5 });
 solids.push({ kind: 'rect', x: LATEX_POOL.x - 14, y: LATEX_POOL.y - 12, w: LATEX_POOL.w + 28, h: LATEX_POOL.h + 26 });
 
 // Pylons: the Grid's run from the harbour road up to the Circuit Court, and its branches.
-addPylon(2080, 888); addPylon(1800, 885); addPylon(1430, 905, 160);
+addPylon(2080, 888); addPylon(1800, 885); addPylon(1432, 966, 160);
 addPylon(1290, 640, 170); addPylon(1290, 300, 160); addPylon(1090, 160, 150);
 addPylon(1060, 600); addPylon(620, 700); addPylon(250, 690, 140);
 addPylon(1120, 1080); addPylon(950, 1300); addPylon(250, 1300, 140);
@@ -229,7 +236,7 @@ const CHAINS: number[][] = [
 
 // The waystone, junction boxes, lamps and hopscotch.
 addPiece(2230, 905, 60, 80, (g) => bounceWaystone(g, 2230, 905), { kind: 'circle', x: 2230, y: 899, r: 16 });
-for (const [x, y] of [[1460, 640], [860, 990], [1450, 1000], [600, 960]] as [number, number][]) {
+for (const [x, y] of [[1352, 1120], [860, 990], [1450, 1000], [600, 960]] as [number, number][]) {
   addPiece(x, y, 30, 60, (g) => junctionBox(g, x, y), { kind: 'circle', x, y: y - 2, r: 6 });
 }
 for (const [x, y, flaky] of [
@@ -350,6 +357,8 @@ const painter: AreaPainter = {
     // A latex runnel along the plantation walk.
     g.lineStyle(3, LATEX, 0.5); g.lineBetween(60, 1142, 900, 1142);
 
+    gardenGround(g, GARDEN, { soil: 0x332a24, kerb: 0xd8483a, path: 0x6a4a44, fleck: LATEX, hose: true }, rng);
+
     // The square.
     chequerSquare(g, SQUARE.x, SQUARE.y, SQ_RX, SQ_RY);
     hopscotch(g, 1000, 1000);
@@ -441,19 +450,15 @@ const painter: AreaPainter = {
       g.fillStyle(BRASS, 1); g.fillCircle(kx, ky - 44, 7);
       glow(g, kx, ky - 50, 30, WINDOW, 0.025, 3);
     }
+    // The blown-up scarecrow nodding on its spring, and the sheets on the line.
+    if (inView(CROW.x, CROW.y, view)) blowUpCrow(g, CROW.x, CROW.y, Math.sin(t * 1.7) * 0.75 + Math.sin(t * 4.1) * 0.2, TOY_RED, TOY_YELLOW);
+    if (inView(520, 1540, view, 240)) sheetLine(g, SHEETS[0], SHEETS[1], t, [LATEX, CREPE, TOY_BLUE, LATEX, TOY_PINK]);
     // The latex pool: slow fat rings and the skin creasing.
     if (inView(LATEX_POOL.x + LATEX_POOL.w / 2, LATEX_POOL.y + LATEX_POOL.h / 2, view, 300)) {
       for (let i = 0; i < 4; i++) {
         const ph = (t * 0.18 + i / 4) % 1;
         const cx = LATEX_POOL.x + 60 + ((i * 89) % (LATEX_POOL.w - 120)), cy = LATEX_POOL.y + 40 + ((i * 47) % (LATEX_POOL.h - 80));
         g.lineStyle(2, POOL_LIT, 0.6 * (1 - ph)); g.strokeEllipse(cx, cy, 8 + ph * 34, 3 + ph * 12);
-      }
-      // A rubber guppy surfacing.
-      const ph = (t * 0.3) % 1;
-      if (ph < 0.3) {
-        const k = ph / 0.3;
-        const gx = LATEX_POOL.x + 140 + Math.sin(t * 0.1) * 90, gy = LATEX_POOL.y + 90;
-        g.fillStyle(TOY_YELLOW, 0.8 * Math.sin(k * Math.PI)); g.fillEllipse(gx, gy - Math.sin(k * Math.PI) * 6, 14, 8);
       }
     }
     // Windows that flicker as the current drops out — and the street lamps, failing.
@@ -559,7 +564,11 @@ export const BOUNCE_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 2230, y: 935 } },
     { kind: 'prince', id: 'sprocket', at: { x: TOY_WORKS.x, y: TOY_WORKS.y + 44 } },
-    { kind: 'water', id: 'bounce-latex', shape: LATEX_POOL, fishery: 'bounce-latex' },
+    { kind: 'trade', id: 'bench:bounce', at: { x: 1455, y: 738 } },
+    { kind: 'trade', id: 'board:bounce', at: { x: 1336, y: 1060 } },
+    ...BEDS_AT.map((at, i): AreaDef['pois'][number] => ({ kind: 'trade', id: `bed:bounce:${i}`, at })),
+    { kind: 'trade', id: 'seeds:bounce', at: { x: 448, y: 1300 } },
+    { kind: 'trade', id: 'visitor:bounce:0', at: { x: 972, y: 1384 } },
     { kind: 'encounter', id: 'bounce-trampoline' },
     { kind: 'encounter', id: 'bounce-rubber-band' },
     { kind: 'encounter', id: 'bounce-balloon-works' },
@@ -580,6 +589,10 @@ export const BOUNCE_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1120, y: 1150 },
       text: 'THE BALL COURT. All balls are the property of the Toy Works. Play is by licence, on the half hour.',
+    },
+    {
+      kind: 'sign', at: { x: 876, y: 1180 },
+      text: 'THE GROVE. Tap a tree at half grown for half the milk, and again when it is done. It will not mind. It is rubber.',
     },
     { kind: 'chest', id: 'bounce-chest-plantation', at: { x: 90, y: 1300 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'bounce-chest-toybox', at: { x: 2290, y: 560 }, crate: 'treasure-common', orbs: 2, open: { prince: 'sprocket' } },

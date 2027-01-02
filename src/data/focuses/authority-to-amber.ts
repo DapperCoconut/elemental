@@ -102,10 +102,11 @@ export const authorityToAmber: FocusSet = {
       description: 'One bullet. You have grown attached to it.',
       showcase: 'lead-handgun',
       gains: [
-        'Each time the Hand Gun\'s bullet hits and gets home, it deals 2 more, up to 10 more',
+        'Each time the Hand Gun\'s bullet hits and gets home, it deals 3 more, up to 15 more',
         'It flies 25% faster both ways',
       ],
       costs: [
+        'Holding the click does not form any more bullets',
         'Losing it off the screen resets that, and a new one takes 3.5 seconds instead of 2',
         'Barrage of Lead\'s guns deal 35% less',
       ],
@@ -131,12 +132,12 @@ export const authorityToAmber: FocusSet = {
       showcase: 'lead-disposal',
       gains: [
         'Disposal\'s shrapnel lies on the field for 16 seconds instead of 8',
-        'Walking over it costs a foe 4 for every piece',
+        'Walking over a piece costs a foe 60% of what it deals when you call it back',
         'Disposal comes back 40% sooner',
       ],
       costs: [
         'You can carry two guns instead of four',
-        'Shrapnel you pull back in deals 5 instead of 8',
+        'Shrapnel you pull back in deals 35% less',
       ],
       stats: { cooldowns: { 'lead-disposal': 0.6 } },
     },

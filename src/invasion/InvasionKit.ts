@@ -2190,6 +2190,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     // A possessing demon is untouchable — shots pass straight through it.
     if (husk.possessing) return;
     const player = this.arena.player;
+    proj.landed?.(husk);
     husk.setIncomingCritContext(player.critChance, player.critMult);
     husk.takeDamage(Math.round(proj.damage * player.cardOutgoingDamageMult));
     const status = this.statusForProjectile(proj, husk);
@@ -2277,10 +2278,12 @@ export class InvasionKit implements HuskWorld, EffectWorld {
   }
 
   /** Co-op host: apply a damage report from the guest to one of our real husks. */
-  applyNetworkDamage(huskId: number, amount: number): void {
+  applyNetworkDamage(huskId: number, amount: number, scorch = false): void {
     const husk = this.arena.enemies.find((e): e is Husk => e instanceof Husk && e.netId === huskId);
     if (!husk || husk.possessing) return;
+    const before = husk.hp;
     husk.takeForeignDamage(amount);
+    if (scorch) husk.addScorch(before - Math.max(0, husk.hp));
   }
 
   /**

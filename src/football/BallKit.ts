@@ -171,7 +171,7 @@ export class BallKit {
   /** Everything that would hide it, kill it, or carry it out of the match is undone; what slows and holds it is read. */
   private settle(time: number): void {
     const f = this.api.npc, { me } = this, now = Date.now();
-    f.hp = f.maxHp = BODY_HP; f.shieldHp = 0; f.shieldCharges = 0;
+    f.hp = f.maxHp = BODY_HP; f.scorchedHp = 0; f.shieldHp = 0; f.shieldCharges = 0;
     f.glassAway = f.atomInside = f.mercuryGhost = f.painGhost = f.immortalityGhost = f.forsakeHell = f.woodTreeForm = false; f.atomSwallowedBy = null;
     f.isInvincible = false; f.knockbackImmune = false; f.unstoppable = false; f.dodgeChance = 0;
     if (!f.active || !f.visible) f.setActive(true).setVisible(true);
@@ -206,7 +206,7 @@ export class BallKit {
   private lineUp(): void {
     for (const m of this.men) { const h = homeOf(m.i); this.place(m, h.x, h.y); m.face = m.team ? Math.PI : 0; }
     // Some abilities are paid for in health, and nothing here gives it back.
-    const { player } = this.api; player.hp = player.maxHp;
+    const { player } = this.api; player.scorchedHp = 0; player.hp = player.maxHp;
     this.laid();
   }
   /** One steps up; the rest wait along the halfway line. */
@@ -219,7 +219,7 @@ export class BallKit {
     const m = this.men[up];
     if (m.mine) {
       const { player } = this.api;
-      player.hp = player.maxHp; player.clearAllCooldowns(); player.ultCharge = 9999;
+      player.scorchedHp = 0; player.hp = player.maxHp; player.clearAllCooldowns(); player.ultCharge = 9999;
       this.stage.tip('Each ability works once. Score as many as you can before they run out.', 5000);
     }
     this.stage.say(m.mine ? 'YOUR TURN' : `${m.slot.name.toUpperCase()} SHOOTS`, '#ffffff', 1500);

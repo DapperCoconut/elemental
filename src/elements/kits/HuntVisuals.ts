@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { huntMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Hunt renders: the hunter avatar (ball fists + eyes + a pair
@@ -2222,6 +2224,15 @@ const HUNT_AVATAR: AvatarSpec = {
  * Blast — driven by `setWeapon` / `flashWeapon` / `setLoad` / `kick` / `rack` from the kit.
  */
 export class HuntAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = huntMaster;
+  protected masterOff(): boolean { return this.form !== 'human' || this.beastness > 0.3; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer !== 'extras') return;
+    void a;
+    this.beastness *= 0.88;
+    this.drawArms(g, x, y, alpha);
+  }
   protected fx: HuntFx;
   protected tones: HuntTones;
   protected form: HuntForm = 'human';
@@ -2300,6 +2311,8 @@ export class HuntAvatar extends BaseAvatar {
     this.hell = on;
     this.repaintHands();
   }
+
+  protected redress(): void { super.redress(); this.repaintHands(); }
 
   protected repaintHands(): void {
     const tones = this.formTones();
@@ -2519,23 +2532,9 @@ export class HuntAvatar extends BaseAvatar {
       }
     }
 
-    // ── The weapon in his fists ── (the beast holds nothing — it grew its own)
-    const held = this.heldWeapon();
-    if (held && b < 0.9) {
-      const w = this.weaponAnchor(x, y);
-      const wa = alpha * (1 - b);
-      const ws = s * this.intensity;
-      if (held === 'crossbow') {
-        drawCrossbow(g, this.tint, tones, w.x, w.y, this.facing, 0.9 * ws, this.load, this.recoil, wa);
-      } else {
-        drawShotgun(g, this.tint, tones, w.x, w.y, this.facing, 0.82 * ws, this.pump, this.recoil, this.shells, wa);
-      }
-      // Grip straps: the fists close on it rather than floating alongside.
-      g.lineStyle(3.4 * ws, this.tint(tones.crust), 0.55 * wa);
-      for (let i = 0; i < 2; i++) g.lineBetween(this.armX[i], this.armY[i], w.x, w.y);
-    }
+    this.drawArms(g, x, y, alpha);
 
-    // ── Claws ── (the beast's weapons, pushing out through the fists as it rises)
+// ── Claws ── (the beast's weapons, pushing out through the fists as it rises)
     if (b > 0.25) {
       for (let i = 0; i < 2; i++) {
         const out = Math.atan2(this.armY[i] - y, this.armX[i] - x);
@@ -2575,6 +2574,25 @@ export class HuntAvatar extends BaseAvatar {
           g.lineBetween(tipX, tipY, rx, ry);
         }
       }
+    }
+  }
+
+  private drawArms(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const b = this.beastness, tones = this.activeTones(), s = this.mastered ? 1.12 : 1;
+    // ── The weapon in his fists ── (the beast holds nothing — it grew its own)
+    const held = this.heldWeapon();
+    if (held && b < 0.9) {
+      const w = this.weaponAnchor(x, y);
+      const wa = alpha * (1 - b);
+      const ws = s * this.intensity;
+      if (held === 'crossbow') {
+        drawCrossbow(g, this.tint, tones, w.x, w.y, this.facing, 0.9 * ws, this.load, this.recoil, wa);
+      } else {
+        drawShotgun(g, this.tint, tones, w.x, w.y, this.facing, 0.82 * ws, this.pump, this.recoil, this.shells, wa);
+      }
+      // Grip straps: the fists close on it rather than floating alongside.
+      g.lineStyle(3.4 * ws, this.tint(tones.crust), 0.55 * wa);
+      for (let i = 0; i < 2; i++) g.lineBetween(this.armX[i], this.armY[i], w.x, w.y);
     }
   }
 }

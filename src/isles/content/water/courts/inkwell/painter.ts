@@ -6,8 +6,9 @@ import {
 } from './palette';
 import {
   ARCHIVE, AREA_H, AREA_W, BRIDGES_X, CANAL, CUT, CUT_BRIDGES_Y, HALL, HOUSES, LAMPS, LINES, MANOR, PENS, PRESS,
-  PUNTS, REACH, ROADS, SHOP, SQUARE, TOWERS, WALL_N, WALL_SEGMENTS,
+  GARDEN, PUNTS, REACH, ROADS, SHOP, SQUARE, TOWERS, WALL_N, WALL_SEGMENTS,
 } from './layout';
+import { censorCrow, nibFence, pageGarden, penTools, type PenInks } from '../../courtArt';
 import {
   P, decreeSheet, hatchEllipse, hatchRect, inView, inkBlot, inkShadow, polyline, queenSeal, scribble,
 } from './inkArt';
@@ -786,6 +787,8 @@ const CANAL_RECTS: Rect[] = (() => {
   return out;
 })();
 
+const PEN: PenInks = { ink: INK, paper: PAPER, white: WHITE, blue: BLUE, soil: 0x1c2030 };
+
 export const INKWELL_PAINTER: AreaPainter = {
   ground(g, rng) {
     ruledPaper(g, rng);
@@ -793,7 +796,7 @@ export const INKWELL_PAINTER: AreaPainter = {
     canalBody(g, { x: 0, y: CANAL.y, w: AREA_W, h: CANAL.h }, rng);
     canalBody(g, { x: CUT.x, y: CUT.y0, w: CUT.w, h: CUT.y1 - CUT.y0 + 4 }, rng);
     squidPens(g, rng);
-    // The fishing reach: a punt stage of planks along the bank, a mooring ring, a tally board.
+    // The punt stage of planks along the bank, a mooring ring, a tally board.
     g.fillStyle(INK, 1); g.fillRect(REACH.x + 60, REACH.y - 30, 200, 26);
     g.fillStyle(WHITE, 1); g.fillRect(REACH.x + 63, REACH.y - 27, 194, 20);
     g.lineStyle(1, INK, 0.7);
@@ -803,6 +806,7 @@ export const INKWELL_PAINTER: AreaPainter = {
     decreeSquare(g, rng);
     for (const b of BRIDGES_X) bridgeDeck(g, b.x0, b.x1, CANAL.y - 14, CANAL.y + CANAL.h + 14, true);
     for (const b of CUT_BRIDGES_Y) bridgeDeck(g, CUT.x - 14, CUT.x + CUT.w + 14, b.y0, b.y1, false);
+    pageGarden(g, GARDEN, PEN, rng);
     // Ink puddles in the gutters, splashes at the press door, the blot under the Hall.
     for (let i = 0; i < 30; i++) {
       const road = ROADS[Math.floor(rng() * ROADS.length)];
@@ -820,6 +824,9 @@ export const INKWELL_PAINTER: AreaPainter = {
   },
 
   pieces: [
+    { x: GARDEN.x + GARDEN.w / 2, y: GARDEN.y - 8, w: GARDEN.w + 40, h: 60, draw: (g: G) => nibFence(g, GARDEN.x - 4, GARDEN.y - 8, GARDEN.w + 8, PEN) },
+    { x: 44, y: 816, w: 110, h: 130, draw: (g: G) => censorCrow(g, 44, 816, PEN) },
+    { x: 356, y: 742, w: 90, h: 70, draw: (g: G) => penTools(g, 344, 742, PEN) },
     { x: MANOR.x, y: MANOR.y, w: MANOR.w + 220, h: MANOR.y - 30, draw: drawManor },
     { x: PRESS.x, y: PRESS.y, w: PRESS.w + 80, h: PRESS.h + 110, draw: drawPress },
     { x: SHOP.x, y: SHOP.y, w: SHOP.w + 80, h: SHOP.h + 70, draw: drawShop },

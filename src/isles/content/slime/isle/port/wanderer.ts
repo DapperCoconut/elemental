@@ -138,7 +138,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Half the courts! Clerk Vellum read the board last night and there were only four black lines. Four!',
           'People are queueing slower. Talking in the queue. Pestle growled at the ear-box and nobody shushed him.',
-          'If you have not, fish the black meres — Umbral, the Grave pool. Wraith roach. They vanish when you look at them.',
+          'If you have not, fish the black mere in Umbral. Keep out of the light. Something in there vanishes when you look at it.',
         ],
       },
       {
@@ -146,7 +146,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Venin is down. The Fang Court\'s prince — he ran the milking sheds. No milkers came down the road today.',
           'Five more. West along the chains, east into the dark, or on up the Fen Road past the fangs.',
-          'The fen up there is good for viper eels. Four of them and Saul at the Bitten Hook will brew you a Vile Potion.',
+          'They grow snapjaws up there now, and worse. Viper eels are down here, off the Gaff. Four, and Saul will brew you a Vile Potion.',
         ],
       },
       {
@@ -196,7 +196,7 @@ export const TANSY: WandererDef = {
         lines: [
           'You beat Venin. In his own Milking Hall, among his racks. He milked a snake a minute, they say. For her.',
           'The venom troughs are dry. The milkers sat down on the floor of the shed and cried. Pestle helped.',
-          'The fen is just water now. Green, steaming, full of viper eels. Take four to Saul for a Vile Potion.',
+          'The fen is just water now. Green, steaming, nobody\'s. Put it on the snapjaws in the garden. They go up like ladders.',
         ],
       },
       {
@@ -205,7 +205,7 @@ export const TANSY: WandererDef = {
           'The Fang Court. The milking town. Everything she drinks, and everything you are dosed with, starts here.',
           'Venin is her eldest. Plants himself, flares his hood, rakes the room with spit. Do not stand where it lands.',
           'Those white teeth in the fen are fangs, yes. Of what, nobody knows. Something that bit the whole isle.',
-          'The fen is venom-water. Viper eels love it. Pestle will not go near it. Sensible animal.',
+          'There is a garden by the fen where the plants eat meat. Giants, grubs, the lot. Pestle will not go near it. Sensible animal.',
         ],
       },
     ],
@@ -226,7 +226,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Weft is down! The Spymaster. He had a thread for every spy on the isle, strung across a map of it.',
           'They are cutting the threads one at a time. Every time one goes, somewhere a spy feels it. Ha!',
-          'Nobody minds you fishing the silk pool now. The minnows flash like needles. Pestle tried to eat one.',
+          'Nobody minds you fishing the silk pool now. Throw a net over the side. The loach wear it out of spite.',
         ],
       },
       {
@@ -255,7 +255,7 @@ export const TANSY: WandererDef = {
         lines: [
           'You beat Fetter! The gaoler prince. The chain-gangs are walking down the causeway still in their chains.',
           'Nobody has a key. Nobody ever had a key. The smiths are cutting them off one by one. It is a long line.',
-          'Anybody may fish the chain moat now. Perch hang round the old chains. Three make a Heal Potion.',
+          'The mine under it is anybody\'s now. Feed an Ore Eater and run. Pestle fed one. It followed him for a week.',
         ],
       },
       {
@@ -284,7 +284,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Whisper is down! The informers\' prince. The masks are coming off all over the town. Small faces under them.',
           'Pestle has not stopped growling since we came in. This town is still full of them. Habit, I suppose.',
-          'Fish the cistern, if you like ink. Two eels make a Clock Potion. They come up the line as if they were listening.',
+          'There is a landing behind the Pay Office that everybody says is not there. That is where the good cargoes go from.',
         ],
       },
       {
@@ -313,7 +313,7 @@ export const TANSY: WandererDef = {
         lines: [
           'You beat Dusk! In the dark, with only his lantern to see by. Pestle hid in my satchel the whole time.',
           'The black lamps have gone out. The shadows are just shadows again — they stay where they are put.',
-          'Fish the shadow mere, now it is safe. There are wraith roach in it. You reel in a shape, and it is cold. Lovely.',
+          'Fish the shadow mere, now it is safe. Stand in the dark and hold still. You reel in a shape, and it is cold. Lovely.',
         ],
       },
       {
@@ -350,7 +350,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Mortis is down. The gravedigger prince. They are opening the graves — some of the greyed were only cold.',
           'Only cold. Carried off grey and buried breathing. I want to put my mortar through her nest.',
-          'There are wraith roach in the lych pool, if you are patient. Saul wants one for every antivenin rod he makes.',
+          'There is a garden in the plots nobody is in. Bloodroses. They drink fights. I get my leaves there. Do not tell Delve.',
         ],
       },
       {
@@ -431,7 +431,8 @@ export const TANSY: WandererDef = {
         'TAB is your bag — potions, crates, fish. C is your charms. G is your gene tree; Orbs grow it. M is the isle map.',
         'Every child here is bitten at a week old — the Mark. Her venom sleeps as long as the Draught comes.',
         'One dose a moon, rationed by loyalty. Late with the tithe, named by a spy — passed over. Then grey.',
-        'Each court has its water — a venom fen, a silk pool, a chain moat, a cistern, a shadow mere, a lych pool.',
+        'Each court has its work. Gardens in the Fang and the Grave, fish in the Umbral and the Web, a mine in the Shackle.',
+        'And the Cloak Court has ships, which it will deny. Smuggling pays three times. Keep out of the patrols\' lamps.',
         'Any rod fishes any water; a better one holds on better. The antivenin rod holds best of all here on the mire.',
         'Waystones! Touch one in every court and the map jumps you between them. My feet are grateful.',
         'Fangmire is past the Breakwater. The Outer Sea out there is rough — breakers, swells. Take a heavy hull.',

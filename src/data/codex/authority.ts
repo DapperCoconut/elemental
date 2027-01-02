@@ -1,14 +1,14 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Authority — a blue police officer in full riot gear.
+ * Authority — a police officer in blue, with a riot shield.
  *
  * Verified against `src/elements/authority.ts` and `kits/AuthorityKit.ts`; every number is a
- * constant at the top of the kit. No upgrades, mastery or perks yet.
+ * constant at the top of the kit (the Rap Sheet's are in `kits/AuthorityPrecinct.ts`).
  */
 const authority: ElementCodex = {
   identity:
-    'A blue police officer in full riot gear, holding a riot shield out to his right that nothing '
+    'A police officer in blue, holding a riot shield out to his right that nothing '
     + 'gets through. His baton punishes anyone already slowed or stunned, his taser and tear gas '
     + 'make sure they are, and the protestors he calls fight whoever is closest — him included. '
     + 'Under Martial Law a helicopter takes him away and a SWAT officer takes his place.',
@@ -39,6 +39,15 @@ const authority: ElementCodex = {
         { tag: 'damage', label: 'Stunned', detail: '24 on a stunned enemy (×3).' },
         { tag: 'control', label: 'Crippled', detail: '15% slow for 1.5s.' },
       ],
+      upgrade: {
+        basics: 'Shield Bash: right click to lunge behind your shield and shove everyone in front of you.',
+        effects: [
+          { tag: 'movement', label: 'Lunge', detail: 'About 155px in 0.22s. 4s cooldown. Your shield is squared up in front of you the whole way.' },
+          { tag: 'damage', label: 'Bash', detail: '10 damage and a shove. Protestors take 8 and are knocked down the same way.' },
+          { tag: 'control', label: 'Slam', detail: 'Shoved into a wall or a protestor: stunned for 0.6s, so the next Cripple is worth three times as much.' },
+          { tag: 'cost', label: 'Wearing off', detail: 'Every stun from your upgrades is shorter on an enemy one of them stunned in the last 6s: 60%, 35%, then 20%.' },
+        ],
+      },
     },
     'authority-riot': {
       basics:
@@ -52,6 +61,13 @@ const authority: ElementCodex = {
         { tag: 'summon', label: 'Brawler', detail: '26 health. Swings for 6 every ~0.95s.' },
         { tag: 'cost', label: 'No side', detail: 'Their hits on you are ×1.5. Your shield still stops their throws.' },
       ],
+      upgrade: {
+        basics: 'Paddy Wagon: arrest your own riot, and get a van for it.',
+        effects: [
+          { tag: 'utility', label: 'Arrest', detail: 'A Cripple that leaves a protestor below 30% health takes them off the field in cuffs. The cuffs under your feet count them.' },
+          { tag: 'damage', label: 'The wagon', detail: 'Every third arrest: a van drives in from behind you along your swing and out the other side. 42 damage and a shove to enemies, 60 to protestors.' },
+        ],
+      },
     },
     'authority-gas': {
       basics:
@@ -64,6 +80,13 @@ const authority: ElementCodex = {
         { tag: 'control', label: 'Slow', detail: '10% while inside; another 10% for 2s after casting inside.' },
         { tag: 'utility', label: 'Disperse', detail: 'Protestors run from the cloud and do not attack until they are out.' },
       ],
+      upgrade: {
+        basics: 'Kettling: press R again while the gas is up to fence it in.',
+        effects: [
+          { tag: 'control', label: 'Barricades', detail: '3s. Enemies in the cloud cannot walk out of it. A dash or blink of more than 60px past the fence gets away. Protestors climb over.' },
+          { tag: 'control', label: 'Thicker air', detail: 'The slow grows by 5% for every second spent inside, up to 25% more.' },
+        ],
+      },
     },
     'authority-tase': {
       basics:
@@ -75,6 +98,14 @@ const authority: ElementCodex = {
         { tag: 'control', label: 'Stun', detail: '1s per dart, added together on the same enemy.' },
         { tag: 'utility', label: 'Protestors', detail: 'Darts stun protestors too.' },
       ],
+      upgrade: {
+        basics: 'Live Wire: your darts stay in, with the current on.',
+        effects: [
+          { tag: 'utility', label: 'Hooked', detail: '4s. The wires snap if you get more than 330px away.' },
+          { tag: 'damage', label: 'Shock', detail: 'Press F again, up to 3 times, 0.9s apart: 8 damage plus 3 for each dart in them, and a 0.4s stun.' },
+          { tag: 'damage', label: 'Jump', detail: 'Enemies and protestors within 125px take 8 (protestors 16) and the same stun.' },
+        ],
+      },
     },
     'authority-martial': {
       basics:
@@ -89,6 +120,36 @@ const authority: ElementCodex = {
         { tag: 'control', label: 'Charged baton', detail: 'After a Tase, baton hits stun for 0.45s for 5s.' },
         { tag: 'dot', label: 'Stronger gas', detail: '125px cloud, 3.5 per tick, 20% slow, 15% after-cast slow.' },
         { tag: 'summon', label: 'Revolutionaries', detail: 'Riflemen (40 health, 3-round bursts of 3.5 from 300px) and machete fighters (48 health, 11 a swing). One more arrives every 2.2s.' },
+      ],
+      upgrade: {
+        basics: 'Air Support: the helicopter that dropped you off stays overhead.',
+        effects: [
+          { tag: 'control', label: 'Searchlight', detail: 'A 78px light that chases your cursor. Enemies in it are slowed 15%, and your revolutionaries go for them and leave you alone.' },
+          { tag: 'damage', label: 'Strafing run', detail: 'Press Q again: Martial Law ends, and 16 rounds rake a 440px line through the light. 9 each, up to 50% more the earlier you call it.' },
+        ],
+      },
+    },
+  },
+
+  mastery: {
+    'authority-rap-sheet': {
+      basics: 'Enemies earn heat for breaking the law, and heat is wanted stars. The more stars, the more police. They shoot, they can be shot, and they never hurt you.',
+      effects: [
+        { tag: 'utility', label: 'Offences', detail: 'Hitting you, a protestor or an officer: 1 heat (each at most every 0.8s). Attacking inside your gas: 1.5. Killing an officer: 2. An ultimate: 4.' },
+        { tag: 'utility', label: 'Stars', detail: 'At 2, 5, 9, 14 and 20 heat. After 6s without an offence, 1 heat a second wears off.' },
+        { tag: 'summon', label: '1 and 2 stars', detail: 'One beat cop, then two, arriving by squad car. 32 health, 4 a shot.' },
+        { tag: 'summon', label: '3 stars', detail: 'A SWAT van brings two troopers: 60 health, bursts of three for 3 each.' },
+        { tag: 'summon', label: '4 stars', detail: 'A police helicopter circles them: 90 health, bursts of five for 3 each.' },
+        { tag: 'summon', label: '5 stars', detail: 'A heavy trooper: 150 health, takes 40% less damage, a slow minigun.' },
+        { tag: 'debuff', label: 'Wanted', detail: 'Each star makes your slows 10% stronger on them and your stuns 8% longer.' },
+      ],
+    },
+    'authority-embolden': {
+      basics: 'Bash your baton on your shield. Red energy rolls out over 260px and makes everything in it angry, whoever\'s side it is on.',
+      cast: 'C. 14s cooldown. Lasts 6s.',
+      effects: [
+        { tag: 'buff', label: 'You', detail: '30% more damage, 35% faster.' },
+        { tag: 'cost', label: 'Everything else', detail: 'Protestors, police, teammates and enemies in reach are 35% faster too. No damage for them.' },
       ],
     },
   },

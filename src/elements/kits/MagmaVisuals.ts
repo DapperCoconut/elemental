@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { magmaMaster } from './mastery/Looks2';
 
 /**
  * Everything Magma draws.
@@ -1161,6 +1163,13 @@ const MAGMA_AVATAR: AvatarSpec = {
  * which is a gameplay tell — and `drawExtras` paints the patch and the hat over them.
  */
 export class MagmaAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = magmaMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'body') crustShell(g, this.tint, x, y, 21, this.shell, this.t, alpha);
+    if (layer === 'extras') { this.drawPendant(g, x, y + 7, alpha); this.drawVent(g, x, y, alpha); }
+  }
   /** 0–1 — how hard the character is currently venting (casting, firing). */
   private vent = 0;
   private ventTarget = 0;
@@ -1382,6 +1391,10 @@ export class MagmaAvatar extends BaseAvatar {
     void a;
     this.crustAndSash(g, x, y, alpha);
     crustShell(g, this.tint, x, y, 21, this.shell, this.t, alpha);
+    this.drawPendant(g, x, y, alpha);
+  }
+
+  private drawPendant(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
     if (this.pendant < 0) return;
     const A = alpha;
     const lean = Math.cos(this.facing) * 1.5;
@@ -1523,6 +1536,11 @@ export class MagmaAvatar extends BaseAvatar {
     this.handCrust(g, A);
     if (gilt) this.doubloons(g, x, y, A, true);
 
+    this.drawVent(g, x, y, alpha);
+  }
+
+  private drawVent(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const A = alpha;
     // Vent embers off the crown while casting.
     if (this.vent > 0.08) {
       for (let i = 0; i < 4; i++) {

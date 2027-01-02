@@ -53,7 +53,7 @@ export const FALLEN: FallenBundle = {
       difficulty: 4,
       hpMult: 1.1,
       gimmick: fallenId('rubble', 'carom'),
-      at: { x: 1700, y: 1160 },
+      at: { x: 1800, y: 1210 },
       look: { body: 0xc0a07a, accent: 0x3a3634, hat: 'cap', traits: ['tool', 'beard', 'apron'], size: 1.3, eye: EYE },
       challenge: [
         'Every block of the Corn Exchange went down the hill on my rollers. The Sepulchre\'s built of it. Good stone.',

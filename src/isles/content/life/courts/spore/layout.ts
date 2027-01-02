@@ -8,7 +8,7 @@ import type { Pt, Rect } from '../../../../IslesTypes';
  * The town is a bog. Peat hummocks carry the houses — every one hollowed out of a giant
  * mushroom — and rotten boardwalks stitch them together. The Black Lode, a channel of dead-still
  * water, cuts east–west across the lower third with three boardwalk bridges over it; the Black
- * Mere, where the bog-fishers sit, lies in the north-west under the mushroom wood. Prince Mycel
+ * Mere, where the peat is raked, lies in the north-west under the mushroom wood. Prince Mycel
  * keeps house at the top of the map in the Mycelarium, a puffball the size of a chapel with a
  * parasol cap on its crown, and from its foot the glowing threads run out under every floor in
  * town. The great fairy ring of the Tithe Green lies before his door.
@@ -29,7 +29,7 @@ export const LODE_BRIDGES: { x0: number; x1: number }[] = [
   { x0: 1880, x1: 1970 },
 ];
 
-/** The Black Mere — the fishing water, north-west, with a jetty off its east shore. */
+/** The Black Mere — dead bog water, north-west, with a jetty off its east shore. */
 export const MERE: Rect = { x: 170, y: 400, w: 380, h: 250 };
 export const JETTY: Rect = { x: 520, y: 548, w: 70, h: 26 };
 
@@ -50,7 +50,7 @@ export const SHOP = { x: 1610, y: 890 };
 export const LAMPS: Pt[] = [
   { x: 1060, y: 590 }, { x: 1340, y: 590 }, { x: 1700, y: 700 }, { x: 2090, y: 760 }, { x: 760, y: 720 },
   { x: 500, y: 905 }, { x: 1120, y: 920 }, { x: 1280, y: 920 }, { x: 1280, y: 1255 }, { x: 680, y: 1255 },
-  { x: 1780, y: 1250 }, { x: 2210, y: 880 }, { x: 640, y: 640 },
+  { x: 1780, y: 1250 }, { x: 2250, y: 856 }, { x: 640, y: 640 },
 ];
 
 /**
@@ -86,9 +86,16 @@ export const HOUSES: MushHouse[] = [
 
 /** Dead trees standing in the bog — bare, hung with bracket fungus. */
 export const SNAGS: Pt[] = [
-  { x: 640, y: 300 }, { x: 1720, y: 330 }, { x: 2330, y: 640 }, { x: 90, y: 980 }, { x: 2330, y: 1180 },
+  { x: 640, y: 300 }, { x: 2330, y: 640 }, { x: 90, y: 980 }, { x: 2330, y: 1180 },
   { x: 560, y: 1150 }, { x: 1080, y: 1150 },
 ];
+
+/** The dark plot, north of the Thread Yard: six beds under the eaves of the wood, and where the court works. */
+export const PLOT: Rect = { x: 1592, y: 250, w: 396, h: 184 };
+export const BEDS: Pt[] = [300, 396].flatMap((y) => [1660, 1790, 1920].map((x) => ({ x, y })));
+export const SEEDS: Pt = { x: 2046, y: 408 };
+export const BENCH: Pt = { x: 2172, y: 908 };
+export const BOARD: Pt = { x: 2332, y: 902 };
 
 /** The Puffball Lea: a moss meadow west of the Green, white puffballs dotted all over it. */
 export const LEA = { x: 560, y: 790, rx: 170, ry: 80 };

@@ -1,11 +1,12 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
+import { Q_CHAINS, Q_LIGHT, Q_METER, Q_NORTH } from './quests';
 
 /**
  * The people of the Lodestar Court.
  *
  * Lodestar is the crag where every needle on Voltreach points, and its people are instrument-folk,
- * iron-folk and quarry-folk: compass-makers, smiths, the chainmen of the sky-quarry, fishers on
- * the aurora tarn, and the households of the Upper Row and Underhill cranking their Draw by hand.
+ * iron-folk and quarry-folk: compass-makers, smiths, the chainmen of the sky-quarry, the pilot of
+ * the pier on the aurora tarn, and the households of the Upper Row and Underhill cranking their Draw by hand.
  * The court's own trouble is the stone: it drags on every meter needle on the crag, so Lodestar
  * meters read low, and households here are switched off for current they did crank. Everyone
  * knows; the Meter-Reader writes down what the needle says. They talk in bearings and poles —
@@ -14,12 +15,6 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 
 const PRINCE = { prince: 'polar' } as const;
 const EMPRESS = { monarch: 'ohmrine' } as const;
-
-const Q_METER = 'lodestar-q-short-meter';
-const Q_CHAR = 'lodestar-q-cold-light';
-const Q_CHAINS = 'lodestar-q-keeper-chains';
-const Q_COMB = 'lodestar-q-combed-true';
-const Q_NORTH = 'lodestar-q-true-north';
 
 export const LODESTAR_NPCS: NpcDef[] = [
   // ── Ottilie Cobalt — the shop ────────────────────────────────────────
@@ -95,9 +90,9 @@ export const LODESTAR_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_CHAR },
+        when: { questDone: Q_LIGHT },
         lines: [
-          'The herring glow on my sill like a little piece of sky. The Grid can\'t meter them. It can\'t switch them off.',
+          'The glass shines on my sill like a little piece of sky. The Grid can\'t meter it. It can\'t switch it off.',
           'The children from the Row come and sit in the window to read. In my house! It\'s been years.',
         ],
       },
@@ -129,52 +124,52 @@ export const LODESTAR_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Hollin Bray — the tarn fisher ────────────────────────────────────
+  // ── Hollin Bray — the pilot ────────────────────────────────────
   {
     id: 'lodestar-hollin',
     name: 'Hollin Bray',
-    title: 'Fisher on the Tarn',
-    look: { body: 0xc8b49c, accent: 0x2a5a5a, hat: 'souwester', traits: ['rod', 'pipe', 'beard'], size: 1.1 },
-    at: { x: 1700, y: 1052 },
+    title: 'Pilot of the Lodestar Pier',
+    look: { body: 0xc8b49c, accent: 0x2a5a5a, hat: 'souwester', traits: ['book', 'pipe', 'beard'], size: 1.1 },
+    at: { x: 1936, y: 1322 },
     talks: [
       {
         when: EMPRESS,
         lines: [
-          'Every herring in the tarn is mine to catch now, and yours, and anyone\'s. They glow the same either way.',
-          'I gave the Observatory\'s lens-folk one of their own. Told them to put it on a windowsill. Not in a book.',
+          'No pass, no harbour book. I took the whole of Underhill round the point this morning. They were all sick.',
+          'Best day of their lives, they said. Between buckets.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'The Observatory sent word: the herring are the fisher\'s now. All of them. The Prince wrote it himself, they say.',
-          'Badly, they say. Big letters. Like a lad who\'s never had to write a kind thing before.',
+          'The Prince came down to the pier with that little compass and asked to be rowed somewhere. Anywhere, he said.',
+          'So we went in a circle. He watched the needle the whole way. It kept pointing at me. I didn\'t know where to look.',
         ],
       },
       {
-        when: { questDone: Q_CHAR },
+        when: { questDone: Q_LIGHT },
         lines: [
-          'Ada\'s window\'s lit and the Grid can\'t touch it. Best fish I ever caught, and I never ate it.',
-          'Glint\'s still sore. Let her be sore. She\'s got all the stars in the sky to read.',
+          'Ada\'s window\'s lit and the Grid can\'t touch it. I bring boats in by it. It\'s on my charts. "Ada."',
+          'There\'s a fresh chart for you every day, mind, and no charge. And swing your needle here before you go.',
         ],
       },
       {
-        when: { quest: Q_CHAR },
+        when: { quest: Q_LIGHT },
         lines: [
-          'Volt Herring show blue under the aurora. Cast at the blue. The green\'s only sky.',
-          'Two of them, mind. One for each of Ada\'s windows.',
+          'Storm Glass. It\'s in the flotsam, and the wrecks, and wherever a current lets go of you.',
+          'Five lumps. Two for each window and one for the cat.',
         ],
       },
       {
         lines: [
-          'Perch and pike are mine to sell. Volt Herring belong to the Observatory. They read the sky in the scales.',
-          'Thing is, in a jar of tarn water one glows a week. Cold, no flame. A light no meter in the world can read.',
-          'Think on that, up here, where half the doors have chalk on them.',
+          'The Lodestar Pier. Down the cut and you\'re off Terminus before your tea\'s cold.',
+          'I give out one treasure chart a day, free. My own hand. If it looks like a duck, turn it over.',
+          'Sail from here with a compass and the stone gives it a shove. Reads further for an hour. You\'ll want that.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bite, you beauty.', 'Pike\'s pointing at the stone again.', 'Cold water. Coldest on the isle.'] },
+      { lines: ['Charts! One a day, no charge.', 'Swing your needle before you sail.', 'That\'s not a duck. That\'s an island.'] },
     ],
   },
 
@@ -203,15 +198,15 @@ export const LODESTAR_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_CHAINS },
         lines: [
-          'Every chain over Underhill pinned and tight. I checked them twice this morning and once for luck.',
+          'Every chain over Underhill pinned and tight, and the school\'s got its sky back. I\'ve got my spoons back.',
           'Plumb\'s keeping out of my quarry. Good. A man who loosens chains over children isn\'t a chainman.',
         ],
       },
       {
         when: { quest: Q_CHAINS },
         lines: [
-          'The pins go through the staple at the foot of each chain. Three boulders over Underhill. Three pins.',
-          'Don\'t look up while you do it. Nobody can, the first time.',
+          'Ship\'s Iron. Twelve lumps. Anything off this crag leans toward the stone, and a pin that leans isn\'t a pin.',
+          'And quick. There\'s a dessert spoon holding up four ton of slate.',
         ],
       },
       {
@@ -250,17 +245,17 @@ export const LODESTAR_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_COMB },
+        when: { questDone: Q_CHAINS },
         lines: [
-          'The lines are true and Ferrite can\'t say they aren\'t. You stood on every one and never slipped.',
+          'The lines are true and Ferrite can\'t say they aren\'t. I\'ve had the survey framed. He had to hold the nail.',
           'Ma\'s not going up the Coil. Ma\'s at home. I combed a little heart in the yard by our door.',
         ],
       },
       {
-        when: { quest: Q_COMB },
+        when: { quest: Q_CHAINS },
         lines: [
-          'Comb with the field, not against it. You\'ll feel it in the comb — it wants to go one way.',
-          'Four yards. Then he has to look. He has to.',
+          'Hollin\'s charts go to the boxes. You need a compass to read one, and then a spade, and then not to scream.',
+          'Then the smith has to look. He has to.',
         ],
       },
       {
@@ -272,7 +267,7 @@ export const LODESTAR_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_COMB }, lines: ['True lines!', 'Ma\'s home!'] },
+      { when: { questDone: Q_CHAINS }, lines: ['True lines!', 'Ma\'s home!'] },
       { lines: ['With the field, not against.', 'Mind my lines!', 'Comb, comb, comb.', 'The map\'s wrong.'] },
     ],
   },
@@ -302,7 +297,7 @@ export const LODESTAR_NPCS: NpcDef[] = [
       {
         when: { quest: Q_NORTH },
         lines: [
-          'Ottilie made his first compass. Ask her about it. Then stand by the stone, the way he used to.',
+          'Ottilie made his first compass. Find it, if it is anywhere. Gulpers are said to keep things.',
           'Then come to the doors. I\'ll have the dome open. He fights better under the sky. Worse, for you.',
         ],
       },

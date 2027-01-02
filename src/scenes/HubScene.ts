@@ -14,10 +14,12 @@ import { Duels, enterMine, fightBot, HubReturn } from '../hub/HubDuel';
 import { bedAt, bedsOpen, harvest, hasten, pollinate, ripeCount, timeText } from '../hub/HubGarden';
 import { crowdOf } from '../hub/HubLots';
 import { goodsName, shardId } from '../hub/HubGoods';
-import { ANGLER, BED_AT, bedNear, BLOCK, byBlock, byNexus, byPool, NEXUS, CAVE, EXIT, FIELD, GARDENER, isBotPlot, nearestWalkable, onField, PIT, NORTH, PLOT_AT, POOL, Pt, SHRINE, SPAWN, STALL_W, walkable, WORLD } from '../hub/HubMap';
+import { ANGLER, BED_AT, bedNear, BLOCK, byBlock, byNexus, byPool, byWorkbench, NEXUS, WORKBENCH, CAVE, EXIT, FIELD, GARDENER, isBotPlot, nearestWalkable, onField, PIT, NORTH, PLOT_AT, POOL, Pt, SHRINE, SPAWN, STALL_W, walkable, WORLD } from '../hub/HubMap';
 import { myCard, myPlot, setMyPlot } from '../hub/HubMe';
 import { Hub, HubListener } from '../hub/HubNet';
 import { Nexus } from '../hub/Nexus';
+import { drawBench } from '../isles/trades/SpotArt';
+import { openSkills } from '../ui/bag/SkillsTab';
 import { installHubPay } from '../hub/HubPay';
 import { hubElement, hubName, setHubElement } from '../hub/HubSave';
 import type { HubCard, Stall } from '../hub/HubTypes';
@@ -82,6 +84,7 @@ export class HubScene extends Phaser.Scene {
   private angler!: TownWalker;
   private gardener!: TownWalker;
   private beds: BedArt[] = [];
+  private bench!: Phaser.GameObjects.Graphics;
   private strollers!: Strollers;
   private stage!: AuctionStage;
   private clicked = false;
@@ -112,6 +115,7 @@ export class HubScene extends Phaser.Scene {
     this.add.text(ANGLER.x, ANGLER.y - 50, 'THE ANGLER', { fontFamily: FONT_DISPLAY, fontSize: '11px', color: '#bfe2ff', stroke: '#0c0a18', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(PLATE);
     this.gardener = new TownWalker(this, 'nature', GARDENER.x, GARDENER.y, { bare: true });
     this.add.text(GARDENER.x, GARDENER.y - 50, 'THE GARDENER', { fontFamily: FONT_DISPLAY, fontSize: '11px', color: '#c8f2b8', stroke: '#0c0a18', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(PLATE);
+    this.bench = this.add.graphics().setDepth(WORKBENCH.y);
     this.beds = BED_AT.map((p) => ({ g: this.add.graphics({ x: p.x, y: p.y + 2 }).setDepth(p.y + 2), sig: '' }));
     this.fishing = new Fishing(this);
     Calls.reset();
@@ -349,13 +353,13 @@ export class HubScene extends Phaser.Scene {
 
   /** Put somebody where they are, sliding them there if they are new to this frame's spot. */
   private stand(uid: string, card: HubCard, x: number, y: number, f: number, m: boolean, delta: number, exact = false, near = true): Actor {
-    const look = `${card.element}|${card.skin}|${card.mastered}`;
+    const look = `${card.element}|${card.skin}|${card.mastered}|${card.cape ?? ''}`;
     let a = this.actors.get(uid);
     if (a && a.look !== look) { a.walker.destroy(); a.plate.destroy(); this.actors.delete(uid); a = undefined; }
     if (!a) {
       const mine = uid === Hub.uid;
       a = {
-        walker: new TownWalker(this, card.element, x, y, mine ? {} : { bare: true, skin: card.skin, mastered: card.mastered }),
+        walker: new TownWalker(this, card.element, x, y, mine ? {} : { bare: true, skin: card.skin, mastered: card.mastered, cape: card.cape }),
         plate: this.add.text(x, y, '', { fontFamily: FONT_DISPLAY, fontSize: '11px', color: hex(mix(findElementDef(card.element)?.color ?? 0xffffff, 0xffffff, 0.65)), stroke: '#0c0a18', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(PLATE),
         look, x, y, f, m, seen: true,
       };
@@ -480,13 +484,15 @@ export class HubScene extends Phaser.Scene {
     if (why) { Sfx.play('ui-denied'); this.ui.toast(why, C.frost); return; }
     const a = Math.atan2((POOL.y - this.me.y) / POOL.ry, (POOL.x - this.me.x) / POOL.rx);
     this.face = Math.atan2(POOL.y - this.me.y, POOL.x - this.me.x);
-    this.fishing.start(this.water(), { ...this.me }, { x: POOL.x - Math.cos(a) * POOL.rx * 0.5, y: POOL.y - Math.sin(a) * POOL.ry * 0.5 }, (msg) => { if (msg.length) this.ui.toast(msg.join('   ·   '), C.frost); }, false);
+    this.fishing.start(this.water(), { ...this.me }, { x: POOL.x - Math.cos(a) * POOL.rx * 0.5, y: POOL.y - Math.sin(a) * POOL.ry * 0.5 }, (msg) => { if (msg.length) this.ui.toast(msg.join('   ·   '), C.frost); }, false,
+      { shape: { x: POOL.x - POOL.rx, y: POOL.y - POOL.ry, w: POOL.rx * 2, h: POOL.ry * 2 }, round: true, say: (m) => { if (m.length) this.ui.toast(m.join('   ·   '), C.frost); }, walk: (ms) => { this.walk(ms); return { ...this.me }; } });
   }
 
   // ── The garden ───────────────────────────────────────────────────────
 
   /** Your own beds: everybody sees their own plants in the same place. */
   private garden(time: number): void {
+    this.bench.clear(); drawBench(this.bench, WORKBENCH.x, WORKBENCH.y, 0xffc95c, false, time / 1000, byWorkbench(this.me.x, this.me.y));
     const s = time / 1000, open = bedsOpen();
     this.beds.forEach((art, i) => {
       const bed = i < open ? bedAt(i) : null, p = BED_AT[i];
@@ -556,6 +562,7 @@ export class HubScene extends Phaser.Scene {
     const caller = this.strollers.all.filter((w) => Calls.waiting(w.bot.id) && Math.hypot(w.x - x, w.y - y) < 110).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     if (caller) return { label: `Talk to ${caller.bot.name}`, run: () => this.ui.openVisit(caller.bot.id) };
     if (byBlock(x, y)) return { label: !Hub.lot ? 'Auction something off' : Auction.isMine ? 'See your lot' : `Bid on the ${goodsName(Hub.lot.it.id)}`, run: () => this.ui.openAuction() };
+    if (byWorkbench(x, y)) return { label: 'Workbench', run: () => { Sfx.play('ui-open'); openSkills(this.game, 'bench', { bench: true }); } };
     if (byNexus(x, y)) return { label: 'Use the Nexus', run: () => this.ui.openNexus() };
     const bed = bedNear(x, y);
     if (bed >= 0) return this.useBed(bed);

@@ -7,6 +7,7 @@ import { CAL, basaltColumn, hexPts, lavaBubbles, samplePolyline } from './palett
 import {
   BRAZIERS, BRIDGES, CAMP, COLUMNS, H, KEEP, KILN_DOOR, LAKE, QUARRY_FACE, RIVER_A, RIVER_B, ROADS, STATUES, VENTS, W,
 } from './layout';
+import { BANKSIDE_PIECES, animateBankside, banksideGround } from './bankside';
 
 /**
  * The Caldera Court, painted. Inside the crater on Brandmark's peak: a floor of black glass
@@ -506,6 +507,8 @@ export function makeCalderaPainter(): AreaPainter {
     add(p.x, p.y, 50, 80, (g, rng) => snag(g, p.x, p.y, rng));
   }
 
+  pieces.push(...BANKSIDE_PIECES);
+
   return {
     ground(g, rng) {
       groundFill(g, { x: 0, y: 0, w: W, h: H }, CAL.obsidian, 0x231d2a, 0x6a5f78, rng, 1.1);
@@ -539,6 +542,7 @@ export function makeCalderaPainter(): AreaPainter {
       lake(g, rng);
       for (const r of ROADS) road(g, r.pts, r.w, 0x2b2530, 0x0d0b10, 0x463d52, rng);
       for (const b of BRIDGES) bridge(g, b, rng);
+      banksideGround(g);
       kilnApproach(g, rng);
       rimBand(g, rng);
       // The gate south: two broken column stumps either side of the road down to the Hearth.
@@ -614,6 +618,7 @@ export function makeCalderaPainter(): AreaPainter {
     },
 
     animateOver(g, t, view) {
+      animateBankside(g, t, view);
       // Sulphur plumes rising from the vents.
       for (const v of VENTS) {
         if (!inView(view, v.x, v.y - 80, 140)) continue;

@@ -1,13 +1,13 @@
 import type { QuestDef } from '../../../../IslesTypes';
 
 /**
- * Quarrymouth's five quests. The first is the isle's welcome — you arrive on a Tithe Day and watch a
+ * Quarrymouth's five quests, and the isle's long one. The first is the isle's welcome — you arrive on a Tithe Day and watch a
  * family come up three pounds short because a boy chipped a corner off their block. The second
  * hides a potion in a loaf small enough to pass through a cell door. The rest are about what the Regent buries:
  * a song, the names in a lift's counterweight, and the book in which his own mason wrote down
- * everyone she ever walled up.
+ * everyone she ever walled up. The long one asks what nobody on a quay full of scales ever has: who weighed the weight.
  *
- * Every quest ends in a fight with one of the Regent's servants on the quay or the Long Step. Their
+ * Every one of the five ends in a fight with one of the Regent's servants on the quay or the Long Step. Their
  * elements are all different: bind, shadow, silence, gravity, paper.
  */
 export const QUARRYMOUTH_QUESTS: QuestDef[] = [
@@ -333,5 +333,94 @@ export const QUARRYMOUTH_QUESTS: QuestDef[] = [
       'Take this crate. It was in the footing beside the Book. He buried it and forgot it. I do not forget things.',
     ],
     reward: { orbs: 9, coins: 120, crate: 'treasure-rare' },
+  },
+
+  // ── The isle's own story: the weight on the other side ─────────────
+  {
+    id: 'earth-long', long: 'earth', area: 'quarrymouth', name: 'Three Pounds', giver: 'quarrymouth-keeper',
+    requires: { questDone: 'quarrymouth-short-stone' },
+    offer: [
+      'Marl Hobb was three pounds short. So were the Pratts. So was Gideon Flint, and he has dined out on it since.',
+      'I have read that beam forty years. People are short by all sorts of amounts. But mostly, they are short by three.',
+      'I used to think that was people. Last night I lay awake, and I thought: nobody is that careful.',
+      'I have never checked the other pan. The Regent\'s Pound. You do not weigh the weight. It is the WEIGHT.',
+      'There was one before it. The Old King\'s. I should like to put them side by side. I think I would like to.',
+    ],
+    accept: [
+      'Nobody knows what became of it. But if it was ever written down, it was buried. Everything good was.',
+      'Cantor Ysolde sings the buried Book, up in the Rubble. Ask her for the verse about the pound.',
+    ],
+    stages: [
+      {
+        objective: {
+          kind: 'talk', npc: 'rubble-ysolde',
+          lines: [
+            'Verse two hundred and twelve. Nobody ever asks for that one. It is about weights and measures. It is a lullaby.',
+            '"Steel for the heart, and clay for the skin. Iron to hold it, and oil to weigh in."',
+            'A piece from every court, so that no one court could cheat. They threw the last of them into the sea.',
+            'But it is a recipe, is it not? You could make another. I have been singing a recipe to children for years.',
+          ],
+        },
+        hint: 'Ask Cantor Ysolde in the Rubble Court for the verse about the Old King\'s Pound',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'stonehold-abner', item: 'good:brandsteel', count: 8,
+          lines: [
+            'The Old King\'s Pound! I held it once. I was five. He let me. He said, "That is what fair feels like."',
+            'Steel for the heart. Give it here. I\'ll tell you when it\'s right. …More. More. A bit off. THERE.',
+            'Seventy years, and my hand still knows. Isn\'t that a stupid thing for a hand to keep?',
+          ],
+        },
+        hint: 'Mine 8 Brandsteel in any of the isle\'s three mines, and take it to old Abner in the Stonehold',
+      },
+      { objective: { kind: 'trade', what: 'harvest:claypitcher', count: 1 }, hint: 'Clay for the skin. Pick a Clay Pitcher, whose clay never shrank. The Potter\'s garden is the place for it' },
+      { objective: { kind: 'trade', what: 'wreck@earth', count: 2 }, hint: 'Winch up 2 wrecks off Bedrock Hold, for what is left of the last King\'s Pound. The Forge has a quay' },
+      {
+        objective: {
+          kind: 'talk', npc: 'forge-prudence',
+          lines: [
+            'An iron strap. With the Old King\'s stamp. "ONE POUND, AND NO MORE." Where did you… no. Do not tell me where.',
+            'I shall just put it on the Hook. For interest. Against one of ours. It will be the same, and then we can all go home.',
+            'It is not the same.',
+            'I have used eleven years of red ink. I would like you to go and find out who made our weights, please. Now, please.',
+          ],
+        },
+        hint: 'Show what you found to Prudence Tare at the Tithe Hook in the Forge Court',
+      },
+      { objective: { kind: 'defeat', encounter: 'stonehold-tithe-scales' }, hint: 'Weigher Ballast in the Stonehold sets every scale on the isle. Beat them (Tithe Scales) for the master weight' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'dunesea-ezra', item: 'good:oil3', count: 8,
+          lines: [
+            'You weigh in oil because oil\'s got no opinions. Air pushes. Water\'s worse. Put them both in. Gently. Now let go.',
+            'Well, there it is. The Regent\'s is heavy. Three pounds over, on the household weight. To the hair.',
+            'And turn it round. Look at the foot of it. That\'s a mason\'s mark, that is. I know that mark. So do you.',
+          ],
+        },
+        hint: 'Catch fish for 8 Storm Oil, and have Ezra Dunewright in the Dunesea weigh the two weights in it',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'quarrymouth-mason',
+          lines: [
+            'That is my mark. I was nineteen. It was the first thing he ever asked me for. "A pound. And three over."',
+            'I asked him what it was for. He said it was a doorstop. I cut it beautifully. I was so proud of that doorstop.',
+            'Then I saw it on the beam, and I did the sum. I have been doing the sum ever since. Two hundred and twelve.',
+            'You have the heart, and the skin. Put iron round it. I will not touch this one. Somebody else should make it.',
+          ],
+        },
+        hint: 'Take the Regent\'s Pound up to the Rim and ask Ruth Ashlar about the mark on it',
+      },
+      { objective: { kind: 'trade', what: 'craft:scrap', count: 1 }, hint: 'Iron to hold it. Work Ship\'s Iron and Driftwood into Scrap Metal at any workbench, and finish the King\'s Pound' },
+    ],
+    complete: [
+      'Put it in the pan. Go on. I have got Marl\'s old block in the other one. I kept it. I do not know why I kept it.',
+      'Even.',
+      'He was even. They were all even. Nobody on this isle has ever once been short. Forty years. I read it OUT.',
+      'I have a list of the houses. I am going to knock on every door, and read it again, properly. Ruth is coming with me.',
+      'Take this. It was the Scales\' own strongbox. It is full of what three pounds comes to, when you do it to everybody.',
+    ],
+    reward: { orbs: 18, coins: 150, crate: 'treasure-epic', also: ['marks:20', 'good:veinheart:1', 'stone:luck:2', 'seed:ironoak:1'] },
   },
 ];

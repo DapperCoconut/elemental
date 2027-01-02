@@ -48,7 +48,9 @@ type VoiceName =
 
 export type TrackName =
   | 'title' | 'menu' | 'shop' | 'lab' | 'campaign'
-  | 'arena' | 'boss' | 'invasion' | 'online' | 'gauntlet';
+  | 'arena' | 'boss' | 'invasion' | 'online' | 'gauntlet'
+  // The mountain behind the title's crack: the climb, its battles, the grove, and Splice.
+  | 'mountain' | 'encounter' | 'grove' | 'splice';
 
 const TRACKS: Record<TrackName, TrackDef> = {
   // Wide and slow — the game's theme, carried by a pad and a distant bell.
@@ -103,6 +105,22 @@ const TRACKS: Record<TrackName, TrackDef> = {
     bpm: 142, root: 51.9, scale: 'minor', progression: [0, -2, 3, 5],
     voices: { kick: 0, bass: 0, hat: 0.15, snare: 0.3, toms: 0.5, arp: 0.5, lead: 0.7 },
     gain: 0.95,
+  },
+  mountain: {
+    bpm: 112, root: 98, scale: 'major', progression: [0, 5, 7, 5],
+    voices: { pulse: 0, bass: 0, arp: 0, hat: 0.3, pad: 0.1, kick: 0.45 }, gain: 0.8, swing: 0.05,
+  },
+  encounter: {
+    bpm: 150, root: 65.4, scale: 'dorian', progression: [0, 3, 5, 3],
+    voices: { kick: 0, bass: 0, pulse: 0, snare: 0.1, hat: 0.1, arp: 0.2, lead: 0.5 }, gain: 0.9,
+  },
+  grove: {
+    bpm: 58, root: 73.4, scale: 'pentatonic', progression: [0, 0, -4, -2],
+    voices: { pad: 0, bell: 0, drone: 0.2, arp: 0.5 }, gain: 0.85,
+  },
+  splice: {
+    bpm: 164, root: 49, scale: 'pentatonic', progression: [0, 0, 3, -2],
+    voices: { kick: 0, bass: 0, snare: 0, hat: 0.1, toms: 0.2, lead: 0.3, arp: 0.35, pad: 0, bell: 0.5 }, gain: 1,
   },
 };
 

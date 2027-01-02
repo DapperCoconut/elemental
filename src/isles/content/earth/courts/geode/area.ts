@@ -9,6 +9,7 @@ import {
   AMETHYST, AMETHYST_DEEP, AMETHYST_LIT, CITRINE, DUST, GEODE_COLOR, GRIT_DARK, QUARTZ, QUARTZ_LIT, RIND_DARK, ROSE,
   SPECTRUM, SUNSHAFT,
 } from './palette';
+import { spoil as spoilHeap, standingProp, track, tub, yardGround } from '../../workArt';
 import { GEODE_CROWD, GEODE_NPCS } from './npcs';
 
 /**
@@ -39,7 +40,9 @@ const NORTH_X = 1200;
 
 /** The great prism of the square. */
 export const PRISM: Pt = { x: 1200, y: 770 };
-/** The crystal pool — the court's fishing water. */
+/** The way down to the Chiming Caves. */
+export const DIG: Pt = { x: 960, y: 216 };
+/** The crystal pool: nothing lives in it but light. */
 export const POOL_RECT: Rect = { x: 1000, y: 1230, w: 420, h: 170 };
 /** The Cutting-House: the middle of its front step. */
 export const CUTTING_HOUSE: Pt = { x: 1800, y: 470 };
@@ -93,6 +96,7 @@ solids.push(
   for (let x = 170; x < GEODE_W - 150; x += 120 + r() * 60) {
     if (Math.abs(x - NORTH_X) < 190) continue;
     const s = 1 + r() * 0.5;
+    if (Math.abs(x - DIG.x) < 110) continue;
     addPiece(x, 150, 120 * s, 120 * s, (g, rng) => crystalCluster(g, x, 150, s, rng), { kind: 'circle', x, y: 140, r: 24 * s });
     sparkles.push({ x, y: 110 });
   }
@@ -132,6 +136,13 @@ SHOPS.forEach(([x, w], i) => {
 addPiece(250, 1340, 140, 70, (g, rng) => geodeCart(g, 250, 1340, rng), { kind: 'rect', x: 204, y: 1306, w: 92, h: 34 });
 addPiece(660, 1420, 120, 110, (g, rng) => crystalCluster(g, 660, 1420, 0.9, rng, CITRINE), { kind: 'circle', x: 660, y: 1414, r: 22 });
 
+// ── The pit head of the Chiming Caves ────────────────────────────────
+
+addPiece(DIG.x - 30, DIG.y + 134, 190, 110, (g, rng) => spoilHeap(g, DIG.x - 30, DIG.y + 134, 130, mixC(AMETHYST_DEEP, 0x8a7a90, 0.5), ['geode', 'amber', 'geode', 'brandsteel'], rng), { kind: 'rect', x: DIG.x - 90, y: DIG.y + 108, w: 120, h: 26 });
+addPiece(DIG.x + 118, DIG.y + 92, 80, 70, (g) => tub(g, DIG.x + 118, DIG.y + 92, 0x6a5a86, 'geode'), { kind: 'circle', x: DIG.x + 118, y: DIG.y + 86, r: 24 });
+addPiece(DIG.x - 112, DIG.y + 52, 60, 100, (g) => standingProp(g, DIG.x - 112, DIG.y + 52, 66, 0x7a5a4a, 0xe0b0ff), { kind: 'circle', x: DIG.x - 112, y: DIG.y + 48, r: 10 });
+addPiece(DIG.x + 90, DIG.y + 190, 50, 110, (g) => tuningCrystal(g, DIG.x + 90, DIG.y + 190, 0.9, 0), { kind: 'circle', x: DIG.x + 90, y: DIG.y + 186, r: 11 });
+
 // ── Prism Square ─────────────────────────────────────────────────────
 
 addPiece(PRISM.x, PRISM.y, 140, 190, (g, rng) => greatPrism(g, PRISM.x, PRISM.y, rng), { kind: 'circle', x: PRISM.x, y: PRISM.y - 20, r: 52 });
@@ -165,7 +176,7 @@ for (const r of RODS) addPiece(r.x, r.y, 50, 110, (g) => tuningCrystal(g, r.x, r
 addPiece(CELESTINE_ROD.x, CELESTINE_ROD.y, 50, 110, (g) => tuningCrystal(g, CELESTINE_ROD.x, CELESTINE_ROD.y, 1.25, 0, 0xc8f0ff),
   { kind: 'circle', x: CELESTINE_ROD.x, y: CELESTINE_ROD.y - 4, r: 14 });
 
-// The crystal pool is water: you fish it from the lip, you don't wade it.
+// The crystal pool is for looking at, not wading in.
 solids.push({ kind: 'rect', x: POOL_RECT.x + 14, y: POOL_RECT.y + 12, w: POOL_RECT.w - 28, h: POOL_RECT.h - 24 });
 
 // ── Painter ──────────────────────────────────────────────────────────
@@ -201,6 +212,9 @@ const painter: AreaPainter = {
     spectrumBand(g, PRISM.x, PRISM.y - 60, Math.PI - 0.3, 520, 0.18, 0.04);
     // The Druse Gardens.
     for (const [x, y] of [[230, 240], [520, 240], [230, 360], [520, 360]] as [number, number][]) druseBed(g, x, y, 250, 92, rng);
+    // The pit head: trodden crystal, and the tub line to the north road.
+    yardGround(g, DIG.x, DIG.y + 66, 190, 100, RIND_DARK, AMETHYST, rng);
+    track(g, [{ x: DIG.x, y: DIG.y + 4 }, { x: DIG.x + 46, y: DIG.y + 92 }, { x: NORTH_X - 12, y: DIG.y + 96 }], 0x5a4666);
     // The breaking-yard: split geodes in the dust, a drift of grit.
     g.fillStyle(DUST, 0.35); g.fillEllipse(430, 1390, 520, 120);
     for (let i = 0; i < 22; i++) {
@@ -308,7 +322,9 @@ export const GEODE_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 240, y: 700 } },
     { kind: 'prince', id: 'facet', at: { x: CUTTING_HOUSE.x, y: CUTTING_HOUSE.y + 50 } },
-    { kind: 'water', id: 'geode-pool', shape: POOL_RECT, fishery: 'geode-pool' },
+    { kind: 'trade', id: 'bench:geode', at: { x: 1070, y: 690 } },
+    { kind: 'trade', id: 'board:geode', at: { x: 1330, y: 690 } },
+    { kind: 'trade', id: 'dig:geode', at: DIG },
     { kind: 'encounter', id: 'geode-refraction' },
     { kind: 'encounter', id: 'geode-druse' },
     { kind: 'encounter', id: 'geode-resonance' },
@@ -317,6 +333,10 @@ export const GEODE_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 270, y: 900 },
       text: 'THE GEODE TITHE. A weight of cut stone a household, graded flawless at the Loupe Table. Flawed counts for nothing.',
+    },
+    {
+      kind: 'sign', at: { x: 1100, y: 420 },
+      text: 'THE CHIMING CAVES. Strike one and its own colour answers. Do not hum. Do not bring a bell. We mean you, Osric.',
     },
     {
       kind: 'sign', at: { x: 1330, y: 520 },

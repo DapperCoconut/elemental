@@ -11,6 +11,7 @@ import {
   WETSAND, WETSAND_DARK, WETSAND_LIT,
 } from './palette';
 import { TIDEWATER_CROWD, TIDEWATER_NPCS } from './npcs';
+import { catchTub, lineRack } from '../../courtArt';
 
 /**
  * The Tidewater Court — a tidal-flat town on stilts, north up the causeway from Brinehollow.
@@ -179,6 +180,9 @@ for (const [x, y, c] of [
 ] as [number, number, number][]) {
   addPiece(x, y, 30, 60, (g) => glassFloatPost(g, x, y, c));
 }
+// The pools' bank: floats drying, and a tub of somebody's morning.
+addPiece(1862, 1470, 110, 60, (g) => lineRack(g, 1862, 1470, 84, DRIFT, [BUOY, PAINT_CREAM, BRASS, PAINT_BLUE]));
+addPiece(2052, 1462, 70, 60, (g) => catchTub(g, 2052, 1462, DRIFT, DRIFT_DARK));
 // Plaza clutter: a coiled hawser, barrels by the gauge.
 addPiece(1020, 960, 40, 40, (g) => barrel(g, 1020, 960, 11, 0x6d5238));
 addPiece(1046, 966, 40, 40, (g) => crate(g, 1046, 966, 10, 0x7a6040));
@@ -453,6 +457,9 @@ export const TIDEWATER_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 1070, y: 1592 } },
     { kind: 'prince', id: 'ebb', at: { x: MANOR.x, y: MANOR.y + 50 } },
     { kind: 'water', id: 'tidewater-pools', shape: TIDE_POOLS, fishery: 'tidewater-pools' },
+    { kind: 'trade', id: 'trap:tidewater', at: { x: 1960, y: 1452 } },
+    { kind: 'trade', id: 'bench:tidewater', at: { x: 1360, y: 1062 } },
+    { kind: 'trade', id: 'board:tidewater', at: { x: 1063, y: 1090 } },
     { kind: 'encounter', id: 'tidewater-high-water' },
     { kind: 'encounter', id: 'tidewater-crab-season' },
     { kind: 'encounter', id: 'tidewater-rip-current' },

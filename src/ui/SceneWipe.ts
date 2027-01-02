@@ -11,7 +11,7 @@ import Phaser from 'phaser';
 
 /** Every menu, and the colour it is wiped in with. A scene that is not here is never wiped to or from. */
 const MENUS: Record<string, string> = {
-  TitleScene: '#ff6a1e', MenuScene: '#e8213c', EncounterScene: '#e8213c', GameOverScene: '#ffc44d', RealityPickScene: '#2b4fd8',
+  TitleScene: '#ff6a1e', MenuScene: '#e8213c', EncounterScene: '#e8213c', GameOverScene: '#ffc44d', MountainPickScene: '#e0709c',
   RankedScene: '#d9a441', RankedBanScene: '#e8213c', RankedSelectScene: '#d9a441', RankedIntermissionScene: '#d9a441',
   OnlineLobbyScene: '#17c3a2', StrongholdSetupScene: '#3f86f0', IslesSlotScene: '#ff7a2f',
   LegendsScene: '#e0a92e', LegendsMapScene: '#e0a92e', CrestScene: '#ff7a2f',

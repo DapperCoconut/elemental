@@ -145,6 +145,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'pressure-point':        0xe0232f,
     'pressure-release':      0xeef1f3,
     'pressure-exceed':       0xff5a36,
+    'pressure-build':        0xf0cf72,
     // Astra: mercury antimatter, supernova orange, furnace red, comet ice, the black hole's rim.
     'astra-antimatter':      0xb9c4d6,
     'astra-supernova':       0xff7a1a,
@@ -398,12 +399,14 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'space-constrict': 0xb3121f,
     'space-swap':      0xf1e4e4,
     'space-blitz':     0xff6b75,
-    'space-crumple':   0x6e0a13,
-    // Joviality
+    'space-reform':    0x6e0a13,
+    'space-paths':     0xff3b48,
+    // Festivity
     'jov-ornament': 0xd92b2b,
     'jov-gift':     0x2fa84f,
     'jov-wishlist': 0xc9ad74,
-    'jov-pacify':   0xff3b3b,
+    'jov-wrap':     0xff3b3b,
+    'jov-pierce':   0xb3121c,
     'jov-tree':     0x1f7a3a,
     // Stone
     'stone-lob':       0x8a857d,
@@ -417,6 +420,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'fric-eight':   0x6c6f79,
     'fric-dance':   0xff8a1e,
     'fric-fault':   0xb3200c,
+    'fric-tag':     0xff5fc8,
     // Slime (id `goo`)
     'goo-launch':   0x5fd35a,
     'goo-snack':    0xff8fb8,
@@ -433,9 +437,10 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     // Flint
     'flint-starter':  0xff6a14,
     'flint-hands':    0xffb43a,
-    'flint-fractile': 0x6f6863,
+    'flint-striker':  0xff8a1e,
     'flint-refine':   0xc9d0d8,
     'flint-shock':    0xd2231a,
+    'flint-geomancy': 0x2a8cff,
     // Laser
     'laser-refraction': 0xff2a4a,
     'laser-field':      0xd81c3c,
@@ -448,6 +453,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'steel-strapon':    0xe0302a,
     'steel-wrangle':    0xff2236,
     'steel-behemoth':   0x141518,
+    'steel-destroyer':  0xff6a1e,
     // Authority
     'authority-cripple': 0x2a5bd7,
     'authority-riot':    0xa4512a,
@@ -465,6 +471,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'lead-accumulate': 0x8fa8ff,
     'lead-disposal':   0x7a1f24,
     'lead-builder':    0x22252a,
+    'lead-bite':       0x9a5cff,
     // Alcohol
     'alcohol-flask':   0xd9a441,
     'alcohol-molotov': 0xff8a2a,

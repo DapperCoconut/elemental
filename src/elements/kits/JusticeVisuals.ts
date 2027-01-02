@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import {
   AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut,
 } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { justiceMaster } from './mastery/Looks2';
 
 /**
  * Everything Justice draws: the character rig (a wreathed spearman on the ground, winged in the air,
@@ -1087,6 +1089,13 @@ const JUSTICE_AVATAR: AvatarSpec = {
  * Executioner: a red-black body, torn black wings and a ring of thorns.
  */
 export class JusticeAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = justiceMaster;
+  protected masterOff(): boolean { return this.execOn || this.exec > 0.05; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer === 'glow') this.drawGlow(g, x, y, a, alpha);
+    if (layer === 'extras') this.drawSpear(g, this.tint, alpha);
+  }
   private flying = 0;
   private flyTarget = 0;
   private will = 0;

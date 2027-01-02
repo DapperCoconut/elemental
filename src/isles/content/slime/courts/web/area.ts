@@ -6,8 +6,9 @@ import {
   tear, titheReel, trunk, webMap, webMapPulse, webWaystone,
 } from './art';
 import {
-  BRUISE, DEW, DROP, DROP_GLINT, GAS, LAMP, LEAF_DARK, PLANK, PLANK_DARK, SILK_DARK, SILK_LIT, SILK_SHADE, WEB_COLOR,
+  BRUISE, DEW, DROP, DROP_GLINT, GAS, LAMP, LEAF_DARK, PLANK, PLANK_DARK, PLANK_LIT, SILK_DARK, SILK_LIT, SILK_SHADE, WEB_COLOR,
 } from './palette';
+import { creel, netRack, rodStand } from '../../workArt';
 import { WEB_CROWD, WEB_NPCS } from './npcs';
 
 /**
@@ -146,6 +147,10 @@ const LAMPS: Pt[] = [
   { x: 800, y: 860 }, { x: 560, y: 760 }, { x: 1150, y: 1150 }, { x: 1250, y: 1420 }, { x: 1520, y: 1080 },
 ];
 for (const l of LAMPS) addPiece(l.x, l.y, 50, 90, (g) => lampPost(g, l.x, l.y), { kind: 'circle', x: l.x, y: l.y - 2, r: 5 });
+
+// The pool's south bank: hand nets hung to dry, a creel, and rods for people who have not got the knack.
+pieces.push(netRack(1786, 1356, 96, PLANK_LIT, SILK_DARK, BRUISE), creel(1868, 1362, WEB_COLOR), rodStand(1552, 1330, PLANK_LIT, [LAMP, WEB_COLOR, BRUISE]));
+solids.push({ kind: 'rect', x: 1738, y: 1348, w: 96, h: 8 }, { kind: 'circle', x: 1868, y: 1358, r: 11 }, { kind: 'rect', x: 1524, y: 1324, w: 56, h: 8 });
 
 // Cocooned tithe-silk hanging off the canopy over the plaza (no footprint: it hangs).
 for (const [x, y, n] of [[1060, 640, 4], [1340, 640, 3], [1780, 640, 3], [560, 650, 4]] as [number, number, number][]) {
@@ -348,6 +353,9 @@ export const WEB_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 2210, y: 905 } },
     { kind: 'prince', id: 'weft', at: { x: LOFT.x, y: LOFT.y + 50 } },
     { kind: 'water', id: 'web-pool', shape: SILK_POOL, fishery: 'web-pool' },
+    { kind: 'trade', id: 'bench:web', at: { x: 1600, y: 930 } },
+    { kind: 'trade', id: 'board:web', at: { x: 1790, y: 935 } },
+    { kind: 'trade', id: 'trap:web', at: { x: 1640, y: 1345 } },
     { kind: 'encounter', id: 'web-silk-lines' },
     { kind: 'encounter', id: 'web-tripwire' },
     { kind: 'encounter', id: 'web-brood' },

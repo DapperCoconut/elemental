@@ -9,6 +9,7 @@ import {
   BAIZE_DARK, BAIZE_DEEP, BAIZE_LIT, CANDLE, CARD_RED, CRYSTAL, EBONY, GILT, GILT_DARK, GILT_LIT, IVORY, LAMP_GREEN,
   MIND, MIND_COLOR, MIND_LIT, SEA, SEA_LIT, STONE, STONE_DARK, VELVET, WELL, WELL_DEEP, WELL_LIT, WOOD, WOOD_DARK,
 } from './palette';
+import { barrow, diceCup, dominoes, plot, scareDealer, toolRail, wheelCompost } from '../../workArt';
 import { MIND_CROWD, MIND_NPCS } from './npcs';
 
 /**
@@ -19,7 +20,7 @@ import { MIND_CROWD, MIND_NPCS } from './npcs';
  *   crystal stall and a lawn of clipped spades and hearts to the south of it;
  * • **the Plaza Board** at the heart: an eight-by-eight chessboard let into the paving, its
  *   pieces played by the busted in tall piece-hats, the Arbiter's chair at its corner;
- * • **the Swoon Playhouse** (north-west), its spiral turning over the marquee;
+ * • **the Swoon Playhouse** (north-west), its spiral turning over the marquee, and east of it the plot where the Wise Cabbages grow;
  * • **the north road** to the Remembrance Court, and off it **the Deep Think** (north-east),
  *   Prince Gambit's chequered tower with a crystal ball on its roof in a gilt claw;
  * • **the booth road** (east), where bets are read under green lamps;
@@ -43,7 +44,13 @@ const APRON: Rect = { x: 920, y: 540, w: 560, h: 560 };
 export const BOARD_KING_SQUARE: Pt = { x: BOARD.x + 4 * SQ + SQ / 2, y: BOARD.y + 7 * SQ + SQ / 2 };
 /** The spirit board laid out on Séance Row's south side. */
 export const SPIRIT_BOARD: Pt = { x: 640, y: 1440 };
-/** The séance well: the court's fishing water. */
+/** The cabbage plot between the Playhouse and the north road, and the grass south of the west road where the bench and the job board are. */
+const PLOT: Rect = { x: 764, y: 284, w: 374, h: 184 };
+const BEDS: Pt[] = [332, 428].flatMap((y) => [824, 951, 1078].map((x) => ({ x, y })));
+const SEEDS: Pt = { x: 826, y: 664 };
+const BENCH: Pt = { x: 736, y: 908 };
+const BOARD_JOBS: Pt = { x: 566, y: 908 };
+/** The séance well. What is in it is not fish. */
 export const SEANCE_WELL: Rect = { x: 1400, y: 1400, w: 220, h: 90 };
 const WELL_C: Pt = { x: SEANCE_WELL.x + SEANCE_WELL.w / 2, y: SEANCE_WELL.y + SEANCE_WELL.h / 2 };
 /** Prince Gambit's Deep Think: the middle of its door step. */
@@ -129,7 +136,7 @@ const TOPIARY: [number, number, Suit][] = [
   [110, 1050, 'spade'], [230, 1050, 'heart'], [110, 1180, 'diamond'], [230, 1180, 'club'],
   [620, 1050, 'heart'], [740, 1050, 'spade'], [620, 1170, 'club'], [740, 1170, 'diamond'],
   [2080, 230, 'spade'], [2200, 230, 'heart'], [2320, 230, 'diamond'], [2080, 640, 'club'], [2200, 640, 'spade'], [2320, 640, 'heart'],
-  [960, 470, 'diamond'], [1440, 470, 'club'], [960, 1160, 'heart'], [1440, 1160, 'spade'],
+  [1440, 470, 'club'], [960, 1160, 'heart'], [1440, 1160, 'spade'],
 ];
 for (const [x, y, s] of TOPIARY) addPiece(x, y, 60, 90, (g) => suitTopiary(g, x, y, s, 1), { kind: 'circle', x, y: y - 6, r: 17 });
 
@@ -140,9 +147,13 @@ for (const [x, y] of [[920, 540], [1480, 1100], [920, 1100]] as [number, number]
 }
 
 // Old chestnuts in the quiet north-west corner, behind the Playhouse.
-for (const [x, y, s] of [[130, 250, 1.1], [260, 160, 0.9], [880, 180, 1], [990, 330, 0.85], [120, 520, 0.9], [2320, 1000, 1], [2200, 1120, 0.9]] as [number, number, number][]) {
+for (const [x, y, s] of [[130, 250, 1.1], [260, 160, 0.9], [776, 150, 0.9], [120, 520, 0.9], [2320, 1000, 1], [2200, 1120, 0.9]] as [number, number, number][]) {
   addPiece(x, y, 120, 160, (g, rng) => tree(g, x, y, s, 'round', BAIZE_DARK, WOOD_DARK, rng), { kind: 'circle', x, y: y - 4, r: 14 });
 }
+
+// The cabbage plot's tools, behind a run of dominoes along its north side.
+pieces.push(dominoes(868, 232, 250), scareDealer(988, 198, { coat: 0x5e2672, visor: 0xffa0c0, bird: 0x2c3350 }), toolRail(872, 196, 0x5a3a28), wheelCompost(1106, 190, 0x46301f), diceCup(800, 246, 0x5e2a44, 0xa88af0), barrow(870, 104, 0x7a3a8a, 0x6aa86a, 0xffa0c0));
+solids.push({ kind: 'rect', x: 860, y: 224, w: 266, h: 8 }, { kind: 'rect', x: 834, y: 186, w: 76, h: 10 }, { kind: 'circle', x: 988, y: 194, r: 8 }, { kind: 'circle', x: 800, y: 238, r: 18 }, { kind: 'rect', x: 1074, y: 176, w: 62, h: 14 });
 
 // ── Edges: suit-hedges round three sides, the sea wall to the south ──
 
@@ -248,6 +259,8 @@ const painter: AreaPainter = {
     chequerRoad(g, LANE.x, LANE.y, LANE.w, LANE.h, 35);
     chequerRoad(g, PLAYHOUSE.x - 40, PLAYHOUSE.y, 80, ROAD_Y - PLAYHOUSE.y);
     chequerRoad(g, NORTH_X + 80, DEEP_THINK.y + 20, DEEP_THINK.x + 80 - (NORTH_X + 80), 60, 30);
+
+    plot(g, PLOT, 0x46301f, 0xd8cca8, 0x6aa86a, rng);
 
     // The Exchange forecourt and the well yard: dressed stone.
     flagstones(g, { x: EXCHANGE.x - 230, y: EXCHANGE.y, w: 460, h: LANE.y - EXCHANGE.y }, 30, STONE, STONE_DARK, rng);
@@ -412,7 +425,13 @@ export const MIND_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 210, y: 934 } },
     { kind: 'prince', id: 'gambit', at: { x: DEEP_THINK.x, y: DEEP_THINK.y + 46 } },
-    { kind: 'water', id: 'mind-well', shape: SEANCE_WELL, fishery: 'mind-well' },
+    { kind: 'trade', id: 'bench:mind', at: BENCH },
+    { kind: 'trade', id: 'board:mind', at: BOARD_JOBS },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:mind:${i}`, at })),
+    { kind: 'trade', id: 'seeds:mind', at: SEEDS },
+    { kind: 'trade', id: 'worldbloom:mind', at: { x: 1410, y: 372 } },
+    { kind: 'trade', id: 'visitor:mind:0', at: { x: 786, y: 518 } },
+    { kind: 'trade', id: 'visitor:mind:1', at: { x: 866, y: 518 } },
     { kind: 'encounter', id: 'mind-mind-reader' },
     { kind: 'encounter', id: 'mind-poker-face' },
     { kind: 'encounter', id: 'mind-telekinesis' },
@@ -433,6 +452,10 @@ export const MIND_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1650, y: 1210 },
       text: 'THE THOUGHT EXCHANGE. Thoughts read at the booths are bought and sold here. Yours may be listed.',
+    },
+    {
+      kind: 'sign', at: { x: 1092, y: 512 },
+      text: 'WISE CABBAGES. They already know. Buyers wait at the fence, two at a time, and please stop thinking of coleslaw.',
     },
     { kind: 'chest', id: 'mind-chest-hedges', at: { x: 2260, y: 330 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'mind-chest-deepthink', at: { x: 2040, y: 520 }, crate: 'treasure-common', orbs: 2, open: { prince: 'gambit' } },

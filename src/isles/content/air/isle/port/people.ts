@@ -75,7 +75,7 @@ export const WINDLASS_NPCS: NpcDef[] = [
         lines: [
           'Off the South Quay and onto the stone — mind the rings, they trip. Welcome to Windlass. Foot of the spire.',
           'Down here, under the cloud, the air is free. Up there it is the King\'s. Enjoy your breath while it is yours.',
-          'Boats, hulls, mending: me. Rods and potions are Fen, at the Long Line, east quay. Fen brews whatever you catch.',
+          'Boats, hulls, mending: me. Rods and potions: Fen, at the Long Line, east quay. Fen brews whatever you catch.',
         ],
       },
     ],
@@ -135,15 +135,15 @@ export const WINDLASS_NPCS: NpcDef[] = [
       {
         when: KING,
         lines: [
-          'I cast a skyline off the summit last night, down into the starpool, breathing like a bellows. Nobody counted.',
-          'Landed a comet minnow. Tail of light as long as my arm. Let her go. She earned it.',
+          'I fished the Cloudbank all last night, breathing like a bellows. Nobody counted.',
+          'Landed a kite ray as wide as a door. Let her go. She earned it.',
         ],
       },
       {
         when: { prince: 'nova' },
         lines: [
-          'Nova\'s down. The starpool on the summit is fishable without a collector counting your gasps. Go on up.',
-          'Comet minnows, in a pool of cold starlight. Bring me one and six cirrus sprat and I make you a Skyline Rod. Ahem.',
+          'Nova\'s down. There will be nobody on the summit counting your gasps, so dig as hard as you like up there.',
+          'They bring me star metal and ask if it is bait. I have told them. Once.',
         ],
       },
       {
@@ -156,7 +156,7 @@ export const WINDLASS_NPCS: NpcDef[] = [
       {
         lines: [
           'The Long Line. I sell rods, I buy fish, and I brew what you catch. That kettle has not been cold in years.',
-          'Highspire\'s own is the Swift-Skip Potion, out of cirrus sprat. It does a fifth of a long job for you.',
+          'Start off the Mole. Then get good, and go up to the Cloudbank at Galeward. Fishing 34, and bring a hat.',
           'Perch for Heal, minnow for Speed, eel for Clock, pike for Damage. Plain fish. They bite anywhere.',
           'The Skyline Rod I make to order: six cirrus sprat and a comet minnow. A mile of kite line. It flies down.',
           'And sprat with herring makes a Sea Potion. Pour it in the Hub\'s pool and you are fishing Highspire\'s water.',
@@ -190,7 +190,7 @@ export const WINDLASS_NPCS: NpcDef[] = [
       {
         when: { questDone: 'windlass-long-haul' },
         lines: [
-          'You drove off Dole! I send a tray of rolls up to the wheel every shift now. Tam says they turn faster on crust.',
+          'You drove off Dole! I send a tray of rolls up to the wheel every shift. Tam says they turn faster on crust.',
         ],
       },
       {

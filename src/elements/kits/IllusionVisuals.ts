@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { illusionMaster } from './mastery/Looks3';
 
 /**
  * Everything Illusion draws.
@@ -959,6 +961,14 @@ const ILLUSION_AVATAR: AvatarSpec = {
  * the moments it is hardest to hit. The mask floats at the crown so it never covers the eyes.
  */
 export class IllusionAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = illusionMaster;
+  protected formPower(): number { return this.split; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'glow' && this.split > 0.05) this.drawEchoes(g, x, y, alpha);
+    if (layer === 'extras' && this.masqued) masqueradeMask(g, this.tint, x, y - 4, 10, alpha, this.t);
+  }
   /** 0–1: how far the afterimages have separated from the body. */
   private split = 0;
   private splitTarget = 0;
@@ -1034,6 +1044,12 @@ export class IllusionAvatar extends BaseAvatar {
    */
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
     void a;
+    this.drawEchoes(g, x, y, alpha);
+
+    this.paintFacets(g, x, y, alpha);
+  }
+
+  private drawEchoes(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
     const n = this.echoes;
     for (let i = 0; i < n; i++) {
       const side = i % 2 === 0 ? -1 : 1;
@@ -1050,8 +1066,6 @@ export class IllusionAvatar extends BaseAvatar {
       g.strokeCircle(gx, gy, 21);
       harlequinMask(g, this.tint, gx, gy - 3, 8, fade * 1.4);
     }
-
-    this.paintFacets(g, x, y, alpha);
   }
 
   /**

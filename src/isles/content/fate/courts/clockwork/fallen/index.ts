@@ -75,7 +75,7 @@ export const FALLEN: FallenBundle = {
       difficulty: 5,
       hpMult: 1.15,
       gimmick: fallenId('clockwork', 'stopped'),
-      at: { x: 2240, y: 1080 },
+      at: { x: 1680, y: 1490 },
       look: { body: 0xb8b0a4, accent: 0x141214, hat: 'tophat', traits: ['scarf', 'cane'], size: 1.15, eye: EYE },
       challenge: [
         'When a house can\'t pay, I go round and stop its clocks. Every one. Then I hang the crepe. Then it\'s quiet.',
@@ -119,7 +119,7 @@ export const FALLEN: FallenBundle = {
       difficulty: 5,
       hpMult: 1.25,
       gimmick: fallenId('clockwork', 'pips'),
-      at: { x: 1020, y: 1060 },
+      at: { x: 950, y: 1224 },
       look: { body: 0xc8a888, accent: 0x3e5ec8, hat: 'bandmaster', traits: ['pipe', 'satchel'], size: 1.2, eye: EYE },
       challenge: [
         'Five short and one long. Every clock on the hill is set by me. Every collector too.',

@@ -25,6 +25,7 @@ BootScene → TitleScene → MenuScene → ArenaScene → GameOverScene → Titl
                        ↗ QuestScene
 TitleScene → HubScene (+ HubUiScene, HubPickScene) ⇄ ArenaScene
 TitleScene → LegendsScene → LegendsMapScene ⇄ ArenaScene
+TitleScene → MountainPickScene → MountainScene ⇄ MountainBattleScene (over ArenaScene) → GroveScene ⇄ ArenaScene → KiriEndScene
 TitleScene → RankedScene → RankedBanScene → RankedSelectScene → ArenaScene ⇄ RankedIntermissionScene (best of 3)
 ```
 
@@ -75,6 +76,11 @@ soldiers, pets, critters) uses the critter body plan in `src/elements/kits/Eleme
 animal's identity as accessories (horns, ears, snout, tail). No stick legs or realistic silhouettes. See Nature's
 `drawCow`/`drawWolf`.
 
+**A mastered fighter is somebody else.** Every mastery, **including any added from now on**, gets its own character, as striking as the ones there; it isn't done without one. Each is a `MasterLook` in `src/elements/kits/mastery/Looks1-3.ts`, drawn with `Brush.ts`
+and named by the rig's `masterForm`; it replaces the rig's painted layers. No shared template: no house halo, ring or gold tint. What a fight needs to show
+(held weapon, charge, armour) goes in the rig's `drawLive` / `formPower` / `formAccent`, and a form that is its own body in `masterOff`. A skin extending an
+element's rig sets `masterForm = null`. Snow, Flint and Silence draw theirs in their own rigs. Run `.shot-masteries.mjs [ids]` for normal and mastered side by side.
+
 ### Element Selection Screens
 
 Menu, campaign, Legends and online lobby all read `src/data/ElementRoster.ts` — **never hand-copy the roster**.
@@ -98,7 +104,7 @@ Run `node .verify-formats.mjs <part>`.
 ### Charms and Crests
 
 150 rune stat boosts set in per-element crests (`src/data/charms/`, `CharmsKit`, `CrestScene`). A new element needs a crest line
-in `Crests.ts`; a new kit must tag DoT ticks `{ dot: true }`, scale DoT durations by `victim.statusDurMult`, and wrap blast radii
+in `Crests.ts`, and **every mastery, including any added from now on, needs its mastered half** (extra sockets, strokes, a colour; `npm run build` fails without it); a new kit must tag DoT ticks `{ dot: true }`, scale DoT durations by `victim.statusDurMult`, and wrap blast radii
 in `splashOf(owner, r)`. Run `node .check-charms.mjs`. Details: `docs/claude/charms.md`.
 
 ### Focuses (perks are retired)
@@ -166,6 +172,11 @@ Fear's Q+ stops a plain duel for a 40s night in the office (`src/night/duel/`): 
   Dunesea, `src/boss/glass/`, `.verify-glass.mjs`, `docs/claude/glass-boss.md`. Virus: in the Hush Court, behind the first-person night game (`src/night/`, five
   reusable entities), `src/boss/virus/`, `.verify-virus.mjs`, `.check-night.mjs`, `docs/claude/virus-boss.md`.
 - Adrenaline, Glass and Code come from these as elemental shards (`TROPHY_SHARDS`), for the Hub's shrine.
+
+### Mount Kiri (behind the title's crack; gives Splice)
+
+Five elements climb an 8-bit mountain to Splice: `src/mountain/`. A battle is a small RPG screen over the real arena; each foe's turn is its real kit and bot, in an arena of its own
+(`Rounds.ts`), while Splice's attacks are bespoke (`Blades.ts`). Run `.verify-mountain.mjs <part>`. Details: `docs/claude/mount-kiri.md`.
 
 ### Menu Style
 
@@ -351,6 +362,52 @@ Run `node .check-highlab.mjs` and `.verify-highlab.mjs <part>`. Details: `docs/c
 In `EmotionKit`, with Total Despair (R+: the depressed turn on their own side, online on the victim's machine) in `EmotionDespair.ts`, the credit cards (Q+) in
 `EmotionMuster.ts` and art in `EmotionUpgradeVisuals.ts`. A summon with no body is found and struck through the Graft and purge contracts, so a new kit needs both. Run `.verify-emotion.mjs <part>`.
 
+### Flint's flames, upgrades and mastery
+
+In `FlintKit`, art in `FlintUpgradeVisuals.ts`. A body holds one `Heat` per flame colour (`HUES`), so read `flamesOn`, not one burn; `heatOn` is only the hottest. Health burned
+for good is `Fighter.scorchedHp` (`DamageOpts.scorch`): `heal` and `preUpdate` stop at `healCeiling`, and a mode that hands a body a fresh life by writing `hp` must clear it (`setMaxHp` does).
+Run `.verify-flint.mjs <dash|refine|horde|scorch|accel|finish|blast|ember|hue|vigil|bot|botup|net|netup|look>` (four at a time).
+
+### Friction's fault, upgrades and mastery
+
+In `FrictionKit`; the floor lines (fault, deep cuts, bars, berms) and their geometry are `FrictionLines.ts`, art in `FrictionUpgradeVisuals.ts`. What a loop can close on is `lines`, what Wall Grind
+can ride is `railAt`: a new line goes in both. A replica never detects its own loops; the owner tells it (`frc-lp`). Run `.verify-friction.mjs <base|fault|susp|cut|clover|pick|park|burn|tag|bot|botup|net|look>` (four at a time).
+
+### Authority's police, upgrades and mastery
+
+In `AuthorityKit`; the Rap Sheet (heat, stars, who answers each level, the officers and their vehicles) is `AuthorityPrecinct.ts`, art in `AuthorityUpgradeVisuals.ts`.
+Every stun from an upgrade goes through `stunTired`, which shortens repeats. A relay with an x or an angle must be turned round in `replayNet` (`mx`, `ma`).
+Run `.verify-authority.mjs <bash|arrest|kettle|wire|air|sheet|bold|bot|net|keys|modes|look>` (four at a time).
+
+### Steel's turrets, upgrades and mastery
+
+What a turret is (`{tier, arms, mecha}`), how two merge (`fuse`) and every number are in `SteelParts.ts`; `SteelKit` runs them, art in `SteelUpgradeVisuals.ts`. A new weapon is a bit in `arms`.
+Shields cover the owner through `Fighter.steelCover`. Every relay with an x or an angle is turned round in `replayNet`, never in co-op.
+Run `.verify-steel.mjs <base|tinker|punish|bash|wrangle|mount|mecha|shield|destroyer|keys|bot|net|modes|look>`; `serve` keeps one page loaded and `CDP=1` runs parts in it in seconds.
+
+### Pressure's mastery
+
+In `PressureKit`: `holds` is the one list of keys being held (two with Dual-Cycle), each with its own `charge`, so read that, never a single key. Build (C) takes hits through
+`Fighter.pressureBuild`, on the machine that owns the body, and leaves `built` for the next hold. Run `.verify-pressure.mjs <base|dual|build|focus|bot|net|modes|look>`; `serve` and `CDP=1` work as for Steel.
+
+### Lead's guns, upgrades and mastery
+
+In `LeadKit`; every gun's numbers, shrapnel and parting shot are rows in `LeadGuns.ts`, headaches, marks and burns are `LeadAilments.ts`, the floating pistols `LeadPistols.ts`, art in
+`LeadUpgradeVisuals.ts`. `slugs` is the volley of a held click, called back one a click. A hit must go through `hurt`, or `onLanded` for an arena projectile (`Projectile.landed`), or it stores no headache.
+Run `.verify-lead.mjs <click|guns|lacing|guide|market|parting|molten|pistols|bite|keys|bot|net|modes|look>` (four at a time); `serve` and `CDP=1` work as for Steel.
+
+### Festivity's gifts, Wrap, upgrades and mastery (id `joviality`)
+
+In `JovialityKit`; what boosts are worth is `FestivityBoons.ts` (`totals` is the one reader), the present an enemy is shut in `FestivityWrap.ts`, art in `FestivityUpgradeVisuals.ts`. Wishlist gives an
+element's real boosts from `src/data/FestivityWishes.ts`: a new element needs a row. Gifts are known by id on both machines, never by place. Nothing may steer a person to a gift.
+Run `.verify-festivity.mjs <base|gift|wrap|wish|refund|sleigh|bar|deliver|joy|krampus|keys|bot|botrefund|net|horde|modes|look>` (four at a time); `serve` and `CDP=1` work as for Steel.
+
+### Space's Reformation, upgrades and mastery
+
+In `SpaceKit`; the world behind Q (walls, stability, effects, saws, outside cubes, throne) is `SpaceWorld.ts`, art in `SpaceUpgradeVisuals.ts`. What is solid is `wallAt`, what Thousand Paths can land on is
+`surfaces`: a new solid thing goes in both. Where the floor is not a plain arena (`ArenaScene.floorIsPlain`) the world is a square held by hand and nobody goes round the edges. An x in a relay goes through `mx`.
+Run `.verify-space.mjs <world|toggles|dance|eater|curse|kugel|throne|wrap|cuts|paths|keys|bot|net|modes|look>` (four at a time); `serve` and `CDP=1` work as for Steel.
+
 ### NPC AI
 
 `NpcOpponent.doAI()` runs every frame and returns the ability ID that was cast (or `null`). It:
@@ -427,12 +484,13 @@ the kit's `getCharges`. Run `.verify-tray.mjs`. Details: `docs/claude/ability-tr
 ### Seas of Oblivion (ships and the open sea)
 
 Ships are built block by block (`ShipyardScene`), steered on open water (`OblivionScene`), and fought on: seven potion-fed rune stones each wake a
-deadly-sin worm that gives an element (`SinWorms.ts`). All in `src/isles/sea/`. Run `.verify-seas.mjs <part>`. Details: `docs/claude/seas-of-oblivion.md`.
+deadly-sin worm that gives an element (`SinWorms.ts`). In `src/isles/sea/`; currents, wrecks, Gulpers, cargo, islands and the side seas are parts in `src/skills/seafaring/`. Run `.verify-seas.mjs <part>`. Details: `docs/claude/seas-of-oblivion.md`.
 
-### Court trades (fishing, mining and gardening in the campaign)
+### The skills (mining, fishing, gardening, seafaring, crafting)
 
-Each court owns one: `src/isles/trades/` (tables in `Goods.ts`, rules in `Works.ts`, mines in `DigScene`). Only Brandmark is built. Report what a player does
-through `deed()`. Run `node .check-isles.mjs` and `.verify-trades.mjs <part>`. Details: `docs/claude/court-trades.md`.
+Five skills, 1 to 99, shared by all campaign slots and the Hub: `src/skills/`, one taught by each of the sixty courts. `Ladders.ts` is the spec: every level's rung, asked for
+with `can('<rung>')` and printed in the TAB menu, so a new mechanic starts with a rung there. Report what a player does through `deed()`; pay and charge in tokens (`Pay.ts`).
+Mines are ArenaScene runs with the real kit (`src/skills/mine/`). Run `node .check-skills.mjs`, `.verify-mines.mjs <part>` and `.verify-courts.mjs <isle>`. Details: `docs/claude/skills.md`.
 
 ### Ten Isles (the campaign)
 

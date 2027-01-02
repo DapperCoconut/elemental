@@ -2725,19 +2725,17 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('elem-steel', 48, 48);
     gfx.clear();
 
-    // elem-authority — 48×48: a police-blue orb with a navy belt of armour and a gold badge; the
-    // riot helmet, visor, pauldrons, baton and shield are the rig's and the kit's (AuthorityVisuals).
+    // elem-authority — 48×48: a police-blue orb with a dark tie and a gold badge; the cap, baton
+    // and shield are the rig's and the kit's (AuthorityVisuals).
     bakeOrb(gfx, {
       rim: 0x0d1533, shell: 0x121c44, body: 0x1d2f6b, mid: 0x23409a,
       core: 0x2a5bd7, light: 0x5b86f0, glint: 0xdce6ff,
     });
-    gfx.fillStyle(0x121c44, 0.85);
-    gfx.fillRect(9, 27, 30, 5);
-    gfx.fillStyle(0xffd23a, 0.9);
-    gfx.fillRect(9, 28.5, 30, 1.6);
+    gfx.fillStyle(0x121c44, 1);
+    gfx.fillTriangle(21.5, 31, 26.5, 31, 24, 35);
+    gfx.fillTriangle(24, 32, 21, 41, 27, 41);
     gfx.fillStyle(0xe9b949, 1);
-    gfx.fillTriangle(15, 20, 21, 20, 18, 25);
-    gfx.fillCircle(18, 20.5, 2.6);
+    gfx.fillTriangle(31, 31, 38, 31, 34.5, 38);
     gfx.generateTexture('elem-authority', 48, 48);
     gfx.clear();
 

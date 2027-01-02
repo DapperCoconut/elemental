@@ -1,26 +1,19 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { LEDGER, SHELVES, SQUARE } from './area';
-import { Q_ARCHIVE, Q_ELSIE, Q_FLUKES, Q_FORTY_ONE, Q_PORTRAIT } from './npcs';
+import { ELSIE, FLUKES, FORTY_ONE } from './foes';
+import { Q_ARCHIVE, Q_ELSIE, Q_FLUKES, Q_NAME } from './npcs';
 
 /**
- * The Remembrance Court's five side quests.
- *
- * Between them they show what pawning a memory costs and who keeps the books: a widower's
- * lapsed pledge (Tobiah), what the Lethe does with what it takes (Mother Sudds), the gallery
- * where pawned faces fade from their frames (Oriel), the struck-through names of the busted
- * (Forty-One), and finally the Prince himself, who was never drawn (Steward Lisle). Each is
- * somebody getting one thing back.
+ * The Remembrance Court's four stories. Each is somebody getting one thing back: a widower's lapsed pledge (Tobiah), what the Lethe
+ * did with a tune (Mother Sudds), a name and then a face (Forty-One), and the Prince, who has been looking through the wrong end of
+ * things for years (Steward Lisle). The water is night water, and it teaches letting go: a fish put back comes round again bigger.
  */
 export const REMEMBRANCE_QUESTS: QuestDef[] = [
-  // ── 1. Elsie's Face — talk + visit + duel ────────────────────────────
   {
-    id: Q_ELSIE,
-    area: 'remembrance',
-    name: 'Elsie\'s Face',
-    giver: 'remembrance-tobiah',
+    id: Q_ELSIE, area: 'remembrance', name: 'Elsie\'s Face', giver: 'remembrance-tobiah',
     offer: [
       'They took my wife\'s face for the pledge. Elsie. Two Draws back. The ticket lapses at tomorrow\'s Draw.',
       'I can\'t pay the fee. Nobody can. But a lapsed bottle sits on the Unclaimed Shelves till it\'s poured.',
+      'I did go and look at her. Through the crate. They make you stand behind a rope. I said good morning.',
       'If somebody just… carried it out of the court before the crate went down. Would you ask Tally where?',
     ],
     accept: [
@@ -29,264 +22,218 @@ export const REMEMBRANCE_QUESTS: QuestDef[] = [
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'remembrance-tally',
-          lines: [
+          kind: 'talk', npc: 'remembrance-tally', lines: [
             '2207. Wren. I drew that one myself. She was laughing in it. He kept laughing after, poor man, at nothing.',
-            'Lapsed pledges go to the Unclaimed Shelves by the Ledger Office. The Appraiser checks them out.',
-            'I never told you that. And if you take it, she\'ll know. She counts by the colour.',
+            'The Appraiser does those shelves every hour. She doesn\'t read the numbers. She counts by the colour.',
+            'So you can\'t leave a gap. But you could leave a different blue bottle. I\'ve an empty. It wants a glow in it.',
+            'Pearl, ground fine. And something to float it in. I\'m a respectable pawnbroker and I never said that.',
           ],
         },
         hint: 'Ask Miriam Tally on Pawn Row where pledge 2207 is shelved',
       },
+      { objective: { kind: 'trade', what: 'trap@fate', count: 2 }, hint: 'Empty 2 crab traps on Lotterhaven, for pearls. One can be set on the Lethe\'s south bank' },
       {
-        objective: { kind: 'visit', area: 'remembrance', at: { x: SHELVES.x, y: SHELVES.y + 50 }, r: 80, label: 'The Unclaimed Shelves' },
-        hint: 'Find bottle 2207 on the Unclaimed Shelves by the Ledger Office',
+        objective: {
+          kind: 'deliver', npc: 'remembrance-agatha', item: 'good:pearl', count: 2, lines: [
+            'Ground fine? Give me five minutes and the pepper mill. …There. Don\'t have pepper here tonight.',
+            'And yellow ribbon, if it\'s to pass for hers. I sell string, for remembering things with. I do have yellow.',
+            'He bought a yard of this from me every spring for thirty years. I did wonder why he\'d stopped.',
+          ],
+        },
+        hint: 'Bring Agatha Keepsake 2 Pearls to grind, on Pawn Row',
       },
       {
         objective: {
-          kind: 'duel', area: 'remembrance',
-          foe: {
-            id: 'remembrance-q-elsie-duel',
-            court: 'remembrance',
-            name: 'Lapsed Stock',
-            foeName: 'Appraiser Sorrel Dimm',
-            foeElement: 'memory',
-            difficulty: 4,
-            hpMult: 0.95,
-            gimmick: '',
-            at: { x: SHELVES.x + 40, y: SHELVES.y + 140 },
-            look: { body: 0xd4c0a4, accent: 0x5a8ee0, hat: 'visor', traits: ['glasses', 'book', 'satchel'], size: 1.05, eye: 0x8ac8f6 },
-            challenge: [
-              'Blue, yellow ribbon, 2207. Lapsed. A lapsed memory is the property of His Highness until it is poured.',
-              'A man\'s wife\'s face, gone in the water, is a sad thing. A man stealing it back is a theft. Hand it over.',
-              'I appraise everything that goes in the Lethe. I\'d appraise you, but you\'re not worth the cork.',
-            ],
-            beaten: ['…Write it as poured. I\'ll write it as poured. One blue bottle. Nobody counts the ribbons.'],
-            coins: 120,
-          },
+          kind: 'deliver', npc: 'remembrance-tally', item: 'good:oil4', count: 6, lines: [
+            'Night Oil. It burns dark, so the pearl shows. Shake it. Oh, that\'s good. That\'s somebody\'s birthday, that is.',
+            'I\'ve forged a memory. Forty years in the trade and it took me four minutes. I feel quite unwell.',
+            'Put it where hers is. Take hers. And walk. People who run past shelves are always carrying something.',
+          ],
         },
-        hint: 'See off Appraiser Sorrel Dimm at the Unclaimed Shelves',
+        hint: 'Bring Miriam Tally 6 Night Oil, off Lotterhaven\'s fish, to float the pearl in',
       },
+      { objective: { kind: 'fish', fish: 'fish-lotfish', count: 4 }, hint: 'The Appraiser is at the shelves. Catch 4 Lotfish while you wait, and look like somebody who only came to fish' },
+      { objective: { kind: 'duel', area: 'remembrance', foe: ELSIE }, hint: 'She counted again. See off Appraiser Sorrel Dimm at the Unclaimed Shelves' },
     ],
     complete: [
-      'Oh. Oh, look at her. She was — she had a gap in her teeth. I forgot that. Of course she did.',
-      'Here. It\'s the money for the fee. I\'d never have had enough. I can spend it on flowers for her, now.',
+      'Oh. Oh, look at her. She had a gap in her teeth. I forgot that. Of course she did.',
+      'I said good morning. She doesn\'t answer, she\'s a memory. But her head\'s on one side. She always did that.',
+      'Here. It\'s the money for the fee. I\'d never have had enough. And I\'ve four fish, she\'d have liked that. Four!',
     ],
-    reward: { orbs: 10, coins: 160 },
+    reward: { orbs: 11, coins: 170, also: ['keep:nightbait:3', 'good:pearl:2', 'xp:fishing:1000'] },
   },
 
-  // ── 2. What the Water Took — fish + deliver + duel ───────────────────
   {
-    id: Q_FLUKES,
-    area: 'remembrance',
-    name: 'What the Water Took',
-    giver: 'remembrance-sudds',
+    id: Q_FLUKES, area: 'remembrance', name: 'What the Water Took', giver: 'remembrance-sudds', skill: { id: 'fishing', at: 62 },
     offer: [
       'My Ned pawned his mother at nine for the pledge. It lapsed. I poured it in myself. My own daughter.',
-      'The Lotfish in the Lethe feed on what we pour. Some say a belly keeps a little, if it\'s fresh.',
-      'Catch me three out of the Lethe. Out of this water, mind, not the harbour. I\'ll open them. I\'ve a knack.',
+      'The fish in the Lethe feed on what we pour. Some say a belly keeps a little, if it\'s fresh.',
+      'He won\'t sleep without a noise on. He can\'t say what noise. I tried the mangle. It wasn\'t the mangle.',
     ],
     accept: [
-      'Off the jetty or the banks, either. They come up pale here, the numbers washed off their sides.',
-    ],
-    stages: [
-      {
-        objective: { kind: 'fish', fish: 'fish-lotfish', count: 3 },
-        hint: 'Catch 3 Lotfish in the Lethe',
-      },
-      {
-        objective: {
-          kind: 'deliver', npc: 'remembrance-sudds', item: 'fish-lotfish', count: 3,
-          lines: [
-            'Three. Good. Hold the bowl. …Nothing in this one. Nor this. And this — oh. Oh, look. A light. A little bead of it.',
-            'That\'s her. That\'s her humming. Ned\'s mother humming in the kitchen. I\'ll get it in a bottle —',
-            'Blast. The Lethe-Warden. She walks the banks for exactly this. Don\'t let her near the bowl.',
-          ],
-        },
-        hint: 'Bring the 3 Lotfish to Mother Sudds at the washhouse',
-      },
-      {
-        objective: {
-          kind: 'duel', area: 'remembrance',
-          foe: {
-            id: 'remembrance-q-flukes-duel',
-            court: 'remembrance',
-            name: 'Nothing Comes Back',
-            foeName: 'Lethe-Warden Pell Grey',
-            foeElement: 'soul',
-            difficulty: 5,
-            hpMult: 0.95,
-            gimmick: 'remembrance-lethe',
-            at: { x: 1660, y: 1130 },
-            look: { body: 0xc4c8c4, accent: 0x9fb4b2, hat: 'cowl', traits: ['lantern', 'cane'], size: 1.1, eye: 0xf2f8f4 },
-            challenge: [
-              'What the Lethe takes it keeps. That is the whole of its mercy. Nothing comes back to hurt anyone.',
-              'You are holding a fish\'s bead in a washerwoman\'s bowl. That is the water\'s, and the water is the Prince\'s.',
-              'Into the pools with you, then. Let\'s see what you forget first.',
-            ],
-            beaten: ['…Keep the bead. I had a mother who hummed. I can\'t remember the tune. Go on.'],
-            coins: 120,
-          },
-        },
-        hint: 'Drive off Lethe-Warden Pell Grey on the Lethe\'s west bank',
-      },
-    ],
-    complete: [
-      'He listened to it. Ned. Held the bottle to his ear like a shell. Then he said "she hummed when she cooked".',
-      'Here. A Heal Potion, a Greater one. It won\'t bring back what you\'ve lost, but it\'ll keep you standing. Take it, love.',
-    ],
-    reward: { orbs: 11, coins: 120, potions: ['heal:g'] },
-  },
-
-  // ── 3. The Torn Portrait — talk + collect + defeat ───────────────────
-  {
-    id: Q_PORTRAIT,
-    area: 'remembrance',
-    name: 'The Torn Portrait',
-    giver: 'remembrance-oriel',
-    offer: [
-      'My mother pawned her own face for my sister\'s week, years ago. Her portrait in the gallery went blank.',
-      'Blank, I could bear. I\'d painted her once; I could paint her again. Then the Curator tore it down.',
-      'The strips blew across the forecourt. I\'ve the sketch she was painted from. Find me the canvas?',
-    ],
-    accept: [
-      'Brown on the back, gilt edge on one side. Four strips. Mind the camera, it bites.',
+      'You\'ll not catch them how you catch others. Ask Ephraim Lull on the east bank. Ask him twice, he forgets.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'remembrance', label: 'A strip of canvas', emoji: '🖼️', color: 0xd2a448,
-          spots: [{ x: 880, y: 490 }, { x: 360, y: 650 }, { x: 700, y: 650 }, { x: 150, y: 500 }],
-        },
-        hint: 'Gather 4 strips of the torn portrait round the gallery forecourt',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'remembrance-oriel',
-          lines: [
-            'All four. Look, you can see her chin. Her collar. I\'ll stitch them on a fresh stretcher tonight.',
-            'And I\'ll hang it back. Myself. The Curator will be on the forecourt when I do. She always is.',
-            'She\'ll have to get past you first.',
+          kind: 'talk', npc: 'remembrance-lull', lines: [
+            'The pale ones? They see your line in the light. There\'s a glow goes round on the water. Cast where it isn\'t.',
+            'And they shoal, here, where somebody\'s tune went in. They go round and round it. I expect it\'s nice.',
+            'Is that your rod or mine? It\'s yours. I can tell, because I\'m holding mine.',
           ],
         },
-        hint: 'Bring the strips back to Oriel Fenn at her easel',
+        hint: 'Ask Ephraim Lull on the Lethe\'s east bank how to fish night water',
       },
+      { objective: { kind: 'trade', what: 'caught:remembrance-lethe', count: 6 }, hint: 'Catch 6 fish in the Lethe. Cast where the light is not (Fishing 58)' },
       {
-        objective: { kind: 'defeat', encounter: 'remembrance-portrait-gallery' },
-        hint: 'Face Curator Likeness (Portrait Gallery) on the gallery forecourt',
+        objective: {
+          kind: 'deliver', npc: 'remembrance-sudds', item: 'fish-lotfish', count: 4, lines: [
+            'Hold the bowl. …Somebody\'s lost their keys, in this one. Somebody\'s first pint. And this is all just Tuesday.',
+            'Wait. Hear it? No, it\'s gone. It was three notes. That\'s a bit off the edge of her. She\'s in there.',
+            'The rest\'ll be where the shoal is. They keep a tune between them, each one carries a bar. Get me the lot.',
+          ],
+        },
+        hint: 'Bring 4 Lotfish to Mother Sudds at the washhouse',
       },
+      { objective: { kind: 'trade', what: 'chain@fate', count: 1 }, hint: 'Cast inside a shoal\'s ring on Lotterhaven and keep landing fish from it till the chain is full' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'remembrance-sudds', item: 'good:oil4', count: 8, lines: [
+            'In the copper with it, and keep it off the boil. It comes up on the oil like cream. There. There it is.',
+            'That\'s her. That\'s her humming, in my kitchen, with her back to me. I thought it was the mangle.',
+            'Blast. Lethe-Warden on the west bank. She walks it for exactly this. Don\'t let her near the bowl.',
+          ],
+        },
+        hint: 'Bring Mother Sudds 8 Night Oil off the shoal',
+      },
+      { objective: { kind: 'duel', area: 'remembrance', foe: FLUKES }, hint: 'Drive off Lethe-Warden Pell Grey on the Lethe\'s west bank' },
     ],
     complete: [
-      'It\'s up. Patched, but up, and her face is in it, the way I painted it. People keep stopping.',
-      'Take my commission for the frame. The gallery will never pay me now. I\'ll be painting for free from here.',
+      'He held the bottle to his ear like a shell. Then he said "she hummed when she cooked". Then he said "badly".',
+      'And then he was asleep. On the ironing. I\'ve put a blanket on him. I\'ll iron tomorrow.',
+      'Here. A Heal Potion, a Greater one. It\'ll keep you standing. Take it, love, before I start.',
     ],
-    reward: { orbs: 10, coins: 140 },
+    reward: { orbs: 13, coins: 150, potions: ['heal:g'], also: ['keep:nightbait:3', 'good:oil4:6', 'xp:fishing:1600'] },
   },
 
-  // ── 4. A Name in the Ledger — visit + talk + duel ────────────────────
   {
-    id: Q_FORTY_ONE,
-    area: 'remembrance',
-    name: 'A Name in the Ledger',
-    giver: 'remembrance-forty-one',
+    id: Q_NAME, area: 'remembrance', name: 'A Name in the Ledger', giver: 'remembrance-forty-one', skill: { id: 'fishing', at: 72 },
     offer: [
       'A busted man may not speak his name. After eleven years I couldn\'t if I were allowed. It\'s gone.',
       'It\'s in the Ledger Office. Every name that was busted is in there, struck through. Not to be read.',
-      'If someone held the page to the window… and read it to me. Just once. I\'d sweep happier.',
+      'I had a daughter too. I know that, because I wagered for her. I don\'t know what she looks like.',
+      'You\'d think you\'d know that. You\'d think that would be the last thing to go.',
     ],
     accept: [
-      'The Ledger Office is at the top of the east lane. Quill keeps the books. He\'s not unkind. Just afraid.',
+      'Quill keeps the books. He\'s not unkind. Just afraid. I sweep his step last, so he\'s someone to say goodnight to.',
     ],
     stages: [
       {
-        objective: { kind: 'visit', area: 'remembrance', at: { x: LEDGER.x, y: LEDGER.y + 40 }, r: 70, label: 'The Ledger Office' },
-        hint: 'Go to the Ledger Office at the head of the east lane',
-      },
-      {
         objective: {
-          kind: 'talk', npc: 'remembrance-quill',
-          lines: [
-            'The busted ledger? Struck names are not to be read. …Forty-One, you say. Eleven years? Sweeping?',
-            'Give me the window. Here. Under the line: "Mabbott, Hollis. Wagered for re-draw of daughter, Clem."',
-            'Oh — no. The Censor. She heard the book creak. Reading creaks higher. I told you it did.',
+          kind: 'talk', npc: 'remembrance-quill', lines: [
+            'The busted ledger? Struck names are not to be read. …Forty-One? The man who does my step? Eleven years?',
+            'I\'d have held it to the window for him. But the Censor went over that page again. It\'s a slab. It\'s like tar.',
+            'Ink like that won\'t scrape. Night Oil would float it off. Not that I have thought about it. Every night.',
           ],
         },
-        hint: 'Ask Absalom Quill to read the struck name under the window',
+        hint: 'Ask Absalom Quill in the Ledger Office about Forty-One\'s struck name',
       },
       {
         objective: {
-          kind: 'duel', area: 'remembrance',
-          foe: {
-            id: 'remembrance-q-forty-one-duel',
-            court: 'remembrance',
-            name: 'Struck Through',
-            foeName: 'Censor Blotte Ruling',
-            foeElement: 'ink',
-            difficulty: 5,
-            gimmick: '',
-            at: { x: 2150, y: 690 },
-            look: { body: 0xc8b49c, accent: 0x141210, hat: 'mitre', traits: ['book', 'glasses', 'tool'], size: 1.1, eye: 0x2e241c },
-            challenge: [
-              'A struck name is a closed account. Read it aloud and you open it. The House does not reopen accounts.',
-              'I keep the ink, stranger. Blacker than the House\'s chips. One line, and a man is a number.',
-              'You read one aloud. I shall have to strike you too.',
-            ],
-            beaten: ['…Hollis Mabbott. There. I\'ve said it. My nib\'s shaking. It never shakes.'],
-            coins: 120,
-          },
+          kind: 'deliver', npc: 'remembrance-quill', item: 'good:oil4', count: 10, lines: [
+            'Gently. Blot. Blot. It\'s lifting. "M. Mabbott. Hollis Mabbott. Wagered for the re-draw of his daughter, Clem."',
+            'I said it out loud. Did you hear me? I said a name. In MY office. The book hardly creaked at all.',
+            'Oh, no. She heard. The Censor hears everything that creaks. She\'s on the lane, and she\'s brought the big pen.',
+          ],
         },
-        hint: 'Stop Censor Blotte Ruling outside the Ledger Office',
+        hint: 'Bring Absalom Quill 10 Night Oil to float the ink off the page',
       },
+      { objective: { kind: 'duel', area: 'remembrance', foe: FORTY_ONE }, hint: 'Stop Censor Blotte Ruling outside the Ledger Office' },
+      {
+        objective: {
+          kind: 'talk', npc: 'remembrance-oriel', lines: [
+            'Clem Mabbott! I painted her. Second row, by the door. She\'d not sit still, I had to do her hands from memory.',
+            'It\'s blank now. He pawned her face to pay for the wager. Then he lost it. …He won\'t know that. Don\'t say.',
+            'It was poured years ago. A fish has it. You can\'t cut it out, it comes out grey. I tried, with my mother\'s.',
+            'But they grow. Let one go and it comes back half as big again, with more of the face on. So let it go. And again.',
+          ],
+        },
+        hint: 'Ask Oriel Fenn by the gallery whether she ever painted Clem Mabbott',
+      },
+      { objective: { kind: 'trade', what: 'freed@fate', count: 4 }, hint: 'With a fish landed on Lotterhaven, press R to let it go. Do it 4 times (Fishing 70)' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'remembrance-oriel', item: 'fish-lotfish', count: 6, lines: [
+            'Hold him still, he\'s enormous. Look at his side! That\'s an EAR. That\'s how she wore her hair! Quick, umber!',
+            'There\'s two in here. That\'s Clem. And that chin\'s my mother\'s. They\'ve been going round together.',
+            'I\'ve done them both. He can go back in. I\'ll hang them myself. The Curator is on the forecourt. She always is.',
+          ],
+        },
+        hint: 'Bring Oriel Fenn 6 Lotfish, grown big enough to have a face in them',
+      },
+      { objective: { kind: 'defeat', encounter: 'remembrance-portrait-gallery' }, hint: 'Beat Curator Likeness (Portrait Gallery) on the gallery forecourt, so the two portraits can hang' },
     ],
     complete: [
-      'Hollis. HOLLIS. Mabbott! I\'m Hollis Mabbott, and my daughter is Clem, and she\'s twenty now. Clem.',
-      'Here — my sweeping wages, eleven years of them. I never had anything to spend them on. Now I have a name.',
+      'Hollis. HOLLIS Mabbott. And that\'s her. Second row, by the door. She\'s got my nose. Oh, the poor girl.',
+      'I stood there so long a lady asked me to move. I said "that\'s my daughter". She said "I can see". I CAN SEE.',
+      'She\'s twenty now. Quill\'s writing to her for me. He\'ll put my name at the bottom. In his best ink. Unstruck.',
+      'Here. Eleven years of sweeping wages. I never had anything to buy. I want a stamp. Keep the rest.',
     ],
-    reward: { orbs: 12, coins: 150 },
+    reward: { orbs: 16, coins: 230, also: ['stone:yield:1', 'good:spiritscale:3', 'keep:goldbait:2', 'marks:15'] },
   },
 
-  // ── 5. Through the Wrong End — talk + visit + prince ─────────────────
   {
-    id: Q_ARCHIVE,
-    area: 'remembrance',
-    name: 'Through the Wrong End',
-    giver: 'remembrance-lisle',
-    requires: { courtReady: 'remembrance' },
+    id: Q_ARCHIVE, area: 'remembrance', name: 'Through the Wrong End', giver: 'remembrance-lisle', requires: { courtReady: 'remembrance' },
     offer: [
       'All five. His Highness watched every one through the glass. He has asked for the reading room swept.',
-      'Before you go up, you ought to know who he was. His nurse lives on the Quiet Street. Rosamund Beck.',
-      'And stand before the Unclaimed in the square a moment. He did, as a boy. He won\'t say why.',
+      'You have seen the glass. On the roof. It is the wrong way round. I have dusted it for twenty years.',
+      'I have never mentioned it. One waits for a good moment. I think I may have waited past several.',
     ],
     accept: [
-      'Beck first, then the square. I\'ll leave the Archive doors ajar.',
+      'His old nurse lives on the Quiet Street. Rosamund Beck. She put it up there. She can tell you why.',
     ],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'remembrance-beck',
-          lines: [
+          kind: 'talk', npc: 'remembrance-beck', lines: [
             'Little Hindsight. He watched the Draws from the nursery window and cried for every number called.',
-            'His father told him to stop looking forward if it upset him. Look back instead, he said. It\'s done.',
-            'So the boy learnt to. And then he learnt to keep it — everybody\'s past, in bottles, where it\'s safe.',
-            'The statue in the square. He used to stand there. It was me, once. Before I pawned my own face.',
+            'I only turned it round for the one night. So they\'d look a long way off. So he\'d sleep. And he did.',
+            'And nobody ever turned it back. And then he was a Prince, and it was the only way he knew to look at people.',
+            'It was me that did it. I think about that. It\'s most of what I think about. Turn it round for him, would you?',
           ],
         },
         hint: 'Hear Rosamund Beck on the Quiet Street',
       },
       {
-        objective: { kind: 'visit', area: 'remembrance', at: { x: SQUARE.x, y: SQUARE.y + 92 }, r: 70, label: 'The Unclaimed' },
-        hint: 'Stand before the Unclaimed in Redemption Square',
+        objective: {
+          kind: 'deliver', npc: 'remembrance-tally', item: 'good:pearl', count: 3, lines: [
+            'A new lens? For THAT glass? I grind my own. You need pearl dust for the polish. It gets the faces clear.',
+            'The old one\'s gone yellow. Everybody he\'s looked at for twenty years has been small, upside down, and yellow.',
+            'Well, no WONDER.',
+          ],
+        },
+        hint: 'Bring Miriam Tally 3 Pearls from crab traps, to polish a new lens',
       },
+      { objective: { kind: 'fish', fish: 'fish-eel', count: 4 }, hint: 'Catch 4 Eels in any water. The mount has rusted solid, and eels are mostly grease' },
       {
-        objective: { kind: 'prince', prince: 'hindsight' },
-        hint: 'Face Prince Hindsight at the Archive',
+        objective: {
+          kind: 'deliver', npc: 'remembrance-lisle', item: 'good:oil4', count: 8, lines: [
+            'On the screw. And the collar. And… on my cuffs. Never mind my cuffs. Now. If you would take the other end.',
+            'It is turning. I can hear it turning. I expect he can, too. He will be looking up at the ceiling.',
+            'It is done. He is at the eyepiece. He is looking at the Quiet Street. Oh, sir. He has sat down.',
+            'He says everybody is very close. He says they have been close all this time. He would like a word with you.',
+          ],
+        },
+        hint: 'Bring Steward Lisle 8 Night Oil for the spyglass\'s mount',
       },
+      { objective: { kind: 'prince', prince: 'hindsight' }, hint: 'Face Prince Hindsight at the Archive' },
     ],
     complete: [
       'He has opened the reading room. He is reading tickets aloud and handing bottles back by number.',
-      'He went down to the Quiet Street before he started. He scraped one window. Hers.',
-      'The steward\'s purse, with his thanks. He asked me to say: he is sorry it took him so long to look ahead.',
+      'He went down to the Quiet Street before he started. He scraped one window. Hers. He did it with his own nails.',
+      'The steward\'s purse, with his thanks. He asked me to say he is sorry it took him so long to look ahead.',
+      'I said, "It was round the wrong way, sir." Twenty years. It came out quite easily, in the end.',
     ],
-    reward: { orbs: 13, coins: 260 },
+    reward: { orbs: 14, coins: 250, also: ['stone:luck:1', 'good:spiritscale:2', 'marks:15'] },
   },
 ];

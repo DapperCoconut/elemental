@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { fateMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Fate renders: the card-sharp avatar (chip ball hands, a fan
@@ -1217,6 +1219,7 @@ const FATE_AVATAR: AvatarSpec = {
  * the eyes go gold, the hands gain a gilded rim and wider glow, and the under-glow intensifies.
  */
 export class FateAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = fateMaster;
   private fx: FateFx;
   private tones: CardTones;
 

@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { growthMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Growth renders: the microbial avatar (ball arms + eyes + a
@@ -806,6 +808,7 @@ const GROWTH_AVATAR: AvatarSpec = {
  * biofilm it stands in and the colony it wears.
  */
 export class GrowthAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = growthMaster;
   private fx: GrowthFx;
   private tones: GrowthTones;
 

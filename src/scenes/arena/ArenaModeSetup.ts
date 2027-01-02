@@ -1,4 +1,4 @@
-// Match-start setup of the mode kits — Invasion, Venom the boss, World Sovereigns, Reality,
+// Match-start setup of the mode kits — Invasion, Venom the boss, World Sovereigns,
 // and the standing arena rules (campaign formats, gimmicks, secret modes) — split out of create().
 
 import Phaser from 'phaser';
@@ -16,11 +16,10 @@ import { SecretMapKit, SecretMapArenaApi } from '../../elements/kits/SecretMapKi
 import { DuoKit, DuoArenaApi } from '../../elements/kits/DuoKit';
 import { PairKit } from '../../elements/kits/PairKit';
 import { isPledgeFight } from '../../data/FightFormats';
-import { RealityDungeonKit, RealityDungeonArenaApi } from '../../reality/RealityDungeonKit';
-import { RealityBossKit, RealityBossArenaApi } from '../../reality/RealityBossKit';
 import { Net } from '../../network/NetworkManager';
 import { waterElement } from '../../elements/water';
 import { shotsNear } from '../../combat/ShotHandles';
+import { spendPotionRound } from './ArenaPotions';
 import { HubArenaKit } from '../../hub/HubArenaKit';
 import { LegendsKit } from '../../legends/LegendsKit';
 import { GuideKit } from '../../guide/GuideKit';
@@ -149,7 +148,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
     });
     arena.physics.add.collider(arena.player, arena.enemyGroup, undefined, (_p, e) => {
       const husk = e as Fighter;
-      if (arena.player.soulWalking) return false;
+      if (arena.player.soulWalking || arena.kits.passesBodies()) return false;
       return !(husk instanceof Husk) || arena.invasionKit.isHuskTargetable(husk);
     });
   }
@@ -203,6 +202,11 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       victory: () => arena.endGame(true),
       defeat: () => arena.endGame(false),
       kit: (id) => arena.kits.get(id),
+      wear: (id) => arena.applyNpcElement(id),
+      castUlt: (x, y) => {
+        const { npc } = arena, q = npc.element.abilities.find((a) => a.displayKey === 'Q'); if (!q) return null;
+        npc.ultCharge = Math.max(npc.ultCharge, npc.ultCost(q)); npc.resetCooldown(q.id); return npc.castAbility(q.id, arena.buildNpcContext(x, y)) ? q.id : null;
+      },
     });
     arena.events.once('shutdown', () => { boss.close(); if (arena.secretBoss === boss) arena.secretBoss = null; });
   }
@@ -237,68 +241,6 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       arena.worldBossKit.reset(
         bossDef, arena.isles?.hard === true, arena.tagTeam?.bossResume ?? null,
       );
-    }
-  }
-
-  // ── Reality setup ──────────────────────────────────────────────
-  // The dungeon's trials in one kit, the chapel fight in the other — both in
-  // the boss mould: constructed once, reset every match, updated last.
-  if (arena.reality) {
-    if (arena.reality.kind === 'trials') {
-      if (!arena.realityDungeonKit) {
-        const api: RealityDungeonArenaApi = {
-          get scene() { return arena as Phaser.Scene; },
-          get player() { return arena.player; },
-          get npc() { return arena.npc; },
-          get width() { return arena.scale.width; },
-          get height() { return arena.scale.height; },
-          spaceDown: () => arena.spaceKey.isDown,
-          addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-          removeEnemy: (f) => {
-            arena.enemies = arena.enemies.filter((e) => e !== f);
-            arena.enemyGroup.remove(f, false, false);
-          },
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-          spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-          setPointerLatched: (latched) => { arena.pointerInputLatched = latched; },
-          restartTrials: () => arena.realityTrialsFailed(),
-          enterBoss: () => arena.realityEnterBoss(),
-          leave: () => arena.realityLeave(),
-          setNpcElement: (id) => {
-            // Same machinery as a Quantum bond swap, plus the body texture —
-            // the kits re-derive "is the npc X" from npcElement every frame.
-            arena.applyNpcElement(id);
-            arena.npc.setTexture(ELEMENT_TEXTURES[id] ?? 'elem-water');
-          },
-        };
-        arena.realityDungeonKit = new RealityDungeonKit(api);
-      }
-      arena.realityDungeonKit.reset(arena.reality.roomIdx ?? 0, arena.reality.mirrorId ?? null);
-    } else {
-      if (!arena.realityBossKit) {
-        const api: RealityBossArenaApi = {
-          get scene() { return arena as Phaser.Scene; },
-          get player() { return arena.player; },
-          get npc() { return arena.npc; },
-          get width() { return arena.scale.width; },
-          get height() { return arena.scale.height; },
-          addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-          removeEnemy: (f) => {
-            arena.enemies = arena.enemies.filter((e) => e !== f);
-            arena.enemyGroup.remove(f, false, false);
-          },
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-          spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-          setPointerLatched: (latched) => { arena.pointerInputLatched = latched; },
-          elementId: () => arena.selectedElementId,
-          elementColor: () => arena.playerElement.color,
-          fakeDeathRepick: () => arena.realityTagSwapOut(false),
-          bossVictory: () => arena.endGame(true),
-          leave: () => arena.realityLeave(),
-        };
-        arena.realityBossKit = new RealityBossKit(api);
-      }
-      arena.realityBossKit.reset(arena.tagTeam ?? null);
     }
   }
 
@@ -340,7 +282,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       get element() { return arena.npcElement; },
       gameEnded: () => arena.gameEnded,
       rivalGone: () => arena.endOnlineMatch(true, 'Opponent disconnected'),
-      leave: (back) => { if (arena.gameEnded) return; arena.gameEnded = true; arena.scene.start('HubScene', back); },
+      leave: (back) => { if (arena.gameEnded) return; arena.gameEnded = true; spendPotionRound(arena); arena.scene.start(back.dig ? 'HaulScene' : 'HubScene', back); },
       kit: (id) => arena.kits.get(id),
       get sub() { return arena.subterfugeKit; },
       npcSpeed: () => arena.npcSpeedMult,
@@ -478,17 +420,17 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       tickDormant: (ids, time, delta) => arena.quantumKit.tickLeftBehind(ids.filter((id) => !arena.playerIs(id)), time, delta),
       win: () => arena.endGame(true),
     });
-    arena.anomalyKit.reset(!arena.isOnline && !arena.isInvasion && !arena.isBossFight && !arena.worldBossId && !arena.reality && !arena.isles
+    arena.anomalyKit.reset(!arena.isOnline && !arena.isInvasion && !arena.isBossFight && !arena.worldBossId && !arena.isles
       && !arena.legends && !arena.rankedSeries && !arena.hub && !arena.secretRun && !arena.secretMode && !data.secretMap && !arena.secretTag && !arena.tagTeam && !data.stabilize && !data.pair && !data.guide);
 
     // A tag-team enemy carries its wounds across the player's element swap. A boss does
     // too, but through its own kit — its HP is a per-phase pool, not one bar.
-    if (arena.tagTeam?.enemyHp != null && !arena.worldBossId && !arena.isBossFight && !arena.reality) {
+    if (arena.tagTeam?.enemyHp != null && !arena.worldBossId && !arena.isBossFight) {
       arena.npc.hp = Math.max(1, Math.min(arena.npc.maxHp, arena.tagTeam.enemyHp));
     }
     // Reality's roster-wide lives get their own standing readout from the
     // kit — fifty pips is a smear, not a display.
-    if (isPledgeFight(arena.tagTeam) && !arena.reality) {
+    if (isPledgeFight(arena.tagTeam)) {
       // Every burned element cost exactly one pledge, so the two numbers rebuild the
       // original count without carrying it around.
       const left = arena.tagTeam!.pledgesLeft ?? 0;

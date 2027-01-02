@@ -14,11 +14,12 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'verdict' } as const;
 const DESPOT = { monarch: 'auriel' } as const;
 
-const Q_CART = 'tribunal-q-under-the-cart';
-const Q_BAIL = 'tribunal-q-bail-in-barbels';
-const Q_JUROR = 'tribunal-q-juror-seven';
-const Q_BLANKET = 'tribunal-q-blanket';
-const Q_APPEAL = 'tribunal-q-appeal';
+const Q_CART = 'tribunal-s-under-the-cart';
+const Q_BAIL = 'tribunal-s-bail';
+const Q_BLANKET = 'tribunal-s-blanket';
+const Q_APPEAL = 'tribunal-s-appeal';
+/** Foreman Twelve has lost in front of his own jury. */
+const JURY_FREE = { quest: Q_APPEAL, stage: 2 } as const;
 
 /** A Clear's look: almost no colour left, a pale blue at the edges. */
 const CLEAR = 0xeef6fb;
@@ -107,7 +108,7 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CART },
         lines: [
-          'Gran says three people saw our cart and kept quiet. Kept quiet is brave here. Find what they wrote.',
+          'Gran says three people saw our cart and kept quiet. Kept quiet is brave here. They only want sealing, to count.',
           'Mind the Prosecutor. He says things back to you slower, till they sound like crimes.',
         ],
       },
@@ -157,7 +158,7 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CART },
         lines: [
-          '(through the glass) Three statements, dear. Tucked where nobody reads. Which is anywhere in this court.',
+          '(through the glass) Three statements, dear. All they want is brass. It\'s only in the top floors, Tallis says.',
         ],
       },
       {
@@ -193,28 +194,28 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'They\'re opening the cells. Every cell. The Bailiff\'s handing out his keys like sweets.',
-          'Tam wants to be a fisher. In the Fountain. I said you can\'t, it\'s the Fountain of Testimony. He said watch me.',
+          'Tam wants to go down the Dig. With a lamp on his hat. I said, you\'ve only just got out of a hole. He said watch me.',
         ],
       },
       {
         when: { questDone: Q_BAIL },
         lines: [
           'Tam\'s home. He sleeps with his face in the pillow. I don\'t tell anyone. A pillow is a kind of shade.',
-          'Two perch. Forty years of a clerk\'s spelling and two fish. I\'ll never eat perch again. Never.',
+          'Forty years of fish, and it was STONE. I\'ll never look at a perch again. I never liked the way they looked at me.',
         ],
       },
       {
         when: { quest: Q_BAIL },
         lines: [
-          'Perch, two of them, from the Fountain. They hide under the coins at the bottom. Smart fish.',
-          'Then take them to Pettifer on the courthouse steps. Mind the Bailiff. He reads over shoulders.',
+          'Sixty pieces, off the walls of the Dig, any sort. And bone-iron to finish it, that\'s floor seven and on down.',
+          'Then take it to Pettifer on the courthouse steps. Mind the Bailiff. He reads over shoulders.',
         ],
       },
       {
         lines: [
           'My boy\'s in the cells. Pulled his hat down over his eyes against the glare. That\'s shade, they said.',
-          'Bail\'s set in perch. Two. On account of a clerk\'s spelling, forty years back. Nobody dared fix it.',
-          'I sold fish on the quay thirty years. Now my hands shake in the heat. Can you fish, stranger?',
+          'Bail\'s set in perch. Two. So I brought two perch. They laughed. Nobody\'s laughed in there in years.',
+          'I sold fish on the quay for thirty. Now my hands shake in the heat. Can you dig, stranger?',
         ],
       },
     ],
@@ -248,15 +249,15 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_BAIL },
         lines: [
-          'Bail posted, two perch, stamped and stored in the cool cellar. Which is shade. Don\'t tell anyone.',
-          'The Bailiff has agreed the bottom of the Fountain is bright. In writing. I\'ve framed it.',
+          'Bail posted, two perch, squared, stamped and stacked. They are using it to mend the steps. There\'s a shady side. Don\'t tell.',
+          'The Bailiff has agreed the bottom of the Dig is bright. In writing. I\'ve framed it.',
         ],
       },
       {
         lines: [
           'Clerk of Bail. I take what the law says bail is and I write that it was taken. The law says perch.',
-          'A clerk wrote "perch" for "purse" in my grandfather\'s day. Under Clarity, what is written is seen.',
-          'And what is seen is true. So bail is fish. I don\'t make the law. I only make it legible.',
+          'People have been bringing me fish for it since my grandfather\'s day. I have a cellar. I don\'t go down to the cellar.',
+          'Under Clarity, what is written is seen, and what is seen is true. I don\'t make the law. I only make it legible.',
         ],
       },
     ],
@@ -287,17 +288,17 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_JUROR },
+        when: JURY_FREE,
         lines: [
           'I sat in on a trial this afternoon. I listened to every word. I could hear my own thoughts underneath.',
           'They were mostly "it\'s hot." But they were MINE.',
         ],
       },
       {
-        when: { quest: Q_JUROR },
+        when: { quest: Q_APPEAL },
         lines: [
-          'Old Marrable on the plaza. She\'s a Clear now — they bleached her for defending a shade-thief.',
-          'She\'ll know how a juror gets his head back. She lost hers doing it for someone else.',
+          'He\'s below the gallery. The whole box comes with him. Every one of them, sitting up straight, looking at you.',
+          'Beat him where they can see it. I\'ll be the one who stands up. I think. I hope so. I\'d like to find out.',
         ],
       },
       {
@@ -309,7 +310,7 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_JUROR }, lines: ['My own head!', 'I thought something. Myself!'] },
+      { when: JURY_FREE, lines: ['My own head!', 'I thought something. Myself!'] },
       { lines: ['Guilty. Guilty. Guilty.', 'I didn\'t mean to.', 'The Foreman\'s looking.'] },
     ],
   },
@@ -345,7 +346,8 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_BLANKET },
         lines: [
-          'By the Records, by the railings, by the Heliostat door, by the cages. Mind the Informer — she counts.',
+          'Below the twenty-first floor, Marrable\'s miner said. Take a lamp, or it isn\'t there. Take a good lamp and there\'s more of it.',
+          'And keep it in your pocket on the way back. Mind the Informer. She counts.',
         ],
       },
       {
@@ -385,7 +387,7 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_JUROR },
+        when: JURY_FREE,
         lines: [
           'Juror Seven came by. He said he\'d had a thought of his own. He looked terrified. I was so proud.',
         ],
@@ -445,9 +447,9 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'The Heliostat. A crown of iron and a thousand mirrors, every one turned on the sun to pin it there.',
-          'Twenty-two years of noon, held up by those legs. The Despot lives at the top, in the Crown.',
+          'The Heliostat. Twenty-two years of noon, held up by those legs. The Despot lives at the top, in the Crown.',
           'Six keyholes in the lock, one for each Radiance. Bring down all six princes and the door opens.',
+          'The other way\'s the Long Dig, by the quarry. Thirty floors, all ten isles\' metal, one under the other. It\'s dark at the bottom.',
         ],
       },
     ],

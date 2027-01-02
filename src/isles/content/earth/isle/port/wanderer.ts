@@ -9,8 +9,8 @@ import type { Cond, Talk, WandererDef } from '../../../../IslesTypes';
  * and consults on everything. Canaries go down mines to tell you when the air is bad. Gideon takes
  * her everywhere, and says the air on Bedrock Hold has been bad for forty years.
  *
- * He is the isle's narrator: the tutorial nudges (the Tithe Scales, the lift, sand and cavern
- * fishing and the delver rod, waystones, the counters), gossip about every prince, a reaction to
+ * He is the isle's narrator: the tutorial nudges (the Tithe Scales, the lift, the three mines,
+ * the pot garden, the quay and fishing in sand, waystones, the counters), gossip about every prince, a reaction to
  * each court freed — and his own story, which only moves once the Regent falls. The cells are
  * opened; the Old King's tomb, at the bottom of the Sepulchre, is unsealed and found empty but for a
  * note and a worn-down spoon (the King dug out, too, forty years ago); and Ruth Ashlar, the mason
@@ -187,7 +187,7 @@ export const GIDEON: WandererDef = {
         when: pre({ prince: 'bould' }),
         lines: [
           'Bould is down and the menhir avenue is just an avenue again. People are leaning on the stones. Leaning!',
-          'The Tithe pit here is filling with rainwater. Somebody has put fish in it. I like this court.',
+          'They are still digging in the Great Halls, but now they stop for lunch. I like this court.',
           'Smell that? The Flatbread Stone. Bryn\'s is thinner than Nan\'s. Do not tell Nan I said so. Ever.',
         ],
       },
@@ -231,7 +231,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'The Potter\'s Court. Look at the army — rows of clay soldiers. That is the tithe here: fired men. Life-size.',
           'Prince Glaze takes a house\'s clay in place of stone. A potter short on clay sits for the mould. You see.',
-          'There is fishing in the slip pond. Perch and carp, all the colour of mud. They taste of it as well.',
+          'There is a garden dug out of the slip pond. Everything in it is in a pot, so you can lift a plant and move it.',
         ],
       },
     ],
@@ -256,15 +256,15 @@ export const GIDEON: WandererDef = {
       {
         when: pre({ item: 'rod-delver' }),
         lines: [
-          'You have the Delver Rod! Good. Cast it into the sands like water. The pick bites, the line goes down.',
-          'Then wait for the dune to move. That is a fish. Eels, boulder carp, and a tomb axolotl, if you are very lucky.',
+          'You have the Delver Rod! Good. It was made for this sand. The pick bites, and the line goes down.',
+          'Watch for a ripple with no wind near it. That is a fish. Sandswimmers, mostly. The Duchess looks away.',
         ],
       },
       {
         when: { not: REGENT },
         lines: [
           'The Dunesea. The mesa\'s rain-shadow. A whole sea of sand, and under it a city the Regent buried by wind.',
-          'Fish swim in the sand here. I know. Cast into it like water and wait for the dune to move. That is a bite.',
+          'Fish swim in the sand here. I know. No shadows, only ripples. It is hard, so learn on the harbour first.',
           'Prince Sirocco tithes by the sandglass: what is not paid when the glass runs out is buried where it stands.',
         ],
       },
@@ -292,7 +292,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'The Geode. A town inside a split stone. Amethyst walls, a crack of sky at the top. Mind the prisms.',
           'Prince Facet tithes in gems. A house short a gem gives a tooth. He likes them cut. He has a drawer.',
-          'Crystal-pool fishing in the middle. Minnows and pike. You can see them through the water. They see you too.',
+          'There is a mine here where the walls ring. Mind what you hit, and in what order. My cell never rang.',
         ],
       },
     ],
@@ -319,7 +319,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'The Forge Court. Blast furnaces, ore carts, trip-hammers. The iron pin in my collar was made here.',
           'Prince Anvil tithes in iron. A house short on iron forges it out of its own pots and hinges. Doors fall off.',
-          'Quench-pond fishing. The perch are scaled like armour. The eels are better not described.',
+          'The quench pond is a quay now. Ships go out of it light and come home with more iron on than they left with.',
         ],
       },
     ],
@@ -339,7 +339,7 @@ export const GIDEON: WandererDef = {
         when: pre({ prince: 'wreck' }),
         lines: [
           'Wreck is down. They are digging out the old capital. Yesterday they found a street sign. It said HOME STREET.',
-          'The well is quiet now, without the crane. Good fishing, down in the dark. Some of those pike knew the Old King.',
+          'The well is quiet now, without the crane. People go down it to look at their old front doors. I held the lamp.',
         ],
       },
       {
@@ -350,18 +350,11 @@ export const GIDEON: WandererDef = {
         ],
       },
       {
-        when: pre({ item: 'rod-delver' }),
-        lines: [
-          'The collapsed well, there. The Delver Rod was made for it. Drop the line down the dark till it stops falling.',
-          'Boulder carp. Pike, fat on old rubbish. Now and then a tomb axolotl, which smiles. The Duchess hates it.',
-        ],
-      },
-      {
         when: { not: REGENT },
         lines: [
           'The Rubble. This was the capital before the Regent buried it. Towers, aqueducts, a colossus. Now: this.',
           'The Sepulchre\'s gate is in the mountain face, north. Sealed till all six princes are down. I came out of it.',
-          'There is a well here that goes down a long way. Tomb axolotls live in it. Silas would dearly like one.',
+          'There is a mine under here, and it is a city. Streets, doors, the lot. Do knock before you dig.',
         ],
       },
     ],

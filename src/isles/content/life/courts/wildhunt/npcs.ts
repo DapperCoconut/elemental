@@ -23,11 +23,10 @@ export const NPC_SORREL = 'wildhunt-sorrel';
 export const NPC_MAB = 'wildhunt-mab';
 export const NPC_WREN = 'wildhunt-wren';
 
-export const Q_PENS = 'wildhunt-the-open-pen';
-export const Q_RING = 'wildhunt-ring-in-the-pike';
-export const Q_HOUND = 'wildhunt-bramble-wont-hunt';
-export const Q_TRAPS = 'wildhunt-mantraps';
-export const Q_LASTRUN = 'wildhunt-the-last-run';
+export const Q_PENS = 'wildhunt-s-open-pen';
+export const Q_RING = 'wildhunt-s-ring-in-the-pike';
+export const Q_HOUND = 'wildhunt-s-bramble';
+export const Q_LASTRUN = 'wildhunt-s-last-run';
 
 const PRINCE = { prince: 'fang' } as const;
 const EMPRESS = { monarch: 'verdigra' } as const;
@@ -127,12 +126,13 @@ export const WILDHUNT_NPCS: NpcDef[] = [
       { when: PRINCE, lines: [
         'No more Verderers, no more traps, no more Fang. I took a hare out of the park in broad day. Waved to it.',
       ] },
-      { when: { questDone: Q_TRAPS }, lines: [
+      { when: { questDone: Q_HOUND }, lines: [
         'Flint\'s gone off with his musket and his nose in the air. The park\'s safe for running, if you have to run.',
       ] },
       { lines: [
         'Burn charcoal by day, take a deer by night, leave the meat at the pens. Somebody has to feed them.',
         'Don\'t look at me like that. The Empress\'s deer eat better than the Empress\'s people. I fix it.',
+        'Amber Oil\'s what I\'m short of. Comes off the fish here. Lamps, hinges, bait. It\'s never wasted.',
       ] },
     ],
     barks: [
@@ -152,16 +152,17 @@ export const WILDHUNT_NPCS: NpcDef[] = [
         'Nobody\'s washing hunt-blood in my ford any more. The water\'s gone clear down to the stones.',
       ] },
       { when: { questDone: Q_RING }, lines: [
-        'Tobin\'s ring is back on his finger. He wears it to fish. Says it brings the mullet. It doesn\'t. He knows.',
+        'Tobin\'s ring is back on his finger. He fishes in it. Says it brings the Snatchers. It does. He won\'t dangle it.',
       ] },
       { lines: [
         'I keep the Ford. Mend the stones, pull out who falls in. Quarry, mostly. They run for the water.',
-        'Hounds can\'t follow a scent through running water. Everybody knows. The hunters know too.',
-        'Fish the pool if you\'ve a rod. Perch by the stones, mullet in the deeps. And a pike, if he\'s in a mood.',
+        'There\'s a thief in my pool. The Snatcher. It takes the fish off your line, and keeps every one it ever took.',
+        'So let it. Then land the thief, and you\'ve your own fish back and everybody else\'s. Nowhere like here for it.',
+        'The pool\'s murky but you can see its trail. Anywhere else, it\'s luck. Here it\'s a living.',
       ] },
     ],
     barks: [
-      { lines: ['Stones are slick, mind.', 'Water\'s up. Mullet\'ll be in.'] },
+      { lines: ['Stones are slick, mind.', 'There he goes. See the trail?', 'Let him take it. THEN reel.'] },
     ],
   },
   {

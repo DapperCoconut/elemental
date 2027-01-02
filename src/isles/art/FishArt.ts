@@ -1,11 +1,19 @@
 import type Phaser from 'phaser';
 import type { FishDef, FisheryDef, RodDef } from '../IslesTypes';
+import { dressFish, drawThief } from '../../skills/fishing/LegendArt';
+import { isThief } from '../../skills/fishing/Kinds';
 import { dim, lit } from './IsleArt';
 
 type G = Phaser.GameObjects.Graphics;
 
 /** A fish, side on and facing left, centred on (x, y) and about `r` each way. Flapping, when `t` is given. */
 export function drawFish(g: G, f: FishDef, x: number, y: number, r: number, t = 0): void {
+  if (isThief(f.id)) { drawThief(g, f, x, y, r, t, f.fight > 5 ? 1 : 0.4, 0.5 + Math.sin(t * 3) * 0.3); return; }
+  dressFish(g, f, x, y, r, t, false);
+  drawBody(g, f, x, y, r, t);
+  dressFish(g, f, x, y, r, t, true);
+}
+function drawBody(g: G, f: FishDef, x: number, y: number, r: number, t: number): void {
   const c = f.color, d = dim(c, 0.4), l = lit(c, 0.45), wag = t ? Math.sin(t * 7) * r * 0.12 : 0;
   const eye = (ex: number, ey: number, er = r * 0.11) => { g.fillStyle(0xffffff, 1); g.fillCircle(ex, ey, er); g.fillStyle(0x101018, 1); g.fillCircle(ex - er * 0.25, ey, er * 0.55); };
   const tail = (tx: number, h: number) => { g.fillStyle(f.fin, 1); g.fillTriangle(tx, y, tx + r * 0.42, y - h + wag, tx + r * 0.3, y + wag * 0.5); g.fillTriangle(tx, y, tx + r * 0.42, y + h + wag, tx + r * 0.3, y + wag * 0.5); };

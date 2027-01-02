@@ -44,7 +44,7 @@ export const FALLEN: FallenBundle = {
       id: fallenId(COURT, 'hand-in-hand'), court: COURT, name: 'Hand in Hand',
       foeName: 'Doll-Cutter Clementine Snipe', foeElement: 'gravity', difficulty: 4,
       gimmick: fallenId(COURT, 'hand-in-hand'),
-      at: { x: 400, y: 1170 },
+      at: { x: 880, y: 1036 },
       look: { body: 0xe8d4c0, accent: 0xc8242c, hat: 'bandana', traits: ['scarf', 'tool', 'satchel'], size: 0.9, eye: EYE },
       challenge: [
         'One doll for every Part in the choir, all cut from one strip, all holding hands. Nobody lets go.',

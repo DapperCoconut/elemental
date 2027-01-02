@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { steelMaster } from './mastery/Looks3';
+import { GUN, RAM, ROCKET, TIERS, Tier } from './SteelParts';
+import { drawArms, drawBumper, drawMecha, drawTinkerMarks, drawTopRack } from './SteelUpgradeVisuals';
 
 /**
  * Steel — a military mechanic: an olive camo body under a patrol cap with goggles pushed up, grease
@@ -48,20 +52,20 @@ const STEEL_AVATAR: AvatarSpec = {
   squash: { div: 16, x: 0.26, y: 0.16 },
 };
 
-function rnd(seed: number, i: number): number {
+export function rnd(seed: number, i: number): number {
   const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
   return v - Math.floor(v);
 }
 
 /** Rotate a local (u along `ang`, v across it) offset into world space. */
-function rot(x: number, y: number, ang: number, u: number, v: number): [number, number] {
+export function rot(x: number, y: number, ang: number, u: number, v: number): [number, number] {
   const c = Math.cos(ang);
   const s = Math.sin(ang);
   return [x + c * u - s * v, y + s * u + c * v];
 }
 
 /** A filled quad in a rotated frame. */
-function quad(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, u0: number, u1: number, v0: number, v1: number): void {
+export function quad(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, u0: number, u1: number, v0: number, v1: number): void {
   const p = [rot(x, y, ang, u0, v0), rot(x, y, ang, u1, v0), rot(x, y, ang, u1, v1), rot(x, y, ang, u0, v1)];
   g.fillPoints(p.map(([px, py]) => new Phaser.Geom.Point(px, py)), true);
 }
@@ -109,6 +113,11 @@ export class SteelAvatar extends BaseAvatar {
   joystick = 0;
   /** 1 while the joystick trigger is held. */
   trigger = 0;
+  /** 1 while Tinker is at work: the wrench is on the turret, cranking. */
+  tinker = 0;
+
+  /** The Ironclad. A skin sets it to null. */
+  protected readonly masterForm: MasterLook | null = steelMaster;
 
   constructor(scene: Phaser.Scene, tint: SteelColorFn, depth = 6) {
     super(scene, tint, depth, STEEL_AVATAR);
@@ -119,8 +128,12 @@ export class SteelAvatar extends BaseAvatar {
     super.update(delta, x, y, alpha);
   }
 
-  protected applyMastery(on: boolean): void {
-    this.forEachHandLayer(0, (arc) => arc.setFillStyle(this.tint(on ? STL.hazard : STL.oliveDark), on ? 0.5 : 0.35));
+  protected applyMastery(): void { /* The mastered mechanic is a machine: `masterForm`. */ }
+
+  protected formPower(): number { return Math.max(this.swing, this.tinker, this.trigger); }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer === 'extras') this.drawExtras(g, x, y, a, alpha);
   }
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
@@ -220,7 +233,7 @@ export class SteelAvatar extends BaseAvatar {
     // The wrench, resting on the shoulder until it swings across the aim.
     const s = this.swing;
     const rest = this.facing - 1.9;
-    const ang = s > 0 ? this.facing + (0.5 - s) * 2.6 : rest;
+    const ang = this.tinker ? this.facing + Math.sin(this.t * 14) * 0.5 : s > 0 ? this.facing + (0.5 - s) * 2.6 : rest;
     drawWrench(g, col, hand.x - Math.cos(ang) * 6, hand.y - Math.sin(ang) * 6, ang, 34, alpha);
   }
 }
@@ -230,13 +243,24 @@ export class SteelAvatar extends BaseAvatar {
 export interface TurretView {
   x: number; y: number; tier: number; sheen: Sheen; aim: number; t: number; seed: number;
   legT: number; moving: boolean; flash: number; hit: number; hpFrac: number;
-  booster: { ang: number; fade: number } | null;
-  rockets: number;
+  booster: { ang: number; fade: number; bash: boolean } | null;
+  /** Its whole radius, the Mecha under it included. */
+  r: number;
+  /** `GUN`, `ROCKET`, `RAM` (see `SteelParts`), 0 for the Mecha alone. */
+  arms: number; mecha: boolean;
+  /** Tinker's stage, 0–3. */
+  tinker: number;
+  /** On its owner's back: no legs on the floor, a harness instead. */
+  mounted: boolean;
+  /** 0…1: a Destroyer rearing back, and its charge running out. */
+  wind: number; charge: number;
+  /** 0…1: how far its rockets have reloaded. */
+  loaded: number;
   /** Elite/hybrid laser-sight length (0 = none). */
   sight: number;
 }
 
-interface Paint { body: number; bodyLit: number; bodyDark: number; trim: number; accent: number }
+export interface Paint { body: number; bodyLit: number; bodyDark: number; trim: number; accent: number }
 
 function paint(col: SteelColorFn, tier: number, sheen: Sheen): { main: Paint; armour: Paint } {
   const olive: Paint = { body: col(STL.olive), bodyLit: col(STL.oliveLit), bodyDark: col(STL.oliveDark), trim: col(STL.steel), accent: col(STL.hazard) };
@@ -321,14 +345,16 @@ function drawMinigun(g: Phaser.GameObjects.Graphics, p: Paint, x: number, y: num
 
 export function drawTurret(ag: Phaser.GameObjects.Graphics, gg: Phaser.GameObjects.Graphics, col: SteelColorFn, v: TurretView): void {
   const tier = v.tier;
-  const r = [0, 14, 17, 20, 25][tier];
+  const r = TIERS[tier as Tier].r;
   const { main, armour } = paint(col, tier, v.sheen);
   const alpha = 1;
   const hit = v.hit;
 
   // Ground: shadow, and the elite laser sight along the aim.
-  gg.fillStyle(0x000000, 0.28);
-  gg.fillEllipse(v.x, v.y + r * 0.7, r * 2.6, r * 1.1);
+  if (!v.mounted) {
+    gg.fillStyle(0x000000, 0.28);
+    gg.fillEllipse(v.x, v.y + v.r * 0.7, v.r * 2.6, v.r * 1.1);
+  }
   if (v.sight > 0) {
     const [ex, ey] = rot(v.x, v.y, v.aim, v.sight, 0);
     gg.lineStyle(1, STL.laser, 0.35 + 0.15 * Math.sin(v.t * 9 + v.seed));
@@ -337,11 +363,21 @@ export function drawTurret(ag: Phaser.GameObjects.Graphics, gg: Phaser.GameObjec
     gg.fillCircle(ex, ey, 2);
   }
 
-  drawLegs(ag, armour, v, r, alpha);
-  drawBooster(ag, col, v, r);
+  if (v.mounted) {
+    // Strapped on: two braces down to the shoulders.
+    ag.lineStyle(4, col(STL.grease), 1);
+    for (const sx of [-1, 1]) ag.lineBetween(v.x + sx * r * 0.5, v.y + r * 0.5, v.x + sx * 13, v.y + v.r * 0.8 + 12);
+    ag.lineStyle(1.6, col(STL.hazard), 1);
+    for (const sx of [-1, 1]) ag.lineBetween(v.x + sx * r * 0.5, v.y + r * 0.5, v.x + sx * 13, v.y + v.r * 0.8 + 12);
+  }
+  if (!v.mecha && !v.mounted) drawLegs(ag, armour, v, r, alpha);
+  drawBooster(ag, col, v, v.r);
+  if (v.booster?.bash) drawBumper(ag, col, v, v.r);
+  if (v.mecha) drawMecha(ag, v, v.r);
 
   // The platform: a bevelled square plate with corner bolts.
   const pr = r * 0.82;
+  if (!v.mecha) {
   ag.fillStyle(armour.bodyDark, alpha);
   ag.fillRoundedRect(v.x - pr - 1, v.y - pr - 1, pr * 2 + 2, pr * 2 + 2, 4);
   ag.fillStyle(armour.body, alpha);
@@ -366,15 +402,21 @@ export function drawTurret(ag: Phaser.GameObjects.Graphics, gg: Phaser.GameObjec
     }
   }
 
+  }
+  drawTinkerMarks(ag, col, v, v.mecha ? v.r * 0.9 : r);
+
   // The turret ring and the guns, turning with the aim.
   const a = v.aim;
   const recoil = v.flash * 2.5;
+  if (v.arms) {
   ag.fillStyle(main.bodyDark, alpha);
   ag.fillCircle(v.x, v.y, r * 0.62);
   ag.fillStyle(main.body, alpha);
   ag.fillCircle(v.x, v.y - 0.6, r * 0.55);
 
-  if (tier === 1) {
+  if (drawArms(ag, col, main, armour, v, r, recoil)) {
+    // Something other than plain guns.
+  } else if (tier === 1) {
     ag.fillStyle(main.bodyDark, alpha);
     quad(ag, v.x, v.y, a, 2 - recoil, r + 8 - recoil, -2.4, 2.4);
     ag.fillStyle(main.trim, alpha);
@@ -396,7 +438,7 @@ export function drawTurret(ag: Phaser.GameObjects.Graphics, gg: Phaser.GameObjec
     ag.fillCircle(...rot(v.x, v.y, a, -4, 9), 2.2);
     drawMinigun(ag, main, v.x, v.y, a, r + 12 - recoil * 0.5, 4.2, v.t * 6 + v.flash * 3, alpha);
   } else {
-    // Two miniguns on the flanks, the 2×2 rocket pod in the middle.
+    // Two miniguns on the flanks, their shared breech and ammo belts in the middle.
     for (const s of [-1, 1]) {
       const [mx, my] = rot(v.x, v.y, a, 0, s * 11);
       drawMinigun(ag, main, mx, my, a, r + 8 - recoil * 0.5, 3.6, v.t * 7 + s * 0.3 + v.flash * 3, alpha);
@@ -405,18 +447,12 @@ export function drawTurret(ag: Phaser.GameObjects.Graphics, gg: Phaser.GameObjec
     quad(ag, v.x, v.y, a, -8, 8, -7.5, 7.5);
     ag.fillStyle(main.body, alpha);
     quad(ag, v.x, v.y, a, -7, 7, -6.5, 6.5);
-    for (let i = 0; i < 4; i++) {
-      const u = i < 2 ? 3.5 : -3.5;
-      const w = i % 2 ? 3.2 : -3.2;
-      const [tx, ty] = rot(v.x, v.y, a, u, w);
-      ag.fillStyle(0x060606, alpha);
-      ag.fillCircle(tx, ty, 2.4);
-      if (i < v.rockets) {
-        ag.fillStyle(col(STL.red), alpha);
-        ag.fillCircle(tx, ty, 1.6);
-      }
+    for (const q of [-1, 1]) for (let i = 0; i < 4; i++) {
+      ag.fillStyle(i % 2 ? col(STL.hazard) : main.trim, alpha);
+      quad(ag, v.x, v.y, a, -6 + i * 3.4, -3.8 + i * 3.4, q * 4.4 - 2, q * 4.4 + 2);
     }
   }
+  if (v.arms === (GUN | ROCKET)) drawTopRack(ag, col, armour, v, r);
   // Elite: a red optic on the ring.
   if (v.sheen !== 'plain') {
     ag.fillStyle(STL.laser, alpha);
@@ -425,11 +461,12 @@ export function drawTurret(ag: Phaser.GameObjects.Graphics, gg: Phaser.GameObjec
     ag.fillStyle(main.accent, alpha);
     ag.fillCircle(...rot(v.x, v.y, a, -r * 0.25, 0), 1.4);
   }
+  }
   // Muzzle flash.
-  if (v.flash > 0.2) {
-    const muz = tier === 4 ? [-11, 11] : tier === 2 ? [-4.4, 4.4] : [0];
+  if (v.flash > 0.2 && v.arms !== RAM && v.arms !== ROCKET) {
+    const muz = !v.arms ? [-15, 15] : v.arms & RAM ? [-5, 5] : tier === 4 ? [-11, 11] : tier === 2 ? [-4.4, 4.4] : [0];
     for (const m of muz) {
-      const [fx, fy] = rot(v.x, v.y, a, r + 12, m);
+      const [fx, fy] = rot(v.x, v.y, a, (v.arms ? r : v.r) + 12, m);
       ag.fillStyle(STL.flameHot, v.flash);
       ag.fillCircle(fx, fy, 3 + 2 * v.flash);
       ag.fillStyle(STL.flame, 0.6 * v.flash);
@@ -441,26 +478,26 @@ export function drawTurret(ag: Phaser.GameObjects.Graphics, gg: Phaser.GameObjec
     ag.lineStyle(1.4, 0xffffff, hit);
     for (let i = 0; i < 4; i++) {
       const an = rnd(v.seed, i + Math.floor(v.t * 20)) * TAU;
-      ag.lineBetween(v.x + Math.cos(an) * r * 0.6, v.y + Math.sin(an) * r * 0.6, v.x + Math.cos(an) * (r + 6), v.y + Math.sin(an) * (r + 6));
+      ag.lineBetween(v.x + Math.cos(an) * v.r * 0.6, v.y + Math.sin(an) * v.r * 0.6, v.x + Math.cos(an) * (v.r + 6), v.y + Math.sin(an) * (v.r + 6));
     }
   }
   // Health: only once it has been scratched.
   if (v.hpFrac < 0.999) {
-    const w = r * 1.8;
+    const w = v.r * 1.8;
     ag.fillStyle(0x000000, 0.6);
-    ag.fillRect(v.x - w / 2 - 1, v.y - r - 12, w + 2, 4);
+    ag.fillRect(v.x - w / 2 - 1, v.y - v.r - 12, w + 2, 4);
     ag.fillStyle(v.hpFrac > 0.4 ? col(STL.oliveLit) : STL.red, 1);
-    ag.fillRect(v.x - w / 2, v.y - r - 11, w * v.hpFrac, 2);
+    ag.fillRect(v.x - w / 2, v.y - v.r - 11, w * v.hpFrac, 2);
   }
   // Tier pips.
-  for (let i = 0; i < tier; i++) {
+  for (let i = 0; i < (v.arms ? tier : 0); i++) {
     ag.fillStyle(v.sheen === 'plain' ? col(STL.hazard) : STL.laser, 0.9);
-    ag.fillCircle(v.x - (tier - 1) * 2.5 + i * 5, v.y + pr + 5, 1.5);
+    ag.fillCircle(v.x - (tier - 1) * 2.5 + i * 5, v.y + (v.mecha ? v.r * 0.7 : pr + 5), 1.5);
   }
 }
 
 /** A turret under construction: struts climbing, a welding spark, the plate filling in. */
-export function drawScaffold(g: Phaser.GameObjects.Graphics, col: SteelColorFn, x: number, y: number, k: number, t: number, seed: number): void {
+export function drawScaffold(g: Phaser.GameObjects.Graphics, col: SteelColorFn, x: number, y: number, k: number, t: number, seed: number, arms = GUN): void {
   const r = 14;
   g.fillStyle(0x000000, 0.22);
   g.fillEllipse(x, y + r * 0.7, r * 2.6, r * 1.1);
@@ -482,8 +519,16 @@ export function drawScaffold(g: Phaser.GameObjects.Graphics, col: SteelColorFn, 
   }
   // The gun drops on last.
   if (k > 0.8) {
-    g.fillStyle(col(STL.gunDark), (k - 0.8) / 0.2);
-    g.fillRect(x - 2.4, y - r - 6, 4.8, r + 2);
+    const on = (k - 0.8) / 0.2;
+    if (arms === GUN) {
+      g.fillStyle(col(STL.gunDark), on);
+      g.fillRect(x - 2.4, y - r - 6, 4.8, r + 2);
+    } else {
+      // A rocket tube, or the Destroyer's plough.
+      g.fillStyle(col(STL.red), on);
+      if (arms & ROCKET) { g.fillRect(x - 4.4, y - r - 2, 8.8, r + 8); g.fillTriangle(x - 4.4, y - r - 2, x + 4.4, y - r - 2, x, y - r - 9); }
+      else g.fillPoints([[-15, -8], [0, -20], [15, -8], [15, -3], [0, -14], [-15, -3]].map(([px, py]) => new Phaser.Geom.Point(x + px, y + py)), true);
+    }
   }
   // A welding spark that jumps around the frame.
   const sp = rnd(seed, Math.floor(t * 9));
@@ -494,7 +539,7 @@ export function drawScaffold(g: Phaser.GameObjects.Graphics, col: SteelColorFn, 
   g.fillStyle(col(STL.flame), 0.6);
   g.fillCircle(sx, sy, 4);
   // Progress ring.
-  g.lineStyle(2, col(STL.hazard), 0.85);
+  g.lineStyle(2, col(arms === GUN ? STL.hazard : STL.red), 0.85);
   g.beginPath();
   g.arc(x, y, r + 8, -Math.PI / 2, -Math.PI / 2 + TAU * k);
   g.strokePath();
@@ -542,17 +587,10 @@ export function drawBullet(g: Phaser.GameObjects.Graphics, col: SteelColorFn, x:
 }
 
 export function drawRocket(
-  ag: Phaser.GameObjects.Graphics, gg: Phaser.GameObjects.Graphics, col: SteelColorFn,
-  r: { x: number; y: number; sx: number; sy: number; tx: number; ty: number; sheen: Sheen }, k: number,
+  ag: Phaser.GameObjects.Graphics, col: SteelColorFn,
+  r: { x: number; y: number; sx: number; sy: number; tx: number; ty: number; sheen: Sheen },
 ): void {
-  const gx = r.sx + (r.tx - r.sx) * k;
-  const gy = r.sy + (r.ty - r.sy) * k;
-  // Ground shadow and the landing ring.
-  gg.fillStyle(0x000000, 0.25);
-  gg.fillEllipse(gx, gy, 10, 4);
-  gg.lineStyle(1.2, r.sheen === 'plain' ? col(STL.hazard) : STL.laser, 0.5 * k);
-  gg.strokeCircle(r.tx, r.ty, 58 * (1 - k * 0.3));
-  const ang = Math.atan2(r.y - (r.sy + (r.ty - r.sy) * Math.max(0, k - 0.05)) + 0.0001, r.x - (r.sx + (r.tx - r.sx) * Math.max(0, k - 0.05)) + 0.0001);
+  const ang = Math.atan2(r.ty - r.sy, r.tx - r.sx);
   // Exhaust.
   for (let i = 1; i <= 4; i++) {
     const [px, py] = rot(r.x, r.y, ang, -6 - i * 5, 0);

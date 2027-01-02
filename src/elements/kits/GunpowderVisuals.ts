@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { gunpowderMaster } from './mastery/Looks2';
 
 /**
  * Shared drawing kit for everything Gunpowder renders: the powder-monkey rig (bomb hands, eyes, a
@@ -1045,6 +1047,12 @@ const GUNPOWDER_AVATAR: AvatarSpec = {
  * powder corona ringed in brass.
  */
 export class GunpowderAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = gunpowderMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') this.drawGun(g, x, y, alpha);
+  }
   private fx: GunpowderFx;
   /** Warm for the player, cold for the NPC, so two gunpowder fighters never blur together. */
   private accent: number;

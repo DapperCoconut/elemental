@@ -9,6 +9,7 @@ import {
   GILT, GILT_LIT, LAMP_LIGHT, LAWN, LAWN_DARK, LAWN_LIT, LETHE_LIT, MEMORY_COLORS, PAPER, REMEMBRANCE_COLOR, SEPIA_DEEP,
   SEPIA_LIT, SEPIA_PALE, STONE, STONE_DARK,
 } from './palette';
+import { creel, fishRack, netRack, rodStand } from '../../workArt';
 import { REMEMBRANCE_CROWD, REMEMBRANCE_NPCS } from './npcs';
 
 /**
@@ -27,7 +28,7 @@ import { REMEMBRANCE_CROWD, REMEMBRANCE_NPCS } from './npcs';
  * • **the Ledger Office and the Unclaimed Shelves** (north-east): where pledges are written down,
  *   and where the bottles nobody redeemed wait in crates to be washed;
  * • **the Lethe** (east): the pale pool where lapsed memories are poured out and wrung from sheets
- *   in the washhouse, with the ferry landing on its south bank;
+ *   in the washhouse, with the ferry landing on its south bank and a fisherman on its east one who keeps nothing;
  * • **the forget-me-not fields** (south-west) and **the Quiet Street** (south-east): blue fields
  *   people walk in to keep hold of things, and the cottages of those who pawned too much, their
  *   windows painted white. The south road runs on to the Mind Court.
@@ -46,6 +47,10 @@ const SQUARE_R = 170;
 export const ARCHIVE: Pt = { x: 1200, y: 360 };
 /** The Lethe — the court's fishing water. */
 export const LETHE_POOL: Rect = { x: 1720, y: 1000, w: 440, h: 220 };
+/** Where the court works: a bench and a job board on the grass by the waystone, and a crab trap's spot on the Lethe's south bank. */
+const BENCH: Pt = { x: 262, y: 1016 };
+const BOARD: Pt = { x: 456, y: 1012 };
+const TRAP: Pt = { x: 1800, y: 1264 };
 /** The Unclaimed Shelves, where lapsed bottles wait for the Lethe. */
 export const SHELVES: Pt = { x: 1600, y: 560 };
 /** The Ledger Office's step. */
@@ -160,6 +165,10 @@ for (const [x, y] of [[1660, 980], [2230, 1120]] as [number, number][]) {
   addPiece(x, y, 30, 90, (g) => greenLamp(g, x, y), { kind: 'circle', x, y: y - 3, r: 6 });
   lamps.push({ x, y });
 }
+
+// The east bank: nets and rods, and a smoke rack by the water's corner. Everything in the creel is about to be let go.
+pieces.push(netRack(2264, 1036, 82, 0x5a4a3a, 0xd8ccb0, 0x5a8ee0), rodStand(2270, 1206, 0x6a5240, [0x5a8ee0, 0xd2a448, 0xe8dcc4]), creel(2196, 1242, 0xe4ddd0, 0xa88a5e), fishRack(2096, 1282, 0x6a5240, [0xe4ddd0, 0xb8c4c0, 0xe4ddd0, 0x8a98a8]));
+solids.push({ kind: 'rect', x: 2223, y: 1028, w: 82, h: 8 }, { kind: 'rect', x: 2238, y: 1196, w: 64, h: 10 }, { kind: 'rect', x: 2050, y: 1272, w: 92, h: 10 });
 
 // The Quiet Street: cottages of the forgetful, windows painted white.
 const COTTAGES: [number, number, number][] = [[1500, 120, 78], [1680, 110, 72], [1860, 124, 80], [2050, 112, 74], [2230, 118, 78]];
@@ -345,6 +354,9 @@ export const REMEMBRANCE_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 130, y: 950 } },
     { kind: 'prince', id: 'hindsight', at: { x: ARCHIVE.x, y: ARCHIVE.y + 46 } },
     { kind: 'water', id: 'remembrance-lethe', shape: LETHE_POOL, fishery: 'remembrance-lethe' },
+    { kind: 'trade', id: 'trap:remembrance', at: TRAP },
+    { kind: 'trade', id: 'bench:remembrance', at: BENCH },
+    { kind: 'trade', id: 'board:remembrance', at: BOARD },
     { kind: 'encounter', id: 'remembrance-pawned-memories' },
     { kind: 'encounter', id: 'remembrance-forget-me-not' },
     { kind: 'encounter', id: 'remembrance-portrait-gallery' },
@@ -360,7 +372,7 @@ export const REMEMBRANCE_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1640, y: 900 },
-      text: 'THE LETHE. Do not drink. Do not wade. What the water takes it does not give back.',
+      text: 'THE LETHE. Do not drink. Do not wade. What the water takes it does not give back. (Let it go. It does. Bigger.)',
     },
     {
       kind: 'sign', at: { x: 1320, y: 470 },

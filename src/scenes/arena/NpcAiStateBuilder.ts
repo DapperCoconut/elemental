@@ -167,6 +167,7 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     // hands are full, and the synergies — a pinned target to wind up on, a vent worth spending,
     // its own orb to walk into (R+), and when Exceed is worth the crash.
     npcPressureCharging: arena.pressureKit.npcCharging(),
+    npcPressureHolding: arena.pressureKit.npcHolding(),
     npcPressureTargetPinned: arena.pressureKit.npcTargetPinned(),
     npcPressureVentShot: arena.pressureKit.npcVentShot(),
     pressureCompressPoint: arena.pressureKit.npcCompressPoint() ?? undefined,

@@ -1,91 +1,50 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { GLOW, STEM } from './palette';
-import { FEN, GREEN } from './layout';
 
 /**
- * Five small stories in the Spore Court. Each is about what the bog takes and what it gives back:
- * a child the fairy rings returned wrong, a frog choir weighed as tithe, lamps that inform on the
- * houses they light, a widow following the wisps of the pruned, and the thing that listens under
- * every floor.
+ * Four stories grown in the plot by the Thread Yard, where plants that want the dark come up on their own. A hiding place for a frog
+ * choir, a puffball big enough to tell a boy from a thing, lamps that are on nobody's wire, and a moss the Prince cannot hear
+ * through. Between them they teach compost, shade, giants and the court's own cross.
  */
 export const SPORE_QUESTS: QuestDef[] = [
   {
-    id: 'spore-changeling',
-    area: 'spore',
-    name: 'The Boy Who Came Back Wrong',
-    giver: 'spore-tansy',
+    id: 'spore-s-frog-song', area: 'spore', name: 'Frog Song', giver: 'spore-pip', skill: { id: 'gardening', at: 18 },
     offer: [
-      'My grandson Wat went into a ring on the Green the night we came up a basket short. He came out again.',
-      'Only it is not Wat. It smiles with too many teeth. It does not know the frog song, and every Mould knows it.',
-      'Puck keeps the rings. Beat him, and the Green\'s three ring-stones will be loose. They show what a thing truly is.',
+      'The Bailiff wants my frog choir for the Scales. He says frogs are produce. Frogs are NOT produce.',
+      'There are nine. I hid them in my hat but they sing in it. They need somewhere dark and damp to live.',
+      'Mister Mossop says the plot by the Thread Yard is the best dark there is. Things grow there in no sun at ALL.',
     ],
-    accept: ['Be careful on the Green, dear. A ring is a door with no house round it, and Puck knows every door.'],
-    stages: [
-      { objective: { kind: 'defeat', encounter: 'spore-fairy-ring' }, hint: 'Beat Ringwarden Puck on the Tithe Green' },
-      {
-        objective: {
-          kind: 'collect', area: 'spore', label: 'Ring-stone', emoji: '🪨', color: STEM,
-          spots: [{ x: GREEN.x - 130, y: GREEN.y + 70 }, { x: GREEN.x + 140, y: GREEN.y + 60 }, { x: GREEN.x - 20, y: GREEN.y + 120 }],
-        },
-        hint: 'Gather the 3 ring-stones from the rim of the Tithe Green',
-      },
-      {
-        objective: {
-          kind: 'duel', area: 'spore',
-          foe: {
-            id: 'spore-changeling-duel',
-            court: 'spore',
-            name: 'Changeling',
-            foeName: 'The Thing Called Wat',
-            foeElement: 'illusion',
-            difficulty: 4,
-            gimmick: 'spore-fairy-ring',
-            at: { x: 1000, y: 860 },
-            look: { body: 0x5f8240, accent: 0x6effd2, hat: 'beanie', traits: ['scarf'], size: 0.75, eye: 0x6effd2 },
-            challenge: [
-              'Nana says I am her Wat. Nana is old. Nana does not see so well. Put the stones down, stranger.',
-              'Wat is somewhere nicer. Wat is under the Green with the others. I am here instead. Isn\'t that fair?',
-            ],
-            beaten: ['...Wat is in the ring under the old oak stump. He is sleeping. He is fine. Let me go home now. Please.'],
-            coins: 75,
-          },
-        },
-        hint: 'Hold the ring-stones up to the thing at Tansy\'s door, below the Green',
-      },
+    accept: [
+      'Ask him what frogs like to sit under. He knows. He has sat in this bog longer than some of the trees.',
     ],
-    complete: [
-      'You found him under the stump? Asleep, with moss in his ears — oh, my boy. He hummed the frog song in his sleep.',
-      'The other one has gone back through a ring. I left a saucer of milk on the Green. Old habits.',
-    ],
-    reward: { orbs: 5, coins: 60 },
-  },
-  {
-    id: 'spore-frog-song',
-    area: 'spore',
-    name: 'Frog Song',
-    giver: 'spore-pip',
-    offer: [
-      'The Bailiff took my whole frog choir for the Scales. He says frogs are produce. Frogs are NOT produce.',
-      'If I had two new frogs they could teach the tadpoles the songs. Mire frogs. From the Black Mere. Big ones.',
-      'Please? I would go myself but Mam says the Mere eats children. It does not. It only eats boots.',
-    ],
-    accept: ['They sit on the bank by Mister Mossop\'s jetty, where it is squishy. Use both hands. Say sorry first.'],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'spore', label: 'Mire frog', emoji: '🐸', color: 0x5f8240,
-          spots: [{ x: 390, y: 700 }, { x: 650, y: 555 }],
-        },
-        hint: 'Pick up 2 mire frogs from the banks of the Black Mere',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'spore-pip', lines: [
-            'GERALD. And... Mabel. Hello, Mabel. Look at her chin wobble! She is going to be a soprano.',
-            'Oh no. Oh no, there is Plumb. He heard them sing. He is coming down the boards with the weights.',
+          kind: 'talk', npc: 'spore-dace', lines: [
+            'Pufflings. Shade crop. Everywhere else you want a roof for them, or dusk. In Spore you want a bed and a shrug.',
+            'They come up in an hour. Don\'t tread on one. And put your compost in there: peat takes it twice as well.',
+            'Under a ripe puffling it\'s black as a boot and it never stops dripping. A frog\'d pay rent for that.',
           ],
         },
-        hint: 'Bring the 2 mire frogs to Pip Puddock',
+        hint: 'Ask Dace Mossop by the Black Mere what to plant for frogs',
+      },
+      { objective: { kind: 'trade', what: 'harvest:puffling', count: 2 }, hint: 'Grow Puffling in the Spore garden and harvest 2 beds (Gardening 18)' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'spore-pip', item: 'good:compost', count: 6, lines: [
+            'It is PERFECT. It smells like a wet sock. Gerald is in. Mabel is in. Look at her chin wobble!',
+            'I have to tell Mister Clump they are garden now. Garden is not produce till it is picked. Mam looked it up.',
+          ],
+        },
+        hint: 'Bring Pip Puddock 6 Compost off the pufflings, for frog bedding',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'spore-clump', lines: [
+            'Planted? Frogs? Well. Rooted stock is exempt until harvest. If they are in a bed, they are… in a bed.',
+            'I have written that down and I feel quite well. The Bailiff does not. He has gone to get his heavy weights.',
+          ],
+        },
+        hint: 'Ask Tithe-Weigher Osric Clump if a planted frog can be weighed',
       },
       {
         objective: {
@@ -101,7 +60,7 @@ export const SPORE_QUESTS: QuestDef[] = [
             at: { x: 830, y: 770 },
             look: { body: 0x4a3828, accent: 0x110d0a, hat: 'tophat', traits: ['satchel', 'tool'], size: 1.3, eye: 0xd9c27a },
             challenge: [
-              'Two mire frogs, unweighed, singing on a public board. That is undeclared produce, and it is heavy.',
+              'Nine mire frogs, unweighed, singing out of a flowerbed. That is undeclared produce, and it is heavy.',
               'Everything has a weight, stranger. Frogs. Children. You. Step on the pan.',
             ],
             beaten: ['My weights... in the Mere. Do you know how long it took to make them read heavy? Years. YEARS.'],
@@ -112,62 +71,116 @@ export const SPORE_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'He sank his own weights! Off the end of the jetty, plop, plop. Gerald sang the whole time.',
+      'He sank his own weights! In the Mere, plop, plop, plop. Gerald sang the whole time.',
       'You can have the first song. It goes "brup". It is about you. Thank you thank you thank you.',
     ],
-    reward: { orbs: 4, coins: 45 },
+    reward: { orbs: 6, coins: 55, also: ['seed:puffling:3', 'good:compost:6', 'xp:gardening:300'] },
   },
+
   {
-    id: 'spore-lamplighter',
-    area: 'spore',
-    name: 'Keep to the Lit Side',
-    giver: 'spore-russula',
+    id: 'spore-s-changeling', area: 'spore', name: 'The Boy Who Came Back Wrong', giver: 'spore-tansy', skill: { id: 'gardening', at: 20 },
+    offer: [
+      'My grandson Wat went into a ring on the Green the night we came up a basket short. He came out again.',
+      'Only it is not Wat. It smiles with too many teeth. It does not know the frog song, and every Mould knows it.',
+      'And it does not sneeze. Wat sneezes at puffballs. One whiff, since he was a baby. Off like a kettle.',
+      'I puffed one at it, quite a big one, and it said "thank you". I want a bigger one.',
+    ],
+    accept: [
+      'Puck first. He keeps the rings. Then grow me a puffball I can be certain with.',
+    ],
+    stages: [
+      { objective: { kind: 'defeat', encounter: 'spore-fairy-ring' }, hint: 'Beat Ringwarden Puck on the Tithe Green' },
+      {
+        objective: {
+          kind: 'talk', npc: 'spore-corvin', lines: [
+            'Too big? Three beds together, one kind, all ripe. Then don\'t pick them. They come to an arrangement.',
+            'Feed it. Compost\'s just everything that fell, turned till it forgives you. Flax and a leaf, at any bench.',
+          ],
+        },
+        hint: 'Ask Corvin Spade at the pits how to make a thing grow far too big',
+      },
+      { objective: { kind: 'trade', what: 'craft:compost', count: 1 }, hint: 'Make Compost at a workbench (3 Flax and 1 Hearthleaf). Gardening 10' },
+      { objective: { kind: 'trade', what: 'giant', count: 1 }, hint: 'Grow a giant: fill neighbouring beds with one kind, let them ripen, and leave them alone' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'spore-tansy', item: 'good:giantsap', count: 1, lines: [
+            'Sap and all. It is still breathing. Good. Open the door, dear, and hold it up, and I will squeeze.',
+            '…Nothing. Not a sniff. It is looking at us. It has stopped smiling. I think I preferred the smiling.',
+          ],
+        },
+        hint: 'Bring Old Tansy Mould 1 Giant Sap',
+      },
+      {
+        objective: {
+          kind: 'duel', area: 'spore',
+          foe: {
+            id: 'spore-changeling-duel',
+            court: 'spore',
+            name: 'Changeling',
+            foeName: 'The Thing Called Wat',
+            foeElement: 'illusion',
+            difficulty: 4,
+            gimmick: 'spore-fairy-ring',
+            at: { x: 1000, y: 860 },
+            look: { body: 0x5f8240, accent: 0x6effd2, hat: 'beanie', traits: ['scarf'], size: 0.75, eye: 0x6effd2 },
+            challenge: [
+              'Nana says I am her Wat. Nana is old. Nana does not see so well. Put the puffball down, stranger.',
+              'Wat is somewhere nicer. Wat is under the Green with the others. I am here instead. Isn\'t that fair?',
+            ],
+            beaten: ['...Wat is in the ring under the old oak stump. He is sleeping. He is fine. Let me go home now. Please.'],
+            coins: 75,
+          },
+        },
+        hint: 'Face the thing at Tansy\'s door, below the Green',
+      },
+    ],
+    complete: [
+      'You found him under the stump? Asleep, with moss in his ears. Oh, my boy. He sneezed eleven times.',
+      'The other one has gone back through a ring. I left a saucer of milk on the Green. Old habits.',
+    ],
+    reward: { orbs: 6, coins: 65, also: ['good:compost:10', 'seed:mooncap:3', 'stone:yield:1'] },
+  },
+
+  {
+    id: 'spore-s-lit-side', area: 'spore', name: 'Keep to the Lit Side', giver: 'spore-russula', skill: { id: 'gardening', at: 30 },
     offer: [
       'When a house speaks against the tithe, Hypha snuffs its lamp through the net. The whole street sees it go out.',
-      'The bank walk has gone dark from end to end. Four lamps. The low street cannot see its own feet.',
-      'I can relight them, but only with fresh glow-spore, and it only falls along the Lode bank. Will you gather it?',
+      'The bank walk is dark from end to end. And out on the fen somebody is hanging lamps that should not be there.',
+      'I want lights that are on nobody\'s wire. Grown, not lit. Ambrosine Peat walks the fen. She will know the kind.',
     ],
-    accept: ['Then put a stop to Hypha\'s drumming, or he will snuff them again by morning. He is in the Thread Yard.'],
+    accept: [
+      'Ask her gently. She is out there every night after the wisps, and she has not had a good autumn.',
+    ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'spore', label: 'Glow-spore', emoji: '✨', color: GLOW,
-          spots: [{ x: 700, y: 952 }, { x: 1350, y: 953 }, { x: 1720, y: 953 }, { x: 2120, y: 949 }],
+          kind: 'talk', npc: 'spore-ambrosine', lines: [
+            'Mooncap. Edric grew them for me to read by. Three hours in the dark, left alone, and they make a light.',
+            'It is a cold light. The cold ones are true. The warm ones on the fen lead you somewhere and then go out.',
+            'Plant enough and I could mark the whole path across. Nobody would follow a wrong light again.',
+          ],
         },
-        hint: 'Gather 4 drifts of glow-spore along the Lode bank walk',
+        hint: 'Ask Ambrosine Peat, by the Wisp Fen, about a light that is nobody\'s',
       },
+      { objective: { kind: 'trade', what: 'harvest:mooncap', count: 3 }, hint: 'Grow Mooncap in the Spore garden and harvest 3 beds (Gardening 30)' },
       {
         objective: {
           kind: 'talk', npc: 'spore-russula', lines: [
-            'Four drifts. Enough for every lamp on the bank, and some over for the Puddocks\', which went out on Tuesday.',
-            'But Hypha is still at the net. The moment I light them he will tap them out. You must deal with him.',
+            'Three beds of them! Hold one up. There. It is only a light. I had forgotten that a light could be only that.',
+            'But Hypha is still at the net. He will feel me take the old lamps down. You must deal with him first.',
           ],
         },
-        hint: 'Bring the glow-spore to Brother Russula',
+        hint: 'Show Brother Russula the mooncaps',
       },
       { objective: { kind: 'defeat', encounter: 'spore-mycelium' }, hint: 'Beat Netkeeper Hypha in the Thread Yard' },
-    ],
-    complete: [
-      'Lit, all of them, and none of them wired. Look at the low street — people are standing in their doorways.',
-      'A lamp should light a door, not watch it. Peace on your boards, friend. Keep to the lit side.',
-    ],
-    reward: { orbs: 5, coins: 55 },
-  },
-  {
-    id: 'spore-wisp-road',
-    area: 'spore',
-    name: 'The Wisp Road',
-    giver: 'spore-ambrosine',
-    offer: [
-      'Every night I follow the wisps across the fen, and every night they lean the same way. North.',
-      'Fen leads them the long way round, so nobody can follow. And there are false lights out there too.',
-      'Walk the fen with me. Find out where the true lights go — and who is hanging the false ones.',
-    ],
-    accept: ['Out past the east bridge, where the sedge is tallest. Keep to the cold lights. The warm ones lie.'],
-    stages: [
       {
-        objective: { kind: 'visit', area: 'spore', at: { x: FEN.x + 120, y: FEN.y + 70 }, r: 70, label: 'The heart of the Wisp Fen' },
-        hint: 'Walk out into the Wisp Fen, east of the low street',
+        objective: {
+          kind: 'deliver', npc: 'spore-ambrosine', item: 'good:compost', count: 10, lines: [
+            'That will hold them, even in the soft. Look back. You can see the whole way we came. I never have before.',
+            'Now Fen. He leads the wisps the long way round, so that nobody can see where they go.',
+          ],
+        },
+        hint: 'Bring Ambrosine Peat 10 Compost to bed the mooncaps along the fen path',
       },
       { objective: { kind: 'defeat', encounter: 'spore-wisps' }, hint: 'Beat Wisper Fen and let the wisps go their own way' },
       {
@@ -195,33 +208,44 @@ export const SPORE_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'No warm lights on the fen tonight. Only the cold ones, and every one of them leaning north. To the Glasshouse.',
-      'Then Edric is up there in the hedges, still breathing. I know which way to walk now. Thank you.',
+      'Every lamp on the bank is a mushroom now, and every mushroom is on nobody\'s side. Look at the low street.',
+      'The wisps all lean north, she says. To the Glasshouse. So her Edric is there, and breathing. She is packing.',
+      'A lamp should light a door, not watch it. Peace on your boards, friend. Keep to the lit side.',
     ],
-    reward: { orbs: 6, coins: 50 },
+    reward: { orbs: 7, coins: 75, also: ['seed:mooncap:3', 'good:leaf2:8', 'marks:10'] },
   },
+
   {
-    id: 'spore-under-floor',
-    area: 'spore',
-    name: 'Under the Floor',
-    giver: 'spore-corvin',
-    requires: { encounter: 'spore-decomposition' },
+    id: 'spore-s-under-floor', area: 'spore', name: 'Under the Floor', giver: 'spore-corvin', skill: { id: 'gardening', at: 34 }, requires: { encounter: 'spore-decomposition' },
     offer: [
       'You beat Morel at her own pits. Then you have seen what comes down the barrow. Now look where it goes.',
-      'Every thread in this bog runs one way — to the Mycelarium. Something down there hears it all and keeps it.',
-      'Russula has walked every thread in town with his lamps. Ask him where the heart of the net lies.',
+      'Every thread in this bog runs one way, to the Mycelarium. Something down there hears it all and keeps it.',
+      'Only there\'s one patch, by my shed, where the threads go round. Three foot across. Nothing in it but moss.',
     ],
-    accept: ['Talk soft. The floor listens. It has always listened. But I think it has never once been listened TO.'],
+    accept: [
+      'It glows a bit. Ask Russula what it is. Talk soft. The floor listens. It has never once been listened TO.',
+    ],
     stages: [
       {
         objective: {
           kind: 'talk', npc: 'spore-russula', lines: [
-            'The heart of the net? Under the Mycelarium, in a chamber of gill. Every whisper in the bog is kept there.',
-            'Rhizo keeps it — the Prince\'s steward, the Listener. He writes down everything the floor hears.',
-            'You will not get past him while the Prince stands. The Prince first. Then the Listener.',
+            'Moonmoss! It is not planted. It happens, where a Mooncap and a Puffling stand side by side in the dark.',
+            'The net cannot hear through it. Lay enough on a floor and you could say "short" out loud. You could shout it.',
+            'Lay it on the Mycelarium steps, and Rhizo, who writes down everything the floor hears, would hear nothing.',
           ],
         },
-        hint: 'Ask Brother Russula where the heart of the net lies',
+        hint: 'Ask Brother Russula about the moss the threads go round',
+      },
+      { objective: { kind: 'trade', what: 'cross', count: 1 }, hint: 'Leave a Mooncap and a Puffling side by side with an empty bed beside them, until something new comes up' },
+      { objective: { kind: 'trade', what: 'harvest:moonmoss', count: 1 }, hint: 'Harvest the Moonmoss' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'spore-corvin', item: 'good:compost', count: 12, lines: [
+            'That\'s the bed. I\'ll barrow it up there tonight. First thing I ever barrowed that I\'ve liked looking at.',
+            'Hear that? No. Nor me. That\'s it working. Go on up. He won\'t know you\'re coming. First time in twenty years.',
+          ],
+        },
+        hint: 'Bring Corvin Spade 12 Compost, to lay the moss on',
       },
       { objective: { kind: 'prince', prince: 'mycel' }, hint: 'Defeat Prince Mycel in the Mycelarium' },
       {
@@ -251,8 +275,8 @@ export const SPORE_QUESTS: QuestDef[] = [
     complete: [
       'The ledgers? Every whisper since the Prince came, and against each one, the basket it cost. Look at them.',
       'Edric Peat. Wat Mould\'s father. The Hobbes. All of them. We will read them out at the Scales. Every name.',
-      'Rhizo kept a crate under the desk as well. The low street wants you to have it.',
+      'On the moss. Some of it\'s private. Rhizo kept a crate under his desk. The low street wants you to have it.',
     ],
-    reward: { orbs: 8, coins: 100, crate: 'item-rare' },
+    reward: { orbs: 7, coins: 95, crate: 'item-rare', also: ['seed:mooncap:2', 'seed:puffling:2', 'good:giantsap:1', 'marks:12'] },
   },
 ];

@@ -78,7 +78,7 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
   async space() {
     await begin('space', 'space-rebound');
     const p0 = await hp();
-    await kit('space', (sc, k) => { window.__booms = []; const e = k.erupt; k.erupt = function (o, x, y, w) { window.__booms.push([Math.round(x), Math.round(y), +w.toFixed(2)]); return e.call(this, o, x, y, w); }; const top = k.api.bounds.top; sc.player.setPosition(300, top + 160); sc.npc.setPosition(360, top + 30); k.doBlitz('player', 300, 0); });
+    await kit('space', (sc, k) => { window.__booms = []; const e = k.erupt; k.erupt = function (o, x, y, w, k) { window.__booms.push([Math.round(x), Math.round(y), +w.toFixed(2)]); return e.call(this, o, x, y, w, k); }; const top = k.api.bounds.top; sc.player.setPosition(300, top + 160); sc.npc.setPosition(360, top + 30); k.doBlitz('player', 300, 0); });
     await step(12); await shot('space-rebound-bounce'); await step(110);
     const p = await kit('space', (sc, k) => { delete k.erupt; return [window.__booms, !!k.side('player').blitz]; });
     const hit = p0 - await hp(); check('three eruptions, none above 40', p[0].length === 3 && !p[1] && hit > 20 && hit <= 80, [p, hit]);
@@ -88,9 +88,9 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     check('six squares, burst for 9 each at the end', t.join() === '6,330' && held === 0 && t0 - await hp() >= 18 && (t0 - await hp()) % 9 === 0, [t, held, t0 - await hp()]);
     await begin('space', 'space-vise');
     const v0 = await hp();
-    const c0 = await kit('space', (sc, k) => { k.doConstrict('player', 560, 320); const c = k.side('player').cut; return [c.c, c.until - sc.time.now]; });
+    const c0 = await kit('space', (sc, k) => { k.doConstrict('player', 560, 320); const c = k.side('player').cuts[0]; return [c.c, c.until - sc.time.now]; });
     await step(188); await shot('space-vise-seam');
-    const c = await kit('space', (sc, k) => [k.side('player').cut.c, sc.npc.x]);
+    const c = await kit('space', (sc, k) => [k.side('player').cuts[0].c, sc.npc.x]);
     const cut = v0 - await hp(); check('slides 60px in 3s, 16 then 6 a half second', c0[1] === 7000 && Math.abs(c0[0] - c[0] - 60) < 3 && c[1] < 520 && (cut === 46 || cut === 52), [c0, c, cut]);
   },
 });

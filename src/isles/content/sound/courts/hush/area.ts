@@ -7,10 +7,11 @@ import {
   stitchedMouth, wardenLantern, windowGlow, type FeltHouseOpts, type HandShape,
 } from './art';
 import {
-  FELT, FELT_BLUE, FELT_MOSS, FELT_OAT, FELT_PLUM, HUSH, HUSH_COLOR, LAMP, LAMP_GLOW, PLASTER, SILK, SNOW_DEEP,
-  SNOW_SHADE, TRODDEN,
+  BRONZE_LIT, FELT, FELT_BLUE, FELT_MOSS, FELT_OAT, FELT_PLUM, FINE_RED, HUSH, HUSH_COLOR, LAMP, LAMP_GLOW, PLASTER, REED, SILK,
+  SNOW_DEEP, SNOW_SHADE, TIMBER, TRODDEN,
 } from './palette';
 import { HUSH_CROWD, HUSH_NPCS } from './npcs';
+import { quietRods, trapPile } from '../../workArt';
 
 /**
  * The Hush Court — the wardens' town of the silence, snowbound and muffled, on the high east
@@ -27,7 +28,7 @@ import { HUSH_CROWD, HUSH_NPCS } from './npcs';
  * • **Bell Green** (the middle): the clapperless Hush Bell in its frame on a trodden common, the
  *   Quiet Table where the muted eat south of it;
  * • **the Hush Mere** (south-east): still as a mirror, a boardwalk of loose boards along its north
- *   shore, the Ashbys' cottage on the far side;
+ *   shore, Hollin's felted rods at one end and his traps at the other, the Ashbys' cottage on the far side;
  * • **the Sign School** (east), where children learn the four permitted hand-shapes;
  * • **the Quiet House** (north-east): Prince Mute's padded hall, its railing tied end to end with
  *   the white ribbons of everyone taken; the north road runs past it to the masked canals.
@@ -61,11 +62,6 @@ export const SCHOOL: Pt = { x: 2150, y: 850 };
 export const BOOTSHOP: Pt = { x: 760, y: 560 };
 /** The Ashbys' cottage across the mere. */
 export const ASHBY_COTTAGE: Pt = { x: 2260, y: 1110 };
-
-/** Houses whose eaves carry a warden's listening-trumpet (Cordwain's quest takes them down). */
-export const TRUMPET_SPOTS: Pt[] = [
-  { x: 272, y: 1224 }, { x: 930, y: 650 }, { x: 1520, y: 830 }, { x: 1190, y: 372 },
-];
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -154,7 +150,7 @@ house(ASHBY_COTTAGE.x, ASHBY_COTTAGE.y, 120, 84, { felt: FELT, ribbon: true });
 // South of the east street.
 house(2300, 1400, 120, 86, { felt: FELT_MOSS });
 
-// The listening-trumpets on the eaves (decor; the quest's spots are in front of these houses).
+// The wardens' listening-trumpets on the eaves.
 const TRUMPET_EAVES: [number, number, number][] = [[200 + 72, 1196 - 92 + 4, 1], [1000 - 74, 620 - 94 + 4, -1], [1452 + 68, 800 - 88 + 4, 1], [1260 - 74, 340 - 92 + 4, -1]];
 for (const [x, y, d] of TRUMPET_EAVES) addPiece(x, y + 100, 40, 140, (g) => listeningTrumpet(g, x, y, d));
 
@@ -195,6 +191,10 @@ const PINES: [number, number, number][] = [
   [2200, 1500, 1.2], [2340, 1250, 1], [1650, 1510, 1], [1900, 1520, 1.2], [720, 1530, 0.9], [2330, 700, 1],
 ];
 for (const [x, y, s] of PINES) addPiece(x, y, 70 * s, 140 * s, (g, rng) => snowPine(g, x, y, s, rng), { kind: 'circle', x, y: y - 6, r: 12 * s });
+
+// Gaffer Hollin's end of things: rods with felt on every ring, and traps in woollen jackets so they don't knock.
+pieces.push(quietRods(1408, 1240, TIMBER, FELT_PLUM, [FINE_RED, SILK, BRONZE_LIT]), trapPile(2196, 1372, REED, FELT_BLUE));
+solids.push({ kind: 'rect', x: 1360, y: 1230, w: 96, h: 10 }, { kind: 'rect', x: 2146, y: 1352, w: 100, h: 20 });
 
 // The mere keeps you to its shore; the boardwalk runs along the north rim.
 solids.push({ kind: 'rect', x: MERE_RECT.x - 10, y: MERE_RECT.y - 8, w: MERE_RECT.w + 20, h: MERE_RECT.h + 22 });
@@ -358,6 +358,9 @@ export const HUSH_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 230, y: 1110 } },
     { kind: 'prince', id: 'mute', at: { x: QUIET_HOUSE.x, y: QUIET_HOUSE.y + 60 } },
     { kind: 'water', id: 'hush-mere', shape: MERE_RECT, fishery: 'hush-mere' },
+    { kind: 'trade', id: 'trap:hush', at: { x: 2134, y: 1272 } },
+    { kind: 'trade', id: 'bench:hush', at: { x: 492, y: 930 } },
+    { kind: 'trade', id: 'board:hush', at: { x: 694, y: 1120 } },
     { kind: 'encounter', id: 'hush-quiet-zones' },
     { kind: 'encounter', id: 'hush-muffle' },
     { kind: 'encounter', id: 'hush-clapperless-bell' },
@@ -377,7 +380,7 @@ export const HUSH_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1460, y: 1080 },
-      text: 'THE HUSH MERE. Fishing permitted. Splashing fined. A fish that is landed loudly is the Prince\'s.',
+      text: 'THE HUSH MERE. Fishing permitted. Splashing fined. Cast past the fish, not at it: a close one scares the lot.',
     },
     { kind: 'chest', id: 'hush-chest-mill', at: { x: 300, y: 1470 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'hush-chest-quiet-house', at: { x: 2310, y: 600 }, crate: 'treasure-common', orbs: 2, open: { prince: 'mute' } },

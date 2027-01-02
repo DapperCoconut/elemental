@@ -6,6 +6,7 @@ import {
   icePalace, icedShip, pressureRidge, rimebiter, rinkLantern, shanty, snowFort, soupCart, thawHouse, warehouse,
 } from './art';
 import { RIMEFAST_CROWD, RIMEFAST_NPCS } from './npcs';
+import { catchTub, iceBlocks } from '../../courtArt';
 import { R, drawBrazierFlame, drawBreath, drawDrift, drawGlint, drawHole, jit } from './util';
 
 /**
@@ -341,6 +342,9 @@ function pieces(): Piece[] {
   out.push({ x: 1740, y: 404, w: 30, h: 30, draw: (g) => bollard(g, 1740, 404, { x: CUTTER.x + CUTTER.len / 2, y: CUTTER.y - 36 }) });
   out.push({ x: 960, y: 1290, w: 30, h: 30, draw: (g) => bollard(g, 960, 1290) });
   out.push({ x: 1440, y: 1290, w: 30, h: 30, draw: (g) => bollard(g, 1440, 1290) });
+  // What came out of the fishing holes: blocks, and fish.
+  out.push({ x: 1716, y: 902, w: 120, h: 70, draw: (g) => iceBlocks(g, 1716, 902, R.iceLit) });
+  out.push({ x: 1226, y: 850, w: 70, h: 60, draw: (g) => catchTub(g, 1226, 850, R.timber, R.iron) });
   // A winch tripod over the Tithe Hole — what they lower people with.
   out.push({ x: TITHE_HOLE.x, y: TITHE_HOLE.y + 30, w: 120, h: 150, draw: (g) => titheWinch(g, TITHE_HOLE.x, TITHE_HOLE.y + 30) });
   return out;
@@ -528,6 +532,9 @@ export const RIMEFAST_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 210, y: 900 } },
     { kind: 'prince', id: 'hoarfrost', at: { x: PALACE.x, y: PALACE.y + 70 } },
     { kind: 'water', id: 'rimefast-holes-water', shape: FISHING, fishery: 'rimefast-holes' },
+    { kind: 'trade', id: 'trap:rimefast', at: { x: 1292, y: 876 } },
+    { kind: 'trade', id: 'bench:rimefast', at: { x: 150, y: 1055 } },
+    { kind: 'trade', id: 'board:rimefast', at: { x: 330, y: 915 } },
     { kind: 'encounter', id: 'rimefast-thin-ice' },
     { kind: 'encounter', id: 'rimefast-icebreaker' },
     { kind: 'encounter', id: 'rimefast-frostbite' },

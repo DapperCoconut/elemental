@@ -76,7 +76,7 @@ function satchelRows(h: BagHost): Row[] {
   }));
   const fish = allFish().filter((f) => Save.count(f.id) > 0).map((f): Row => ({
     icon: '', draw: (g, x, y, rr) => drawFish(g, f, x, y, rr), name: `${f.name}  ×${Save.count(f.id)}`, right: f.home === 'rare' ? 'RARE' : '', rightColor: '#ffd27a',
-    detail: [`“${f.flavor}”`, '', f.isle ? `From the waters of ${ISLE_NAMES[f.isle]}.` : f.home === 'ocean' ? 'Bites off the ports.' : 'Bites everywhere.', `Sells for ${f.sell} coins in the isles, ${fishShards(f.sell)} shards in the Hub.`],
+    detail: [`“${f.flavor}”`, '', f.isle ? `From the waters of ${ISLE_NAMES[f.isle]}.` : f.home === 'ocean' ? 'Bites off the ports.' : f.home === 'spirit' ? 'A spirit. It comes to Night bait.' : 'Bites everywhere.', `Sells for ${f.sell} coins in the isles, ${fishShards(f.sell)} shards in the Hub.`],
     verb: hub ? `SELL ONE  +${fishShards(f.sell)}` : null,
     act: () => { if (!Save.take(f.id, 1)) return null; PlayerData.addShards(fishShards(f.sell), true); Sfx.play('money'); return `Sold a ${f.name}.`; },
   }));
@@ -113,7 +113,7 @@ function chaliceRows(): Row[] {
 // ── The books ──────────────────────────────────────────────────────────
 
 const logRows = (): Row[] => allFish().map((f): Row => {
-  const e = Save.S().fishLog[f.id], home = f.isle ? ISLE_NAMES[f.isle] : f.home === 'ocean' ? 'any ocean' : 'any water';
+  const e = Save.S().fishLog[f.id], home = f.isle ? ISLE_NAMES[f.isle] : f.home === 'ocean' ? 'any ocean' : f.home === 'spirit' ? 'any water, for Night bait' : 'any water';
   return {
     icon: '', draw: (g, x, y, r) => drawFish(g, e ? f : { ...f, color: 0x3a3a48, fin: 0x2a2a36 }, x, y, r), name: e ? f.name : '??????', right: e ? `×${e.count}  ${e.best}cm` : '', rightColor: e ? '#9dd8ff' : '#7a7a8a', dim: !e, verb: null,
     detail: e ? [`“${f.flavor}”`, '', `Caught ${e.count}, best ${e.best} cm (${f.size[0]}–${f.size[1]}).`, `Lives in ${home}.`, `Fight: ${'●'.repeat(f.fight)}${'○'.repeat(5 - f.fight)}`] : ['Not caught yet.', hasJournal('fish') ? 'Your Fishing Book says where to look.' : 'Depths, at the Quest Board, has a book that says where to look.'],

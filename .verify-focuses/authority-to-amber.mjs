@@ -38,7 +38,7 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     await sc((sc) => sc.npc.setPosition(450, 320)); const trips = [];
     // On the last trip they stand in front of the hand it comes home to.
     for (let i = 0; i < 7; i++) { const h = await hp(); await K((sc, k) => k.doHandgun('player', 450, 320)); await step(18); await K((sc, k) => k.doHandgun('player', 450, 320)); if (i === 6) { await step(4); await shot('lead-homecoming-slug'); await sc((sc) => sc.npc.setPosition(335, 320)); } await step(90); trips.push(h - await hp()); }
-    check('2 more each trip, 10 at most, both ways', trips.join() === '14,16,18,20,22,24,44', trips);
+    check('3 more each trip, 15 at most, both ways', trips.join() === '14,17,20,23,26,29,54', trips);
     await begin('lead', 'lead-armsdealer');
     const d = await K((sc, k) => { const r = []; for (let i = 0; i < 4; i++) { k.addGun('player', 'pistol'); r.push(k.arsenalOf('player').length); } return r; }); await step(40); const d0 = await hp(); await K((sc, k) => k.doBarrage('player', 600, 320)); await step(5); await shot('lead-armsdealer-barrage'); await step(35); const dealt = d0 - await hp();
     await K((sc, k) => k.doDisposal('player', 600, 500)); await step(45); const sh = await K((sc, k) => k.sides.player.shards.length);
@@ -46,7 +46,7 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     await begin('lead', 'lead-scrapyard');
     const g = await K((sc, k) => { for (let i = 0; i < 3; i++) k.addGun('player', 'mg'); sc.npc.setPosition(600, 540); k.doDisposal('player', 560, 250); return k.arsenalOf('player').length; }); await step(125); await shot('lead-scrapyard-floor');
     const s = await K((sc, k) => { const r = k.sides.player.shards.filter((q) => q.phase === 'rest'); const at = r[0]; sc.npc.setPosition(at.x, at.y); return [r.length, Math.round((at.until - sc.time.now) / 1000)]; }); const s0 = await hp(); await step(3); const cut = s0 - await hp(); await step(20);
-    check('two guns, 26 pieces for 16s, 4 a piece once each', g === 1 && s[0] === 26 && s[1] >= 14 && cut >= 4 && cut % 4 === 0 && s0 - await hp() === cut, [g, s, cut]);
+    check('two guns, 26 pieces for 16s, 2 a piece once each', g === 1 && s[0] === 26 && s[1] >= 14 && cut >= 2 && cut % 2 === 0 && s0 - await hp() === cut, [g, s, cut]);
   },
   async debt() {
     const K = (fn, ...a) => kit('debt', fn, ...a);

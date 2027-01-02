@@ -356,7 +356,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   joviality: {
     archetype: 'Gift-giver',
-    blurb: 'Christmas elf who hands out buffing gifts, then takes them all back.',
+    blurb: 'Christmas elf who wraps enemies up, gives them boosts, then takes them all back.',
     complexity: 4,
   },
   romance: {

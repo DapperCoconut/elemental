@@ -1,288 +1,288 @@
-import type { QuestDef } from '../../../../IslesTypes';
-import { TAPPED, TOY_BOX } from './area';
+import type { EncounterDef, QuestDef } from '../../../../IslesTypes';
 
 /**
- * The Bounce Court's five side quests.
- *
- * Between them they show how the rubber town pays the Draw and what it costs: a snapped skein and
- * a house one strike from the Toy Box (Nan), a balloon post to a mother cranking in the Galleries
- * (Tilly), hot supper for the switched-off cooked on the only licensed fire (Dr Plimsoll), the
- * children's confiscated balls (Nibs), and at last the truth about the key in the Prince's back
- * (Marguerite). Each is somebody refusing to be wound up.
+ * The Bounce Court's quests. The town is wound tight every night for somebody else, and the grove is the one thing in it that gives when it is
+ * pulled. Out of it come a splice for a snapped skein, a balloon big enough to be seen from the Galleries, a supper and a ball, and a chair for
+ * a boy who has not sat down in twelve years.
  */
+
+export const Q_SKEIN = 'bounce-s-skein-short';
+export const Q_POST = 'bounce-s-balloon-post';
+export const Q_BALL = 'bounce-s-new-ball';
+export const Q_CHAIR = 'bounce-s-a-chair';
+
+// ── Who stands in the way ──────────────────────────────────────────────
+
+const TALLY: EncounterDef = {
+  id: 'bounce-q-skein-duel',
+  court: 'bounce',
+  name: 'Tampering with a Grid Motor',
+  foeName: 'Meter-Reader Ohmsworth Tally',
+  foeElement: 'technology',
+  difficulty: 3,
+  hpMult: 0.95,
+  gimmick: '',
+  at: { x: 1700, y: 1440 },
+  look: { body: 0xc8b8a4, accent: 0xc87a3a, hat: 'antenna', traits: ['book', 'glasses', 'satchel'], size: 1.05, eye: 0x9adcff },
+  challenge: [
+    'Number Four, Crank Row. Skein spliced without a permit. That\'s tampering. That\'s a strike.',
+    'Three strikes is the Box. I don\'t make the rules. I only read the meters, and the meters never lie.',
+    'Stand aside. I have my book, and my pencil, and I am going to write.',
+  ],
+  beaten: ['…The pencil\'s broken. I seem to have broken it. I\'ll have to write them up next month.'],
+  coins: 90,
+};
+
+const SPOOL: EncounterDef = {
+  id: 'bounce-q-balloon-post-duel',
+  court: 'bounce',
+  name: 'Litter on the Wires',
+  foeName: 'Lineman Crackett Spool',
+  foeElement: 'electricity',
+  difficulty: 4,
+  hpMult: 0.95,
+  gimmick: 'bounce-balloon-works',
+  at: { x: 1560, y: 1095 },
+  look: { body: 0xb8a48e, accent: 0xc87a3a, hat: 'helmet', traits: ['tool', 'pack'], size: 1.15, eye: 0xdff4ff },
+  challenge: [
+    'That\'s a balloon. It\'s got a cat on it. I\'ve been a Lineman nineteen years and no Grid float ever had a cat on it.',
+    'A float that\'s not on a cable is litter. Litter I shoot. I\'ve never missed a balloon.',
+    'Let go of the string, or I\'ll show you what a spark does to a gasbag.',
+  ],
+  beaten: ['…I missed. I never miss. Go on, then. I didn\'t see anything go up. Nobody looks up here.'],
+  coins: 90,
+};
+
+const SNUFF: EncounterDef = {
+  id: 'bounce-q-warm-supper-duel',
+  court: 'bounce',
+  name: 'Unlicensed Stew',
+  foeName: 'Flame-Finder Ashby Snuff',
+  foeElement: 'fire',
+  difficulty: 4,
+  hpMult: 0.95,
+  gimmick: 'bounce-vulcanize',
+  at: { x: 470, y: 670 },
+  look: { body: 0xd0bca4, accent: 0x3a3e46, hat: 'tophat', traits: ['lantern', 'cane', 'mask'], size: 1.1, eye: 0xf08a2a },
+  challenge: [
+    'I smell it. Onion. Springvine. A flame turned to a private use. Every flame on Voltreach belongs to the Grid.',
+    'I keep the confiscated ones in jars on my belt. Lovely little things. They\'d like company.',
+    'Step out of the yard. I\'ll snuff that pot, and anything standing between me and it.',
+  ],
+  beaten: ['…My jars. You\'ve let my jars out. Oh, they\'re everywhere. Oh, they\'re warm. Oh dear.'],
+  coins: 90,
+};
+
 export const BOUNCE_QUESTS: QuestDef[] = [
-  // ── 1. A Skein Short — collect + talk + duel ─────────────────────────
+  // ── 1. Pull, and it pulls back ───────────────────────────────────────
   {
-    id: 'bounce-q-skein',
-    area: 'bounce',
-    name: 'A Skein Short',
-    giver: 'bounce-nan',
+    id: Q_SKEIN, area: 'bounce', name: 'A Skein Short', giver: 'bounce-nan',
     offer: [
       'Our skein snapped in the night. Two strikes on our door already. A third at the Bell and it\'s the Box.',
-      'Hevea can splice it, she says, if she has fresh milk — warm off the tree, not from the works\' drums.',
-      'The tapped trees by the latex pool. Four cups. Would you? My knees don\'t do the plantation any more.',
+      'Hevea can splice it, she says, if she has fresh cloth. The works\' stuff is all promised to the Grid.',
+      'She\'d grow it herself, but they count her trees. They don\'t count yours. Would you? My knees don\'t garden.',
     ],
     accept: [
-      'Bless you. Mind you take only the full cups — the tappers have to make their weight as well.',
+      'She\'s in the plantation, past the square and down. Tell her twelve turns. She\'ll know what I mean.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'bounce', label: 'A cup of fresh latex', emoji: '🥛', color: 0xf2ead2,
-          spots: TAPPED,
-        },
-        hint: 'Take 4 full latex cups from the tapped trees by the latex pool',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'bounce-hevea',
-          lines: [
-            'Warm milk, four cups. Good. Hold the ends while I wrap — twelve turns, hot, and she\'ll hold.',
-            'There. Better than new. Run it up to Nan\'s attic, they\'ve still time to wind it to the mark.',
-            '…Ah. Don\'t look now. That\'s the Meter-Reader going up Crank Row, and he has his book out.',
-            'A splice is "tampering with a Grid motor". He\'ll write them down for a strike. Unless he can\'t.',
+          kind: 'talk', npc: 'bounce-hevea', lines: [
+            'Twelve turns? That\'s a skein splice. That\'s three good lengths of Rubbercloth, and the Bell\'s tonight.',
+            'Springvine, then. It\'s up in a quarter of an hour. Pull, and it pulls back. Hold on to your hat.',
+            'For when you\'ve time, plant a proper tree. Here you can tap it halfway for half the milk, and again at the end.',
+            'And cut it, and it\'s back in a third of the time. Nowhere else does that. It\'s the soil. It\'s mostly rubber.',
           ],
         },
-        hint: 'Bring the cups to Hevea Coombs on the plantation walk to splice the skein',
+        hint: 'Speak to Hevea Coombs in the plantation, south-west of the square',
       },
+      { objective: { kind: 'trade', what: 'harvest:springvine', count: 2 }, hint: 'Grow and harvest 2 Springvines (seeds at the stall in the grove, ripe in 15 minutes)' },
       {
         objective: {
-          kind: 'duel', area: 'bounce',
-          foe: {
-            id: 'bounce-q-skein-duel',
-            court: 'bounce',
-            name: 'Tampering with a Grid Motor',
-            foeName: 'Meter-Reader Ohmsworth Tally',
-            foeElement: 'technology',
-            difficulty: 3,
-            hpMult: 0.95,
-            gimmick: '',
-            at: { x: 1700, y: 1440 },
-            look: { body: 0xc8b8a4, accent: 0xc87a3a, hat: 'antenna', traits: ['book', 'glasses', 'satchel'], size: 1.05, eye: 0x9adcff },
-            challenge: [
-              'Number Four, Crank Row. Skein spliced without a permit. That\'s tampering. That\'s a strike.',
-              'Three strikes is the Box. I don\'t make the rules. I only read the meters, and the meters never lie.',
-              'Stand aside. I have my book, and my pencil, and I am going to write.',
-            ],
-            beaten: ['…The pencil\'s broken. I seem to have broken it. I\'ll have to write them up next month.'],
-            coins: 90,
-          },
-        },
-        hint: 'Stop Meter-Reader Ohmsworth Tally on Crank Row before he writes the Lattimers up',
-      },
-    ],
-    complete: [
-      'Wound to the mark by the Bell! The lever went, and our lights stayed on. Tobias cried. I cried.',
-      'Two strikes. Two, not three. Here — the rainy-day tin. It was for the day the Box came. It didn\'t.',
-    ],
-    reward: { orbs: 8, coins: 90 },
-  },
-
-  // ── 2. The Balloon Post — talk + collect + duel ──────────────────────
-  {
-    id: 'bounce-q-balloon-post',
-    area: 'bounce',
-    name: 'The Balloon Post',
-    giver: 'bounce-tilly',
-    offer: [
-      'My mum got put away. She\'s up the Crown Coil cranking. I wrote her a letter on a balloon. In crayon.',
-      'The wind goes up the Coil tonight. But I need the gas. Mr Loft has gas. He won\'t give it to a kid.',
-      'He might give it to you. You look like you could get gas off anyone.',
-    ],
-    accept: [
-      'Mr Loft\'s the big shop with the red stripes. Tell him it\'s for Tilly. He knows my cats.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'talk', npc: 'bounce-fennimore',
-          lines: [
-            'For Tilly? Party balloons are litter, friend. The Linemen shoot litter off the wires for practice.',
-            '…Oh, hang it. Here\'s the gas. But you\'ll need the old bags to patch — the good rubber.',
-            'Three of my floats blew off the Row in last night\'s storm. They\'re snagged on the pylons. Fetch them.',
+          kind: 'deliver', npc: 'bounce-hevea', item: 'good:rubbercloth', count: 3, lines: [
+            'Good and snappy. Hold the ends while I wrap. Ten. Eleven. Don\'t let go. I said don\'t. …Twelve.',
+            'There. Better than new. If you HAD let go we\'d be picking you out of the pylon. I didn\'t like to say.',
           ],
         },
-        hint: 'Ask Fennimore Loft on Gasbag Row for the gas',
+        hint: 'Bring 3 Rubbercloth to Hevea Coombs for the splice',
       },
       {
         objective: {
-          kind: 'collect', area: 'bounce', label: 'A snagged gasbag', emoji: '🎈', color: 0xe0403a,
-          spots: [{ x: 1800, y: 930 }, { x: 1430, y: 950 }, { x: 1120, y: 1120 }],
+          kind: 'talk', npc: 'bounce-plimsoll', lines: [
+            'For Nan\'s attic? Give it here, I\'ve a key. I\'ve a key to every attic on the Row. Nobody asks a doctor why.',
+            'Tobias is winding already. Listen to that. That\'s a skein with its heart in it.',
+            '…Ah. Don\'t look now. That\'s the Meter-Reader, and he\'s heard it too. He knows what a new splice sounds like.',
+          ],
         },
-        hint: 'Pull down 3 gasbags snagged on the pylons over Main Street and the South Lane',
+        hint: 'Pass the spliced skein to Dr Ada Plimsoll on Crank Row',
       },
-      {
-        objective: {
-          kind: 'duel', area: 'bounce',
-          foe: {
-            id: 'bounce-q-balloon-post-duel',
-            court: 'bounce',
-            name: 'Litter on the Wires',
-            foeName: 'Lineman Crackett Spool',
-            foeElement: 'electricity',
-            difficulty: 4,
-            hpMult: 0.95,
-            gimmick: 'bounce-balloon-works',
-            at: { x: 1560, y: 1095 },
-            look: { body: 0xb8a48e, accent: 0xc87a3a, hat: 'helmet', traits: ['tool', 'pack'], size: 1.15, eye: 0xdff4ff },
-            challenge: [
-              'Those are Grid floats you\'ve got there. Off the wires. That makes them salvage, and salvage is ours.',
-              'A float that\'s not on a cable is litter. Litter I shoot. I\'ve never missed a balloon.',
-              'Put them down, or I\'ll show you what a spark does to a gasbag.',
-            ],
-            beaten: ['…I missed. I never miss. Go on, then. I didn\'t see anything go up. Nobody looks up here.'],
-            coins: 90,
-          },
-        },
-        hint: 'See off Lineman Crackett Spool on Gasbag Row',
-      },
+      { objective: { kind: 'duel', area: 'bounce', foe: TALLY }, hint: 'Stop Meter-Reader Ohmsworth Tally on Crank Row before he writes the Lattimers up' },
     ],
     complete: [
-      'It\'s going UP! Right up! Past the pylons, past the Toy Works, into the clouds — up the Coil!',
-      'Mr Loft says you can have this crate. He says it\'s for being brave with a Lineman. I said you were braver.',
+      'Wound to the mark by the Bell! The lever went, and our lights stayed on. Tobias cried. I cried. The cat left.',
+      'Two strikes. Two, not three. Here, the rainy-day tin. It was for the day the Box came. It didn\'t.',
     ],
-    reward: { orbs: 8, coins: 60, crate: 'item-common' },
+    reward: { orbs: 7, coins: 90, also: ['seed:rubbertree:2', 'seed:springvine:2'] },
   },
 
-  // ── 3. Supper for the Switched-Off — fish + deliver + duel ───────────
+  // ── 2. Big enough to see from the Galleries ──────────────────────────
   {
-    id: 'bounce-q-warm-supper',
-    area: 'bounce',
-    name: 'Supper for the Switched-Off',
-    giver: 'bounce-plimsoll',
+    id: Q_POST, area: 'bounce', name: 'The Balloon Post', giver: 'bounce-tilly',
     offer: [
-      'Half of Crank Row is switched off. No heat, no stove. They\'re not ill, they\'re cold, and they\'re starving.',
-      'Ma Gussie cooks on the curing fire at the works\' back door. Licensed for the Grid. Not for soup.',
-      'Bring her two pike from the latex pool and she\'ll do a pot for the Row. I\'ll carry it myself.',
+      'My mum got put away. She\'s up the Crown Coil, cranking. I sent her a balloon with a cat on it. Nothing happened.',
+      'I think it was too small. She\'d be looking, but she\'s ever so high up. So I need a BIG one.',
+      'Mr Loft says big ones are only for the Grid. But he said it in the voice where he\'s about to say yes.',
     ],
     accept: [
-      'The pike live deep in the latex. Steady hands, and mind the teeth. They come up with a boing.',
+      'He\'s the big shop with the red stripes. Tell him it\'s for Tilly. Tell him it\'s the same cat, but bigger.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-pike', count: 2 },
-        hint: 'Catch 2 Pike in the Latex Pool',
+        objective: {
+          kind: 'talk', npc: 'bounce-fennimore', lines: [
+            'How big? …Oh, hang it. Big enough to see from the Galleries would want eight lengths, double-stitched.',
+            'And not springvine. Springvine pops. Tree cloth, off a proper Rubber Tree. Hevea will show you where to tap.',
+            'The Grid takes every tree in those rows. So it\'ll have to be one of your own. I\'ll be cutting the cat out.',
+          ],
+        },
+        hint: 'Ask Fennimore Loft on Gasbag Row for a bigger balloon',
+      },
+      { objective: { kind: 'trade', what: 'harvest:rubbertree', count: 1 }, hint: 'Grow and harvest 1 Rubber Tree. In the grove at Bounce you can also tap it halfway' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'bounce-fennimore', item: 'good:rubbercloth', count: 8, lines: [
+            'Oh, that\'s lovely stuff. Feel that. No, don\'t stretch it, I\'ve only got the one window.',
+            'Three half-hitches. And gas. And, steady, the cat. I gave it whiskers. I hope that isn\'t overstepping.',
+            'Now it wants something to hold it down till the wind turns, or she\'ll go up with it. Ask Gussie. She has sacks.',
+          ],
+        },
+        hint: 'Bring 8 Rubbercloth to Fennimore Loft',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'bounce-gussie', item: 'fish-pike', count: 2,
-          lines: [
-            'Two pike, long as bolsters. For the Row? Course it is. Pot\'s on. Potatoes, pike, a bit of sulphur. Joking.',
-            'Oh — get behind the racks, pet. That sniffing at the gate. That\'s the Flame-Finder, nose first.',
+          kind: 'talk', npc: 'bounce-gussie', lines: [
+            'Ballast? Pet, I\'ve forty pounds of potatoes nobody\'s meant to know about. Put two sacks on the string.',
+            'And this is for the mother, tie it on. It\'s a bun. It\'s a rock bun, so it\'s ballast and all.',
+            'Mind yourself on the Row. Spool\'s up a pylon there, and he\'s never met a balloon he didn\'t shoot.',
+          ],
+        },
+        hint: 'Ask Ma Gussie, at the works\' back door, for ballast',
+      },
+      { objective: { kind: 'duel', area: 'bounce', foe: SPOOL }, hint: 'See off Lineman Crackett Spool on Gasbag Row' },
+    ],
+    complete: [
+      'It went UP! And there was a light in the Galleries, and it went off and on. Off and on! Three times!',
+      'That\'s her. That\'s what she does with the bedroom lamp. That\'s goodnight, that is.',
+      'Mr Loft had something in his eye. He says you\'re to have this crate. I drew a cat on it.',
+    ],
+    reward: { orbs: 8, coins: 100, crate: 'item-common', also: ['seed:rubbertree:1', 'keep:feed:4'] },
+  },
+
+  // ── 3. Supper first, then the ball ───────────────────────────────────
+  {
+    id: Q_BALL, area: 'bounce', name: 'A New Ball', giver: 'bounce-nibs', skill: { id: 'gardening', at: 50 },
+    offer: [
+      'Ricochet took every ball off the Ball Court. Play is by licence, he says. So we\'re going to make one of our own.',
+      'A big one. Bigger than his. If it\'s bigger than the court he can\'t confiscate it, he\'s only got the two arms.',
+      'Only half my team\'s off Crank Row, and they\'re too hungry to run. So it\'s supper first. Then the ball.',
+    ],
+    accept: [
+      'Ask Dr Plimsoll what to feed them. She says it\'s not medicine, but she writes it down like it is.',
+    ],
+    stages: [
+      {
+        objective: {
+          kind: 'talk', npc: 'bounce-plimsoll', lines: [
+            'Warm food. That\'s the whole prescription, and I\'m not allowed to write it. Twenty-two bowls.',
+            'You\'d want a berry the size of a cart. They do happen: same plant, side by side, and they join up.',
+            'A giant gives you sap too. Hevea says giant sap is what makes a ball come back. I\'m told that\'s the point of one.',
+          ],
+        },
+        hint: 'Ask Dr Ada Plimsoll on Crank Row what the team needs',
+      },
+      { objective: { kind: 'trade', what: 'giant@electricity', count: 1 }, hint: 'Harvest a giant on Voltreach: the same plant in beds side by side may join. Big plants give sap' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'bounce-gussie', item: 'good:leaf3', count: 8, lines: [
+            'For the Row? Course it is. Pot\'s on. It\'s berry, potato, leaf and a bit of sulphur. I\'m joking about the sulphur.',
+            'Oh, get behind the racks, pet. That sniffing at the gate. That\'s the Flame-Finder, nose first.',
             'He smells a cookpot on licensed fire, he\'ll call it theft and take the fire AND the pot. Go on, stop him.',
           ],
         },
-        hint: 'Bring the 2 Pike to Ma Gussie at the vulcanizing works\' back door',
+        hint: 'Bring 8 Stormleaf to Ma Gussie at the vulcanizing works\' back door',
       },
+      { objective: { kind: 'duel', area: 'bounce', foe: SNUFF }, hint: 'Drive Flame-Finder Ashby Snuff out of the works yard' },
       {
         objective: {
-          kind: 'duel', area: 'bounce',
-          foe: {
-            id: 'bounce-q-warm-supper-duel',
-            court: 'bounce',
-            name: 'Unlicensed Stew',
-            foeName: 'Flame-Finder Ashby Snuff',
-            foeElement: 'fire',
-            difficulty: 4,
-            hpMult: 0.95,
-            gimmick: 'bounce-vulcanize',
-            at: { x: 470, y: 670 },
-            look: { body: 0xd0bca4, accent: 0x3a3e46, hat: 'tophat', traits: ['lantern', 'cane', 'mask'], size: 1.1, eye: 0xf08a2a },
-            challenge: [
-              'I smell it. Onion. Pike. A flame turned to a private use. Every flame on Voltreach belongs to the Grid.',
-              'I keep the confiscated ones in jars on my belt. Lovely little things. They\'d like company.',
-              'Step out of the yard. I\'ll snuff that pot, and anything standing between me and it.',
-            ],
-            beaten: ['…My jars. You\'ve let my jars out. Oh, they\'re everywhere. Oh, they\'re warm. Oh dear.'],
-            coins: 90,
-          },
+          kind: 'deliver', npc: 'bounce-hevea', item: 'good:giantsap', count: 1, lines: [
+            'Giant sap, is it? Stand back. Further. You see that wall? Further than that.',
+            'It wants nine coats, and each one wants to leave. …There. Red, and as big as Nibs. Don\'t drop it. I mean that.',
+          ],
         },
-        hint: 'Drive Flame-Finder Ashby Snuff out of the works yard',
+        hint: 'Bring 1 Giant Sap to Hevea Coombs, to make the ball',
       },
+      { objective: { kind: 'defeat', encounter: 'bounce-superball' }, hint: 'Tell Pitcher Ricochet (Superball) about it, at the Ball Court' },
     ],
     complete: [
-      'Twenty-two bowls down Crank Row, and the Moffats\' little girl asked for seconds. SECONDS.',
-      'Warm food. That\'s the whole prescription, and I can\'t write it. Take my fee, and a flask from my bag. You\'ve earned them.',
+      'We played a match! Two hours, no licence! The ball went over the wall once and came back on its OWN.',
+      'The Moffats\' little sister scored with her face. Ricochet clapped. He didn\'t know he was doing it.',
+      'The team saved up. It was for a new ball. And the doctor says this one\'s for bruises. You\'ll get bruises.',
     ],
-    reward: { orbs: 9, coins: 110, potions: ['heal:b'] },
+    reward: { orbs: 11, coins: 130, potions: ['heal:b'], also: ['seed:springvine:3', 'good:compost:6', 'marks:5'] },
   },
 
-  // ── 4. Confiscated — collect + defeat ────────────────────────────────
+  // ── 4. A chair ───────────────────────────────────────────────────────
   {
-    id: 'bounce-q-confiscated',
-    area: 'bounce',
-    name: 'Confiscated',
-    giver: 'bounce-nibs',
-    offer: [
-      'Ricochet took every ball off the Ball Court. Play is by licence. The licence is a turn of your skein.',
-      'Kids from switched-off houses can\'t pay a turn. So we don\'t play. That\'s the rule. It\'s a stupid rule.',
-      'He threw the extras where we can\'t get them. On the wires. In gutters. Get them, and then tell him. Please.',
-    ],
-    accept: [
-      'Four balls. One in the works yard, one up Key Street, one on the plantation, one by the square. I think.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'collect', area: 'bounce', label: 'A confiscated ball', emoji: '🔴', color: 0xe0403a,
-          spots: [{ x: 1080, y: 470 }, { x: 2060, y: 560 }, { x: 600, y: 1480 }, { x: 1470, y: 760 }],
-        },
-        hint: 'Find the 4 balls Ricochet threw away round the town',
-      },
-      {
-        objective: { kind: 'defeat', encounter: 'bounce-superball' },
-        hint: 'Tell Pitcher Ricochet (Superball) at the Ball Court — in the only language he takes',
-      },
-    ],
-    complete: [
-      'We played a match. A real one! Two hours, no licence, and nobody got put in the Box for it.',
-      'Ricochet came and watched from the wall. Here — the team saved this up. It was for a new ball. We don\'t need one.',
-    ],
-    reward: { orbs: 7, coins: 70 },
-  },
-
-  // ── 5. Wound Down — talk + visit + prince ────────────────────────────
-  {
-    id: 'bounce-q-wound-down',
-    area: 'bounce',
-    name: 'Wound Down',
-    giver: 'bounce-marguerite',
-    requires: { courtReady: 'bounce' },
+    id: Q_CHAIR, area: 'bounce', name: 'A Chair', giver: 'bounce-marguerite',
+    requires: { courtReady: 'bounce' }, skill: { id: 'gardening', at: 54 },
     offer: [
       'All five of his playmates beaten. His Highness is bouncing so fast in there the floorboards are splitting.',
-      'Before you go in, talk to old Hobb on the North Road. He built the key in the Prince\'s back. Ask him why.',
-      'And stand by the Toy Box. Everyone in this town has looked into it once. You should too.',
+      'You\'ll beat him. Then he\'ll stop, and he has never stopped. I don\'t know what happens to him when he stops.',
+      'Talk to old Hobb on the North Road, before you go in. He built the key in the Prince\'s back. Ask him why.',
     ],
     accept: [
-      'Hobb first, then the Box. Then the Works. I\'ll do his morning winding early. He\'ll want to be tight.',
+      'And come back by way of me. I\'ll do his morning winding early. He\'ll want to be tight.',
     ],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'bounce-hobb',
-          lines: [
+          kind: 'talk', npc: 'bounce-hobb', lines: [
             'The key. Yes. Her Majesty brought me the boy when he was four. He wouldn\'t sit still. She hated that.',
             'She said: make him a toy\'s back, with a key, and tell him toys that run down are put away.',
             'So I did. The key turns. It turns nothing. There is no spring behind it. There never was.',
-            'He has bounced for twelve years so as not to run down. He was never wound. He was only frightened.',
+            'Twelve years he\'s bounced, so as not to run down. There isn\'t a chair in that palace. I\'d like to fix that.',
           ],
         },
         hint: 'Ask Escapement Hobb on the North Road about the key in the Prince\'s back',
       },
+      { objective: { kind: 'trade', what: 'harvest:rubbertree', count: 2 }, hint: 'Harvest 2 Rubber Trees. In the grove a cut tree is back in a third of the time' },
       {
-        objective: { kind: 'visit', area: 'bounce', at: { x: TOY_BOX.x, y: TOY_BOX.y + 50 }, r: 80, label: 'The Toy Box' },
-        hint: 'Stand by the Toy Box beside the Toy Works',
+        objective: {
+          kind: 'deliver', npc: 'bounce-hobb', item: 'good:rubbercloth', count: 12, lines: [
+            'Twelve. That\'s a seat, a back and two arms. No springs. I\'ve had enough of springs. Sit on that. Go on.',
+            '…Well? It doesn\'t do anything, does it. It just has you. Forty years of toys, and that\'s the best thing I\'ve made.',
+          ],
+        },
+        hint: 'Bring 12 Rubbercloth to Escapement Hobb, who is building a chair',
       },
       {
-        objective: { kind: 'prince', prince: 'sprocket' },
-        hint: 'Face Prince Sprocket at the Toy Works',
+        objective: {
+          kind: 'deliver', npc: 'bounce-marguerite', item: 'potion-rubberblood', count: 1, lines: [
+            'Rubberblood. For after. So that when he comes down, he comes down soft. I\'ll put it in his cocoa.',
+            'A hundred turns, this morning. He counted along. At ninety-nine he asked me if it hurts, running down.',
+            'I said I\'d ask somebody. …Go on in. I\'ll bring the chair round by the back.',
+          ],
+        },
+        hint: 'Bring 1 Rubberblood Potion to Marguerite Ratchet (workbench, Crafting 48: 4 Rubbercloth, 3 Stormleaf)',
       },
+      { objective: { kind: 'prince', prince: 'sprocket' }, hint: 'Face Prince Sprocket at the Toy Works' },
     ],
     complete: [
-      'He\'s sitting on the step. Just sitting. He asked me to take the key out, and then he asked Hobb.',
-      'He hasn\'t bounced in an hour. He keeps checking he hasn\'t run down. He hasn\'t. He\'s just still.',
+      'He looked at the chair for ten minutes. Then he asked if it was a trap. Then he sat in it.',
+      'He hasn\'t got up. He keeps checking he hasn\'t run down. He hasn\'t. He\'s asked for a second cushion.',
       'Take the winder\'s purse. I shan\'t need it. Nobody in this town needs winding now.',
     ],
-    reward: { orbs: 11, coins: 180 },
+    reward: { orbs: 14, coins: 190, crate: 'treasure-rare', also: ['seed:rubbertree:2', 'stone:yield:2', 'marks:6'] },
   },
 ];

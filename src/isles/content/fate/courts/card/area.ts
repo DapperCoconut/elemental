@@ -9,6 +9,7 @@ import {
   BAIZE_DARK, BAIZE_DEEP, CARD_COLOR, CARD_RED, CHIP_BLUE, CHIP_RED, CHIP_WHITE, GILT, GILT_LIT, HEDGE, HEDGE_DARK,
   HEDGE_LIT, IVORY, LAMP_LIGHT, POND, POND_DEEP, POND_LIT, TAROT_NIGHT, TAROT_VIOLET,
 } from './palette';
+import { creel, fishRack, magpie, netRack, rodStand } from '../../workArt';
 import { CARD_CROWD, CARD_NPCS } from './npcs';
 import { SUITS, type Suit } from './util';
 
@@ -22,7 +23,7 @@ import { SUITS, type Suit } from './util';
  *   storeys high, roped to the baize and held down with paperweights the size of carts — and
  *   Corvina Sleeve's potion shop at its end;
  * • **the baize pond and the tents** (south-east): a pond cut through the felt, kerbed in cream
- *   stone, suit-topiary round it; behind it the fortune-tellers' tents, where tarot is read;
+ *   stone, suit-topiary round it, where a fish can be staked for a better one; behind it the fortune-tellers' tents;
  * • **the Cutting Stone** at the crossing of the Red-and-Black and the Cross Street (Clockwork
  *   west, Remembrance east): a deck the size of a hay-cart on a plinth, where quarrels are cut for;
  * • **the Shuffling Mill and the Rail** (north-west): the mill where the House's decks are shuffled
@@ -45,6 +46,10 @@ export const STONE_AT: Pt = { x: 1200, y: 850 };
 const PLAZA_R = 190;
 /** The baize pond — the court's fishing water. */
 export const POND_RECT: Rect = { x: 1520, y: 1010, w: 440, h: 210 };
+/** A crab trap's spot on the pond's south bank, and the yard by the road where the court's bench and job board stand. */
+const TRAP: Pt = { x: 1660, y: 1262 };
+const BENCH: Pt = { x: 1440, y: 1606 };
+const BOARD: Pt = { x: 1622, y: 1606 };
 /** Prince Ante's Dealing Hall — the middle of its front step. */
 export const HALL: Pt = { x: 1760, y: 420 };
 const HALL_W = 560, HALL_H = 170;
@@ -135,6 +140,11 @@ const TOPIARY: [number, number, Suit][] = [
 ];
 for (const [x, y, s] of TOPIARY) addPiece(x, y, 60, 90, (g) => suitTopiary(g, x, y, s, 1), { kind: 'circle', x, y: y - 6, r: 14 });
 solids.push({ kind: 'rect', x: POND_RECT.x - 14, y: POND_RECT.y - 14, w: POND_RECT.w + 28, h: POND_RECT.h + 28 });
+
+// The banks: nets and rods to the west, the smoke rack and the day's creels to the east, and a magpie who is not with anybody.
+pieces.push(netRack(1428, 1130, 84, 0x5e2a1a, 0xd8cfae, 0xc9202f), rodStand(1412, 1224, 0x854330, [0xc9202f, 0x1b1b24, 0xd8a636]), creel(1466, 1212, 0xe8e0d0), fishRack(2076, 1120, 0x5e2a1a, [0xe8e0d0, 0xc88a4a, 0xe8b83a, 0xe8e0d0]), creel(2040, 1182, 0xe8b83a), creel(2086, 1196, 0xc88a4a, 0x8a5a34));
+solids.push({ kind: 'rect', x: 1386, y: 1122, w: 84, h: 8 }, { kind: 'rect', x: 1380, y: 1214, w: 64, h: 10 }, { kind: 'rect', x: 2030, y: 1110, w: 92, h: 10 });
+addPiece(2124, 1204, 60, 40, (g) => magpie(g, 2124, 1204));
 
 // The fortune-tellers' tents.
 for (const x of TENTS) addPiece(x, TENT_Y, 200, 170, (g, rng) => fortuneTent(g, x, TENT_Y, 1.2, rng), { kind: 'rect', x: x - 64, y: TENT_Y - 26, w: 128, h: 26 });
@@ -338,6 +348,9 @@ export const CARD_AREA: AreaDef = {
     { kind: 'waystone', at: { x: WAYSTONE.x, y: WAYSTONE.y + 24 } },
     { kind: 'prince', id: 'ante', at: { x: HALL.x, y: HALL.y + 50 } },
     { kind: 'water', id: 'card-pond', shape: POND_RECT, fishery: 'card-pond' },
+    { kind: 'trade', id: 'trap:card', at: TRAP },
+    { kind: 'trade', id: 'bench:card', at: BENCH },
+    { kind: 'trade', id: 'board:card', at: BOARD },
     { kind: 'encounter', id: 'card-cut-the-deck' },
     { kind: 'encounter', id: 'card-house-of-cards' },
     { kind: 'encounter', id: 'card-tarot' },
@@ -358,6 +371,10 @@ export const CARD_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1300, y: 130 },
       text: 'TO THE WAR COURT. Conscripts by the Red-and-Black. The House door is at the top of the hill.',
+    },
+    {
+      kind: 'sign', at: { x: 1560, y: 1268 },
+      text: 'THE BAIZE POND. Honest odds: two in three for a better fish. Measured by the House, which would like a recount.',
     },
     { kind: 'chest', id: 'card-chest-mill', at: { x: 180, y: 640 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'card-chest-hall', at: { x: 2120, y: 470 }, crate: 'treasure-common', orbs: 2, open: { prince: 'ante' } },

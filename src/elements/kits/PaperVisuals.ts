@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { paperMaster } from './mastery/Looks3';
 
 /**
  * Everything Paper draws.
@@ -1303,6 +1305,9 @@ const PAPER_AVATAR: AvatarSpec = {
  * turns gold and glows, the eyes go halo-gold and the hand coronas widen with gilt rims.
  */
 export class PaperAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = paperMaster;
+  protected formAccent(): number { return this.tone.accent; }
+  protected formPower(): number { return Math.max(this.flip, this.flare * 0.5); }
   private book: BookId = 0;
   /** Page-turn animation: 1 the instant a book changes, decaying to 0. */
   private flip = 0;

@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'dusk' } as const;
 const MATRIARCH = { monarch: 'nyxa' } as const;
 
-export const Q_CANDLE = 'umbral-q-candle';
-export const Q_SHADOW = 'umbral-q-runaway-shadow';
-export const Q_GREY = 'umbral-q-bitter-liver';
-export const Q_TITHE = 'umbral-q-short-of-cloth';
-export const Q_LANTERN = 'umbral-q-lantern';
+export const Q_CANDLE = 'umbral-s-candle';
+export const Q_SHADOW = 'umbral-s-runaway-shadow';
+export const Q_GREY = 'umbral-s-bitter-liver';
+export const Q_LANTERN = 'umbral-s-lantern';
 
 export const UMBRAL_NPCS: NpcDef[] = [
   // ── Mother Velvet — the shop ─────────────────────────────────────────
@@ -45,7 +44,7 @@ export const UMBRAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_TITHE },
+        when: { questDone: Q_SHADOW },
         lines: [
           'Sable\'s yard made its cloth. Grim went away empty-handed. I sold him a scarf on his way out. Cold man.',
         ],
@@ -88,9 +87,9 @@ export const UMBRAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { quest: Q_LANTERN, stage: 1 },
+        when: { quest: Q_LANTERN },
         lines: [
-          'Go and stand on the dial, then. At the top, where the full moon is. He used to wait there for morning.',
+          'Night oil. Off the mere. Ember Hush will know how to fill it. I\'ve polished the lamp. I did it twice.',
         ],
       },
       {
@@ -133,13 +132,13 @@ export const UMBRAL_NPCS: NpcDef[] = [
         when: { questDone: Q_CANDLE },
         lines: [
           'Little Wick slept through. First time in his life. His mother came and kissed my hands. My HANDS.',
-          'Dimm\'s still sniffing round the mere. Let him sniff. Tallow smells like soup if you\'re careful.',
+          'Dimm\'s still sniffing round the mere. Let him sniff. Crab tallow smells like supper, if you\'re careful.',
         ],
       },
       {
         when: { quest: Q_CANDLE },
         lines: [
-          'Four stubs. I hid them where the lampwardens never look: by the houses that are already grey.',
+          'Crabs and oily fish. Bring the lot to my shutter after the bell. Knock like you\'re delivering supper.',
           'Then take the light to the boy at the dial. Shade it with your hand. Somebody always sees.',
         ],
       },
@@ -187,7 +186,7 @@ export const UMBRAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SHADOW },
         lines: [
-          'It went off bits at a time. It snagged on things. Bring the bits to Sable at the looms — she sews shadows.',
+          'I shouted its name in the mere. It\'s got the same name as me. Some bubbles came up.',
         ],
       },
       {
@@ -232,16 +231,16 @@ export const UMBRAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_TITHE },
+        when: { questDone: Q_SHADOW },
         lines: [
           'Grim walked out of my yard with nothing. NOTHING. The looms sang all night after.',
-          'We\'ll be short again next moon. But this moon we\'re not, and that\'s a month.',
+          'The Tarrow boy\'s shadow comes in on Thursdays. He stands by the door and it does a bolt. I pay them both.',
         ],
       },
       {
-        when: { quest: Q_TITHE },
+        when: { quest: Q_SHADOW },
         lines: [
-          'Three bolts, hidden round the yard. Move them where his shade can\'t reach, and he\'ll come for us. Then you.',
+          'If a shadow\'s gone in the mere, don\'t fish for the shadow. Fish for whatever\'s wearing it.',
         ],
       },
       {
@@ -264,7 +263,7 @@ export const UMBRAL_NPCS: NpcDef[] = [
     name: 'Perrin Gloam',
     title: 'Fisher on the Shadow Mere',
     look: { body: 0xb0a49a, accent: 0x2a2048, hat: 'souwester', traits: ['rod', 'pipe'], size: 1.15, eye: 0x9a90b0 },
-    at: { x: 1550, y: 1250 },
+    at: { x: 1552, y: 1196 },
     talks: [
       {
         when: MATRIARCH,
@@ -282,25 +281,25 @@ export const UMBRAL_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_GREY },
         lines: [
-          'The pike liver\'s holding it. Her fingertips are no greyer than last week. That\'s all I ask of a week now.',
+          'The liver\'s holding it. Her fingertips are no greyer than last week. That\'s all I ask of a week now.',
         ],
       },
       {
         when: { quest: Q_GREY },
         lines: [
-          'A pike. Just the one. Long, dark, mean. Out in the deep of the mere. Then to Hesper.',
+          'It waits till you\'re reeling, then it has the lot. Let it. Then it\'s on YOUR line. I only thought of that after.',
         ],
       },
       {
         lines: [
-          'Blackwater. Nothing in it casts a shadow, so you fish by feel.',
-          'Perch near the bank. Pike further out. And the wraith roach, which I\'ve had on the line twice and never once seen.',
+          'Blackwater. Nothing in it casts a shadow, so you fish by feel. And keep your feet out of the light, or they\'ll be off.',
+          'Umbra Tench, mostly. All the oil\'s in them. And once in a while there\'s nobody on the line. I mean Nobody. He\'s enormous.',
           'My Hesper\'s going grey. We were late with the cloth. They passed us over. Twice now.',
         ],
       },
     ],
     barks: [
-      { lines: ['Feel for it.', 'Nothing casts a shadow out there.', 'Pike\'s turning.'] },
+      { lines: ['Feel for it.', 'Nothing casts a shadow out there.', 'Tench are smug today.'] },
     ],
   },
 

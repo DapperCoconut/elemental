@@ -119,7 +119,7 @@ export const FALLEN: FallenBundle = {
       difficulty: 5,
       hpMult: 1.2,
       gimmick: fallenId('brass', 'arch-of-slides'),
-      at: { x: 1580, y: 330 },
+      at: { x: 1580, y: 530 },
       look: { body: 0xecd2b0, accent: 0xd8a83a, hat: 'plume', traits: ['satchel', 'book'], size: 1.0, eye: EYE },
       challenge: [
         'When the Prince\'s guests climb the Bandhall steps, the trombones raise an arch. I say who walks under it.',

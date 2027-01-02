@@ -8,8 +8,8 @@ import type { Cond, Talk, WandererDef } from '../../../../IslesTypes';
  * listens to the pirate broadcasts of "Radio Candle". She is quick, cheerful, rude about the Grid
  * and kind about everybody else.
  *
- * She is the isle's narrator: the tutorial nudges (the Brownout Bell, the Outer Sea, charged and
- * coolant and quantum fishing, the insulated rod), gossip about every prince, a reaction to each
+ * She is the isle's narrator: the tutorial nudges (the Brownout Bell, the Outer Sea, what each
+ * court has to teach, the insulated rod), gossip about every prince, a reaction to each
  * court freed — and her own story, which only moves once the Empress falls. The Grid is cut; the
  * Brownout Bell is rung one last time in Terminus and never again; the earthed lamplighters come
  * down from the Treadmill Galleries; and one night Wren lights every street lamp on the isle by
@@ -133,7 +133,7 @@ export const WREN: WandererDef = {
         lines: [
           'Half the courts! The lights did not dip at the Bell last night. Not on the Row, not anywhere. Ambrose wept.',
           'The Linesmen walk in pairs now. In PAIRS. Because people look at them. That is all — they just look.',
-          'Gus will make an insulated rod if you find him a Probability Perch. The waters in the courts are live.',
+          'Gus will make an insulated rod if you find him a Probability Perch. It is for the live waters: the race and the well.',
         ],
       },
       {
@@ -148,7 +148,7 @@ export const WREN: WandererDef = {
         lines: [
           'Cutwell, sent up the Cableway with a bent pole! Radio Candle had it on the air within the hour.',
           'Touch the waystone by the landing if you have not. M opens the isle map, and you can jump between them.',
-          'Gus at Varnish & Line brews Volt Herring into Charge Potions. They bite in every water on the isle.',
+          'Gus at Varnish & Line brews Volt Herring into Charge Potions. They bite off the pier, in the mill race and down the well.',
         ],
       },
       {
@@ -185,7 +185,7 @@ export const WREN: WandererDef = {
         lines: [
           'You beat Volt. In his own generator hall. He used to call the Draw "the family business". It was.',
           'The treadwheels are running half speed. Nobody told them to. People just... slowed down. Lovely.',
-          'The mill race is fishable — fat carp, perch, Volt Herring. An insulated rod pulls the herring in quicker.',
+          'The mill race is the best fishing on the isle. They come past in a crowd, all at once. Be holding a rod when they do.',
         ],
       },
       {
@@ -227,7 +227,7 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'byte' }),
         lines: [
           'You beat Byte! The Tabulator printed one card when he fell, and it just said ERROR. Framed already.',
-          'The sump is fishable — Volt Herring, mostly, glowing down there in the oil like a dropped lantern.',
+          'The mine is still running, under the street. Leave your ore on the belts and the crusher gives you two for one.',
           'Ottoline says prices have gone strange. Good strange. Byte\'s machine set every price on the isle.',
         ],
       },
@@ -244,7 +244,7 @@ export const WREN: WandererDef = {
         lines: [
           'The streets are traces. Pulses run along them. Stand on the board, not on the copper.',
           'The automatons march for whoever struck them last. Strike them first. Manners do not apply to clockwork.',
-          'The sump fish are oily, but they bite. Volt Herring glow in the black. Any rod will do for them.',
+          'There is a mine under the north side. Break the rock by a belt and let it ride. One lump in, two lumps out.',
         ],
       },
       first('wren-circuit', [
@@ -270,7 +270,7 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'sprocket' }),
         lines: [
           'You beat Sprocket! The toy prince. He cried, I heard. Clockwork tears. Oil, mostly.',
-          'The latex pool is fishable — pike, down deep, and herring that come up with a boing. Patience does it.',
+          'They plant what they like in the grove now. Rubber trees, mostly. You can tap one twice, down there. It does not mind.',
           'Marlo has rubber fenders on the slip now. Boats come back from the Breakers bouncing.',
         ],
       },
@@ -313,7 +313,7 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'polar' }),
         lines: [
           'You beat Polar! The compasses on the quay all swung back north. Rhosyn nearly ran aground.',
-          'The aurora tarn is fishable — perch, pike, Volt Herring. The pike all point at the stone. Nobody knows why.',
+          'Hollin still gives out a treasure chart a day at the pier. He drew a duck on mine. It was an island. I found it.',
           'The iron filings here have lain down flat for the first time in years. Like a cat. I patted them.',
         ],
       },
@@ -330,7 +330,7 @@ export const WREN: WandererDef = {
         lines: [
           'The lodestone pulls, then flips and flings. Count the pulls. It always flips on the same count.',
           'The aurora curtains shield you and mark you at once. Stand in one when they shoot, not when they aim.',
-          'The tarn has Volt Herring in it, blue under all that green. I have watched them for an hour at a time.',
+          'The pier on the tarn goes right out to sea. One free chart a day, and your compass reads further if you leave from there.',
         ],
       },
       first('wren-lodestar', [
@@ -356,8 +356,8 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'isotope' }),
         lines: [
           'You beat Isotope! The miners took off their lead aprons and threw them in the pond. Then fished them out.',
-          'The cooling pond is fishable — minnows by the hundred, eels, Volt Herring. Wear gloves, honestly.',
-          'Gus takes the minnows for Speed Potions. They glow in the bottle. I do not ask what it does to you.',
+          'The garden under the pond is still doing it. Three times the surprises. I had a turnip there that knew my name.',
+          'Put your dear seeds in those beds. What comes up strange comes up double, as a rule.',
         ],
       },
       {
@@ -373,7 +373,7 @@ export const WREN: WandererDef = {
         lines: [
           'The isotope rods halve their burn every few seconds. Wait them out, or pick one up and throw it. Ow.',
           'The lead screens slide if you strike them. Keep one between you and the vent sweep.',
-          'You can fish the coolant. The fish glow. The fishers glow. I glow, a bit, after visiting.',
+          'Plant something in the Strange Beds. It may come up double. It may come up and look at you. Worth it, on the whole.',
         ],
       },
       first('wren-halflife', [
@@ -399,7 +399,7 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'both' }),
         lines: [
           'You beat Both! Both of him. Or one. He would not say which, as he fell. He fell twice.',
-          'The quantum well is fishable — eels, herring, perch that are perch and perch that only probably are.',
+          'The well is good fishing. Every shadow is two shadows, and one of them is lying. Cast at the one with bubbles.',
           'And the door. The Crown Coil\'s door, north. When all six fall, it opens. Up, not down.',
         ],
       },
@@ -416,7 +416,7 @@ export const WREN: WandererDef = {
         lines: [
           'The boxes are a cat and a vial until opened. Open them where the foe cannot see. Then it is whichever.',
           'The street is only there while somebody watches it. Walk it with a friend, or with a nervous eye.',
-          'You can fish the well. The fish may not be there when you land them. Most are.',
+          'You can fish the well. Each fish is in two places. Only the real one blows bubbles.',
         ],
       },
       first('wren-superposition', [
@@ -503,7 +503,8 @@ export const WREN: WandererDef = {
         'TAB is your bag — potions and crates; charms are under C. G is your gene tree; Orbs grow it. M is the map.',
         'Every night the Brownout Bell rings and the Grid draws every house off down the wires. Watch the windows dip.',
         'Short houses are switched off. Three times and they are earthed — taken up the Coil to crank. Forever.',
-        'The courts\' waters are live: a mill race, a cooling pond, a well that is and is not. Any rod will fish them.',
+        'Every court has a trade to teach. Fish at the Dynamo and the Superposition. Garden at the Halflife and the Bounce.',
+        'The Circuit has a mine, and the Lodestar has a pier. Every one of them has a workbench and a job board.',
         'Gus the angler makes an insulated rod. In these waters it holds best, and our own fish come to it sooner.',
         'Waystones! Touch one in every court and the map lets you jump between them. Faster than roofs, nearly.',
         'You crossed the Outer Sea to get here. Past the Breakers. Thread the trough and do not look at the swell.',

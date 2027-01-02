@@ -197,7 +197,7 @@ export const ODO: WandererDef = {
         lines: [
           'Every champion here plays a rule — the tide coming in, crabs, rip currents. The card tells you which.',
           'Lose? You wake where you stood, wetter. Win and the court pays. Coin buys potions, crates, and charms for your crest.',
-          'Tide pools for fishing here. Minnows and perch, mostly, and rainbow shiners. Gentle stuff. A driftwood rod does fine.',
+          'Tide pools for fishing here. Hermits and rainbow shiners. And crabs, if you set a trap. Gentle stuff. A driftwood rod does fine.',
         ],
       },
       {
@@ -243,7 +243,7 @@ export const ODO: WandererDef = {
       {
         when: pre({ flag: 'odo-sailmaker' }),
         lines: [
-          'The cove below the cliffs has perch and pike round the drowned roofs. Fish it from the shingle.',
+          'There is a quay at the west end of the cliff. A current starts right off it. Ride it to the last ring.',
           'Every bolt of canvas in this court goes into the Queen\'s new fleet. Every single bolt.',
           'What does a Queen who owns the tide need a fleet for? The Bell says: for the other isles.',
         ],
@@ -277,7 +277,7 @@ export const ODO: WandererDef = {
         lines: [
           'Crude is down! The oil-prince. He tithed in barrels, twice: once at the derrick, once at the dock.',
           'Pernille\'s lamp oil has halved in price already. The whole of Brinehollow is reading after dark.',
-          'Fish the slick while you are here. Carp on the bottom, and a shiner that shows you every colour at once.',
+          'There is a mine under this. The Slick. Pearlstone on the wet floors, and something large with a lot of arms.',
         ],
       },
       {
@@ -291,7 +291,7 @@ export const ODO: WandererDef = {
       {
         when: pre({ flag: 'odo-slickharbor' }),
         lines: [
-          'The oil on the water here is fishable, if you can stand the smell. The Bell keeps most of it out. Lucky me.',
+          'Nothing has bitten in that oil since spring. The work is under it now, in the old Slick mine. Bring a lamp.',
           'Every barrel of crude pays the Dry Tithe twice. That is why Slickharbor houses never flood. They float.',
           'No open flames on the quays! They say it everywhere. Someone always forgets.',
         ],
@@ -325,7 +325,7 @@ export const ODO: WandererDef = {
         lines: [
           'Blot is down! The ink-prince. He wrote the Dry Tithe ledgers. Every one Sump keeps came from here.',
           'They say the decrees on the lines are drying blank. Nobody to fill them in. Lovely, lovely blank.',
-          'The canal fishes. Eels as black as the water, pike sitting still as pens, and a shiner if you want colour.',
+          'There is a garden by the west wall. Half the soil is ink. I grew a daisy and it wrote me a cutting note.',
         ],
       },
       {
@@ -373,7 +373,7 @@ export const ODO: WandererDef = {
         lines: [
           'Hoarfrost is down! The ice-prince. He did not drown houses that could not pay. He froze them. Shut.',
           'Imma at the salt pans has doubled her price. The Rimefast roads need salt again now the ice is going.',
-          'The ice holes fish beautifully. Shiners flash under the ice like dropped coins. And there is carp down deep.',
+          'The ice holes fish beautifully, once you have the arm. Frost Char. Blue back, pink belly, no patience at all.',
         ],
       },
       {
@@ -387,7 +387,7 @@ export const ODO: WandererDef = {
       {
         when: pre({ flag: 'odo-rimefast' }),
         lines: [
-          'The ice holes are the best fishing on the Reach. Cold fish fight hard. Warm hands help.',
+          'The ice holes want a good arm. The ice closes on you while you reel. Learn in the Tide Pools first. I did not.',
           'The braziers on the quays are lit for the tithe-wardens, not for anyone else. Stand by one anyway.',
           'There are ships in the ice with lamps still lit inside. Do not go knocking. I did. Nobody answered.',
         ],
@@ -540,7 +540,7 @@ export const ODO: WandererDef = {
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
         'TAB is your bag: potions, crates and fish. C is your crest, for charms. G is your gene tree. M is the isle map.',
         'Fish off the Brinehollow piers. Jory sells rods, buys fish, and brews what you catch into potions.',
-        'Each court has its own water. Pools, coves, oil, ink, ice holes and the trench. Rainbow shiners bite in all of them.',
+        'Every court has its own trade. Pools, holes and trench for fishing. A mine at Slickharbor, a garden at the Inkwell.',
         'Any rod fishes any water. A better one only makes the holding easier. A whalebone one, from Jory, is best here.',
         'Waystones! Touch one in every court and the map lets you jump between them. My legs thank you.',
         'Twice a day the tide comes into the low streets. Twice a day everybody pays to get their floor back.',

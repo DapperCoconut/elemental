@@ -1,5 +1,5 @@
 import type { NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
-import { NPC, Q_BOAT, Q_BOLT, Q_COVE, Q_SHROUD, Q_YARD } from './quests';
+import { NPC, Q_BOAT, Q_BOLT, Q_SHROUD, Q_YARD } from './quests';
 
 /**
  * The people of the Sailmaker's Court. Every one of them owes the Yardage, knows somebody bound
@@ -60,8 +60,8 @@ export const SAILMAKER_NPCS: NpcDef[] = [
       { when: { questDone: Q_YARD }, lines: [
         'A yard and a hand over, and Ell still came at you. That\'s the Yardage. It\'s never about the cloth.',
       ] },
-      { when: { quest: Q_YARD, stage: 2 }, lines: ['A yard and a hand over. Take it to the Yardstick, and stand up straight when Ell measures it.'] },
-      { when: { quest: Q_YARD, stage: 1 }, lines: ['The Warp girl\'s offcuts? Bring them here, then. I\'ve got the twine waxed.'] },
+      { when: { quest: Q_YARD, stage: 3 }, lines: ['A yard and a hand over. Take it to the Yardstick, and stand up straight when Ell measures it.'] },
+      { when: { quest: Q_YARD }, lines: ['The Warp girl\'s yard? Bring me a wreck\'s sail and the wood it came on. I\'ve got the twine waxed.'] },
       { lines: [
         'This is the Great Loft. Every sail in the Queen\'s fleet gets laid out on my floor first.',
         'I lay them out. I cut them. And I sew every one of them knowing where it\'s going. That\'s my penance.',
@@ -90,9 +90,9 @@ export const SAILMAKER_NPCS: NpcDef[] = [
       { when: { questDone: Q_YARD }, lines: [
         'Pip slept all night. He doesn\'t know he was nearly bound. I\'m never going to tell him.',
       ] },
-      { when: { quest: Q_YARD, stage: 3 }, lines: ['Ell says it\'s short! He says ells! What\'s an ell? Don\'t let him take Pip!'] },
-      { when: { quest: Q_YARD, stage: 2 }, lines: ['Is it a yard? Take it to the Yardstick, quick — before Bodkin calls the Yardage!'] },
-      { when: { quest: Q_YARD }, lines: ['Offcuts along Loft Row! Big ones. Then Loftmaster Oakum can seam them. Please hurry.'] },
+      { when: { quest: Q_YARD, stage: 4 }, lines: ['Ell says it\'s short! He says ells! What\'s an ell? Don\'t let him take Pip!'] },
+      { when: { quest: Q_YARD, stage: 3 }, lines: ['Is it a yard? Take it to the Yardstick, quick! Before Bodkin calls the Yardage!'] },
+      { when: { quest: Q_YARD }, lines: ['A wreck with a sail in it! Any wreck! Then Loftmaster Oakum can seam it. Please hurry.'] },
       { lines: [
         'Are you from the port? Do they make you sew there? Here you sew or you get bound.',
         'I can do a flat seam and a round seam. Pip can only do knots. Knots don\'t count.',
@@ -122,8 +122,8 @@ export const SAILMAKER_NPCS: NpcDef[] = [
         'Hem\'s down. The indentures still stand, though — law\'s law, they say, even with nobody to enforce it.',
         'So I\'ll enforce something else. Come and see me if you want to break things.',
       ] },
-      { when: { quest: Q_BOLT, stage: 3 }, lines: ['Gyve\'s coming. I can hear his keys. Stand your ground outside the Loom House.'] },
-      { when: { quest: Q_BOLT, stage: 1 }, lines: ['The spindles are in the yard rack by the door. Four. Red-wound. Go!'] },
+      { when: { quest: Q_BOLT, stage: 5 }, lines: ['Gyve\'s coming. I can hear his keys. Stand your ground outside the Loom House.'] },
+      { when: { quest: Q_BOLT, stage: 3 }, lines: ['Eaten? By a WHAT? ...Good. Good! That means they\'re dry. Go and get them out of it.'] },
       { when: { quest: Q_BOLT }, lines: ['Shuttle\'s at the door. She\'ll fight you on her own loom. Don\'t stand on the weft.'] },
       { lines: [
         'Fourteen years on the great loom. Bound at nine for my father\'s yardage. I broke my own shuttle to get out.',
@@ -145,24 +145,24 @@ export const SAILMAKER_NPCS: NpcDef[] = [
         'The tide went out this morning and didn\'t come back in. Not all the way. I could see Lowstitch\'s doorsteps.',
         'Forty houses. Wet through, every one. But they\'re ours again, and you can\'t tithe a doorstep.',
       ] },
-      { when: { questDone: Q_COVE }, lines: [
-        'The pike\'s jaw makes a lovely needle. I\'ve mended three nets with it already. Perch in every one.',
-        'Fish when you like, dear. The cove\'s yours. Nobody else\'s, now that Sluice won\'t row in.',
+      { when: { questDone: Q_BOLT }, lines: [
+        'You got four people\'s lives out of a Gulper, dear. I told the Mallows and they thought I\'d been drinking.',
+        'It\'ll be hungry again by now. Chum off the side, guns ready. They\'re always full of something.',
       ] },
       { when: PRINCE, lines: [
         'Hem\'s gone and the skiff\'s stopped coming. Never thought I\'d see the cove without a tithe-boat in it.',
       ] },
-      { when: { quest: Q_COVE, stage: 3 }, lines: ['That\'s Sluice beaching his skiff. Mind him, dear — he\'s wetter than he looks.'] },
-      { when: { quest: Q_COVE }, lines: ['Three perch, one pike. Off the jetty end is best. Mind the chimney-pots.'] },
+      { when: { quest: Q_BOLT, stage: 3 }, lines: ['Chum over the side, dear, and then stand well back. They don\'t look where they\'re biting.'] },
+      { when: { quest: Q_YARD }, lines: ['West end of the cliff, past the top of the stair. That\'s the quay. Look for spars, then work the winch.'] },
       { lines: [
         'That out there was Lowstitch. I was born in the third house from the jetty. You can see the chimney.',
-        'Fish bite well round the roofs. They like a drowned house. Lots of places to hide.',
-        'I\'ve a net to mend if you\'ve nothing to say. And a rod, if you have.',
+        'Nothing bites in the cove now. It\'s all out at sea. The quay\'s up top, west end, and there\'s always a hull spare.',
+        'A current starts right at the end of it. Follow the bright water from ring to ring. There\'s something at the last one.',
       ] },
     ],
     barks: [
       { when: PRINCE, lines: ['No skiff today. Nor tomorrow.', 'Doorsteps! I can see doorsteps!'] },
-      { lines: ['Over, under, knot...', 'Third house from the jetty.', 'Perch are running.'] },
+      { lines: ['Over, under, knot...', 'Third house from the jetty.', 'Current\'s running.'] },
     ],
   },
 
@@ -182,9 +182,9 @@ export const SAILMAKER_NPCS: NpcDef[] = [
       { when: PRINCE, lines: [
         'Hem\'s down and the ways are quiet. Half my crew walked off. The other half are building the Second Chance.',
       ] },
-      { when: { quest: Q_BOAT, stage: 3 }, lines: ['Snip\'s on the ways with his shears out. Keep him off her. She\'s only just dressed.'] },
-      { when: { quest: Q_BOAT, stage: 1 }, lines: ['Deadeyes in hand? Good. Now that sail. Gale\'s up on Wind Bluff.'] },
-      { when: { quest: Q_BOAT }, lines: ['Cracked deadeyes, four of them. The Measurers chuck them off the ways.'] },
+      { when: { quest: Q_BOAT, stage: 5 }, lines: ['Snip\'s on the ways with his shears out. Keep him off her. She\'s only just dressed.'] },
+      { when: { quest: Q_BOAT, stage: 1 }, lines: ['That\'s a mast. That\'s a proper mast. Now the sail. Gale\'s up on Wind Bluff.'] },
+      { when: { quest: Q_BOAT }, lines: ['One mast. Build it on the workbench, not in the yard. If anybody asks, it\'s for a shed.'] },
       { lines: [
         'Three of the Queen\'s hulls on my ways. Tithe-ships, to collect from the outer reach. I build them slow.',
         'Very slow. A plank a day, if the weather\'s against me. The weather is always against me.',
@@ -212,7 +212,7 @@ export const SAILMAKER_NPCS: NpcDef[] = [
         'With Hem gone the Measurers don\'t come up the yard any more. I can climb as high as I like!',
         'Highest I\'ve been is the top of the big rig on Wind Bluff. You can see Brinehollow. You can see the maelstrom.',
       ] },
-      { when: { quest: Q_BOAT, stage: 3 }, lines: ['Snip\'s here! I\'ve got the sail half-bent — keep him busy!'] },
+      { when: { quest: Q_BOAT, stage: 5 }, lines: ['Snip\'s here! I\'ve got the sail half-bent — keep him busy!'] },
       { when: { quest: Q_BOAT, stage: 2 }, lines: ['Gale\'s sail? For the boat? Give it here, I can rig anything!'] },
       { lines: [
         'Want to see me go up the shrouds? I can do it in eleven seconds. Ten if nobody\'s watching.',
@@ -238,8 +238,8 @@ export const SAILMAKER_NPCS: NpcDef[] = [
         'They lie quiet now. Every one sewn nose and all. Oakum\'s palm did the work; I only held it.',
         'Thank you for standing by me. Most people won\'t stand on this beach after dark.',
       ] },
-      { when: { quest: Q_SHROUD, stage: 2 }, lines: ['Stand with me. The last one\'s moving. Here it comes — don\'t let it pull me under.'] },
-      { when: { quest: Q_SHROUD }, lines: ['Shroud ends along the sand. Five. And then Oakum\'s palm, if he\'ll part with it.'] },
+      { when: { quest: Q_SHROUD, stage: 4 }, lines: ['Salt for their eyes. Then stand with me. The last one\'s moving. Don\'t let it pull me under.'] },
+      { when: { quest: Q_SHROUD }, lines: ['Oakum\'s palm, if he\'ll part with it. Then the ring current. They go round and round out there, poor loves.'] },
       { when: PRINCE, lines: [
         'The Prince\'s men sewed the drowned without the last stitch. For his mother. She wanted them sleeping.',
         'Now he\'s gone, the shrouds are coming ashore. And they\'re not as still as they ought to be.',

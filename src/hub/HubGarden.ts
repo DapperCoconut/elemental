@@ -4,6 +4,8 @@ import { CRATES, payPrize } from '../potions/Crates';
 import { bottleKey, bottleName, COMMON, GROW_HOURS, PotionSize, X_GROW_HOURS } from '../potions/PotionDefs';
 import { CrateId, earned, giveCrate, givePotion } from '../potions/PotionSave';
 import { note } from '../quests/Quests';
+import { gain } from '../skills/Skills';
+import { harvestXp } from '../skills/gardening/HarvestXp';
 
 /**
  * The Hub's garden: seeds bought for shards, planted in your own beds, ripe some hours later whether or not the game is
@@ -33,7 +35,7 @@ export const SEEDS: readonly SeedDef[] = [
   // Never sold, except to a cheat save. The price is what it is worth on a stall.
   { id: 'golden', name: 'Golden Seed', color: 0xffe14a, price: 1500, ms: 7 * DAY, text: 'Always bears great loot, and gives the seed back.' },
   { id: 'dark', name: 'Dark Seed', color: 0x8a4ad8, price: 600, ms: DAY, text: 'Bears the Harvest element and Halloween potions.', season: { name: 'Halloween', month: 9, day: 18 }, element: 'harvest', elementName: 'Harvest', brews: ['pumpkin', 'witch'] },
-  { id: 'jolly', name: 'Jolly Seed', color: 0x3fc46a, price: 600, ms: DAY, text: 'A Christmas tree with Joviality and Christmas potions.', season: { name: 'Christmas', month: 11, day: 18 }, element: 'joviality', elementName: 'Joviality', brews: ['cocoa', 'frost'] },
+  { id: 'jolly', name: 'Jolly Seed', color: 0x3fc46a, price: 600, ms: DAY, text: 'A Christmas tree with Festivity and Christmas potions.', season: { name: 'Christmas', month: 11, day: 18 }, element: 'joviality', elementName: 'Festivity', brews: ['cocoa', 'frost'] },
 ];
 export const getSeed = (id: string): SeedDef | undefined => SEEDS.find((s) => s.id === id);
 
@@ -239,5 +241,6 @@ export function harvest(i: number, rng: Rng = Math.random): Picked | null {
   if (golden) giveSeed('golden');
   if (wax) PlayerData.addElementShard('wax');
   note({ on: 'grow', seed: id, bees: b.bees });
+  gain('gardening', harvestXp(b.seed.ms));
   return { ...out, golden, wax };
 }

@@ -1073,6 +1073,15 @@ export function hasDebuff(f: Fighter, nowWall: number, nowGame: number): boolean
   return false;
 }
 
+/** Run every timed debuff on `f` this many ms closer to its end (Space's cut space). Buffs are left alone. */
+export function drainDebuffs(f: Fighter, nowWall: number, nowGame: number, ms: number): void {
+  for (const desc of STATUS_DESCRIPTORS) {
+    if (desc.kind !== 'timer' || !desc.write || !isDebuff(desc)) continue;
+    const until = desc.read(f);
+    if (remainingMs(until, nowWall, nowGame) > 0) desc.write(f, until - ms);
+  }
+}
+
 /**
  * Strip every discrete debuff off a fighter, and report how many came off.
  *

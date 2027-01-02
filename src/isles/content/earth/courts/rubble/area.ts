@@ -6,6 +6,7 @@ import {
   salvageStall, screeFan, spoil, strataFace, sunkenTower, tombGate, weed, wellWindlass, wreckCrane, wreckingBall,
   wreckKeep,
 } from './art';
+import { standingProp, track, tub, yardGround } from '../../workArt';
 import { RUBBLE_CROWD, RUBBLE_NPCS } from './npcs';
 import {
   CHALK, DUST, DUST_DARK, DUST_LIT, FOAM, GLOW, IRON, LIME, LIME_DARK, LIME_DEEP, RUBBLE_COLOR, SCREE, SCREE_DARK,
@@ -45,9 +46,10 @@ const WAY_W = 110;
 
 /** The Sepulchre gate in the mountain face. */
 export const GATE: Pt = { x: 1200, y: 148 };
-/** The collapsed well — centre of the pit; the fishing water sits on its dark middle. */
+/** The way down to the City Below: somebody's gatehouse, entered by the attic. */
+export const DIG: Pt = { x: 1590, y: 1196 };
+/** The collapsed well: the centre of its pit. */
 export const WELL: Pt = { x: 2010, y: 1200 };
-export const WELL_WATER: Rect = { x: 1950, y: 1170, w: 120, h: 70 };
 /** Prince Wreck's palace — the middle of its front, and the door. */
 export const KEEP: Pt = { x: 1880, y: 330 };
 const KEEP_W = 520;
@@ -140,6 +142,16 @@ for (const [x, y, w, lamp] of [
   if (lamp) lamps.push({ x: x - w * 0.2, y: y - w * 0.28 * 0.75 - 6 });
 }
 
+// The City Below: a street's worth of spoil with a roof still showing, and the pickers' yard in front.
+addPiece(DIG.x + 10, DIG.y - 44, 400, 190, (g, rng) => {
+  const x = DIG.x + 10, y = DIG.y - 44;
+  for (const [dx, s] of [[-140, 1.5], [-104, 1.9], [112, 2], [150, 1.4]] as [number, number][]) boulder(g, x + dx, y - Math.abs(s - 1.4) * 12, s, rng);
+  buriedRoof(g, x, y, 230, true, rng);
+  for (const [dx, s] of [[-122, 1.1], [132, 1.2]] as [number, number][]) boulder(g, x + dx, y + 8, s, rng);
+}, { kind: 'rect', x: DIG.x - 150, y: DIG.y - 82, w: 320, h: 42 });
+addPiece(DIG.x - 126, DIG.y + 50, 80, 70, (g) => tub(g, DIG.x - 126, DIG.y + 50, 0x7a6a5a, 'redcopper'), { kind: 'circle', x: DIG.x - 126, y: DIG.y + 44, r: 24 });
+addPiece(DIG.x + 130, DIG.y + 24, 60, 110, (g) => standingProp(g, DIG.x + 130, DIG.y + 24, 70, 0x8a6a48), { kind: 'circle', x: DIG.x + 130, y: DIG.y + 20, r: 10 });
+
 // The collapsed well and its broken windlass.
 solids.push({ kind: 'rect', x: WELL.x - 128, y: WELL.y - 72, w: 256, h: 150 });
 addPiece(WELL.x, WELL.y - 70, 120, 100, (g) => wellWindlass(g, WELL.x, WELL.y - 70));
@@ -227,6 +239,9 @@ const painter: AreaPainter = {
     for (const dy of [-6, 6]) { g.lineStyle(3, IRON, 0.7); g.lineBetween(1260, CRANE.y + dy, 1560, CRANE.y + dy); }
     for (let x = 1264; x < 1560; x += 18) { g.fillStyle(0x4a3422, 1); g.fillRect(x, CRANE.y - 9, 6, 18); }
 
+    // The City Below's yard, and its tub line down to the east road.
+    yardGround(g, DIG.x, DIG.y + 40, 200, 74, DUST_DARK, LIME, rng);
+    track(g, [{ x: DIG.x, y: DIG.y + 4 }, { x: DIG.x + 4, y: DIG.y + 200 }], 0x5a4230);
     // The collapsed well's pit.
     collapsedWellPit(g, WELL.x, WELL.y, 118, 66, rng);
 
@@ -335,7 +350,9 @@ export const RUBBLE_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 1080, y: 1720 } },
     { kind: 'prince', id: 'wreck', at: { x: KEEP_DOOR.x, y: KEEP_DOOR.y + 50 } },
-    { kind: 'water', id: 'rubble-well', shape: WELL_WATER, fishery: 'rubble-well' },
+    { kind: 'trade', id: 'bench:rubble', at: { x: 920, y: 1640 } },
+    { kind: 'trade', id: 'board:rubble', at: { x: 1090, y: 1590 } },
+    { kind: 'trade', id: 'dig:rubble', at: DIG },
     {
       kind: 'door', at: { x: GATE.x, y: 150 }, to: 'sepulchre', arrive: { x: 900, y: 2440 },
       label: 'The Sepulchre', open: { princesOfIsle: 'earth', count: 6 },
@@ -355,8 +372,12 @@ export const RUBBLE_AREA: AreaDef = {
       text: 'HERE THE OLD KING RESTS UNTIL HE WAKES. Do not knock. Do not sing. Do not wait. The Sepulchre is closed to the living.',
     },
     {
+      kind: 'sign', at: { x: 1490, y: 1310 },
+      text: 'THE CITY BELOW. Mind the chimneys. If you find a front door, knock. If something answers, you are behind on the rent.',
+    },
+    {
       kind: 'sign', at: { x: 1890, y: 1300 },
-      text: 'THE WELL OF THE CAPITAL. (Scratched under it:) still deep. still good. bring a long line.',
+      text: 'THE WELL OF THE CAPITAL. (Scratched under it:) lowered a bucket. it came back up with a rent demand in it.',
     },
     { kind: 'chest', id: 'rubble-chest-hand', at: { x: 120, y: 1290 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'rubble-chest-keep', at: { x: 2190, y: 380 }, crate: 'treasure-rare', orbs: 3, open: { prince: 'wreck' } },

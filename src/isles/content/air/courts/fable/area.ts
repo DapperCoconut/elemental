@@ -1,10 +1,11 @@
 import type { AreaDef, NpcLook, Solid } from '../../../../IslesTypes';
 import {
-  AREA_H, AREA_W, BEANSTALK, BONFIRE, BOOT, BRIDGE, COOP, EAST_GATE, FABLE_PAINTER, FISH_WATER, ISLAND, LAMPS,
+  AREA_H, AREA_W, BEANSTALK, BONFIRE, BOOT, BRIDGE, COOP, EAST_GATE, FABLE_PAINTER, ISLAND, LAMPS,
   MIRROR, MOAT, NORTH_GATE, OFFICE, OFFICE_W, PIG_HOUSES, PIG_S, POPUPS, SHOP, SHOP_W, THEATRE, THEATRE_W,
   TOLLHOUSE, TOWER, TOWER_R, TREES, YARD, YARD_GATE, southEdge, westEdge,
 } from './areaArt';
 import { FABLE_ENCOUNTERS } from './encounters';
+import { BEDS, GARDEN_SOLIDS } from './garden';
 import { FABLE_CROWD_BARKS, FABLE_NPCS } from './npcs';
 
 /**
@@ -73,6 +74,7 @@ const solids: Solid[] = [
   ...EAST_GATE.map((p): Solid => ({ kind: 'circle', x: p.x, y: p.y - 4, r: 22 })),
   ...NORTH_GATE.map((p): Solid => ({ kind: 'circle', x: p.x, y: p.y - 4, r: 20 })),
   ...LAMPS.map((l): Solid => ({ kind: 'circle', x: l.x, y: l.y - 2, r: 5 })),
+  ...GARDEN_SOLIDS,
   ...TREES.map((t): Solid => ({ kind: 'circle', x: t.x, y: t.y - 3, r: t.s * 0.14 + 4 })),
 ];
 
@@ -107,9 +109,14 @@ export const FABLE_AREA: AreaDef = {
     ...FABLE_ENCOUNTERS.map((e) => ({ kind: 'encounter' as const, id: e.id })),
     { kind: 'prince', id: 'legend', at: { x: 520, y: 690 } },
     { kind: 'waystone', at: { x: 2220, y: 880 } },
-    { kind: 'water', id: 'fable-moat', shape: FISH_WATER, fishery: 'fable-moat' },
+    { kind: 'trade', id: 'bench:fable', at: { x: 1940, y: 748 } },
+    { kind: 'trade', id: 'board:fable', at: { x: 2195, y: 748 } },
+    ...BEDS.map((at, i): AreaDef['pois'][number] => ({ kind: 'trade', id: `bed:fable:${i}`, at })),
+    { kind: 'trade', id: 'seeds:fable', at: { x: 1885, y: 1345 } },
+    { kind: 'trade', id: 'visitor:fable:0', at: { x: 1900, y: 1430 } },
+    { kind: 'trade', id: 'worldbloom:fable', at: { x: 2250, y: 1185 } },
     {
-      kind: 'sign', at: { x: 2250, y: 730 },
+      kind: 'sign', at: { x: 2278, y: 730 },
       text: 'FABLE. By licence of Prince Legend. Tales told aloud are metered by the word. Unlicensed tales will be burned.',
     },
     {
@@ -125,6 +132,10 @@ export const FABLE_AREA: AreaDef = {
       text: 'NORTH TO SLUMBER. Where the becalmed are laid down to sleep. Speak softly. It is cheaper.',
     },
     {
+      kind: 'sign', at: { x: 1840, y: 1345 },
+      text: 'THE THIRD PIG\'S GARDEN. Brick kerbs. Every leaf of a beanstalk planted here pays half as much again.',
+    },
+    {
       kind: 'sign', at: { x: 470, y: 1250 },
       text: 'DO NOT WAKE THE DRAGON. The gold is fines and belongs to the Prince. The dragon disagrees.',
     },
@@ -133,7 +144,7 @@ export const FABLE_AREA: AreaDef = {
       text: 'THE END OF THE PAGE. Nobody who stepped off has ever come back up to complain.',
     },
     { kind: 'chest', id: 'fable-chest-banned-shelf', at: { x: 1480, y: 300 }, crate: 'treasure-common', orbs: 1 },
-    { kind: 'chest', id: 'fable-chest-page-corner', at: { x: 2300, y: 1400 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'fable-chest-page-corner', at: { x: 2372, y: 1445 }, crate: 'treasure-common' },
   ],
   npcs: FABLE_NPCS,
   crowd: {

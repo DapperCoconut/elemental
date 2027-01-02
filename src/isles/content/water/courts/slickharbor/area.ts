@@ -1,6 +1,6 @@
 import type { AreaDef, NpcLook, Solid } from '../../../../IslesTypes';
 import {
-  AREA_H, AREA_W, ASSAY, BOLLARDS, CRACKER, CRANE_LEGS, CRATES, DRUMS, FISH_WATER, FLARE, GALLEY, KEEP, KEEP_W,
+  AREA_H, AREA_W, ASSAY, BOLLARDS, CRACKER, CRANE_LEGS, CRATES, DRUMS, FLARE, GALLEY, KEEP, KEEP_W,
   KETTLES, LAMPS, NODDERS, PIERS, PIPES, PIPE_R, SEA_Y, SHANTIES, SHOP, SLICKHARBOR_PAINTER, STACKS, TANKS, TAR_SHED,
   WEIGHHOUSE, WELD_TANK, WICKHOUSE,
 } from './areaArt';
@@ -97,7 +97,9 @@ export const SLICKHARBOR_AREA: AreaDef = {
     ...SLICKHARBOR_ENCOUNTERS.map((e) => ({ kind: 'encounter' as const, id: e.id })),
     { kind: 'prince', id: 'crude', at: { x: KEEP.x, y: KEEP.y + 52 } },
     { kind: 'waystone', at: { x: 170, y: 868 } },
-    { kind: 'water', id: 'slickharbor-slick', shape: FISH_WATER, fishery: 'slickharbor-slick' },
+    { kind: 'trade', id: 'dig:slickharbor', at: { x: 125, y: 612 } },
+    { kind: 'trade', id: 'bench:slickharbor', at: { x: 720, y: 940 } },
+    { kind: 'trade', id: 'board:slickharbor', at: { x: 470, y: 890 } },
     {
       kind: 'sign', at: { x: 240, y: 860 },
       text: 'SLICKHARBOR. The Queen\'s Lamps burn on our oil. Dry Tithe: one coin a head, or one barrel a head. — CRUDE',
@@ -108,7 +110,7 @@ export const SLICKHARBOR_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 600, y: SEA_Y - 40 },
-      text: 'THE SLICK. Royal water. One fish in three is owed the tithe-barge. Wipe your line — tar eats it.',
+      text: 'THE SLICK. Royal water, what there is under the oil. Nothing has bitten here since spring. Do not smoke.',
     },
     {
       kind: 'sign', at: { x: 1260, y: 150 },

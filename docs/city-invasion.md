@@ -40,7 +40,7 @@ the element's real rig stands on it through `rotColor`. Eyes glow in the brand c
 glowing cracks, tier III a corona. Plain husks wear a random common element. Bosses, courts,
 corrupt-kin, bodyless elements and anything past the 32-rig budget keep the baked `husk-<variant>`
 body (which the journal still uses). Only `InvasionKit.spawnHusk` and the co-op replicas call
-`Husk.dress()`, so Stronghold, Reality and the boss kits are untouched. Subterfuge's disguise goes
+`Husk.dress()`, so Stronghold and the boss kits are untouched. Subterfuge's disguise goes
 through `Husk.setDisguise`.
 
 ## How a run is bare

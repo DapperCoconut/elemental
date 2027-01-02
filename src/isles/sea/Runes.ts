@@ -118,7 +118,7 @@ export function slay(id: SinId): { coins: number; element: string | null; first:
 }
 
 /** Where the ship is, kept while a fight takes the screen. Not saved: quitting the game puts you back ashore. */
-export interface Trip { x: number; y: number; heading: number; hull: number; haul: number; area: string; pos: Pt; seed: number }
+export interface Trip { x: number; y: number; heading: number; hull: number; haul: number; area: string; pos: Pt; seed: number; done?: string[] }
 let trip: Trip | null = null;
 export const getTrip = (): Trip | null => trip;
 export const setTrip = (t: Trip | null): void => { trip = t; };

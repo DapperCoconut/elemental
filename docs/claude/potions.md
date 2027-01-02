@@ -37,14 +37,14 @@ so the click is refused and nothing is used up) and `land`. Never in a fight: a 
   `parseBottle`, which returns null for anything unknown. The same potion twice adds fights, not strength.
 - Nobody keeps crates. Pay one with `giveCrate` and leave it: it opens after a beat, or once the fight, talk or fishing is over. ESC opens all that wait.
 - `potionsWork(arena)` is the one place that says where they count: not ranked, Legends (own run-only potions, `legends/RunPotions.ts`),
-  practice, the mine or Reality. Stronghold has no arena. An invasion run is one fight.
+  practice, the mine or Mount Kiri (its own potions, `mountain/Goods.ts`). Stronghold has no arena. An invasion run is one fight.
 - `arena.potionRound` is up while a fight owes a round. `spendPotionRound` is safe to call twice.
 - Potions, crates and timed effects belong to the profile. Fish, rods, chalices and perma-potions belong to a campaign slot (`IslesSave`).
 - A fight that paid shards pays a crate of about the same worth. Economy and Progression are applied in `earned()`; sales skip it.
 - **Vile Potions** and **Swift-Skip** are poured on a quest in the Campaign tab, not drunk. Swift-Skip needs a counted stage.
 - Escaping an isle in Invasion pays that isle's own Vile Crate (`ISLE_CRATES`), which holds an element (`INVASION_ELEMENTS`) until you own it.
 - Online, the drunk potions ride in `sel` (`potions`) for show. The numbers travel the way charms do.
-- Fish have one of five homes: `any`, `ocean`, `isle`, `rare`, `court` (one court's own water, see `court-trades.md`). A `fish` quest step cannot ask for a particular water.
+- Fish have one of five homes: `any`, `ocean`, `isle`, `rare`, `court` (one court's own water, see `skills.md`). A `fish` quest step cannot ask for a particular water.
 - `data/Items`, `data/Artifacts`, `ItemsKit` and `ArtifactsKit` remain only for genes and the unlisted City map.
 
 ## Checks

@@ -660,33 +660,6 @@ export function glassKiln(g: G, x: number, y: number): void {
   }
 }
 
-/** The frozen cloister pond, drawn into the ground: a quatrefoil stone kerb round grey-blue ice with cracks and a fishing hole. */
-export function frozenPond(g: G, r: { x: number; y: number; w: number; h: number }, rng: () => number): void {
-  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-  g.fillStyle(ASHLAR_DARK, 1); g.fillEllipse(cx, cy + 4, r.w + 34, r.h + 30);
-  g.fillStyle(ASHLAR, 1); g.fillEllipse(cx, cy, r.w + 26, r.h + 24);
-  g.fillStyle(ICE_DEEP, 1); g.fillEllipse(cx, cy, r.w, r.h);
-  g.fillStyle(ICE, 1); g.fillEllipse(cx - 6, cy - 4, r.w - 18, r.h - 16);
-  for (let i = 0; i < 8; i++) { g.fillStyle(ICE_LIT, 0.5); g.fillEllipse(cx - r.w * 0.3 + rng() * r.w * 0.5, cy - r.h * 0.3 + rng() * r.h * 0.4, 30 + rng() * 40, 4); }
-  // Cracks from the fishing holes.
-  const holes: Pt[] = [{ x: cx - r.w * 0.22, y: cy + r.h * 0.12 }, { x: cx + r.w * 0.25, y: cy - r.h * 0.1 }];
-  for (const h of holes) {
-    for (let k = 0; k < 6; k++) {
-      const a = rng() * Math.PI * 2, l = 20 + rng() * 40;
-      g.lineStyle(1, ICE_DEEP, 0.8);
-      g.lineBetween(h.x, h.y, h.x + Math.cos(a) * l, h.y + Math.sin(a) * l * 0.6);
-    }
-    g.fillStyle(0x2a4a5e, 1); g.fillEllipse(h.x, h.y, 18, 10);
-    g.fillStyle(0x10283a, 1); g.fillEllipse(h.x, h.y + 1, 12, 6);
-    g.fillStyle(SNOW, 1); g.fillEllipse(h.x + 12, h.y + 5, 12, 4);
-  }
-  // Snow along the kerb.
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    g.fillStyle(SNOW, 1); g.fillEllipse(cx + Math.cos(a) * (r.w / 2 + 12), cy + Math.sin(a) * (r.h / 2 + 11), 26, 7);
-  }
-}
-
 /** A kneeling-rail for pilgrims in the snow: a low oak bar on two posts, a ribbon or two tied to it. */
 export function kneelingRail(g: G, x: number, y: number, w: number, rng: () => number): void {
   shadow(g, x, y + 2, w, 8);

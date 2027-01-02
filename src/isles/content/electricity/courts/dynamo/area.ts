@@ -10,6 +10,7 @@ import {
   COPPER_LIT, DYNAMO_COLOR, FILAMENT, IRON, IRON_DARK, IRON_LIT, RIVET, SETT, SETT_DARK, SETT_LIT, SHEEN, SPARK,
   TIMBER, TIMBER_DARK, TIMBER_LIT,
 } from './palette';
+import { glassNet, herringGauge, herringGlow, liveTub, rodDrum, shoalSlate } from '../../courtArt';
 import { DYNAMO_CROWD, DYNAMO_NPCS } from './npcs';
 
 /**
@@ -22,8 +23,9 @@ import { DYNAMO_CROWD, DYNAMO_NPCS } from './npcs';
  *   every front wall, with Spool & Sons the cablewright's in the middle of the north terrace;
  * • **Ovenlight Lane** (south-east): more crank-houses and the Ovenlight bakery, whose round
  *   coil-lit window is the only warm one left on the street after the Bell;
+ * • **the crossing** (middle): a workbench and the job board by the main bridge, where everybody passes;
  * • **the Race** across the whole court: the storm river's white cut channel, three wheelhouses
- *   on its north bank with their waterwheels in the race (the court's charged fishing), crossed
+ *   on its north bank with their waterwheels in the race (the best shoals on the isle, charged), rods and nets along both banks, crossed
  *   by the main bridge and two footbridges;
  * • **the Treadwheel Yard** (west) on the Cross Road: two great treadwheels walked day and night
  *   by the households behind on the Draw, and the Fuse House by the race;
@@ -246,7 +248,7 @@ for (const [x, y, on] of [
   const rng = mulberry(0x5e1d0c);
   for (const [x, y, s] of [
     [60, 120, 1.1], [2340, 140, 1.2], [2330, 520, 0.9], [60, 640, 0.8], [2340, 1300, 1], [70, 1300, 0.9],
-    [1400, 140, 0.8], [2080, 180, 0.9], [960, 1110, 0.7], [1000, 980, 0.6],
+    [1400, 140, 0.8], [2080, 180, 0.9], [900, 960, 0.6],
   ] as [number, number, number][]) {
     addPiece(x, y, 90 * s, 90 * s, (g) => basaltRock(g, x, y, s, rng), { kind: 'circle', x, y: y - 6, r: 24 * s });
   }
@@ -254,6 +256,14 @@ for (const [x, y, on] of [
     addPiece(x, y, 60, 60, (g) => cableDrum(g, x, y, s), { kind: 'circle', x: x - 6, y: y - 8, r: 16 * s });
   }
 }
+
+// Along the race: rods and a tin bath on the town side, nets and the meter-herring between the wheelhouses.
+const GAUGE: Pt = { x: 1530, y: 1146 };
+addPiece(GAUGE.x, GAUGE.y, 130, 120, (g) => herringGauge(g, GAUGE.x, GAUGE.y, IRON_LIT), { kind: 'rect', x: GAUGE.x - 56, y: GAUGE.y - 10, w: 112, h: 12 });
+addPiece(2040, 1140, 130, 110, (g) => glassNet(g, 2040, 1140, 96, TIMBER_LIT, 0x8fb0c0), { kind: 'rect', x: 1990, y: 1132, w: 100, h: 9 });
+addPiece(2250, 1306, 80, 90, (g) => shoalSlate(g, 2250, 1306, TIMBER), { kind: 'rect', x: 2220, y: 1298, w: 60, h: 9 });
+addPiece(1588, 1306, 70, 110, (g) => rodDrum(g, 1588, 1306, TIMBER, [0xa87848, 0x52bfff, 0xc8a24a]), { kind: 'rect', x: 1564, y: 1296, w: 48, h: 12 });
+addPiece(1322, 1296, 90, 60, (g) => liveTub(g, 1322, 1296, 0x2f6474, [0x7ab0e0, 0x3a6ae0, 0x7ab0e0]), { kind: 'rect', x: 1286, y: 1284, w: 72, h: 14 });
 
 // The race: kerbed channel with three crossings.
 {
@@ -391,6 +401,7 @@ const painter: AreaPainter = {
         g.fillStyle(0xffffff, 0.9); g.fillCircle(p.x, p.y, 1.6);
       }
     }
+    if (inView(GAUGE.x, GAUGE.y, view)) herringGlow(g, GAUGE.x, GAUGE.y, t);
     // Lamps flicker — the Grid is always drawing a little more than it has.
     for (const l of lamps) {
       if (!l.on || !inView(l.x, l.y, view)) continue;
@@ -454,6 +465,9 @@ export const DYNAMO_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 1090, y: 1644 } },
     { kind: 'prince', id: 'volt', at: { x: HALL.x, y: HALL.y + 46 } },
     { kind: 'water', id: 'dynamo-race', shape: RACE_FISHING, fishery: 'dynamo-race' },
+    { kind: 'trade', id: 'bench:dynamo', at: { x: 1030, y: 962 } },
+    { kind: 'trade', id: 'board:dynamo', at: { x: 1056, y: 1122 } },
+    { kind: 'trade', id: 'trap:dynamo', at: { x: 1884, y: 1286 } },
     { kind: 'encounter', id: 'dynamo-treadwheel' },
     { kind: 'encounter', id: 'dynamo-lightning-rods' },
     { kind: 'encounter', id: 'dynamo-brownout' },
@@ -478,6 +492,10 @@ export const DYNAMO_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1360, y: 470 },
       text: 'THE GENERATOR HALL. Seat of His Highness Prince Volt. Do not touch anything. Everything is live.',
+    },
+    {
+      kind: 'sign', at: { x: 1470, y: 1290 },
+      text: 'THE MILL RACE. Shoals by order of nobody. When the line sparks, LET GO. The Grid is not liable for eyebrows.',
     },
     { kind: 'chest', id: 'dynamo-chest-rods', at: { x: 200, y: 520 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'dynamo-chest-hall', at: { x: 2120, y: 480 }, crate: 'treasure-common', orbs: 2, open: { prince: 'volt' } },

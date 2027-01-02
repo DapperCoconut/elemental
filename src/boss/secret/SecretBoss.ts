@@ -5,6 +5,8 @@ import type { CrateId } from '../../potions/PotionSave';
 import type { KitModule } from '../../elements/kits/KitModule';
 import { GlassBoss } from '../glass/GlassBoss';
 import { VirusBoss } from '../virus/VirusBoss';
+import { Rounds } from '../../mountain/Rounds';
+import { SpliceFight } from '../../mountain/SpliceFight';
 
 /**
  * The campaign's secret bosses, run inside ArenaScene like Venom: the arena's `npc` is a body the boss drives itself, the
@@ -12,7 +14,9 @@ import { VirusBoss } from '../virus/VirusBoss';
  * from a `secret` spot on an isle (`isles/world/SecretSpots.ts`) and go back to it.
  */
 
-export type SecretId = 'glass' | 'virus';
+export type SecretId = 'glass' | 'virus' | 'mountain' | 'splice';
+/** The two that are on Mount Kiri (`src/mountain/`), which is not on an isle: nothing of the isles' is asked of them. */
+export const onMountain = (r: { id: string } | null | undefined): boolean => r?.id === 'mountain' || r?.id === 'splice';
 
 /** What ArenaScene is started with as `secret`. */
 export interface SecretRun {
@@ -42,6 +46,10 @@ export interface SecretApi {
   victory(): void;
   defeat(): void;
   kit(id: string): KitModule | undefined;
+  /** `npc` becomes another element, kit and all. */
+  wear(id: string): void;
+  /** `npc` casts its element's ultimate at a point, for nothing: its id, to be handed on through `npcCast`, or null if it would not go off. */
+  castUlt(x: number, y: number): string | null;
 }
 
 export interface SecretBoss {
@@ -54,10 +62,16 @@ export interface SecretBoss {
   holdsPlayer(): boolean;
   /** Folded into the player's speed. */
   speedMult(): number;
+  /** True while `npc` is left to its own bot and its real kit. */
+  npcFights?(): boolean;
+  /** An ability `npc` was made to cast since last asked, for the kits that act on hearing of it. */
+  npcCast?(): string | null;
+  /** The player is at no health. True when the boss sees to it, and the fight is not simply lost. */
+  playerFell?(): boolean;
   /** Called once, as the fight is settled: pay here. */
   finish(won: boolean): Omit<SecretReturn, 'id' | 'won'>;
 }
 
-const SECRET_BOSSES: Record<SecretId, new (api: SecretApi) => SecretBoss> = { glass: GlassBoss, virus: VirusBoss };
+const SECRET_BOSSES: Record<SecretId, new (api: SecretApi) => SecretBoss> = { glass: GlassBoss, virus: VirusBoss, mountain: Rounds, splice: SpliceFight };
 
 export const makeSecretBoss = (id: SecretId, api: SecretApi): SecretBoss => new SECRET_BOSSES[id](api);

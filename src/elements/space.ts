@@ -46,14 +46,14 @@ const blitz: Ability = {
   cast(ctx: CastContext) { space(ctx).doBlitz(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const crumple: Ability = {
-  id: 'space-crumple',
-  name: 'Crumple',
-  description: 'A circle of squares around you, and a frenzy of teleporting slashes across it for 5s: constant damage, but you can barely move. Anyone caught in it has their hitbox crumpled smaller.',
+const reform: Ability = {
+  id: 'space-reform',
+  name: 'Reformation',
+  description: 'Jump into a white portal that opens until it swallows the enemy too, and come out in a small white world of your own. It lasts until its stability runs out. At the top, switch on Cut (smaller), Shatter (loose cubes to blitz into) and Collapse (flying saws): each one drains stability faster.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 40000,
-  cast(ctx: CastContext) { space(ctx).doCrumple(ownerOf(ctx)); },
+  cast(ctx: CastContext) { space(ctx).doReform(ownerOf(ctx)); },
 };
 
 export const spaceElement: Element = {
@@ -61,5 +61,5 @@ export const spaceElement: Element = {
   name: 'Space',
   color: 0xe3202f,
   emoji: '🔲',
-  abilities: [slice, constrict, swap, blitz, crumple],
+  abilities: [slice, constrict, swap, blitz, reform],
 };

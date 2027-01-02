@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { lifeMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Life renders: the eight bespoke plants, the sprouting
@@ -2018,6 +2020,7 @@ const LIFE_AVATAR: AvatarSpec = {
  * floor around the feet, pollen orbits the head and the hands wear a pale bud ring.
  */
 export class LifeAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = lifeMaster;
   private fx: LifeFx;
 
   constructor(scene: Phaser.Scene, tint: LifeColorFn, depth = 6) {

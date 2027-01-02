@@ -10,6 +10,7 @@ import {
   ULTRAMARINE, VERMILION, VIOLET, VIRIDIAN,
 } from './palette';
 import { MURAL_CROWD, MURAL_NPCS } from './npcs';
+import { barrow, brushTable, painterScare, plot, toolStand, waterJar } from '../../workArt';
 
 /**
  * The Mural Court — the painters' town, south-west on Solmara's terraces.
@@ -24,6 +25,7 @@ import { MURAL_CROWD, MURAL_NPCS } from './npcs';
  *   **the colour-mills** grind on the far bank, waterwheels dripping every colour;
  * • **Palette Square** at the heart: a sun mosaic, the Despot's statue mid re-gilding, easels
  *   ringed round it, and west of it **the colour market** and Madder's colour shop;
+ * • **the colour garden** (west of the square), six beds between the market and the lane, where a plant may come up golden;
  * • **the Shadowless Gallery** (north-east), Prince Hue's glass-roofed hall, where no painting
  *   has ever had a shadow fall across it; the Meridian road runs east beneath its steps;
  * • **the Censors' Yard** (south): lime tubs, rollers and the Office of Clarity in Images;
@@ -39,8 +41,6 @@ export const RIVER_W = 140;
 const RIVER_TOP = 540;
 /** The footbridge's centre line. */
 export const BRIDGE_Y = 960;
-/** The court's fishing water — the stretch below the bridge. */
-export const RIVER_POOL: Rect = { x: RIVER_X, y: 1090, w: RIVER_W, h: 420 };
 /** Palette Square. */
 export const SQUARE: Pt = { x: 1200, y: 880 };
 /** The Shadowless Gallery — the middle of its bottom step. */
@@ -60,6 +60,14 @@ export const DYE_WORKS: Pt = { x: 330, y: 540 };
 export const CENSOR_YARD: Pt = { x: 1340, y: 1360 };
 /** Madder's colour shop. */
 export const SHOP: Pt = { x: 980, y: 1110 };
+
+/** The colour garden on the West Lane, well south of the Great Mural, so nothing painted ever stands over a bed. */
+const BEDS: Pt[] = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 650 + (i % 3) * 130, y: i < 3 ? 788 : 874 }));
+const PLOT: Rect = { x: 582, y: 744, w: 396, h: 164 };
+const SEEDS: Pt = { x: 506, y: 800 };
+/** The workbench under the Great Mural, and the job board on the Meridian road. */
+const BENCH: Pt = { x: 965, y: 640 };
+const BOARD: Pt = { x: 1420, y: 600 };
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -130,7 +138,7 @@ addPiece(SQUARE.x, SQUARE.y - 10, 120, 200, (g) => gildedStatue(g, SQUARE.x, SQU
 for (const [x, y, half] of [[1010, 790, false], [1390, 790, true], [1040, 1000, true], [1370, 1005, false], [1200, 1060, false]] as [number, number, boolean][]) {
   addPiece(x, y, 80, 80, (g, rng) => easel(g, x, y, 1, rng, half), { kind: 'circle', x, y: y - 4, r: 14 });
 }
-for (const [x, y] of [[1450, 920], [950, 900]] as [number, number][]) addPiece(x, y, 70, 30, (g) => stoneBench(g, x, y), { kind: 'rect', x: x - 30, y: y - 14, w: 60, h: 12 });
+for (const [x, y] of [[1450, 920], [1076, 690]] as [number, number][]) addPiece(x, y, 70, 30, (g) => stoneBench(g, x, y), { kind: 'rect', x: x - 30, y: y - 14, w: 60, h: 12 });
 
 // The colour market and Madder's shop.
 addPiece(SHOP.x, SHOP.y, 170, 190, (g, rng) => colourShop(g, SHOP.x, SHOP.y, 130, 150, rng), { kind: 'rect', x: SHOP.x - 66, y: SHOP.y - 30, w: 132, h: 30 });
@@ -167,6 +175,18 @@ solids.push(
   { kind: 'rect', x: RIVER_X - 14, y: RIVER_TOP, w: RIVER_W + 28, h: BRIDGE_Y - 36 - RIVER_TOP },
   { kind: 'rect', x: RIVER_X - 14, y: BRIDGE_Y + 36, w: RIVER_W + 28, h: MURAL_H - BRIDGE_Y - 36 },
 );
+
+// The colour garden's furniture, all of it used for paint first.
+/** Something low that stands in the yard: you walk round it, not through it. */
+function prop(p: Piece, r = 0): void {
+  pieces.push(p);
+  if (r) solids.push({ kind: 'circle', x: p.x, y: p.y - 6, r });
+}
+prop(painterScare(576, 706), 8);
+prop(toolStand(672, 700, 0x8a4ec8), 20);
+prop(brushTable(788, 700, [0xff5ac0, 0x2c52d4, 0xf6c628, 0x28a07a, 0xe0402a]), 24);
+prop(waterJar(1008, 714, 0xf4f0e8, 0x2c52d4), 16);
+prop(barrow(500, 890, 0x2c52d4, 0x5a4234, [0xff5ac0, 0xf6c628, 0x28a07a]), 20);
 
 // ── Painter ──────────────────────────────────────────────────────────
 
@@ -212,6 +232,7 @@ const painter: AreaPainter = {
     for (const m of [MILL_N, MILL_S]) for (let i = 0; i < 14; i++) {
       g.fillStyle(PIGMENTS[i % PIGMENTS.length], 0.18); g.fillEllipse(m.x - 80 + rng() * 140, m.y + 10 + rng() * 40, 26, 10);
     }
+    plot(g, PLOT, { soil: 0x5a4234, kerb: 0xf4f0e8, inlay: 0xc9a0ff, slab: 0xf6efe0, sprig: 0x6ab04a }, rng);
   },
   pieces,
 
@@ -284,8 +305,13 @@ export const MURAL_AREA: AreaDef = {
   ],
   pois: [
     { kind: 'waystone', at: { x: 1080, y: 220 } },
+    { kind: 'trade', id: 'bench:mural', at: BENCH },
+    { kind: 'trade', id: 'board:mural', at: BOARD },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:mural:${i}`, at })),
+    { kind: 'trade', id: 'seeds:mural', at: SEEDS },
+    { kind: 'trade', id: 'visitor:mural:0', at: { x: 898, y: 704 } },
+    { kind: 'trade', id: 'worldbloom:mural', at: { x: 2060, y: 1360 } },
     { kind: 'prince', id: 'hue', at: { x: GALLERY.x, y: GALLERY.y + 44 } },
-    { kind: 'water', id: 'mural-river', shape: RIVER_POOL, fishery: 'mural-river' },
     { kind: 'encounter', id: 'mural-colour-wheel' },
     { kind: 'encounter', id: 'mural-trompe' },
     { kind: 'encounter', id: 'mural-whitewash' },

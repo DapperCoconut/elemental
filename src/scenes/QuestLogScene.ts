@@ -12,6 +12,7 @@ import type { SplashHand } from '../potions/SplashHand';
 import { type BagHost, bagButton, bagHush, type BagPlace, bagSaid } from '../ui/bag/Bag';
 import { campaignList, renderCampaign } from '../ui/bag/CampaignTab';
 import { inventoryLeft, inventoryWheel, renderInventory } from '../ui/bag/InventoryTab';
+import { renderSkills, skillsLeft, skillsWheel } from '../ui/bag/SkillsTab';
 import { fishBookWheel, renderFishBook } from '../ui/bag/FishBook';
 import { journalBack, openJournal, renderHunterJournal, turnJournal } from '../journal/JournalPage';
 import { JOURNAL_NAMES } from '../quests/QuestText';
@@ -20,9 +21,10 @@ import { addButton, addIconButton, C, DEPTH, drawIcon, ElementPortrait, FONT_DIS
 import { drawQuestSheet } from '../ui/quests/QuestSheet';
 import { Sfx } from '../audio';
 
-export type LogTab = 'inventory' | 'quests' | 'campaign' | JournalId;
+export type LogTab = 'inventory' | 'skills' | 'quests' | 'campaign' | JournalId;
 const TABS: { id: LogTab; label: string; icon: IconName; accent: number }[] = [
   { id: 'inventory', label: 'INVENTORY', icon: 'bag', accent: 0xe07aff },
+  { id: 'skills', label: 'SKILLS', icon: 'star', accent: 0x8ad06a },
   { id: 'quests', label: 'QUESTS', icon: 'scroll', accent: 0xe0a060 },
   { id: 'campaign', label: 'CAMPAIGN', icon: 'map', accent: 0xffa050 },
   { id: 'hunter', label: 'HUNTER', icon: 'target', accent: 0xe0702a },
@@ -67,7 +69,7 @@ export class QuestLogScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-ESC', () => this.close());
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
       const dir = Math.sign(dy);
-      if (this.tab === 'inventory') inventoryWheel(dir); else if (this.tab === 'campaign') campaignList().scroll += dir; else if (this.tab === 'fish') fishBookWheel(dir); else { this.turn(dir); return; }
+      if (this.tab === 'inventory') inventoryWheel(dir); else if (this.tab === 'skills') skillsWheel(dir); else if (this.tab === 'campaign') campaignList().scroll += dir; else if (this.tab === 'fish') fishBookWheel(dir); else { this.turn(dir); return; }
       this.render();
     });
     openJournal();
@@ -82,6 +84,7 @@ export class QuestLogScene extends Phaser.Scene {
     if (this.book?.isOpen) { this.book.close(); return; }
     if (this.tab === 'hunter' && journalBack()) { this.render(); return; }
     inventoryLeft();
+    skillsLeft();
     Sfx.play('ui-close');
     const done = this.onClosed;
     this.scene.stop();
@@ -122,6 +125,7 @@ export class QuestLogScene extends Phaser.Scene {
     this.parts.push(this.add.text(this.scale.width / 2, TOP + H + 24, bagSaid(this) || 'TAB or ESC to close', { fontSize: bagSaid(this) ? '14px' : '11px', fontFamily: FONT_UI, color: bagSaid(this) ? T.gold : T.dim }).setOrigin(0.5).setDepth(DEPTH.content));
 
     if (this.tab === 'inventory') renderInventory(this.host(g));
+    else if (this.tab === 'skills') renderSkills(this.host(g));
     else if (this.tab === 'campaign') renderCampaign(this.host(g));
     else if (this.tab === 'quests') this.renderQuests(g);
     else if (!hasJournal(this.tab)) this.renderLocked(this.tab);

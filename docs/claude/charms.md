@@ -16,7 +16,7 @@ Run `node .check-charms.mjs` after touching any of them.
 
 **Rules**
 - A new element needs a line in `Crests.ts` (the check fails without one). A new mastery needs the mastered half of its line:
-  extra sockets, extra strokes, a colour. Mastery only ever *adds*; sockets never move or change category.
+  extra sockets, extra strokes, a colour; `npm run build` fails if it is missing. Mastery only ever *adds*; sockets never move or change category.
 - Two loadouts per element: `campaign` (Ten Isles; any owned charm) and `other` (every other mode; ascended only).
 - Track: level 1→3 by winning Isles fights with it set (champion 1, prince/councilor 2, monarch 3; 3 then 5 points).
   First ascension: greater form in the campaign, base form elsewhere, back to level 1. Second: greater form everywhere.

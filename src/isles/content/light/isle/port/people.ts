@@ -340,6 +340,13 @@ export const MERIDIAN_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: 'light-long' },
+        lines: [
+          'Dad sleeps under the table with a coat on his head. He says it is the best thing he has ever seen, the inside of a coat.',
+          'I do the lens every day after bread. Round and round. Two more boats have come in. Nobody knew they were out there.',
+        ],
+      },
+      {
         when: princes(6),
         lines: [
           'All six! Mum says when the Despot goes the sun will move. I do not believe it. The sun does not move.',

@@ -5,6 +5,8 @@ import {
   barometerTower, bottleCrates, chandlery, fieldRod, gateHouse, iceHouse, lightningJarInn, meterOffice,
   rainBarrel, stormBench, stormHouse, stormLamp, thunderStage, wallCistern, wallSegment, weatherPost, windsockMast,
 } from './art';
+import { netRack } from '../../courtArt';
+import { dockClutter, sluiceWheel, stormSluice } from '../../courtPieces';
 import { STORMEYE_CROWD, STORMEYE_NPCS } from './npcs';
 import { S, drawBolt, drawCloud, drawHailstone, drawRod, drawWeathercock, jit } from './util';
 
@@ -17,7 +19,8 @@ import { S, drawBolt, drawCloud, drawHailstone, drawRod, drawWeathercock, jit } 
  * and runs east along the main street — Brassey's chandlery on the left, houses either side — to
  * the Calm. North of the Calm stands the Barometer Tower, Prince Squall's keep; north-east, the Rod
  * Field, a grove of lightning rods that takes the strikes meant for the town, and the Charging Pen
- * behind its lightning gate. East: the Great Cistern (fishing) and Mull's wall cisterns on the east
+ * behind its lightning gate. East: the Great Cistern, which the rain fills level with the cloud sea, so that
+ * ships lie in it (the Stormeye Moorings) and leave by the sluice beside it; and Mull's wall cisterns on the east
  * wall. North-west: Clapper Boom's Thunder Stage. South-west: Hailwarden Grue's ice-house yard.
  * South of the Calm, the Meter Office with its racks of bottled breath, and the road out through the
  * South Gate to the Orbit Court. South-east: the Lightning Jar inn and, behind it, the Torn Row —
@@ -55,6 +58,10 @@ const INN = { x: 1560, y: 1180 };
 const ICEHOUSE = { x: 560, y: 1200 };
 const STAGE = { x: 640, y: 560 };
 const CISTERN: Rect = { x: 1620, y: 860, w: 260, h: 140 };
+/** Where the ships are let out: a gate in the culvert, and the wall beyond it. */
+const SLUICE: Pt = { x: 1956, y: 962 };
+const CLUTTER: Pt = { x: 1838, y: 1066 };
+const NETS: Pt = { x: 2040, y: 1046 };
 const WALL_CISTERNS: Pt[] = [{ x: 2080, y: 700 }, { x: 2100, y: 920 }];
 const RODS: Pt[] = [{ x: 1560, y: 420 }, { x: 1640, y: 380 }, { x: 1720, y: 430 }, { x: 1600, y: 520 }, { x: 1720, y: 540 }, { x: 1800, y: 490 }];
 const PEN = { x: 1800, y: 360, w: 120, h: 90 };
@@ -224,6 +231,13 @@ function paintGround(g: G, rng: () => number): void {
   pool(g, CISTERN, S.waterDeep, S.water, S.granite, rng);
   for (let i = 0; i < 3; i++) { g.fillStyle(i % 2 ? S.graniteLit : S.granite, 1); g.fillRect(CISTERN.x + 90 - i * 8, CISTERN.y + CISTERN.h + 8 + i * 6, 80 + i * 16, 6); }
   for (let i = 0; i < 10; i++) { g.fillStyle(S.graniteDark, 1); g.fillRect(CISTERN.x - 8 + i * 30, CISTERN.y - 12, 3, 6); }
+  // The culvert out of it, through the sluice and away under the wall.
+  for (const [pad, c, a] of [[12, S.graniteDark, 1], [7, S.granite, 1], [0, S.waterDeep, 1], [-7, S.water, 0.7]] as const) {
+    g.fillStyle(c, a);
+    g.fillRect(CISTERN.x + CISTERN.w - 6, 926 - pad, SLUICE.x - CISTERN.x - CISTERN.w + 6, 32 + pad * 2);
+    g.fillRect(SLUICE.x - 30 - pad, 926 - pad, 60 + pad * 2, 32 + pad * 2);
+  }
+  for (let i = 0; i < 9; i++) { g.fillStyle(S.waterLit, 0.35); g.fillRect(CISTERN.x + CISTERN.w + 2 + i * 9, 932 + (i % 3) * 8, 10, 1.6); }
   // Downpipe channels running to it across the street.
   for (const sx of [1560, 1700, 1840]) { g.lineStyle(3, S.wet, 0.9); g.lineBetween(sx, 770, sx + 10, CISTERN.y - 8); }
 
@@ -314,6 +328,9 @@ function pieces(): Piece[] {
   for (const b of BENCHES) out.push({ x: b.x, y: b.y, w: 90, h: 70, draw: (g) => stormBench(g, b.x, b.y) });
   for (const b of BARRELS) out.push({ x: b.x, y: b.y, w: 30, h: 30, draw: (g) => rainBarrel(g, b.x, b.y, 11) });
   out.push({ x: OFFICE.x + 230, y: OFFICE.y + 60, w: 100, h: 40, draw: (g) => bottleCrates(g, OFFICE.x + 230, OFFICE.y + 60) });
+  out.push({ x: SLUICE.x, y: SLUICE.y, w: 150, h: 150, draw: (g) => stormSluice(g, SLUICE.x, SLUICE.y, { stone: S.granite, plate: 0x4a5868, brass: S.brass, water: S.water }) });
+  out.push({ x: CLUTTER.x, y: CLUTTER.y, w: 110, h: 60, draw: (g) => dockClutter(g, CLUTTER.x, CLUTTER.y, S.timberLit, 0xc8b078) });
+  out.push({ x: NETS.x, y: NETS.y, w: 130, h: 90, draw: (g) => netRack(g, NETS.x, NETS.y, 78, S.timberLit, 0xa8b8c8) });
   // The Charging Pen: a fence of short rods, its gate a lightning gate (drawn by the engine).
   out.push({
     x: PEN.x + PEN.w / 2, y: PEN.y + PEN.h, w: PEN.w + 40, h: PEN.h + 80,
@@ -365,6 +382,7 @@ const painter: AreaPainter = {
         g.lineStyle(1, S.waterLit, 0.6 * (1 - ph)); g.strokeEllipse(x, y, 4 + ph * 22, 2 + ph * 8);
       }
     }
+    if (inView(view, SLUICE.x, SLUICE.y, 160)) sluiceWheel(g, SLUICE.x, SLUICE.y, t, S.brass);
     // Rain rings in the puddles.
     for (const p of PUDDLES) {
       if (!inView(view, p.x, p.y, 40)) continue;
@@ -541,6 +559,8 @@ const SOLIDS: Solid[] = [
   rect(STAGE.x - 92, STAGE.y - 22, 110, 22), circ(STAGE.x + 70, STAGE.y - 26, 34), circ(STAGE.x - 128, STAGE.y - 4, 8),
   ...WALL_CISTERNS.flatMap((c) => [circ(c.x - 34, c.y - 6, 14), circ(c.x + 34, c.y - 6, 14), rect(c.x - 48, c.y - 40, 96, 30)]),
   rect(CISTERN.x - 8, CISTERN.y - 8, CISTERN.w + 16, CISTERN.h + 16),
+  rect(SLUICE.x - 62, SLUICE.y - 20, 124, 20), rect(CISTERN.x + CISTERN.w, 918, SLUICE.x - 62 - CISTERN.x - CISTERN.w, 44),
+  rect(CLUTTER.x - 46, CLUTTER.y - 16, 92, 16), rect(NETS.x - 42, NETS.y - 10, 84, 10),
   ...RODS.map((r) => circ(r.x, r.y - 4, 10)),
   ...POSTS.map((p) => circ(p.x, p.y - 2, 6)),
   ...LAMPS.map((l) => circ(l.x, l.y - 2, 6)),
@@ -572,7 +592,9 @@ export const STORMEYE_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 300, y: 880 } },
     { kind: 'prince', id: 'squall', at: { x: TOWER.x, y: TOWER.y + 75 } },
-    { kind: 'water', id: 'stormeye-cistern-water', shape: CISTERN, fishery: 'stormeye-cistern' },
+    { kind: 'trade', id: 'bench:stormeye', at: { x: 870, y: 935 } },
+    { kind: 'trade', id: 'board:stormeye', at: { x: 560, y: 900 } },
+    { kind: 'trade', id: 'quay:stormeye', at: { x: 1750, y: 1018 } },
     { kind: 'encounter', id: 'stormeye-lightning-rod' },
     { kind: 'encounter', id: 'stormeye-hailstorm' },
     { kind: 'encounter', id: 'stormeye-eye' },
@@ -581,7 +603,7 @@ export const STORMEYE_AREA: AreaDef = {
     { kind: 'sign', at: { x: 330, y: 740 }, text: 'STORMEYE. The calm is the Prince\'s gift and is metered accordingly. Breathe within your means.' },
     { kind: 'sign', at: { x: 1060, y: 640 }, text: 'THE BAROMETER TOWER. Today\'s forecast is posted at dawn. The forecast is not an opinion.' },
     { kind: 'sign', at: { x: 1500, y: 440 }, text: 'THE ROD FIELD. Stand among the rods, not between them. The lightning keeps its own count.' },
-    { kind: 'sign', at: { x: 1580, y: 1000 }, text: 'THE GREAT CISTERN. Rainwater is the property of the court. Fishing by permit. Permits by tax.' },
+    { kind: 'sign', at: { x: 1628, y: 846 }, text: 'THE STORMEYE MOORINGS. The rain fills it, the sluice empties it, and you go out with the water. Races daily. Hold on.' },
     { kind: 'sign', at: { x: 1640, y: 1310 }, text: 'THE TORN ROW. Arrears of this street are being collected by the weather. — S.' },
     { kind: 'chest', id: 'stormeye-chest-pen', at: { x: PEN.x + PEN.w / 2, y: PEN.y + 46 }, crate: 'treasure-rare', orbs: 1 },
     { kind: 'chest', id: 'stormeye-chest-row', at: { x: 1700, y: 1328 }, crate: 'treasure-rare' },

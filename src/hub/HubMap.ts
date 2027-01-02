@@ -19,6 +19,9 @@ export const SHRINE: Pt = { x: 262, y: 440 };
 /** The mine: a pit below the market with steps going down into it. The point is the last step. */
 export const CAVE: Pt = { x: 1050, y: 1316 };
 export const PIT = { x: 1050, y: 1336, rx: 168, ry: 84 };
+/** The workbench, on the near side of the mine's steps. */
+export const WORKBENCH: Pt = { x: 806, y: 1290 };
+export const byWorkbench = (x: number, y: number): boolean => Math.abs(x - WORKBENCH.x) < 76 && y > WORKBENCH.y - 20 && y < WORKBENCH.y + 62;
 /** The football pitch: its middle and size inside the lines, and the foot of the stand on its far side. */
 export const FIELD = { x: 2170, y: 670, w: 640, h: 340, stand: { y: 448, w: 520 } };
 
@@ -111,6 +114,7 @@ export function walkable(x: number, y: number, stalls: ReadonlySet<number>): boo
   if (gardenBlocks(x, y)) return false;
   if (Math.abs(x - BLOCK.x) < BLOCK.w / 2 + 14 && y > BLOCK.y - BLOCK.d - 12 && y < BLOCK.y + 12) return false;
   if (Math.abs(x - NEXUS.x) < NEXUS.w / 2 + 12 && y > NEXUS.y - NEXUS.d - 10 && y < NEXUS.y + 10) return false;
+  if (Math.abs(x - WORKBENCH.x) < 58 && y > WORKBENCH.y - 30 && y < WORKBENCH.y + 8) return false;
   // The pit, but for its steps.
   if (inEllipse(x, y, PIT, 10) && !(Math.abs(x - CAVE.x) < 34 && y < CAVE.y + 10)) return false;
   if (inEllipse(x, y, { x: FOUNTAIN.x, y: FOUNTAIN.y, rx: FOUNTAIN.r + 14, ry: FOUNTAIN.r * 0.62 + 10 })) return false;

@@ -11,7 +11,7 @@ import * as Potions from '../../potions/PotionSave';
 
 /** Nothing to do with potions, or nothing may lie over them. */
 const HIDDEN = ['BootScene', 'IslesCutsceneScene', 'QuestLogScene', 'CrateScene', 'PotionBenchScene', 'RankedScene', 'RankedBanScene', 'RankedSelectScene', 'RankedIntermissionScene',
-  'StrongholdScene', 'StrongholdSetupScene', 'StrongholdJournalScene', 'LegendsMapScene', 'OnlineLobbyScene', 'LabScene', 'DisgracedLabScene', 'CrestScene', 'IslesSlotScene', 'RealityPickScene', 'ShipyardScene'];
+  'StrongholdScene', 'StrongholdSetupScene', 'StrongholdJournalScene', 'LegendsMapScene', 'OnlineLobbyScene', 'LabScene', 'DisgracedLabScene', 'CrestScene', 'IslesSlotScene', 'MountainPickScene', 'MountainScene', 'MountainBattleScene', 'GroveScene', 'KiriEndScene', 'ShipyardScene'];
 /** Menus hold the clock. */
 const HELD = ['BootScene', 'PauseMenuScene', 'QuestLogScene', 'CrateScene', 'AudioSettingsScene', 'JournalPreviewScene'];
 /** Where the strip hangs. The corner itself is the BACK button's almost everywhere. */

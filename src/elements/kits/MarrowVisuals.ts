@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { marrowMaster } from './mastery/Looks3';
 
 /**
  * Everything Marrow draws.
@@ -1211,6 +1213,8 @@ const MARROW_AVATAR: AvatarSpec = {
  * and burns, the bracelets get red cores, the hands' corona widens and the eye sockets flare.
  */
 export class MarrowAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = marrowMaster;
+  protected formPower(): number { return Math.min(1, this.inflam + this.flare * 0.5); }
   /** 0–1 of the inflammation bar. Lerped so a spike does not pop. */
   private inflam = 0;
   private inflamTarget = 0;

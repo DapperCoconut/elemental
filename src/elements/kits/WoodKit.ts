@@ -352,7 +352,7 @@ export interface WoodArenaApi extends KitArenaApi {
  *
  * Buffs: this kit is the one writer of `woodIncomingMult` / `woodSpeedMult` / `woodCooldownMult` /
  * `woodClickCooldownMult` / `woodDamageMult` on every body it has touched. Thornwine's damage is
- * also folded into the *victims'* incoming factor (Joviality's arrangement), so it needs no
+ * also folded into the *victims'* incoming factor (Festivity's arrangement), so it needs no
  * outgoing hook for the duellists; bots read `woodDamageMult` themselves.
  *
  * Online: only the owner's sim decides anything. A co-op teammate's share arrives as a

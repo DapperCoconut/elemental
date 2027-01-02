@@ -18,7 +18,7 @@
 export type AbilityTag = 'rmb' | 'hold' | 'recast';
 
 export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
-  // Joviality: right-click swaps the ornament's aim between the cursor and yourself
+  // Festivity: right-click swaps the ornament's aim between the cursor and yourself
   'jov-ornament': ['rmb'],
   // Fire
   'flame-body': ['recast'],
@@ -70,10 +70,11 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Gas: hold the click to keep flicking matches; R again turns Full of Gas off
   'gas-match': ['hold'],
   'gas-push': ['recast'],
-  // Lead: click again recalls the bullet (and the shrapnel); right-click picks the gun Disposal throws; Q again closes the intake
-  'lead-handgun': ['recast'],
+  // Lead: hold for more bullets; click again recalls one (and the shrapnel); right-click picks the gun Disposal throws; Q again closes the intake
+  'lead-handgun': ['hold', 'recast'],
   'lead-disposal': ['rmb'],
   'lead-builder': ['recast'],
+  'lead-bite': ['hold'],
   // Amber: hold the click and swing the mouse round to whirl the sling
   'amber-sling': ['hold'],
   // Nature: hold the click to keep the thorns growing
@@ -142,7 +143,7 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'imm-click': ['hold'],
   // Alcohol: Auto-brewery is a toggle
   'alcohol-brewery': ['recast'],
-  'steel-wrangle': ['rmb', 'hold'],
+  'steel-wrangle': ['hold'],
   // Space
   'space-constrict': ['hold'],
   'space-swap': ['recast'],
@@ -299,6 +300,21 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
  * (A tag may also sit in ABILITY_TAGS, for the readers that ask about the ability in general.)
  */
 export const UPGRADE_TAGS: Record<string, { slot: string; tags: readonly AbilityTag[] }> = {
+  // Steel: Tinker, and holding Construct for a Punisher
+  'steel-wrench': { slot: 'click', tags: ['rmb'] },
+  'steel-construct': { slot: 'e', tags: ['hold'] },
+  // Space: F again stops a Kugel Blitz
+  'space-blitz': { slot: 'f', tags: ['recast'] },
+  // Lead: Lead Guide
+  'lead-barrage': { slot: 'e', tags: ['hold'] },
+  // Authority: Shield Bash, Kettling, Live Wire, and calling the strafing run
+  'authority-cripple': { slot: 'click', tags: ['rmb'] },
+  'authority-gas': { slot: 'r', tags: ['recast'] },
+  'authority-tase': { slot: 'f', tags: ['recast'] },
+  'authority-martial': { slot: 'q', tags: ['recast'] },
+  // Friction: Deep Grind, and the clover
+  'fric-grind': { slot: 'e', tags: ['hold'] },
+  'fric-eight': { slot: 'r', tags: ['recast'] },
   'tide-run': { slot: 'r', tags: ['recast'] },
   // Fear: Stalk
   'fear-creep': { slot: 'e', tags: ['recast'] },

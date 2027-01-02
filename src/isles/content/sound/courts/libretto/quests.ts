@@ -1,286 +1,275 @@
-import type { QuestDef } from '../../../../IslesTypes';
-import { GALLEY, MILL } from './area';
+import type { EncounterDef, QuestDef } from '../../../../IslesTypes';
 
 /**
- * The Libretto Court's five side quests.
+ * The Libretto Court's four side quests: somebody's words being kept off the page, and what it takes to grow a page of your own.
  *
- * Every one is somebody's words being kept from the page, and getting them onto it: a lullaby
- * the Censor struck, set in lead and printed in secret (Quoin); ink for the muted, who can only
- * write (Hester); a boy's letters to his grandmother in the Organ, rescued from the dead-letter
- * bins (Tibb); one copyist's drawings in the margins of the Score (Fell); and last, the scrap of
- * rag-paper a mill boy once wrote a song on, before he became Prince Folio (Colophon).
+ * They go through the garden by the race in order. Papyra comes up in a quarter of an hour and hands its seed back (Quoin); Critic's
+ * Rose only grows when somebody has been beaten (Hester); two plants side by side make a third that neither catalogue has (Tibb); and
+ * because nothing planted here is ever bought twice, the reeds by the race are still the ones Prince Folio wrote on at six (Colophon).
  */
+
+const PLATEN: EncounterDef = {
+  id: 'libretto-q-lullaby-duel',
+  court: 'libretto',
+  name: 'Forty Copies',
+  foeName: 'Press-Inspector Galley Platen',
+  foeElement: 'metal',
+  difficulty: 4,
+  hpMult: 0.95,
+  gimmick: '',
+  at: { x: 1960, y: 1385 },
+  look: { body: 0xa8a8a0, accent: 0x2e3036, hat: 'helmet', traits: ['tool', 'glasses'], size: 1.2, eye: 0xd8dade },
+  challenge: [
+    'The type is weighed every night. The paper is counted every morning. Last night there were forty sheets too many.',
+    'Paper does not grow, devil. …What do you mean, "it does"? Since when?',
+    'An unproofed forme on a locked press. That is a noise in lead. Step away from the bar.',
+  ],
+  beaten: ['…Count it again tomorrow. Perhaps I was wrong. Perhaps I should stop counting things.'],
+  coins: 115,
+};
+const TARE: EncounterDef = {
+  id: 'libretto-q-signers-ink-duel',
+  court: 'libretto',
+  name: 'No Slip, No Ink',
+  foeName: 'Ink-Rationer Quota Tare',
+  foeElement: 'justice',
+  difficulty: 5,
+  hpMult: 0.95,
+  gimmick: 'libretto-redacted',
+  at: { x: 860, y: 1440 },
+  look: { body: 0xc8bcb0, accent: 0x7a1218, hat: 'tophat', traits: ['book', 'glasses'], size: 1.05, eye: 0xc8242c },
+  challenge: [
+    'Ink is issued by slip. A slip is issued for the Score. The muted do not sing the Score. No slip.',
+    'Unrationed ink is unaccounted ink. Unaccounted ink is how noise gets written down.',
+    'I shall take the pots. And a note of your name.',
+  ],
+  beaten: ['…I shall write it in the ledger as "spilt". Ink spills. Everybody knows ink spills.'],
+  coins: 115,
+};
+const MORTMAIN: EncounterDef = {
+  id: 'libretto-q-dead-letters-duel',
+  court: 'libretto',
+  name: 'Return to Sender',
+  foeName: 'Dead-Letter Clerk Ledger Mortmain',
+  foeElement: 'memory',
+  difficulty: 5,
+  hpMult: 1,
+  gimmick: 'libretto-folio-storm',
+  at: { x: 1080, y: 150 },
+  look: { body: 0xb0a898, accent: 0x4e5866, hat: 'veil', traits: ['book', 'satchel', 'glasses'], size: 1.1, eye: 0x9ab8e8 },
+  challenge: [
+    'I read everything the boy writes. I know his hand. And there it is, in the cathedral\'s own hymn sheets. In leaf.',
+    'The Organ does not receive post. I have told him so in writing, eleven times. Filed.',
+    'Hand them back, or I shall have to remember you.',
+  ],
+  beaten: ['…Gone up the mountain. Un-filed. I shall remember them anyway. I liked the one about the porridge.'],
+  coins: 115,
+};
+
 export const LIBRETTO_QUESTS: QuestDef[] = [
-  // ── 1. The Lullaby in Lead — collect + talk + duel ───────────────────
+  // ── 1. Paper that nobody counted ─────────────────────────────────────
   {
-    id: 'libretto-q-lullaby',
-    area: 'libretto',
-    name: 'The Lullaby in Lead',
-    giver: 'libretto-quoin',
+    id: 'libretto-s-lullaby', area: 'libretto', name: 'The Lullaby in Lead', giver: 'libretto-quoin',
     offer: [
-      '(whispering) There was a lullaby on this terrace. Every mother sang it. Then the Censor struck it — "noise".',
-      'I set it in lead the night before. Then I hid the type, a sort here and a sort there, so none could be melted.',
-      'Four sorts left to find, and I\'ve the whole thing. Forty years of hiding in plain sight. Would you look?',
+      '(whispering) There was a lullaby on this terrace. Every mother sang it. Then the Censor struck it: "noise".',
+      'I set it in lead the night before. It\'s been under my bench for forty years with a sandwich tin on top.',
+      'I\'ve type, I\'ve a press and I\'ve a devil. What I haven\'t got is paper. They count the paper.',
+      'But they only count what comes out of the mill. Nobody\'s ever counted what comes up by the race.',
     ],
-    accept: [
-      'By the presses, in the type case, under the bundles by the door. Bring them to Nib. He\'s quick.',
-    ],
+    accept: ['Gall Oakapple keeps the beds there, across the bridge, below the mill. Say it\'s for a cough.'],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'libretto', label: 'A hidden sort of type', emoji: '🔤', color: 0x9a9ca4,
-          spots: [{ x: 1760, y: 1250 }, { x: 2040, y: 1250 }, { x: 2200, y: 1300 }, { x: 1900, y: 1350 }],
-        },
-        hint: 'Find the 4 hidden sorts of type round the Press Hall yard',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'libretto-nib',
-          lines: [
-            'Sorts! Give here. Quoin\'s forme is under the bench… there. Lock it up, ink it — lean on the bar — and…',
-            'A proof. "Hush now, little one, the snow is soft." Oh. That\'s the one my mum used to sing.',
-            'Oh no. Oh no, no. That\'s the Press-Inspector on the step. He weighs the type every night. He knows.',
+          kind: 'talk', npc: 'libretto-gall', lines: [
+            'For a cough. Right. That\'ll be Ezra, then. It\'s always a cough with Ezra.',
+            'Papyra\'s what you want. A quarter of an hour, and it\'s up to your hat. And here\'s the thing about this ground.',
+            'Whatever you cut, you get the seed back. Every time. Buy a packet once and you\'re done with the shop for life.',
+            'It\'s the rags. Forty years of old shirts in this soil. I suppose it\'s got used to things being used twice.',
           ],
         },
-        hint: 'Take the sorts to Nib the printer\'s devil to pull a proof',
+        hint: 'Ask Gall Oakapple, in the paper beds below the mill, about paper nobody counts',
+      },
+      { objective: { kind: 'trade', what: 'harvest:papyra', count: 4 }, hint: 'Grow Papyra and harvest 4 beds (15 minutes). In Libretto every harvest gives its seed back' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'libretto-brede', item: 'good:leaf5', count: 6, lines: [
+            'Reed, not rag? I haven\'t laid reed since I was a lad. In it goes. Dip, lift, shake. Forty, was it?',
+            'Small sheets. Cradle size. I never asked what for, and you never told me, and I\'m whistling.',
+          ],
+        },
+        hint: 'Bring Vatman Brede at the paper mill 6 Sunleaf, to lay forty sheets',
       },
       {
         objective: {
-          kind: 'duel', area: 'libretto',
-          foe: {
-            id: 'libretto-q-lullaby-duel',
-            court: 'libretto',
-            name: 'Forty Copies',
-            foeName: 'Press-Inspector Galley Platen',
-            foeElement: 'metal',
-            difficulty: 4,
-            hpMult: 0.95,
-            gimmick: '',
-            at: { x: 1960, y: 1385 },
-            look: { body: 0xa8a8a0, accent: 0x2e3036, hat: 'helmet', traits: ['tool', 'glasses'], size: 1.2, eye: 0xd8dade },
-            challenge: [
-              'The type is weighed every night. Last night it was four sorts heavy. Type does not grow, devil.',
-              'An unproofed forme on a locked press. That is a noise in lead. I will melt it, and fine the hands.',
-              'Step away from the bar.',
-            ],
-            beaten: ['…Weigh it again tomorrow. Perhaps the scales were wrong. Perhaps I should stop weighing things.'],
-            coins: 115,
-          },
+          kind: 'talk', npc: 'libretto-nib', lines: [
+            'Paper! Give here. Ink it, lean on the bar, and… "Hush now, little one, the snow is soft."',
+            'Oh. That\'s the one my mum used to hum. She always stopped when I came in. I thought she\'d forgotten the rest.',
+            'Oh no. That\'s the Press-Inspector on the step. He counts the paper every morning. He\'s EARLY.',
+          ],
         },
-        hint: 'Stop Press-Inspector Galley Platen before he melts the forme',
+        hint: 'Take the sheets to Nib at the Press Hall',
       },
+      { objective: { kind: 'duel', area: 'libretto', foe: PLATEN }, hint: 'Stop Press-Inspector Galley Platen in the press yard' },
     ],
     complete: [
       'Forty copies, pulled while you had him busy. Nib\'s arms are aching. He\'s never been prouder.',
-      'They\'ll go in every cradle on the terrace by morning. Here — the Press Hall\'s rainy-day tin. It\'s raining.',
+      'They\'ll be in every cradle on the terrace by morning. And I\'ve my sandwich tin back. Here, it\'s the rainy-day tin.',
     ],
-    reward: { orbs: 11, coins: 110 },
+    reward: { orbs: 11, coins: 100, also: ['seed:papyra:4', 'good:compost:8', 'xp:gardening:500'] },
   },
 
-  // ── 2. Ink for the Signers — fish + deliver + duel ───────────────────
+  // ── 2. A rose that likes an argument ─────────────────────────────────
   {
-    id: 'libretto-q-signers-ink',
-    area: 'libretto',
-    name: 'Ink for the Signers',
-    giver: 'libretto-vellum',
+    id: 'libretto-s-signers-ink', area: 'libretto', name: 'Ink for the Signers', giver: 'libretto-vellum',
     offer: [
       '(she signs, slowly: The muted cannot speak. So they write. But ink is rationed. The muted get no slip.)',
-      '(signs: Gall says the pike in the Inkwell have drunk ink all their lives. It can be got out of them. Free ink.)',
-      '(signs: Two pike. For my pupils. Will you? — this sign is "please".)',
+      '(signs: I have eleven pupils and one pencil. It is this long. She shows you. It is not very long.)',
+      '(signs: Gall has a rose. It is red, and it is rude. Free ink. Will you ask? This sign is "please".)',
     ],
-    accept: [
-      '(she signs a pike with her hands — long, a pointed snout — then mimes reeling hard. They fight.)',
-    ],
+    accept: ['(she signs a flower, then a boxing match, then a bigger flower. She does it again in case you missed it.)'],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-pike', count: 2 },
-        hint: 'Catch 2 Pike in the Inkwell (they fight hard)',
-      },
-      {
         objective: {
-          kind: 'deliver', npc: 'libretto-gall', item: 'fish-pike', count: 2,
-          lines: [
-            'Two pike, and big ones. Hester sent you? Good. Give me an hour and a bucket and I\'ll have a winter of ink.',
-            '…Oh, look who\'s coming down the lane with her ledger open. The Rationer. She can smell ink, that one.',
+          kind: 'talk', npc: 'libretto-gall', lines: [
+            'Critic\'s Rose. It was bred by a reviewer. It doesn\'t care for sun, it doesn\'t care for water. It likes a fight.',
+            'Plant it and go and win one. It puts on an inch every time somebody\'s been told they\'re no good.',
+            'And what comes out of it is the blackest ink on this isle. Bitter, mind. Don\'t lick the pen.',
           ],
         },
-        hint: 'Bring the 2 Pike to Gall Oakapple at the Inkwell',
+        hint: 'Ask Gall Oakapple in the paper beds about the rose',
       },
+      { objective: { kind: 'trade', what: 'harvest:inkrose', count: 1 }, hint: 'Plant a Critic\'s Rose, win fights until it is grown, and harvest it' },
       {
         objective: {
-          kind: 'duel', area: 'libretto',
-          foe: {
-            id: 'libretto-q-signers-ink-duel',
-            court: 'libretto',
-            name: 'No Slip, No Ink',
-            foeName: 'Ink-Rationer Quota Tare',
-            foeElement: 'justice',
-            difficulty: 5,
-            hpMult: 0.95,
-            gimmick: 'libretto-redacted',
-            at: { x: 860, y: 1440 },
-            look: { body: 0xc8bcb0, accent: 0x7a1218, hat: 'tophat', traits: ['book', 'glasses'], size: 1.05, eye: 0xc8242c },
-            challenge: [
-              'Ink is issued by slip. A slip is issued for the Score. The muted do not sing the Score. No slip.',
-              'Unrationed ink is unaccounted ink. Unaccounted ink is how noise gets written down.',
-              'I shall take the bucket. And a note of your name.',
-            ],
-            beaten: ['…I shall write it in the ledger as "spilt". Ink spills. Everybody knows ink spills.'],
-            coins: 115,
-          },
+          kind: 'deliver', npc: 'libretto-gall', item: 'good:leaf5', count: 8, lines: [
+            'Lovely. Look at that. It\'s still muttering. Eleven pots, and a drop over for me.',
+            '…Oh, look who\'s coming along the Inkwell with her ledger open. The Rationer. She can smell it, that one.',
+          ],
         },
-        hint: 'Face Ink-Rationer Quota Tare by the Inkwell',
+        hint: 'Bring Gall 8 Sunleaf off the rose, to press for ink',
       },
+      { objective: { kind: 'duel', area: 'libretto', foe: TARE }, hint: 'Face Ink-Rationer Quota Tare by the Inkwell' },
+      {
+        objective: {
+          kind: 'talk', npc: 'libretto-fell', lines: [
+            '(whispering) Hester\'s pupils wrote their names. All eleven. They\'ve pinned them on the Galley, in the square.',
+            'They looked a bit bare. So I drew round them. A cat, a cup, a bird on a stave. There\'s a goose on Wilfred\'s.',
+            'Only Blackline\'s seen. He\'s sharpening his pen. He does that when he\'s happy.',
+          ],
+        },
+        hint: 'See what Marginalia Fell, at the west scriptorium, has done with the names',
+      },
+      { objective: { kind: 'defeat', encounter: 'libretto-redacted' }, hint: 'Beat Censor Blackline (Redacted) at the Office before he strikes the names out' },
     ],
     complete: [
-      '(Hester\'s pupils come up the lane each with a full pot, holding them like eggs. She signs for a long time.)',
-      '(signs: They wrote their names. All of them. Then they wrote yours. Take this — and a Damage Potion. It has a pike\'s teeth in it.)',
+      '(Her pupils come up the lane, each with a full pot, holding them like eggs. She signs for a long time.)',
+      '(signs: Their names are still up. People stop and read them out. OUT LOUD. Wilfred has walked past nine times.)',
+      '(signs: They wrote yours as well. They were not sure of the spelling. They have put three, to be safe.)',
     ],
-    reward: { orbs: 10, coins: 90, potions: ['damage:b'] },
+    reward: { orbs: 14, coins: 120, potions: ['damage:b'], also: ['seed:inkrose:2', 'seed:inkbell:3', 'marks:8'] },
   },
 
-  // ── 3. Dead Letters — collect + visit + duel ─────────────────────────
+  // ── 3. Something neither catalogue has ───────────────────────────────
   {
-    id: 'libretto-q-dead-letters',
-    area: 'libretto',
-    name: 'Dead Letters',
-    giver: 'libretto-tibb',
+    id: 'libretto-s-dead-letters', area: 'libretto', name: 'Dead Letters', giver: 'libretto-tibb', skill: { id: 'gardening', at: 88 },
     offer: [
       'I write to my gran every week. She\'s in the Organ. Every week the Office puts the letter in the bins.',
-      'Rubric says the cave-wind at the top of the North Road goes all the way up to the cathedral. Always.',
-      'If somebody let my letters go up there… they might get to her pipe. Mightn\'t they? Will you?',
+      'The Organ doesn\'t get post. It\'s a rule. Do you know what it DOES get? Hymn sheets. Every day. A whole cart.',
+      'So I thought, what if my letter was a hymn sheet? I asked Gall. She laughed, and then she stopped laughing.',
     ],
-    accept: [
-      'Three letters, blue string. The wire bins by the Office door. Then the cave-mouth, at the top of the road!',
-    ],
+    accept: ['She said, "You\'d have to grow one." And then she wouldn\'t say anything else. Ask her! She likes you!'],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'libretto', label: 'One of Tibb\'s letters', emoji: '✉️', color: 0x5a86d8,
-          spots: [{ x: 1325, y: 1368 }, { x: 1385, y: 1440 }, { x: 1130, y: 1372 }],
-        },
-        hint: 'Fish Tibb\'s 3 letters (blue string) out of the bins by the Censor\'s Office',
-      },
-      {
-        objective: { kind: 'visit', area: 'libretto', at: { x: 1200, y: 110 }, r: 80, label: 'The cave-mouth wind' },
-        hint: 'Let the letters go on the wind at the cave-mouth, top of the North Road',
-      },
-      {
-        objective: {
-          kind: 'duel', area: 'libretto',
-          foe: {
-            id: 'libretto-q-dead-letters-duel',
-            court: 'libretto',
-            name: 'Return to Sender',
-            foeName: 'Dead-Letter Clerk Ledger Mortmain',
-            foeElement: 'memory',
-            difficulty: 5,
-            hpMult: 1,
-            gimmick: 'libretto-folio-storm',
-            at: { x: 1080, y: 150 },
-            look: { body: 0xb0a898, accent: 0x4e5866, hat: 'veil', traits: ['book', 'satchel', 'glasses'], size: 1.1, eye: 0x9ab8e8 },
-            challenge: [
-              'Every letter in those bins is filed. Read, numbered, remembered. Three are missing. Blue string.',
-              'The Organ does not receive post. I have told the boy so in writing, eleven times. Filed.',
-              'Hand them back, or I shall have to remember you.',
-            ],
-            beaten: ['…Gone up the mountain. Un-filed. I shall remember them anyway. I remember every one.'],
-            coins: 115,
-          },
-        },
-        hint: 'See off Dead-Letter Clerk Ledger Mortmain at the cave-mouth',
-      },
-    ],
-    complete: [
-      'They went UP! All three! I watched them go right up over the scriptoria and into the clouds!',
-      'Gran will hear them at Compline, I bet. Here — it\'s my stamp money. I won\'t need stamps now. Not ever.',
-    ],
-    reward: { orbs: 12, coins: 80 },
-  },
-
-  // ── 4. Marginalia — talk + visit + defeat ────────────────────────────
-  {
-    id: 'libretto-q-marginalia',
-    area: 'libretto',
-    name: 'Marginalia',
-    giver: 'libretto-fell',
-    offer: [
-      '(whispering) I draw in the margins of the Score. A cat. A cup. A bird on a stave. I scrape them off after.',
-      'Rubric found a whole book of them and took it. He hasn\'t handed it in to the Office. I don\'t know why.',
-      'I want one page of it on the Galley in the square. Just one. Just so it was there, once, for everybody.',
-    ],
-    accept: [
-      'Rubric is in the east scriptorium. Ask him gently. Then the Galley. And then — run, probably.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'talk', npc: 'libretto-rubric',
-          lines: [
-            'Ah. Fell\'s book. I have it here. I was going to hand it in. I have been going to hand it in for a month.',
-            '(he turns a page. A cat, curled in the margin of the Compline verse, asleep on a crotchet.)',
-            'Take it. Quickly. Before I remember my duties. And — tell her the cat on page nine is my favourite.',
+          kind: 'talk', npc: 'libretto-gall', lines: [
+            'I did say it. Then I lay awake. It could be done, you know. It was done, once, before the Office.',
+            'Papyra for the page. Choirbell, off the cathedral\'s stall, for the tune. Side by side, and wait for them to talk.',
+            'If they get on, one of them drops a seed that\'s both. It opens like a book, and what\'s on the leaf gets sung.',
+            'In this ground your parents come back to you as well. So if they won\'t talk the first time, have another go.',
           ],
         },
-        hint: 'Ask Precentor Rubric for Fell\'s book of drawings',
+        hint: 'Ask Gall Oakapple how to grow a hymn sheet',
+      },
+      { objective: { kind: 'trade', what: 'cross', count: 1 }, hint: 'Cross two plants: grow Papyra beside Choirbell and harvest them until one gives a new seed' },
+      { objective: { kind: 'trade', what: 'harvest:hymnal', count: 1 }, hint: 'Plant the new Hymnal seed (Papyra beside Choirbell) and harvest it' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'libretto-tibb', item: 'good:leaf5', count: 3, lines: [
+            '(He writes with his tongue out. It takes some time. The leaf hums along, a bit behind.)',
+            '"Dear Gran, I am nine now. We had porridge. I can whistle. They say you are flat but I think it\'s them."',
+            'It sang it! It sang PORRIDGE! Rubric does the cart. He checks every sheet. Will you ask him not to?',
+          ],
+        },
+        hint: 'Bring Tibb Ashlar 3 Sunleaf off the Hymnal, to write on',
       },
       {
-        objective: { kind: 'visit', area: 'libretto', at: { x: GALLEY.x, y: GALLEY.y + 50 }, r: 70, label: 'The Galley board' },
-        hint: 'Pin the cat from page nine on the Galley in Proof Square',
+        objective: {
+          kind: 'talk', npc: 'libretto-rubric', lines: [
+            'Four hundred sheets for the cathedral. I read every one. It is my duty. It has been my duty for thirty years.',
+            '(He comes to a green one. He reads it. It sings to him, quietly. He puts it back in the middle of the pile.)',
+            'All in order. …I am told the boy\'s grandmother takes the alto. Mortmain is on the North Road. Hurry.',
+          ],
+        },
+        hint: 'Put the letters past Precentor Rubric at the east scriptorium',
       },
-      {
-        objective: { kind: 'defeat', encounter: 'libretto-redacted' },
-        hint: 'Censor Blackline is coming with his red pen — face him at the Office (Redacted)',
-      },
+      { objective: { kind: 'duel', area: 'libretto', foe: MORTMAIN }, hint: 'See off Dead-Letter Clerk Ledger Mortmain at the top of the North Road' },
     ],
     complete: [
-      'He came with his pen and you sent him home with it! And the cat\'s still up — look, people are looking at it!',
-      'I\'m going to draw another. In the middle of a page. Take my week\'s wages; I\'ll be too busy to spend them.',
+      'They put it on the stand at Compline and the whole cathedral had to sing it! "We had porridge"! In four parts!',
+      'And pipe four hundred and twelve came in late, and went on after everybody stopped. That was her. She was LAUGHING.',
+      'Here. It\'s my stamp money. I was saving it for the twelfth letter. I don\'t need a stamp for a leaf.',
     ],
-    reward: { orbs: 11, coins: 100 },
+    reward: { orbs: 16, coins: 140, crate: 'treasure-epic', also: ['seed:hymnal:3', 'seed:choirbell:3', 'stone:luck:2', 'xp:gardening:1500'] },
   },
 
-  // ── 5. The Rag-Boy's Song — talk + visit + prince ────────────────────
+  // ── 4. The Prince ────────────────────────────────────────────────────
   {
-    id: 'libretto-q-rag-boy',
-    area: 'libretto',
-    name: 'The Rag-Boy\'s Song',
-    giver: 'libretto-colophon',
-    requires: { courtReady: 'libretto' },
+    id: 'libretto-s-rag-boy', area: 'libretto', name: 'The Rag-Boy\'s Song', giver: 'libretto-colophon', requires: { courtReady: 'libretto' },
     offer: [
-      'His Highness was the mill\'s rag-boy. One winter he wrote a song on a vat scrap and sang it at Vespers.',
-      'The Maestro heard it and made him first chair — on condition he never write a word of his own again.',
-      'He keeps the scrap in his coat. He has never struck it out. Go and hear it from Brede, at the mill. Please.',
+      'His Highness was the mill\'s rag-boy. One winter he wrote a song on a spoilt sheet and sang it at Vespers.',
+      'The Maestro heard it and made him first chair, on condition he never write a word of his own again.',
+      'He keeps the sheet in his coat. He has never struck it out. But it is a small sheet. It is only half a song.',
     ],
-    accept: [
-      'Brede first. Then stand at the vat where the boy stood. Then the Bindery. I will leave the door on the latch.',
-    ],
+    accept: ['Ask Brede, at the mill. He was there. Then the Bindery. I will leave the door on the latch.'],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'libretto-brede',
-          lines: [
-            'Folio. Little Fol. Sorted rags at that table there from when he was six. Sang while he did it. Always singing.',
-            'He wrote on the back of a bad sheet, in pencil. A song about the water-wheel. Not a good song. His.',
-            'Sang it at Vespers in front of everyone. Then they came for him in a carriage. He never came back to the vat.',
+          kind: 'talk', npc: 'libretto-brede', lines: [
+            'Little Fol. Sorted rags at that table from when he was six. Sang while he did it. It was about the water-wheel.',
+            'He only had the one sheet, and it was reed. I\'d let him have it because it was spoilt. He ran out of room.',
+            'He asked me for another. I said tomorrow. And tomorrow there was a carriage in the yard.',
+            'It\'s the same reed, you know, by the race. Cut it, plant it, cut it. Nobody\'s bought any since. Same plant.',
           ],
         },
         hint: 'Hear about the rag-boy from Vatman Brede at the paper mill',
       },
+      { objective: { kind: 'trade', what: 'harvest:papyra', count: 3 }, hint: 'Cut 3 beds of Papyra: it comes from the plant he wrote on' },
       {
-        objective: { kind: 'visit', area: 'libretto', at: { x: MILL.x - 10, y: MILL.y + 50 }, r: 70, label: 'The vat-room door' },
-        hint: 'Stand at the vat-room door where the boy sorted rags',
+        objective: {
+          kind: 'deliver', npc: 'libretto-brede', item: 'good:leaf5', count: 4, lines: [
+            '(He lays it himself, and does not hurry. He holds the wet sheet up to the window to look through it.)',
+            'There. A bit spoilt at one corner. I did that on purpose. He\'ll know what it is.',
+          ],
+        },
+        hint: 'Bring Vatman Brede 4 Sunleaf, to lay the second sheet',
       },
       {
-        objective: { kind: 'prince', prince: 'folio' },
-        hint: 'Face Prince Folio at the Bindery',
+        objective: {
+          kind: 'talk', npc: 'libretto-quoin', lines: [
+            '(whispering) For HIM? …He used to sweep up under my frame. He\'d put the sorts back in the right boxes. Nobody does.',
+            'Then he\'ll want something to write with that isn\'t red. Here. My pencil. I\'ve had it since before the Office.',
+            'Tell him it rubs out. Tell him that\'s not the same as being struck.',
+          ],
+        },
+        hint: 'Ask Ezra Quoin at the Press Hall for something to write with that isn\'t red',
       },
+      { objective: { kind: 'prince', prince: 'folio' }, hint: 'Face Prince Folio at the Bindery' },
     ],
     complete: [
-      'He has taken the scrap out of his coat and pinned it on the Bindery door. He asked me to read it aloud.',
-      'I did. It is not a very good song. He laughed — I have not heard him laugh in thirty years.',
+      'He has written the second verse. It took him nine minutes and thirty-four years. He asked me to read it aloud.',
+      'I did. It is not a very good song. He laughed. I have not heard him laugh in thirty years.',
       'He said to give you the archive\'s fund. "Spend it on something nobody approved."',
     ],
-    reward: { orbs: 14, coins: 160 },
+    reward: { orbs: 14, coins: 140, crate: 'item-rare', also: ['seed:papyra:6', 'good:leaf5:8', 'marks:12', 'xp:gardening:800'] },
   },
 ];

@@ -8,11 +8,12 @@ import { Husk } from '../../invasion/Husk';
 import { buildBrew } from '../../legends/LegendsRun';
 import { boostCharm, Brew, EMPTY_BREW } from '../../potions/PotionDefs';
 import * as Potions from '../../potions/PotionSave';
+import { onMountain } from '../../boss/secret/SecretBoss';
 import type { ArenaScene } from '../ArenaScene';
 
-/** Where the profile's own potions work: everywhere but ranked, a legend (which deals its own), practice and the mine. */
+/** Where the profile's own potions work: everywhere but ranked, a legend (which deals its own), practice and the Hub's mine. */
 export function potionsWork(arena: ArenaScene): boolean {
-  return !arena.rankedSeries && !arena.legends && !arena.dummyPractice && !arena.cityRun && !arena.hubRoom && !arena.reality;
+  return !arena.rankedSeries && !arena.legends && !arena.dummyPractice && !arena.cityRun && (!arena.hubRoom || arena.inDig) && !onMountain(arena.secretRun);
 }
 
 /** Match start, before the charms are armed. Returns everything the player's `CharmsKit` should wear for the crest and the potions. */
@@ -21,11 +22,11 @@ export function armPotions(arena: ArenaScene): CharmEffect[] {
   arena.npcPotionsKit ??= new PotionsKit({ get wearer() { return arena.npc; }, over: () => arena.gameEnded });
   arena.npcPotionsKit.reset(arena.legends ? buildBrew(arena.legends.foe) : EMPTY_BREW);
   arena.potionRound = false;
-  const place = arena.isles ? 'campaign' : 'other';
+  const isles = !!arena.isles || arena.inDig, place = isles ? 'campaign' : 'other';
   if (arena.legends) { arena.potionsKit.reset(buildBrew(arena.legends.you)); return []; }
   const crest = arena.showcase || arena.inVoid ? [] : crestEffects(arena.elementId, place);
   if (!potionsWork(arena)) { arena.potionsKit.reset(EMPTY_BREW); return crest; }
-  const brew: Brew = Potions.currentBrew(!!arena.isles);
+  const brew: Brew = Potions.currentBrew(isles);
   arena.potionsKit.reset(brew);
   arena.potionRound = true;
   const extra = brew.charms.map((id) => getCharm(id)).filter((c) => !!c).map((c) => effectOf(c!, formFor(c!.id, place) ?? 'base'));

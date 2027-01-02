@@ -154,14 +154,13 @@ alternating side for repeat-cast abilities so spam doesn't look mechanical.
 
 Two separate axes. Do both.
 
-**The character** — `setMastered(on)` applies a permanent, silhouette-level upgrade, readable
-before a single cast. Fire's: white-hot eyes, a wider corona on each hand, a 30% taller plume.
-It must be **unmistakable side by side** (2026-10-16: the user could not tell the forms apart).
-Mastery MAY add a piece only the mastered form has — a crown or halo, orbiting motes, an aura
-ring at the feet — on top of gilding the accessory, widening the hand coronas, recolouring the
-eyes and deepening the glow. Still no drones, extra weapons or costumes. It must still be a *shape* change, not just a brighter tint — a tint alone is
-invisible at gameplay zoom. Call it every frame from the kit's avatar update, passing
-the kit's `masteryActive` flag; the setter early-outs when unchanged, so this is free.
+**The character** — `setMastered(on)`, called every frame from the kit's avatar update with the kit's `masteryActive` flag (the setter
+early-outs when unchanged, so this is free). It must be **unmistakable side by side** (2026-10-16: the user could not tell the forms apart).
+**The mastered form is a wholly new character, not the old one with more on** (user's rule, 2026-12-31): a new silhouette, face
+and palette with a name and an idea behind it (Life is a carnivorous bloom, Psychic a black knight chess piece). There is no
+required halo, ring, corona or gilding, and no two should share a recipe. Write it as a `MasterLook` in `src/elements/kits/mastery/`
+with `Brush`, name it in the rig's `masterForm`, and keep gameplay pieces visible through `drawLive`, `formPower`, `formAccent` and
+`masterOff`. Look at it with `.shot-masteries.mjs <id>` (also `LOOK=left`, `GEST=punch`).
 
 **The abilities** — an upgraded or mastery-bound ability must look bigger, not just hit harder.
 Scale the *content* of the effect with the tier, never just the radius:
@@ -235,7 +234,7 @@ In the kit:
 - [ ] Silhouette extra drawn *over* the sprite, rooted at the crown
 - [ ] A gesture mapped to every ability, on both the player and the NPC rig
 - [ ] One-hue orb body reads first; one main accessory plus modest secondary detail; no costume
-- [ ] `setMastered` is unmistakable side by side (gilded accessory, coronas, eyes, plus a mastered-only piece such as a crown, halo or orbiting motes)
+- [ ] The mastered form is a different character from across the arena (`.shot-masteries.mjs <id>`), and still shows its weapon and charge
 - [ ] Upgraded abilities scale shards/smoke/duration/shake, not only radius
 - [ ] Every `add.circle` + scale-tween in the element replaced
 - [ ] ArenaScene net smaller

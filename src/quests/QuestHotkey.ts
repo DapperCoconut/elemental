@@ -13,10 +13,10 @@ import type { SplashHand } from '../potions/SplashHand';
  */
 
 /** In the Ten Isles J opens the log on its quests. */
-export const ISLES = ['IsleWorldScene', 'IslesMapScene', 'IslesGeneScene', 'IslesResultScene', 'OblivionScene'];
-const NEVER = ['BootScene', 'IslesCutsceneScene', 'PotionBenchScene', 'RespiteScene', 'NightScene', 'HauntOfficeScene', 'HauntMapScene', 'HighLabScene'];
+export const ISLES = ['IsleWorldScene', 'IslesMapScene', 'IslesGeneScene', 'IslesResultScene', 'OblivionScene', 'IslandScene'];
+const NEVER = ['BootScene', 'IslesCutsceneScene', 'PotionBenchScene', 'RespiteScene', 'NightScene', 'HauntOfficeScene', 'HauntMapScene', 'HighLabScene', 'MountainScene', 'MountainBattleScene', 'GroveScene', 'KiriEndScene'];
 /** Fights say nothing about quests until they are over. */
-export const QUIET = [...NEVER, 'ArenaScene', 'DigScene', 'OblivionScene', 'StrongholdScene', 'PauseMenuScene', 'QuestLogScene', 'CrateScene', 'PotionBenchScene', 'AudioSettingsScene'];
+export const QUIET = [...NEVER, 'ArenaScene', 'OblivionScene', 'IslandScene', 'StrongholdScene', 'PauseMenuScene', 'QuestLogScene', 'CrateScene', 'PotionBenchScene', 'AudioSettingsScene'];
 
 type Held = Phaser.Scene & { pausedAt?: number; gameEnded?: boolean; isOnline?: boolean; ownsTab?(): boolean; close?(): void; splashHand?: SplashHand | null };
 

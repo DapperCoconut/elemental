@@ -1,8 +1,8 @@
 import type { AreaDef, NpcLook, Solid } from '../../../../IslesTypes';
 import {
-  AREA_H, AREA_W, COTTAGES, FISH_WATER, FORD_Y0, FORD_Y1, GRIMBLE_HUT, HIGH_SEAT, HORN_TOWER, KENNELS,
+  AREA_H, AREA_W, BENCH, BOARD, COTTAGES, FISH_WATER, FORD_Y0, FORD_Y1, GRIMBLE_HUT, HIGH_SEAT, HORN_TOWER, KENNELS,
   KENNEL_RUN, LARDER, LODGE, LODGE_W, LONG_HALL, LONG_HALL_W, MEWS, NORTH_GATE, PALING, PENS, ROYAL_STAND,
-  SHOP, TREES, WEST_GATE, WILDHUNT_PAINTER, riverHW, riverX,
+  SHOP, TRAP, TREES, WEST_GATE, WILDHUNT_PAINTER, riverHW, riverX,
 } from './areaArt';
 import { WILDHUNT_ENCOUNTERS } from './encounters';
 import { WILDHUNT_CROWD_BARKS, WILDHUNT_NPCS } from './npcs';
@@ -96,6 +96,9 @@ export const WILDHUNT_AREA: AreaDef = {
     { kind: 'prince', id: 'fang', at: { x: LODGE.x, y: LODGE.y + 62 } },
     { kind: 'waystone', at: { x: 220, y: 905 } },
     { kind: 'water', id: 'wildhunt-ford', shape: FISH_WATER, fishery: 'wildhunt-ford' },
+    { kind: 'trade', id: 'trap:wildhunt', at: TRAP },
+    { kind: 'trade', id: 'bench:wildhunt', at: BENCH },
+    { kind: 'trade', id: 'board:wildhunt', at: BOARD },
     {
       kind: 'sign', at: { x: 260, y: 735 },
       text: 'THE WILDHUNT. By leave of Prince Fang. The Bloom Tithe here is paid in game. Poachers will be run.',
@@ -114,7 +117,7 @@ export const WILDHUNT_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1580, y: 760 },
-      text: 'THE FORD. Cross at the stones. Hounds lose the scent in running water. So, it is said, do men.',
+      text: 'THE FORD. Cross at the stones. Fishing below, by the reeds. What is taken from your line is not the Reeve\'s concern.',
     },
     { kind: 'chest', id: 'wildhunt-chest-mews-wood', at: { x: 2330, y: 1180 }, crate: 'treasure-common', orbs: 1 },
     { kind: 'chest', id: 'wildhunt-chest-poachers-cache', at: { x: 70, y: 1500 }, crate: 'treasure-common', open: { prince: 'fang' } },

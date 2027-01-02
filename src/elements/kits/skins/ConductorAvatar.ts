@@ -34,6 +34,7 @@ const CONDUCTOR_AVATAR: AvatarSpec = {
 const pts = (arr: number[][]) => arr.map(([px, py]) => new Phaser.Geom.Point(px, py));
 
 export class ConductorAvatar extends DeathAvatar {
+  protected readonly masterForm = null;
   private anims: ConductorAnims;
 
   constructor(scene: Phaser.Scene, _tint: ColorFn, depth = 6) {

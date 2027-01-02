@@ -216,6 +216,7 @@ interface Side {
   form: AlkForm; mode: AlkMode; modeStart: number; modeUntil: number;
   authority: number; authFlash: number; noGainUntil: number; anarchyReadyAt: number;
   pool: Record<AlkForm, number>; dead: Record<AlkForm, boolean>; poolInit: boolean; swapReadyAt: number;
+  /** Each form's own burned health (`Fighter.scorchedHp`). */ scorch: Record<AlkForm, number>;
   cd: Map<string, { at: number; ms: number }>;
   marks: Map<Fighter, { until: number; ms: number; demon: boolean }>;
   fear: number; anarchy: number; regenAcc: number;
@@ -235,7 +236,7 @@ interface Side {
 const makeSide = (): Side => ({
   form: 'basic', mode: null, modeStart: 0, modeUntil: 0,
   authority: AUTH_START, authFlash: 0, noGainUntil: 0, anarchyReadyAt: 0,
-  pool: { basic: 0, acid: 0 }, dead: { basic: false, acid: false }, poolInit: false, swapReadyAt: 0,
+  pool: { basic: 0, acid: 0 }, dead: { basic: false, acid: false }, poolInit: false, swapReadyAt: 0, scorch: { basic: 0, acid: 0 },
   cd: new Map(), marks: new Map(),
   fear: 0, anarchy: 0, regenAcc: 0,
   hammerId: 0, hammerT: 0, hammerDone: false, pressOn: 0, wasDown: false, wasRight: false,
@@ -586,6 +587,8 @@ export class AlkalineKit implements KitModule {
     if (!forced && (s.mode || s.lift || this.now < s.swapReadyAt || s.dead[next])) return false;
     if (this.owns(f) && s.poolInit) {
       s.pool[s.form] = Math.max(0, f.hp);
+      s.scorch[s.form] = f.scorchedHp;
+      f.scorchedHp = s.scorch[next];
       f.hp = Math.max(1, Math.min(f.maxHp, s.pool[next]));
     }
     s.form = next;
@@ -632,6 +635,7 @@ export class AlkalineKit implements KitModule {
     if (s.lift) this.endLift(owner, false);
     s.pool[s.form] = 0;
     s.form = next;
+    f.scorchedHp = s.scorch[next];
     f.hp = Math.min(f.maxHp, s.pool[next]);
     s.swapReadyAt = this.now + SWAP_MS;
     s.invUntil = this.now + DEFY_INVULN_MS;

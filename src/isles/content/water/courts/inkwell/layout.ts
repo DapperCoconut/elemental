@@ -6,7 +6,7 @@ import type { Pt, Rect } from '../../../../IslesTypes';
  * quest stop at its door together.
  *
  * The town is a page laid over the water: one Grand Canal runs east–west across the lower
- * third (squid pens at its western end, the fishing reach at its eastern), the Quill Cut drops
+ * third (squid pens at its western end, the old punt stage at its eastern), the Quill Cut drops
  * from the north wall into it, and four bridges stitch the streets across. Prince Blot's manor —
  * a great inkwell with the quill still standing in it — holds the top of the page; Decree Square
  * spreads in front of it, hung with the Queen's decrees drying on lines.
@@ -38,7 +38,7 @@ export const CUT_BRIDGES_Y: { y0: number; y1: number }[] = [
   { y0: 945, y1: 1008 },
 ];
 
-/** The fishing reach — the Grand Canal's quiet eastern stretch, by the punt stage. */
+/** The old punt stage's stretch of the Grand Canal. */
 export const REACH: Rect = { x: 1990, y: 1010, w: 380, h: 80 };
 
 /** Prince Blot's manor, "the Well": the front of the bottle's base. */
@@ -58,7 +58,6 @@ export const LINES: { a: Pt; b: Pt; sag: number }[] = [
   { a: { x: 1030, y: 730 }, b: { x: 1160, y: 745 }, sag: 14 },
   { a: { x: 1240, y: 760 }, b: { x: 1350, y: 772 }, sag: 14 },
   { a: { x: 760, y: 880 }, b: { x: 900, y: 860 }, sag: 16 },
-  { a: { x: 220, y: 720 }, b: { x: 315, y: 735 }, sag: 12 },
 ];
 
 /** The Pressworks — the scriptorium's printing house (front wall base). */
@@ -105,7 +104,6 @@ export const HOUSES: { x: number; y: number; w: number; floors: number }[] = [
   { x: 820, y: 470, w: 110, floors: 4 },
   { x: 960, y: 430, w: 90, floors: 3 },
   { x: 1500, y: 420, w: 100, floors: 4 },
-  { x: 230, y: 620, w: 110, floors: 3 },
   { x: 2250, y: 620, w: 100, floors: 3 },
 ];
 
@@ -118,6 +116,10 @@ export const LAMPS: Pt[] = [
   { x: 500, y: 915 }, { x: 1120, y: 960 }, { x: 1280, y: 960 }, { x: 1280, y: 1262 }, { x: 680, y: 1368 },
   { x: 1780, y: 1358 }, { x: 2210, y: 870 },
 ];
+
+/** The half-ink garden under the west wall: the plot, and its six beds in two rows. The ground above it is kept clear for what grows tall. */
+export const GARDEN: Rect = { x: 16, y: 508, w: 358, h: 196 };
+export const BEDS: Pt[] = [560, 656].flatMap((y) => [74, 196, 318].map((x) => ({ x, y })));
 
 /** Moored punts along the canal (x, along the north bank). */
 export const PUNTS: { x: number; y: number; flip?: boolean }[] = [
@@ -133,7 +135,7 @@ export const ROADS: Pt[][] = [
   // West road to the Pressworks and the pens.
   [{ x: 1000, y: 680 }, { x: 860, y: 740 }, { x: 760, y: 800 }, { x: 620, y: 815 }, { x: 420, y: 890 }, { x: 220, y: 920 }],
   // Up to Quill's tower.
-  [{ x: 420, y: 890 }, { x: 360, y: 780 }, { x: 390, y: 640 }, { x: 445, y: 470 }],
+  [{ x: 420, y: 890 }, { x: 388, y: 780 }, { x: 414, y: 640 }, { x: 445, y: 470 }],
   // North-east to the Hall of Reflection.
   [{ x: 1450, y: 760 }, { x: 1560, y: 640 }, { x: 1620, y: 562 }, { x: 1720, y: 556 }, { x: 1980, y: 540 }],
   // The south street, end to end.

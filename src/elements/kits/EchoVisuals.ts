@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
 import { drawPixelBat } from './skins/WardenFx';
+import type { MasterLook } from './mastery/Brush';
+import { echoMaster } from './mastery/Looks2';
 
 /**
  * Shared drawing kit for everything Echo renders: the bat-thing rig (membrane hands, tracking
@@ -1117,6 +1119,7 @@ const ECHO_AVATAR: AvatarSpec = {
  * seeing it, so the one thing it wears is the organ it fights with.
  */
 export class EchoAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = echoMaster;
   private fx: EchoFx;
   /** Cool for the player, warm for the NPC, so two echo fighters never blur together. */
   private accent: number;

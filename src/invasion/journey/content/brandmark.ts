@@ -389,7 +389,7 @@ const mines: ScreenDef = {
   tint: 0xb8a898,
   steps: [
     {
-      kind: 'fetch', item: 'keg', from: [{ x: 230, y: 440 }, { x: 520, y: 520 }, { x: 420, y: 150 }], to: { x: 800, y: 305 }, goal: 'Bring signal powder across the minefield',
+      kind: 'fetch', item: 'keg', from: [{ x: 230, y: 440 }, { x: 480, y: 480 }, { x: 420, y: 150 }], to: { x: 800, y: 305 }, goal: 'Bring signal powder across the minefield',
       say: [{ text: 'Each red pennant is a charge under the dirt. The dead cannot read flags.' }, { text: 'Green powder. The harbour will see it for thirty miles.' }],
       mob: { every: 900, cap: 16, burst: 4, mix: { 'jrn-runner': 4, 'jrn-lantern': 1, 'jrn-armour': 1 } },
     },

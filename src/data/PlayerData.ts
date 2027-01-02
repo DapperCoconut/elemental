@@ -92,21 +92,6 @@ interface SaveData {
    * a win grants the element, a loss consumes the forge.
    */
   pendingUnstable: PendingUnstableForge | null;
-  /**
-   * All-time tally of player deaths by the enemy element that dealt them.
-   * Feeds the Reality dungeon's fifth trial — a mirror of whatever has killed
-   * this save the most. Only real roster elements are filed here; husks, kings
-   * and dungeon hazards have no single element to blame.
-   */
-  deathsByElement: Record<string, number>;
-  /** True once the fountain past the fifth trial has been touched — future dungeon entries skip to the chapel. */
-  realityFountainLit: boolean;
-  /** True once the piano monologue has played to the end. Later attempts open on a single line. */
-  realityIntroSeen: boolean;
-  /** True once Reality has been put down. Shrinks the crack and turns it red. */
-  realityDefeated: boolean;
-  /** Which twin died first on the winning run. Decides whose mastery the shard completes. */
-  realityKillOrder: '' | 'chaos-first' | 'order-first';
   /** Stronghold (tower defense): furthest wave cleared, per difficulty id. */
   strongholdBest: Record<string, number>;
   /** Island journeys: screens put behind you in the best run, keyed `isle:difficulty`. All of them = escaped. */
@@ -211,7 +196,7 @@ function restoreMagmaChalkIds(d: SaveData): void {
   const PAIRS: Array<[string, string]> = [['wax', 'magma'], ['clay', 'chalk']];
   const records: Array<Record<string, unknown>> = [
     d.owned, d.active, d.unlockedPerks, d.equippedPerks, d.masteryProgress,
-    d.masteryEnabled, d.masteryBinds, d.equippedSkins, d.paperJournal, d.deathsByElement,
+    d.masteryEnabled, d.masteryBinds, d.equippedSkins, d.paperJournal,
   ];
   const lists: Array<string[]> = [
     d.unlockedElements, d.gauntletsCompleted, d.gauntletsCompletedHard, d.quantumResearched,
@@ -281,6 +266,8 @@ const REWORK_REFUNDS: { key: string; elementId: string; currency: 'shards' | 'co
   { key: 'bind-links', elementId: 'bind', currency: 'corruptShards', prices: { click: 100, e: 200, r: 350, f: 500, q: 750 } },
   // Sand's ruins, pyramid and trail went on 2026-12-31, and the five that changed them.
   { key: 'dune-adventure', elementId: 'dune', currency: 'corruptShards', prices: { click: 100, e: 200, r: 350, f: 500, q: 750 } },
+  // Festivity's Shatter became Refunds on 2027-01-01. The other four carried over.
+  { key: 'joviality-refunds', elementId: 'joviality', currency: 'corruptShards', prices: { click: 100 }, partial: true },
 ];
 
 function refundReworks(d: SaveData): void {
@@ -368,11 +355,6 @@ function load(): SaveData {
         screwsRemoved: parsed.screwsRemoved ?? {},
         secretModesUnlocked: parsed.secretModesUnlocked ?? [],
         pendingUnstable: parsed.pendingUnstable ?? null,
-        deathsByElement: parsed.deathsByElement ?? {},
-        realityFountainLit: parsed.realityFountainLit ?? false,
-        realityIntroSeen: parsed.realityIntroSeen ?? false,
-        realityDefeated: parsed.realityDefeated ?? false,
-        realityKillOrder: parsed.realityKillOrder ?? '',
         strongholdBest: parsed.strongholdBest ?? {},
         journeyBest: parsed.journeyBest ?? {},
         altUltsUnlocked: parsed.altUltsUnlocked ?? [],
@@ -417,7 +399,7 @@ function load(): SaveData {
     // corrupted save — start fresh
   }
   // A save that never existed has nothing to migrate — born already stamped.
-  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, unlockedFocuses: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, refundedReworks: REWORK_REFUNDS.map((row) => row.key), screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
+  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, unlockedFocuses: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, refundedReworks: REWORK_REFUNDS.map((row) => row.key), screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
 }
 
 function save(data: SaveData): void {
@@ -1048,86 +1030,6 @@ export function markVenomHardDefeated(choice: 'spare' | 'kill'): boolean {
   const first = !data.devourerDefeated;
   data.devourerDefeated = true;
   if (!data.devourerChoice) data.devourerChoice = choice;
-  save(data);
-  return first;
-}
-
-// ── Reality (the crack behind the title screen) ──────────────────────
-
-/**
- * Files one player death under the element that dealt it. ArenaScene calls this
- * from the player's `defeated` handler; it is the only writer. Practice fights
- * are locked out the same way every other tally is.
- */
-export function recordDeathToElement(elementId: string): void {
-  if (isProgressLocked()) return;
-  const data = load();
-  data.deathsByElement = {
-    ...data.deathsByElement,
-    [elementId]: (data.deathsByElement[elementId] ?? 0) + 1,
-  };
-  save(data);
-}
-
-/**
- * The element this save has died to the most. `isValid` is the caller's roster
- * test (PlayerData cannot import ElementRoster — the import runs the other
- * way), so a renamed or deleted element can never be asked to fight. Null when
- * nothing valid has a single kill on record.
- */
-export function mostDiedToElement(isValid: (id: string) => boolean): string | null {
-  const tally = load().deathsByElement;
-  let best: string | null = null;
-  let bestCount = 0;
-  for (const id of Object.keys(tally)) {
-    if (!isValid(id)) continue;
-    const n = tally[id] ?? 0;
-    if (n > bestCount) { best = id; bestCount = n; }
-  }
-  return best;
-}
-
-export function isRealityFountainLit(): boolean {
-  return load().realityFountainLit;
-}
-
-export function lightRealityFountain(): void {
-  const data = load();
-  if (data.realityFountainLit) return;
-  data.realityFountainLit = true;
-  save(data);
-}
-
-export function isRealityIntroSeen(): boolean {
-  return load().realityIntroSeen;
-}
-
-export function markRealityIntroSeen(): void {
-  const data = load();
-  if (data.realityIntroSeen) return;
-  data.realityIntroSeen = true;
-  save(data);
-}
-
-export function isRealityDefeated(): boolean {
-  return load().realityDefeated;
-}
-
-export function getRealityKillOrder(): '' | 'chaos-first' | 'order-first' {
-  const o = load().realityKillOrder;
-  return o === 'chaos-first' || o === 'order-first' ? o : '';
-}
-
-/**
- * Records the kill. Returns true only on the first one, so the outro can pay
- * the shard once. The kill order is only written that first time — the canon
- * run is the run that actually ended it.
- */
-export function markRealityDefeated(order: 'chaos-first' | 'order-first'): boolean {
-  const data = load();
-  const first = !data.realityDefeated;
-  data.realityDefeated = true;
-  if (!data.realityKillOrder) data.realityKillOrder = order;
   save(data);
   return first;
 }

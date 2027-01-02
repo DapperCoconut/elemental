@@ -10,6 +10,7 @@ import {
   BRUISE, HOT, INK, IRON, IRON_DARK, IRON_LIT, LAMP, MIRE, MUD, MUD_DARK, MUD_LIT, PAPER, RUST, SHACKLE_COLOR,
   SLIME, STONE, STONE_DARK, STONE_LIT, TIMBER, TIMBER_DARK, VENOM,
 } from './palette';
+import { collarRail, eaterPen, oreTub, pennedEater, propStack, spoil, track } from '../../workArt';
 import { SHACKLE_CROWD, SHACKLE_NPCS } from './npcs';
 
 /**
@@ -27,7 +28,8 @@ import { SHACKLE_CROWD, SHACKLE_NPCS } from './npcs';
  * • **the Great Chain Bridge** (north): between the two, the road runs out over the black mire on
  *   a deck of planks hung from two great chains, to the north bank and the road to the Web Court;
  * • **the Manacle Works** (west): the foundry, its stacks, its yard of slag;
- * • **the Chain Moat** (south-west): the old moat with a cage hung over it — the court's fishing;
+ * • **the Chained Deep** (south-east of the square): the debtors' mine, its tubs, and a tame Ore Eater in a pen at the mouth;
+ * • **the Chain Moat** (south-west): the old moat with a cage hung over it;
  * • **Pawn Row** (south): stilt huts with the debt chalked on the shutters, and the Hock & Chain.
  */
 
@@ -45,7 +47,7 @@ export const LEDGER: Pt = { x: 1060, y: 650 };
 export const KEEP: Pt = { x: 1650, y: 640 };
 /** The Manacle Works — front base. */
 export const WORKS: Pt = { x: 420, y: 900 };
-/** The chain moat — the court's fishing water. */
+/** The chain moat. */
 export const MOAT: Rect = { x: 220, y: 1190, w: 480, h: 160 };
 /** Where the moat-cage hangs over the water. */
 export const CAGE: Pt = { x: 640, y: 1250 };
@@ -53,6 +55,11 @@ export const CAGE: Pt = { x: 640, y: 1250 };
 export const PAWN: Pt = { x: 1200, y: 1400 };
 /** The stamp press at the Works door. */
 export const PRESS: Pt = { x: 600, y: 940 };
+/** The mouth of the Chained Deep, and the pen of the Eater that came up on a chain. */
+const DIG: Pt = { x: 1590, y: 1120 };
+const PEN: Pt = { x: 1686, y: 1196 };
+const BENCH: Pt = { x: 1352, y: 1236 };
+const BOARD: Pt = { x: 1100, y: 1196 };
 
 const MIRE_N = { y0: 262, y1: 432 };
 const DECK = { x0: 1140, x1: 1260, y0: 236, y1: 456 };
@@ -163,6 +170,11 @@ addPiece(560, 1182, 140, 160, (g) => moatCage(g, 560, 1182, 1), { kind: 'circle'
 for (const x of [260, 360, 460]) addPiece(x, 1178, 30, 40, (g) => chainPost(g, x, 1178, 0.8), { kind: 'circle', x, y: 1174, r: 7 });
 addPiece(760, 1300, 30, 40, (g) => chainPost(g, 760, 1300, 1), { kind: 'circle', x: 772, y: 1296, r: 7 });
 
+// The pit yard: the heap, the props, a tub with somebody in it, and the Eater's pen.
+pieces.push(spoil(1706, 1052, 104, 0x5e4c5c, ['duskgold', 'onyx', 'brandsteel']), propStack(1480, 1166, TIMBER), oreTub(1516, 1226, IRON, 'duskgold', 0x8a6a5c),
+  eaterPen(PEN.x, PEN.y, IRON, RUST), collarRail(1502, 1012, TIMBER, 0xc8a040));
+solids.push({ kind: 'rect', x: 1656, y: 1030, w: 100, h: 22 }, { kind: 'rect', x: 1434, y: 1150, w: 92, h: 16 }, { kind: 'rect', x: 1492, y: 1212, w: 48, h: 14 }, { kind: 'rect', x: 1626, y: 1172, w: 120, h: 24 }, { kind: 'rect', x: 1460, y: 1006, w: 84, h: 6 });
+
 // Pawn Row.
 addPiece(PAWN.x, PAWN.y, 220, 200, (g, rng) => pawnShop(g, PAWN.x, PAWN.y, rng), { kind: 'rect', x: PAWN.x - 80, y: PAWN.y - 22, w: 160, h: 22 });
 const HUTS: [number, number, number, number, number][] = [
@@ -242,7 +254,7 @@ addPiece(1420, 1016, 50, 40, (g) => {
 
 /** Mire puddles on the walkable mud (decor, not solid). */
 const PUDDLES: [number, number, number][] = [
-  [700, 520, 90], [1500, 520, 70], [1580, 1180, 110], [880, 1180, 80], [300, 700, 120], [2200, 950, 90],
+  [700, 520, 90], [1500, 520, 70], [1420, 1330, 80], [880, 1180, 80], [300, 700, 120], [2200, 950, 90],
   [1000, 500, 60], [460, 520, 80],
 ];
 
@@ -283,6 +295,11 @@ const painter: AreaPainter = {
     causeway(g, [{ x: 760, y: 990 }, { x: 760, y: 1150 }], 60, rng);
     // The north bank road up from the bridge.
     causeway(g, [{ x: 1200, y: 236 }, { x: 1200, y: 0 }], 90, rng);
+
+    // The pit yard: trodden cinders from the causeway down to the mouth, and the tub road.
+    causeway(g, [{ x: 1560, y: 900 }, { x: 1590, y: 1010 }, { x: 1590, y: 1160 }], 74, rng);
+    for (let i = 0; i < 240; i++) { const a = rng() * Math.PI * 2, d = Math.sqrt(rng()); g.fillStyle([0x221a22, 0x5e4c5c, 0xb8843a][i % 9 ? i % 2 : 2], 0.4); g.fillCircle(1590 + Math.cos(a) * d * 190, 1160 + Math.sin(a) * d * 90, 1 + rng() * 3.4); }
+    track(g, [{ x: 1590, y: 1140 }, { x: 1566, y: 1196 }, { x: 1524, y: 1224 }], TIMBER);
 
     // The bridge deck over the mire.
     boardwalk(g, { x: DECK.x0, y: DECK.y0, w: DECK.x1 - DECK.x0, h: DECK.y1 - DECK.y0 }, false, rng);
@@ -325,7 +342,7 @@ const painter: AreaPainter = {
       if (inView(x, y, view)) { gasBubbles(g, x, y, t, 4, 120, x); ripple(g, x + 40, y + 30, t, x * 0.001); }
     }
     for (const [x, y, w] of PUDDLES) if (inView(x, y, view)) ripple(g, x, y, t, (x + y) * 0.0007 + w * 0.001);
-    // The moat: ripples, a perch turning, the cage swaying low over the water.
+    // The moat: ripples, something turning, the cage swaying low over the water.
     if (inView(MOAT.x + MOAT.w / 2, MOAT.y + MOAT.h / 2, view, 300)) {
       for (let i = 0; i < 4; i++) ripple(g, MOAT.x + 60 + i * 110, MOAT.y + 60 + (i % 2) * 50, t, i * 0.27);
       const fx = MOAT.x + MOAT.w / 2 + Math.cos(t * 0.5) * 170, fy = MOAT.y + MOAT.h / 2 + Math.sin(t * 0.5) * 40;
@@ -349,6 +366,7 @@ const painter: AreaPainter = {
       const k = (2300 - gx2) / 800;
       chainGang(g, gx2, 800 + k * 40 + 30, t + 3, -1, 4, !free);
     }
+    if (inView(PEN.x, PEN.y, view)) pennedEater(g, PEN.x, PEN.y, t, { duskgold: 3, onyx: 2, clinker: 2 });
     // The Works: a hot ball cooling on the anvil by the press.
     if (inView(PRESS.x, PRESS.y, view)) {
       ironBall(g, PRESS.x - 46, PRESS.y + 4, 8, 0.1);
@@ -423,7 +441,9 @@ export const SHACKLE_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 2180, y: 780 } },
     { kind: 'prince', id: 'fetter', at: { x: KEEP.x, y: KEEP.y + 50 } },
-    { kind: 'water', id: 'shackle-moat', shape: MOAT, fishery: 'shackle-moat' },
+    { kind: 'trade', id: 'dig:shackle', at: DIG },
+    { kind: 'trade', id: 'bench:shackle', at: BENCH },
+    { kind: 'trade', id: 'board:shackle', at: BOARD },
     { kind: 'encounter', id: 'shackle-ball-and-chain' },
     { kind: 'encounter', id: 'shackle-stocks' },
     { kind: 'encounter', id: 'shackle-manacle-works' },
@@ -443,7 +463,11 @@ export const SHACKLE_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 820, y: 1170 },
-      text: 'THE CHAIN MOAT. The fish are the Prince\'s. Feeding a debtor is lending to him, and will be written in the Ledger.',
+      text: 'THE CHAIN MOAT. Keep off the rim. Feeding a debtor is lending to him, and will be written in the Ledger.',
+    },
+    {
+      kind: 'sign', at: { x: 1452, y: 966 },
+      text: 'THE CHAINED DEEP. Ore is weighed at the mouth and half of it is the Prince\'s. Ore inside an Eater is the Eater\'s.',
     },
     { kind: 'chest', id: 'shackle-chest-moat', at: { x: 180, y: 1140 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'shackle-chest-keep', at: { x: 1900, y: 680 }, crate: 'treasure-common', orbs: 2, open: { prince: 'fetter' } },

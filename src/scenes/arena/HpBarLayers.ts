@@ -16,6 +16,8 @@ import type { Fighter } from '../../entities/Fighter';
 
 /** Where a layer sits on the bar, left to right. */
 export type HpBarPlace =
+  /** Health that is gone for good, from the bar's right end inwards. Painted first, so anything else lies over it. */
+  | 'lost'
   /** Part of your health: painted over the right end of the health fill (Atom's frail health). */
   | 'inside'
   /** A second pool counted with your health: rides right after the fill, before the shield (sap, gold, bloodsteel, tempered). */
@@ -50,6 +52,26 @@ function band(
 }
 
 export const HP_BAR_LAYERS: HpBarLayer[] = [
+  {
+    // Flint's Supreme Scorch: burned away, and nothing heals it. Charcoal, cracked with embers.
+    id: 'scorched',
+    place: 'lost',
+    amount: (f) => f.scorchedHp,
+    paint: (g, x, y, w, h) => {
+      g.fillStyle(0x050302, 1).fillRect(x, y, w, h);
+      g.fillStyle(0x241a16, 1).fillRect(x, y, w, Math.max(2, h * 0.14));
+      let k = 0;
+      for (let sx = x + 7; sx < x + w - 2; sx += 13, k++) {
+        const mid = y + h * (k % 2 ? 0.38 : 0.62);
+        g.lineStyle(1.4, 0x6a2410, 0.9);
+        g.beginPath(); g.moveTo(sx, y + 1); g.lineTo(sx + 3, mid); g.lineTo(sx - 2, y + h - 1); g.strokePath();
+        g.fillStyle(0xff5a14, 0.85).fillCircle(sx + 3, mid, 1.1);
+      }
+      g.fillStyle(0xff5a14, 1).fillRect(x, y, Math.min(w, 2), h);
+      g.fillStyle(0xffb43a, 0.7).fillRect(x + 2, y, Math.min(Math.max(0, w - 2), 1.5), h);
+    },
+    label: (n) => `  🖤${Math.ceil(n)}`,
+  },
   {
     // Atom's Muscle Tear: this much of the fighter's health takes extra damage. Blood red.
     id: 'atom-frail',
@@ -152,7 +174,7 @@ export interface HpBarFrame {
 
 /**
  * Draw every layer of one place, starting at `start` (a 0–1 fraction of the bar). `inside` layers
- * stack leftwards from `start` (the end of the health fill) and never pass the fill's left edge;
+ * (and `lost`, from the bar's end) stack leftwards from `start` and never pass the bar's left edge;
  * the others stack rightwards and stop at the bar's end. Returns the fraction where the place
  * ended (for `inside`, the leftmost point painted) and the labels of the layers it drew.
  */
@@ -166,12 +188,12 @@ export function drawHpBarLayers(frame: HpBarFrame, place: HpBarPlace, start: num
     const amt = layer.amount(f);
     if (!(amt > 0)) continue;
     if (layer.label) labels += layer.label(amt);
-    const room = place === 'inside' ? cursor : 1 - cursor;
+    const room = place === 'inside' || place === 'lost' ? cursor : 1 - cursor;
     const r = Math.min(amt / maxHp, room);
     if (r <= 0) continue;
     const pw = w * r;
     if (pw < 0.5) continue;
-    if (place === 'inside') {
+    if (place === 'inside' || place === 'lost') {
       cursor -= r;
       layer.paint(g, left + w * cursor, top, pw, h, cursor > 0.001);
     } else {

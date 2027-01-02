@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'whisper' } as const;
 const MATRIARCH = { monarch: 'nyxa' } as const;
 
-const Q_MOUTH = 'cloak-q-asps-mouth';
-const Q_CARP = 'cloak-q-fish-that-read';
-const Q_MASKS = 'cloak-q-faces';
-const Q_GREY = 'cloak-q-grey-fingertips';
-const Q_LAST = 'cloak-q-last-letter';
+const Q_MOUTH = 'cloak-s-top-letter';
+const Q_GREY = 'cloak-s-grey-fingertips';
+const Q_POST = 'cloak-s-post-boat';
+const Q_LAST = 'cloak-s-last-letter';
 
 export const CLOAK_NPCS: NpcDef[] = [
   // ── Hesper Latch — the shop ──────────────────────────────────────────
@@ -45,10 +44,10 @@ export const CLOAK_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_MASKS },
+        when: { questDone: Q_GREY },
         lines: [
-          'Young Pim was in here with his eyes shining. He says some of his faces got out past the Name Booth.',
-          'I never saw any masks. I want that understood. I never see anything. It\'s how I\'ve kept the shop.',
+          'Young Pim was in here with his eyes shining. He says a face of his went down to the landing and came back.',
+          'I never saw a mask. I never saw a boat. I never see anything. It\'s how I\'ve kept the shop.',
         ],
       },
       {
@@ -97,8 +96,8 @@ export const CLOAK_NPCS: NpcDef[] = [
       {
         when: { quest: Q_MOUTH },
         lines: [
-          'Warn Mother Ashby first — the house with the green door by the market. Then the Mouth.',
-          'Reach in past the fangs. It\'ll be the top letter. Sealed in red, with a thumbprint. Mine.',
+          'Mother Ashby is the green door by the market. The landing is north, up the lane behind the Pay Office.',
+          'The letter will be the top one. Sealed in red, with a thumbprint. The writing on it is mine.',
         ],
       },
       {
@@ -157,7 +156,7 @@ export const CLOAK_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Thessaly Drum — the cistern keeper, deaf as a post ───────────────
+  // ── Thessaly Drum — the cistern keeper, who reads lips ───────────────
   {
     id: 'cloak-thessaly',
     name: 'Thessaly Drum',
@@ -176,32 +175,32 @@ export const CLOAK_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'THEY SAY THE HORNS HAVE STOPPED. I WOULDN\'T KNOW. THEY NEVER STARTED, FOR ME.',
-          'NOBODY\'S DROPPED A LETTER IN THE CISTERN ALL WEEK. CARP ARE STARVING. GOOD.',
+          'NOBODY\'S DROPPED A LETTER IN THE CISTERN ALL WEEK. I\'VE HAD TO TAKE UP READING BOOKS.',
         ],
       },
       {
-        when: { questDone: Q_CARP },
+        when: { questDone: Q_POST },
         lines: [
-          'COBB READ YOU THE NAMES? AND THE RUNNERS NEVER GOT THEM? HA! THE CARP ATE THE PRINCE\'S POST.',
-          'BEST FISH IN THE COURT, CARP. I\'VE ALWAYS SAID SO. I\'VE ALWAYS SAID IT VERY LOUD.',
+          'COBB TOLD THE SEVEN? AND THE HALL NEVER GOT ITS POST? HA! A GULPER ATE THE PRINCE\'S MAIL!',
+          'BEST FISH IN THE SEA, A GULPER. I\'VE ALWAYS SAID SO. I\'VE ALWAYS SAID IT VERY LOUD.',
         ],
       },
       {
-        when: { quest: Q_CARP },
+        when: { quest: Q_POST },
         lines: [
-          'TWO CARP! THE FAT ONES! THEY PULL, SO HANG ON. THEN TAKE THEM TO COBB.',
+          'IT\'S A FISH THE SIZE OF A CHAPEL WITH A POSTBAG IN IT! HOW HARD CAN IT BE TO FIND?',
         ],
       },
       {
         lines: [
-          'EH? SPEAK UP. I\'M THE ONE PERSON IN CLOAK NOBODY BOTHERS TO WHISPER ROUND. DEAF AS A POST.',
-          'SO THEY TALK IN FRONT OF ME. RUNNERS. SPIES. THEY DROP LETTERS IN MY CISTERN FOR THE HALL TO FISH OUT.',
-          'AND MY CARP EAT \'EM. HA! YOU CAN FISH HERE IF YOU LIKE. IT\'S INK, MIND. DON\'T WEAR WHITE.',
+          'EH? SPEAK UP. I\'M THE ONE PERSON IN CLOAK NOBODY BOTHERS TO WHISPER ROUND. I READ LIPS.',
+          'SO THEY TALK IN FRONT OF ME. RUNNERS. SPIES. THEY DROP LETTERS IN MY CISTERN FOR THE HALL TO HOOK OUT.',
+          'THE INK\'S KILLED EVERYTHING IN IT. THE GOOD WATER\'S NORTH, AT THE LANDING. WHICH ISN\'T THERE. SHH.',
         ],
       },
     ],
     barks: [
-      { lines: ['EH?', 'SPEAK UP!', 'CARP\'RE BITING!', 'NOBODY WHISPERS ROUND ME.', 'MIND YOUR CUFFS, IT\'S INK!'] },
+      { lines: ['EH?', 'SPEAK UP!', 'NO FISH! JUST POST!', 'NOBODY WHISPERS ROUND ME.', 'MIND YOUR CUFFS, IT\'S INK!'] },
     ],
   },
 
@@ -228,7 +227,7 @@ export const CLOAK_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_CARP },
+        when: { questDone: Q_POST },
         lines: [
           'Seven names in that letter. Seven households told before the Collector knocked. Seven, out of hundreds.',
           'It isn\'t enough. It\'s seven more than I\'ve ever saved. I\'m going to keep count now.',
@@ -239,6 +238,7 @@ export const CLOAK_NPCS: NpcDef[] = [
           'I wrote the Hall\'s cipher. Thirty years a clerk to the Prince. Then I put a comma in the wrong place.',
           'One comma, and a household was passed over that wasn\'t meant to be. I left. They let me — I know too much.',
           'If you ever find a letter in that cipher, bring it to me. I owe a great many commas.',
+          'The Hall\'s heavy post goes by sea now. Smugglers go out of the same landing. They queue. It\'s very civil.',
         ],
       },
     ],
@@ -270,23 +270,23 @@ export const CLOAK_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_MASKS },
+        when: { questDone: Q_GREY },
         lines: [
-          'Four faces got out past the Name Booth. Four families walking to Stilthaven in other people\'s faces.',
+          'My face went down the landing, through the horns, past the Paymaster and home. Nobody could name it.',
           'Visage knows. She hasn\'t said. She let me keep the gesso. I think that means something.',
         ],
       },
       {
-        when: { quest: Q_MASKS },
+        when: { quest: Q_GREY },
         lines: [
-          'They\'re about the market — dropped when the watch came through. White, gold, a moon, a little bird.',
-          'Get them before somebody hands them in. A face with a name on the back is a confession.',
+          'Wear it on the landing. Wear it in the lanes. It itches, that\'s the glue, don\'t scratch on the left side.',
+          'If a patrol\'s lamp comes round, keep out of the light. It\'s a good face. It isn\'t a magic one.',
         ],
       },
       {
         lines: [
           'Visage makes every informer\'s mask in Cloak. Nobody knows who\'s behind which. That\'s the point.',
-          'I make masks too. Different ones. At night. For people who need to walk out past the Name Booth.',
+          'I make masks too. Different ones. At night. For people who need to get down to the Cloak Landing.',
           '(very low) Faces nobody\'s ever seen. You can\'t name a face nobody\'s seen.',
         ],
       },
@@ -321,14 +321,15 @@ export const CLOAK_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_GREY },
         lines: [
-          'Three doses. Lise had one that night and the grey stopped at her knuckles. Stopped. Just stopped.',
-          'I\'ll be named again. I\'m always named. But this moon we\'re ahead of it.',
+          'A whole crate. Lise had one that night and the grey stopped at her knuckles. Stopped. Just stopped.',
+          'We sent the rest down the street, door to door. I\'ll be named again. I\'m always named. But we\'re ahead of it.',
         ],
       },
       {
         when: { quest: Q_GREY },
         lines: [
-          'Talk to Lise first. She\'ll tell you not to. Then the chits — the informers drink them away at the Cups.',
+          'Talk to Lise first. She\'ll tell you not to. Then the boy Pim in the market, for a face.',
+          'The landing\'s right behind this office. You can hear the cranes from the queue. Nobody ever says so.',
         ],
       },
       {
@@ -403,14 +404,14 @@ export const CLOAK_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'His Highness has asked for paper. Plain paper. He says he wishes to write something with no name in it.',
-          'I have been his clerk nineteen years. I gave him the whole ream.',
+          'I have been his clerk nineteen years. I gave him your whole ream.',
         ],
       },
       {
         when: { quest: Q_LAST },
         lines: [
-          'Nanny Velour first — she sits on the step at the east end of the forecourt. Then the gallery.',
-          'Stand in the middle of it and say nothing. The gallery will tell you the rest. It always does.',
+          'Nanny Velour first. She sits on the step at the east end of the forecourt. Then the paper.',
+          'It comes by the landing. Bring it under a cloth. It is only paper. It is the most dangerous thing we have.',
         ],
       },
       {

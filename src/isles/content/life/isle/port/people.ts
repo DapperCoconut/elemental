@@ -100,7 +100,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
         when: { questDone: 'mossgate-seedlings' },
         lines: [
           'The Ashby twins are walking about a finger taller than God made them and nobody can prove a thing.',
-          'Cork insoles are now my best-selling line. I did not foresee that. I have a waiting list of mothers.',
+          'Driftwood insoles are now my best-selling line. I did not foresee that. I have a waiting list of mothers.',
         ],
       },
       {
@@ -113,7 +113,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: EMPRESS, lines: ['No idea what it weighs! None!'] },
-      { lines: ['Potions! Crates!', 'Seeds, bottles, cork, string.', 'I do not weigh it. Do not tell anyone.'] },
+      { lines: ['Potions! Crates!', 'Seeds, bottles, soles, string.', 'I do not weigh it. Do not tell anyone.'] },
     ],
   },
 
@@ -220,7 +220,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
       {
         when: { questDone: 'mossgate-thumb-on-the-scale' },
         lines: [
-          'Plumb\'s acorns are at the bottom of the harbour. The town\'s old pound-stones are back in the pan.',
+          'Plumb\'s acorns are at the bottom of the harbour. Four boneiron pounds are in the pan. They read true.',
           'Half of Mossgate weighed true this season. Half. Do you know how many carts that is? I do. I counted.',
         ],
       },
@@ -259,10 +259,31 @@ export const MOSSGATE_NPCS: NpcDef[] = [
     look: { body: 0xb0866a, accent: 0x8a6a2a, hat: 'beanie', traits: ['apron', 'satchel'], size: 1.05 },
     talks: [
       {
+        when: { all: [EMPRESS, { questDone: 'life-long' }] },
+        lines: [
+          'I heard him before I saw him. Knock, knock, knock, down the north road. Heartwood heels.',
+          'There were leaves in his beard and his own name behind him all the way from the Glasshouse. I followed it up.',
+          'He says they pinch. I have waited a year for that man to complain about something.',
+        ],
+      },
+      {
         when: EMPRESS,
         lines: [
           'Tobias came down the north road this morning. Barefoot. Leaves in his beard. He knew me straight away.',
           'He has bark on his left hand still. The herb-wife says it will peel by midsummer. I will help it.',
+        ],
+      },
+      {
+        when: { questDone: 'life-long' },
+        lines: [
+          'I sent honey up to that Sister. She sent back the jar, washed, and a note. "He looked down again."',
+          'Fennel wants boots with his name in. They cost a mine, a garden, a fish and a shipwreck. He said please.',
+        ],
+      },
+      {
+        when: { quest: 'life-long' },
+        lines: [
+          'He takes a large. In everything. Hats, boots, helpings. If anyone asks you what size, it is large.',
         ],
       },
       {
@@ -288,7 +309,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: EMPRESS, lines: ['Tobias! Shoes! You have shoes!'] },
+      { when: EMPRESS, lines: ['Tobias! Shoes! Not on the clean floor!'] },
       { lines: ['A pound and a quarter.', 'Fennel! In. Now.', 'Wet spring. Bees would not fly.'] },
     ],
   },
@@ -347,7 +368,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
       {
         when: { questDone: 'mossgate-seedlings' },
         lines: [
-          'They walk a little funny in the cork. Like ducks on a deck. But they measured a finger over the notch.',
+          'They walk a little funny in the insoles. Like ducks on a deck. But they measured a finger over the notch.',
           'Quire wrote "thriving". THRIVING. I have it framed. I have the page framed. I stole the page.',
         ],
       },
@@ -378,6 +399,13 @@ export const MOSSGATE_NPCS: NpcDef[] = [
     look: { body: 0xa88a6a, accent: 0x4a7a34, hat: 'wreath', traits: ['beard', 'bandage'], size: 1.1, eye: 0xc8f0a8 },
     talks: [
       {
+        when: { questDone: 'life-long' },
+        lines: [
+          'I had forgotten most of it. My name went in the winter. Then somebody held a pair of boots up to the glass.',
+          'I thought: those are large. I thought: I am a large. It took me till spring to work out the rest of it.',
+        ],
+      },
+      {
         when: { questDone: 'mossgate-short-weight' },
         lines: [
           'Maud says you stopped them taking Fennel. I was a hedge at the time, so I could not say thank you.',
@@ -392,7 +420,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
         ],
       },
     ],
-    barks: [{ lines: ['Shoes. Shoes are strange.', 'Is it spring? It smells like spring.'] }],
+    barks: [{ when: { questDone: 'life-long' }, lines: ['They pinch. It is wonderful.', '*knock, knock, knock*'] }, { lines: ['Shoes. Shoes are strange.', 'Is it spring? It smells like spring.'] }],
   },
 
   // ── Primrose Burrows (once the Ladies have fetched her home) ──────

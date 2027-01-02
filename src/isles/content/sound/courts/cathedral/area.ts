@@ -2,14 +2,15 @@ import type { AreaDef, AreaPainter, Pt, Rect, Solid } from '../../../../IslesTyp
 import { dim, flagstones, glow, groundFill, lit, road, type G } from '../../../../art/IsleArt';
 import {
   bellFrame, bellowsDoor, candelabrum, candle, candleRack, cathedral, chandlerSign, choirSign, closeHouse,
-  cloisterSide, cloisterWalk, confessional, frozenPond, glassKiln, glazierSign, kneelingRail, lantern, organPipe,
+  cloisterSide, cloisterWalk, confessional, glassKiln, glazierSign, kneelingRail, lantern, organPipe,
   snowDrift, snowYew, tuningFork,
 } from './art';
 import {
-  ASHLAR_DARK, CANDLELIGHT, CATHEDRAL_COLOR, CRAG, CRAG_DARK, CRAG_LIT, FLAG, FLAG_DARK, FLAG_LIT, FLAME,
-  GILT, GLASS_COLORS, GROUT, PIPE_LIT, SLUSH, SNOW, SNOW_DEEP, SNOW_LIT, SNOW_SHADE, VESPER_LIT,
+  ASHLAR_DARK, BRONZE, CANDLELIGHT, CATHEDRAL_COLOR, CRAG, CRAG_DARK, CRAG_LIT, CRIMSON, FLAG, FLAG_DARK, FLAG_LIT, FLAME,
+  GILT, GLASS_COLORS, GROUT, ICE, OAK_DARK, OAK_LIT, PIPE_LIT, SLUSH, SNOW, SNOW_DEEP, SNOW_LIT, SNOW_SHADE, VESPER, VESPER_LIT,
 } from './palette';
 import { CATHEDRAL_CROWD, CATHEDRAL_NPCS } from './npcs';
+import { barrow, bellButt, chorister, plot, toolRail, trug } from '../../gardenArt';
 
 /**
  * The Cathedral Court — the summit of Choirholm, where the Maestro's cathedral of the Score
@@ -22,7 +23,8 @@ import { CATHEDRAL_CROWD, CATHEDRAL_NPCS } from './npcs';
  *   paid for, with Tallowby's chandlery and the glazier's kiln-yard at its edge;
  * • **the Close** (centre): grey flags before the west front, where the great rose throws its
  *   colours on the snow at Vespers; the Angelus bell hangs in its frame at the close's east end;
- * • **the Cloisters** (east): four walks round a garth of snow and the frozen cloister pond;
+ * • **the Cloisters** (east): four walks round the garth, where Sister Fenella had the frozen pond taken out and a garden put
+ *   in. The Organ breathes out through the rock under it, so it is the one bare patch of earth on the summit;
  * • **the Penitents' Walk** (north-west): the confession booths and the choir school;
  * • **the Cathedral** (north): Prince Vesper's seat. Round its flanks the side-paths climb to
  * • **the Organ Yard**: a shelf under the crag where the Bellows Door is cut into the mountain,
@@ -41,10 +43,11 @@ const CATH_W = 620;
 export const ORGAN_DOOR: Pt = { x: 1200, y: 150 };
 /** Where you come out of the Organ. */
 export const ORGAN_ARRIVE: Pt = { x: 1200, y: 260 };
-/** The frozen cloister pond — the court's fishing water. */
-export const CLOISTER_POND: Rect = { x: 1860, y: 960, w: 240, h: 140 };
 /** The cloister garth (the walks run round it). */
 const GARTH: Rect = { x: 1720, y: 820, w: 520, h: 470 };
+/** The garden in it, and its six beds: 130 across and 96 down, so that every one is beside its neighbours. */
+const PLOT: Rect = { x: 1766, y: 926, w: 400, h: 206 };
+const BEDS: Pt[] = [1010, 1106].flatMap((y) => [1836, 1966, 2096].map((x) => ({ x, y })));
 /** The Angelus bell in its frame. */
 export const ANGELUS: Pt = { x: 1620, y: 1500 };
 /** Tallowby's chandlery (front-wall base). */
@@ -55,11 +58,6 @@ export const KILN: Pt = { x: 790, y: 1200 };
 export const CHOIR_SCHOOL: Pt = { x: 300, y: 700 };
 /** The Organ Yard's three wind-vents (grilles where the Organ draws its breath). */
 export const VENTS: Pt[] = [{ x: 760, y: 250 }, { x: 1640, y: 250 }, { x: 1360, y: 210 }];
-/** The pauper candles guttering in the snow along the stair. */
-export const PAUPER_CANDLES: Pt[] = [{ x: 1010, y: 1500 }, { x: 1420, y: 1640 }, { x: 720, y: 1560 }, { x: 1560, y: 1380 }];
-/** Ruby flash-glass the glazier hid in the kiln-yard snow. */
-export const RUBY_SHARDS: Pt[] = [{ x: 640, y: 1130 }, { x: 930, y: 1260 }, { x: 760, y: 1320 }];
-
 /** The candle hearses of the Votive Forest. */
 const RACKS: Pt[] = [
   { x: 260, y: 1130 }, { x: 420, y: 1110 }, { x: 300, y: 1290 }, { x: 600, y: 1240 }, { x: 250, y: 1450 },
@@ -123,10 +121,13 @@ for (const [y0, len] of [[GARTH.y, 150], [GARTH.y + 290, GARTH.h - 310]] as [num
   addPiece(GARTH.x, y0 + len, 60, len + 60, (g) => cloisterSide(g, GARTH.x, y0, len),
     { kind: 'rect', x: GARTH.x - 22, y: y0, w: 44, h: len });
 }
-// A yew in each corner of the garth.
-for (const [x, y] of [[GARTH.x + 70, GARTH.y + 80], [GARTH.x + GARTH.w - 70, GARTH.y + 80], [GARTH.x + 80, GARTH.y + GARTH.h - 50], [GARTH.x + GARTH.w - 80, GARTH.y + GARTH.h - 50]] as [number, number][]) {
+// A yew in each back corner of the garth, and what the garden is worked with.
+for (const [x, y] of [[GARTH.x + 48, GARTH.y + 62], [GARTH.x + GARTH.w - 48, GARTH.y + 62]] as [number, number][]) {
   addPiece(x, y, 60, 120, (g, rng) => snowYew(g, x, y, 0.8, rng), { kind: 'circle', x, y: y - 4, r: 12 });
 }
+
+pieces.push(toolRail(1850, 884, OAK_LIT, OAK_DARK), bellButt(1990, 880, BRONZE, ICE), chorister(2186, 996, CRIMSON, GILT), barrow(1546, 1012, VESPER, 0x5a4634, [0xffe8a0, 0xe04a8a, 0x4ac0ff]), trug(1846, 1172, [0xffe8a0, 0xffe8a0, 0xe04a8a]));
+solids.push({ kind: 'rect', x: 1812, y: 872, w: 76, h: 12 }, { kind: 'circle', x: 1990, y: 872, r: 24 }, { kind: 'circle', x: 2186, y: 992, r: 9 }, { kind: 'rect', x: 1514, y: 996, w: 58, h: 16 }, { kind: 'circle', x: 1846, y: 1168, r: 16 });
 
 // The Angelus bell in its frame at the east end of the close.
 addPiece(ANGELUS.x, ANGELUS.y, 240, 300, (g, rng) => bellFrame(g, ANGELUS.x, ANGELUS.y, rng),
@@ -162,7 +163,7 @@ for (const [x, y] of [[1040, 1420], [1360, 1460], [1040, 1600], [1360, 1620], [9
 }
 
 // Lanterns along the paths.
-for (const [x, y] of [[1110, 1300], [1290, 1300], [1110, 1680], [1290, 1560], [770, 700], [1630, 700], [770, 380], [1630, 380], [1660, 1080], [760, 900], [1530, 1160]] as [number, number][]) {
+for (const [x, y] of [[1110, 1300], [1290, 1300], [1110, 1680], [1290, 1560], [770, 700], [1630, 700], [770, 380], [1630, 380], [760, 900], [1530, 1160]] as [number, number][]) {
   addPiece(x, y, 30, 100, (g) => lantern(g, x, y), { kind: 'circle', x, y: y - 2, r: 6 });
   flames.push({ x, y: y - 66, r: 30, s: x * 0.01 });
 }
@@ -212,7 +213,7 @@ const painter: AreaPainter = {
     road(g, [{ x: 820, y: 640 }, { x: 560, y: 620 }, { x: 240, y: 620 }], 60, SLUSH, dim(SLUSH, 0.2), FLAG_DARK, rng);
     road(g, [{ x: 900, y: 980 }, { x: 520, y: 990 }, { x: 420, y: 1020 }], 60, SLUSH, dim(SLUSH, 0.2), FLAG_DARK, rng);
     road(g, [{ x: 520, y: 990 }, { x: 470, y: 1270 }, { x: 420, y: 1520 }, { x: 600, y: 1640 }, { x: 1100, y: 1680 }], 54, SLUSH, dim(SLUSH, 0.2), FLAG_DARK, rng);
-    road(g, [{ x: 1500, y: 1050 }, { x: 1720, y: 1050 }, { x: 1980, y: 1150 }], 56, SLUSH, dim(SLUSH, 0.2), FLAG_DARK, rng);
+    road(g, [{ x: 1500, y: 1050 }, { x: 1744, y: 1058 }], 56, SLUSH, dim(SLUSH, 0.2), FLAG_DARK, rng);
     road(g, [{ x: 1300, y: 1320 }, { x: 1620, y: 1560 }, { x: 1900, y: 1560 }], 54, SLUSH, dim(SLUSH, 0.2), FLAG_DARK, rng);
     road(g, [{ x: 1980, y: 1290 }, { x: 1980, y: 1440 }, { x: 1760, y: 1540 }], 46, SLUSH, dim(SLUSH, 0.2), FLAG_DARK, rng);
     // The close before the west front.
@@ -233,13 +234,13 @@ const painter: AreaPainter = {
       g.fillStyle(FLAG_DARK, 1); g.fillRect(STAIR_X - 96, y + 22, 192, 4);
       g.fillStyle(SNOW, 1); g.fillEllipse(STAIR_X - 100, y + 12, 22, 22); g.fillEllipse(STAIR_X + 100, y + 12, 22, 22);
     }
-    // The cloister garth: snow lawn, a cross of paths, and the frozen pond.
+    // The cloister garth: snow lawn inside its flagged walks, and in the middle bare black earth, steaming, with the snow melted back.
     g.fillStyle(SNOW_LIT, 0.6); g.fillRect(GARTH.x, GARTH.y, GARTH.w, GARTH.h);
     flagstones(g, { x: GARTH.x - 26, y: GARTH.y - 30, w: GARTH.w + 52, h: 36 }, 24, FLAG, GROUT, rng);
     flagstones(g, { x: GARTH.x - 26, y: GARTH.y + GARTH.h - 30, w: GARTH.w + 52, h: 36 }, 24, FLAG, GROUT, rng);
-    road(g, [{ x: GARTH.x, y: CLOISTER_POND.y + 90 }, { x: GARTH.x + GARTH.w, y: CLOISTER_POND.y + 90 }], 40, FLAG, FLAG_DARK, GROUT, rng);
-    road(g, [{ x: CLOISTER_POND.x + 120, y: GARTH.y }, { x: CLOISTER_POND.x + 120, y: GARTH.y + GARTH.h }], 40, FLAG, FLAG_DARK, GROUT, rng);
-    frozenPond(g, CLOISTER_POND, rng);
+    road(g, [{ x: 1720, y: 1060 }, { x: 1756, y: 1156 }, { x: 1980, y: 1170 }, { x: 1980, y: 1300 }], 40, FLAG, FLAG_DARK, GROUT, rng);
+    for (const [k, c] of [[46, SNOW_SHADE], [32, SLUSH], [20, 0x7a8468]] as const) { g.fillStyle(c, 0.75); g.fillRoundedRect(PLOT.x - k, PLOT.y - k * 0.7, PLOT.w + k * 2, PLOT.h + k * 1.4, 30 + k); }
+    plot(g, PLOT, 0x3a3236, FLAG, 0x8ab06a, rng);
     // The Penitents' Walk: a narrow flagged path between the booths.
     flagstones(g, { x: 300, y: 520, w: 520, h: 60 }, 22, dim(FLAG, 0.1), GROUT, rng);
     // The rose's colours thrown on the snow of the close, baked in faintly (animate shimmers them).
@@ -297,6 +298,11 @@ const painter: AreaPainter = {
       }
       if (open) glow(g, ORGAN_DOOR.x, ORGAN_DOOR.y - 70, 70, 0xdde8ff, 0.04 + breath * 0.03, 3);
     }
+    // The Organ's breath coming up through the garden.
+    if (inView(PLOT.x + PLOT.w / 2, PLOT.y + PLOT.h / 2, 320)) for (let i = 0; i < 9; i++) {
+      const ph = (t * 0.16 + i * 0.111) % 1, x = PLOT.x + 20 + ((i * 89) % (PLOT.w - 40)) + Math.sin(t * 0.8 + i) * 9;
+      g.fillStyle(SNOW_LIT, 0.16 * Math.sin(ph * Math.PI)); g.fillEllipse(x, PLOT.y + 30 + ((i * 53) % (PLOT.h - 40)) - ph * 50, 26 + ph * 34, 12 + ph * 12);
+    }
     // The vents hum: a ring on the snow round each grille at the top of every breath.
     for (const v of VENTS) {
       if (!inView(v.x, v.y, 80)) continue;
@@ -351,7 +357,11 @@ export const CATHEDRAL_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 1060, y: 1680 } },
     { kind: 'prince', id: 'vesper', at: { x: WEST_DOOR.x, y: WEST_DOOR.y + 44 } },
-    { kind: 'water', id: 'cathedral-cloister', shape: CLOISTER_POND, fishery: 'cathedral-cloister' },
+    { kind: 'trade', id: 'bench:cathedral', at: { x: 1550, y: 1680 } },
+    { kind: 'trade', id: 'board:cathedral', at: { x: 1716, y: 1680 } },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:cathedral:${i}`, at })),
+    { kind: 'trade', id: 'seeds:cathedral', at: { x: 1640, y: 1000 } },
+    { kind: 'trade', id: 'visitor:cathedral:0', at: { x: 1592, y: 1150 } },
     {
       kind: 'door', at: ORGAN_DOOR, to: 'organ', arrive: { x: 900, y: 2440 }, label: 'The Bellows Door — into the Great Organ',
       open: { princesOfIsle: 'sound', count: 6 },
@@ -369,6 +379,10 @@ export const CATHEDRAL_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 640, y: 1000 },
       text: 'THE VOTIVE FOREST. Every flame is a prayer to the Maestro. Unpaid flames are snuffed by the verger.',
+    },
+    {
+      kind: 'sign', at: { x: 1668, y: 1126 },
+      text: 'THE CLOISTER GARDEN. It is a choir. Plant a different voice beside each one, or plant all one voice and stand back.',
     },
     {
       kind: 'sign', at: { x: 940, y: 600 },

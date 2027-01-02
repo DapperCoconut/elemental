@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { paintMaster } from './mastery/Looks2';
 
 /**
  * Everything Paint draws.
@@ -424,6 +426,13 @@ const PAINT_AVATAR: AvatarSpec = {
  * a ring of white and black droplets orbits the body, and the brush handle turns to ivory.
  */
 export class PaintAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = paintMaster;
+  protected formAccent(): number { return PAINT_TONE[this.paint]; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') { this.palette(g, alpha); this.drawBrush(g, x, y, alpha); }
+  }
   private paint: PaintKind = 'black';
   /** 0–1 — how hard the brush is pressing, i.e. is paint being laid. */
   private draw = 0;
@@ -558,6 +567,11 @@ export class PaintAvatar extends BaseAvatar {
 
     this.palette(g, alpha);
 
+    this.drawBrush(g, x, y, alpha);
+  }
+
+  private drawBrush(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const m = this.mastered;
     // ── The brush, gripped in the casting hand and angled along its reach ──
     const hx = this.armX[1];
     const hy = this.armY[1];

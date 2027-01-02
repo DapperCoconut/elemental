@@ -10,6 +10,7 @@ import {
   kettleRack, loafMonument, lollipopTree, ovenHouse, pinataGallows, pinwheel, pullingHook, saltHovel, sweetTaxHouse,
   taffyWorks, taxScales, waterWheel, windmill,
 } from './buildings';
+import { creel, netRack, rodStand } from '../../workArt';
 import { ENC_CARAMEL, ENC_GINGERBREAD, ENC_PINATA, ENC_SUGAR_RUSH, ENC_TAFFY_PULL } from './encounters';
 import { CONFECTION_NPCS, CROWD_BARKS, CROWD_LOOKS } from './npcs';
 
@@ -125,6 +126,12 @@ const once = (tag: string, p: Pt): boolean => {
   seen.add(k);
   return true;
 };
+
+// ── Where the court works: bench and job board on the square, the trap on the pool's south bank ──
+
+const BENCH: Pt = { x: 1326, y: 872 };
+const BOARD: Pt = { x: 1076, y: 856 };
+const TRAP: Pt = { x: 322, y: 1432 };
 
 // ── Solids ───────────────────────────────────────────────────────────
 
@@ -333,6 +340,10 @@ const PIECES: NonNullable<AreaPainter['pieces']> = [
   ...LOLLIPOPS.map((l, i) => ({ x: l.x, y: l.y, w: l.s * 2 + 20, h: l.s * 5, draw: (g: G) => lollipopTree(g, l.x, l.y, l.s, l.c1, l.c2, i * 1.3) })),
   ...BUSHES.map((b) => ({ x: b.x, y: b.y, w: 60, h: 40, draw: (g: G, rng: () => number) => gumdropBush(g, b.x, b.y, 12, rng) })),
   ...CANE_STANDS.map((c) => ({ x: c.x, y: c.y, w: 40, h: 70, draw: (g: G, rng: () => number) => caneStand(g, c.x, c.y, 54, rng) })),
+  // The pool's east bank: nets in pink twine, rods, and a catch that will have to be peeled off the creel.
+  netRack(462, 1446, 116, 0x8a4a2a, 0xf0b0c8, 0x4ac0a0),
+  rodStand(560, 1440, 0x9a5a34, [0xe0283c, 0xfdf8f2, 0x4ac0a0, 0xf6dc5a]),
+  creel(622, 1162, 0xc8782a), creel(603, 1442, 0xc8782a),
   // Candy-cane fences: the palace garden front (gap for the drive), the square's south edge.
   { x: 1770, y: 612, w: 150, h: 50, draw: (g) => caneFence(g, { x: 1700, y: 612 }, { x: 1840, y: 612 }) },
   { x: 2030, y: 612, w: 150, h: 50, draw: (g) => caneFence(g, { x: 1960, y: 612 }, { x: 2100, y: 612 }) },
@@ -466,7 +477,7 @@ export const CONFECTION_AREA: AreaDef = {
     { kind: 'sign', at: { x: 2300, y: 862 }, text: 'THE CONFECTION COURT. A loaf a head, a head a season, weighed true at the Sweet-Tax scales. — by order of His Sweetness' },
     { kind: 'sign', at: { x: 1046, y: 920 }, text: 'Sugarloaf Square. Tithe-Day at the turn of the season. Short households report to the Weighmaster. Smile.' },
     { kind: 'sign', at: { x: 920, y: 1260 }, text: 'The Salt Steps. To the Saltcellar. Mind the weep-stones. No sweets below this point.' },
-    { kind: 'sign', at: { x: 680, y: 1000 }, text: 'The Treacle Pool. Syrup fishing by licence. Haul, do not reel. Anything you drop, the syrup keeps.' },
+    { kind: 'sign', at: { x: 680, y: 1000 }, text: 'The Treacle Pool. Fishing by licence. One handful of bait lasts three casts. Anything you drop, the syrup keeps.' },
     { kind: 'sign', at: { x: 1830, y: 630 }, text: 'The Bonbonnière. Residence of His Sweetness Prince Saccharo. Mill hands to use the back gate.' },
     { kind: 'sign', at: { x: 2130, y: 1080 }, text: 'The Fête Ground. Piñata at noon every Tithe-Day. All sweets the property of the Crown until broken.' },
     { kind: 'encounter', id: ENC_SUGAR_RUSH },
@@ -475,6 +486,9 @@ export const CONFECTION_AREA: AreaDef = {
     { kind: 'encounter', id: ENC_CARAMEL },
     { kind: 'encounter', id: ENC_PINATA },
     { kind: 'prince', id: 'saccharo', at: { x: 1900, y: 540 } },
+    { kind: 'trade', id: 'bench:confection', at: BENCH },
+    { kind: 'trade', id: 'board:confection', at: BOARD },
+    { kind: 'trade', id: 'trap:confection', at: TRAP },
     { kind: 'water', id: 'confection-treacle-pool', shape: POOL, fishery: 'confection-syrup' },
     { kind: 'chest', id: 'confection-canefield-chest', at: { x: 190, y: 270 }, crate: 'treasure-common', orbs: 1 },
     { kind: 'chest', id: 'confection-saltcellar-chest', at: { x: 620, y: 1560 }, crate: 'treasure-common' },

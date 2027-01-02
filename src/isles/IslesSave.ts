@@ -1,4 +1,4 @@
-import { isElementUnlocked, unlockElement } from '../data/PlayerData';
+import { isElementUnlocked, recordMasteryBest, unlockElement } from '../data/PlayerData';
 import { saveKey, isCheatMode } from '../data/Cheats';
 import type { Cond, Pt } from './IslesTypes';
 import { FISH, RODS } from './content/stores';
@@ -6,6 +6,8 @@ import { legacyWorth } from './legacyWorth';
 import { bindCampaignPay } from '../potions/Crates';
 import { Drunk, parseBottle, rollGamble, useOf } from '../potions/PotionDefs';
 import { freshTrades, TradeState } from './trades/TradeState';
+import { moveTrades } from '../skills/Move';
+import { addMat, matCount } from '../skills/Skills';
 import { Boat, freshBoat, fromOldBoat } from './sea/ShipBlocks';
 import type { RuneState } from './sea/Runes';
 import { bag, bindPerma, givePotion, takePotion } from '../potions/PotionSave';
@@ -80,8 +82,9 @@ export interface IslesSlot {
   stats: { wins: number; losses: number; fish: number; voyages: number; sunk: number; quelled: number; reclaimed: number };
   /** Courts in revolt or anarchy *in the world you are standing in*, by court id (see `systems/Unrest`). */
   unrest: Record<string, CourtUnrest>;
-  /** Beds, hives, mines and what came out of them (`trades/`). The player's own, whoever's world they walk in. */
+  /** Before the skills: read once, by `skills/Move.ts`, and never written again. */
   trades: TradeState;
+  tradesMoved?: boolean;
   /** Fights left before the next revolt breaks out. -1: not yet rolled (too few courts are free). */
   unrestClock: number;
 }
@@ -169,6 +172,7 @@ function normalise(s: IslesSlot): IslesSlot {
     stats: { ...d.stats, ...(s.stats ?? {}) },
     shelf: { ...d.shelf, ...(s.shelf ?? {}) },
     trades: { ...d.trades, ...(s.trades ?? {}) },
+    tradesMoved: !!s.tradesMoved,
   };
   // A boat bought by name is the same boat in blocks, and the upgrades that became blocks are paid back.
   const old = s.boat as { owned?: string | null; upgrades?: Record<string, number>; cells?: unknown } | undefined;
@@ -195,7 +199,10 @@ function normalise(s: IslesSlot): IslesSlot {
     migrated = true;
   }
   // Whoever beat the King before he gave these is owed them.
-  for (const [cup, el] of [['obsidian-king', 'astra'], ['fallen-king', 'quantum']]) if (out.cups.includes(cup) && !isElementUnlocked(el)) unlockElement(el);
+  for (const [cup, el] of [['obsidian-king', 'astra'], ['fallen-king', 'immortality']]) if (out.cups.includes(cup) && !isElementUnlocked(el)) unlockElement(el);
+  if (out.cups.includes('fallen-king')) recordMasteryBest('justice', 'realityShard', 1);
+  // The courts' trades became the skills, which belong to the player and not to one campaign. What was here stays here, marked as moved.
+  if (!out.tradesMoved) { out.tradesMoved = true; if (s.trades) out.coins += moveTrades(out.trades); migrated = true; }
   // A save that beat the King before the meteor existed: the star has fallen for it too.
   const kingDown = (out.hard ? out.shelf.flags : out.flags).includes('king-fallen');
   if (kingDown && !out.flags.includes(FLAG_STAR_FELL)) out.flags.push(FLAG_STAR_FELL);
@@ -219,7 +226,7 @@ export function freshSlot(name: string, element: string): IslesSlot {
     wastesBest: 0, waystones: ['emberport'], chests: [], hard: false,
     shelf: { encounters: [], princes: [], monarchs: [], flags: [] },
     stats: { wins: 0, losses: 0, fish: 0, voyages: 0, sunk: 0, quelled: 0, reclaimed: 0 },
-    unrest: {}, unrestClock: -1, trades: freshTrades(),
+    unrest: {}, unrestClock: -1, trades: freshTrades(), tradesMoved: true,
   };
 }
 
@@ -368,12 +375,14 @@ export function take(item: string, n = 1): boolean {
 const bottlesOf = (id: string): string[] => Object.keys(bag()).filter((k) => { const b = parseBottle(k); return !!b && b.parts.length === 1 && !b.isle && b.parts[0] === id; })
   .sort((a, b) => 'lbgx'.indexOf(a.slice(-1)) - 'lbgx'.indexOf(b.slice(-1)));
 export function holding(want: string): number {
+  if (want.startsWith('good:')) return matCount(want.slice(5));
   if (!want.startsWith('potion-')) return count(want);
   return bottlesOf(want.slice(7)).reduce((n, k) => n + bag()[k], 0);
 }
 /** Hand some over, the smallest bottles first. */
 export function handOver(want: string, n: number): boolean {
   if (holding(want) < n) return false;
+  if (want.startsWith('good:')) { addMat(want.slice(5), -n); return true; }
   if (!want.startsWith('potion-')) return take(want, n);
   for (const k of bottlesOf(want.slice(7))) { const m = Math.min(n, bag()[k] ?? 0); if (m > 0) { takePotion(k, m); n -= m; } if (n <= 0) break; }
   return true;

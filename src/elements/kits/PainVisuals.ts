@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { painMaster } from './mastery/Looks3';
 
 type Gfx = Phaser.GameObjects.Graphics;
 
@@ -96,6 +98,13 @@ function spike(g: Gfx, c: number, a: number, bx: number, by: number, ang: number
  * white-hot tips, the good eye glows, and he wears a champion's belt.
  */
 export class PainAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = painMaster;
+  protected formPower(): number { return this.consumed ? 1 : this.pain * 0.8; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') this.drawFists(g, x, y, alpha);
+  }
   /** 0..1 of the pain bar. */
   pain = 0;
   /** Final Stand: consumed. */
@@ -228,6 +237,11 @@ export class PainAvatar extends BaseAvatar {
     g.lineStyle(2.6, col(PN.hairDark), alpha);
     g.lineBetween(o.x - 5, o.y - 3.6, o.x + 5, o.y - 7);
 
+    this.drawFists(g, x, y, alpha);
+  }
+
+  private drawFists(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const col = this.tint;
     // White tape cuffs on the gloves.
     for (const i of [0, 1] as const) {
       const h = this.handPos(i);

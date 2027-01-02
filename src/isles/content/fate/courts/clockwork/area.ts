@@ -10,6 +10,7 @@ import {
   BAIZE_DARK, BRASS, BRASS_DARK, CLOCKWORK_COLOR, CUCKOO_RED, GILT, IRON, IRON_DARK, IRON_LIT, LAMP_GLOW, SAND,
   SAND_LIT, STONE_DARK,
 } from './palette';
+import { diceCup, dominoes, hatful, plot, scareDealer, toolRail, wheelCompost } from '../../workArt';
 import { CLOCKWORK_CROWD, CLOCKWORK_NPCS } from './npcs';
 
 /**
@@ -19,7 +20,7 @@ import { CLOCKWORK_CROWD, CLOCKWORK_NPCS } from './npcs';
  * Read it from the Card Court road (east) in:
  * • **the east road**: black-and-red setts under green lamps, past the waystone; on its north
  *   side the **Hour Office** with its numbered windows and the queue roped up in front of it, a
- *   cart of grey hour-vials, the board of who owes what;
+ *   cart of grey hour-vials, the board of who owes what; on its south side, past the watch shop, the garden that tends itself;
  * • **the Hour Square** where the roads meet: rings of setts with bronze hour-studs, and on its
  *   east side the great **astronomical clock**, whose gilt wheel spins like the House's;
  * • **the Regulator** (north): Prince Tock's walnut-and-glass hall, a longcase clock the size of a
@@ -54,7 +55,13 @@ export const BRIDGES = [300, 720];
 const BRIDGE_W = 70;
 /** The hourglass wells. */
 export const WELLS: Pt[] = [{ x: 360, y: 990 }, { x: 680, y: 990 }, { x: 520, y: 1100 }];
-/** The oil sump — the court's fishing water. */
+/** The garden south of the east road, and the grass by the square where the bench and the job board stand. */
+const PLOT: Rect = { x: 1838, y: 948, w: 386, h: 184 };
+const BEDS: Pt[] = [996, 1092].flatMap((y) => [1902, 2031, 2160].map((x) => ({ x, y })));
+const SEEDS: Pt = { x: 1768, y: 1120 };
+const BENCH: Pt = { x: 1034, y: 1092 };
+const BOARD: Pt = { x: 866, y: 1092 };
+/** The oil sump. Nothing lives in it. */
 export const SUMP: Rect = { x: 140, y: 1290, w: 420, h: 190 };
 export const PUMP: Pt = { x: 790, y: 1350 };
 /** Cuckoo Row: the house fronts and the lane before them. */
@@ -105,6 +112,10 @@ addPiece(1560, 1000, 80, 70, (g, rng) => partsCrates(g, 1560, 1000, rng), { kind
 
 // The waystone by the Card Court road.
 addPiece(2250, 890, 50, 90, (g) => clockWaystone(g, 2250, 890), { kind: 'circle', x: 2250, y: 884, r: 15 });
+
+// The garden: dominoes along the road side, and the tools to the east of the beds, where nobody has picked them up in a year.
+pieces.push(dominoes(1846, 926, 148), dominoes(2070, 926, 140), scareDealer(2300, 1040, { coat: 0x2f6b3f, visor: 0xc9a04a, bird: 0x2c3350 }), diceCup(1816, 1012, 0x8a4a2c), toolRail(2312, 1124, 0x6a4a2c), wheelCompost(2336, 1232, 0x3e2c1e), hatful(1822, 1066, [0xd8a84a, 0xfff0d0, 0xd8a84a], 0x3e5ec8));
+solids.push({ kind: 'rect', x: 1846, y: 918, w: 148, h: 8 }, { kind: 'rect', x: 2070, y: 918, w: 140, h: 8 }, { kind: 'circle', x: 2300, y: 1036, r: 8 }, { kind: 'circle', x: 1816, y: 1004, r: 18 }, { kind: 'rect', x: 2274, y: 1114, w: 76, h: 10 }, { kind: 'rect', x: 2304, y: 1218, w: 62, h: 14 });
 
 // The Works: gear-towers, crates, a bench.
 for (const [x, y, h] of TOWERS) addPiece(x, y, 140, h + 90, (g, rng) => gearTower(g, x, y, h, rng), { kind: 'rect', x: x - 46, y: y - 14, w: 92, h: 14 });
@@ -216,6 +227,7 @@ const painter: AreaPainter = {
     // The square.
     hourSquare(g, SQUARE.x, SQUARE.y, SQ_R);
 
+    plot(g, PLOT, 0x3e2c1e, 0xc9b890, 0x4a8a5a, rng);
     // The Escapement Cut, and its footbridges over the dark.
     cutting(g, CUT, rng);
     for (const bx of BRIDGES) footbridge(g, bx, CUT.y - 14, CUT.y + CUT.h + 12, BRIDGE_W - 10);
@@ -318,7 +330,12 @@ export const CLOCKWORK_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 2250, y: 920 } },
     { kind: 'prince', id: 'tock', at: { x: REGULATOR.x, y: REGULATOR.y + 46 } },
-    { kind: 'water', id: 'clockwork-sump', shape: SUMP, fishery: 'clockwork-sump' },
+    { kind: 'trade', id: 'bench:clockwork', at: BENCH },
+    { kind: 'trade', id: 'board:clockwork', at: BOARD },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:clockwork:${i}`, at })),
+    { kind: 'trade', id: 'seeds:clockwork', at: SEEDS },
+    { kind: 'trade', id: 'visitor:clockwork:0', at: { x: 2250, y: 1106 } },
+    { kind: 'trade', id: 'worldbloom:clockwork', at: { x: 1396, y: 1130 } },
     { kind: 'encounter', id: 'clockwork-pendulum' },
     { kind: 'encounter', id: 'clockwork-cogwork' },
     { kind: 'encounter', id: 'clockwork-cuckoo' },
@@ -339,6 +356,10 @@ export const CLOCKWORK_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1300, y: 1460 },
       text: 'CUCKOO ROW. Every gable clock to keep the Regulator\'s time. A slow house is fined an hour a minute.',
+    },
+    {
+      kind: 'sign', at: { x: 2032, y: 934 },
+      text: 'THE GARDEN IS WORKING. Please do not help. Plant what you like, go away, and come back to find it picked.',
     },
     { kind: 'chest', id: 'clockwork-chest-works', at: { x: 110, y: 170 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'clockwork-chest-regulator', at: { x: 1560, y: 380 }, crate: 'treasure-common', orbs: 2, open: { prince: 'tock' } },

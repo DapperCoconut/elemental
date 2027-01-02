@@ -1,8 +1,8 @@
 import type { AreaDef, Solid } from '../../../../IslesTypes';
 import { INK, INKWELL_ACCENT } from './palette';
 import {
-  ARCHIVE, AREA_H, AREA_W, BRIDGES_X, CANAL, CUT, CUT_BRIDGES_Y, HALL, HOUSES, LAMPS, LINES, MANOR, PENS, PRESS,
-  PRINCE_AT, REACH, SHOP, SPAWN, TOWERS, WALL_N, WAYSTONE,
+  ARCHIVE, AREA_H, AREA_W, BEDS, BRIDGES_X, CANAL, CUT, CUT_BRIDGES_Y, HALL, HOUSES, LAMPS, LINES, MANOR, PENS, PRESS,
+  PRINCE_AT, SHOP, SPAWN, TOWERS, WALL_N, WAYSTONE,
 } from './layout';
 import { INKWELL_PAINTER } from './painter';
 import { INKWELL_CROWD, INKWELL_NPCS } from './npcs';
@@ -61,7 +61,12 @@ export const INKWELL_AREA: AreaDef = {
     ...INKWELL_ENCOUNTERS.map((e) => ({ kind: 'encounter' as const, id: e.id })),
     { kind: 'prince', id: 'blot', at: PRINCE_AT },
     { kind: 'waystone', at: WAYSTONE },
-    { kind: 'water', id: 'inkwell-reach', shape: { x: REACH.x, y: REACH.y, w: REACH.w, h: REACH.h }, fishery: 'inkwell-canal' },
+    ...BEDS.map((at, n) => ({ kind: 'trade' as const, id: `bed:inkwell:${n}`, at })),
+    { kind: 'trade', id: 'worldbloom:inkwell', at: { x: 190, y: 452 } },
+    { kind: 'trade', id: 'visitor:inkwell:0', at: { x: 118, y: 792 } },
+    { kind: 'trade', id: 'seeds:inkwell', at: { x: 252, y: 816 } },
+    { kind: 'trade', id: 'bench:inkwell', at: { x: 1040, y: 895 } },
+    { kind: 'trade', id: 'board:inkwell', at: { x: 1360, y: 896 } },
     { kind: 'sign', at: { x: 1330, y: 520 }, text: 'DECREE SQUARE. Read. Obey. Pay. — by order of the Censor' },
     { kind: 'sign', at: { x: 520, y: 930 }, text: 'SQUID PENS. Do not feed the stock. Do not stand near the stock. The stock squirts.' },
     { kind: 'sign', at: { x: 2300, y: 690 }, text: 'THE INKWELL. All ink is the Queen\'s. Mind what you write.' },

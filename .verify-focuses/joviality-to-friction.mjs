@@ -7,21 +7,20 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     const reds = []; for (let i = 0; i < 7; i++) { reds.push(await K((sc, k) => { const r = k.side('player').nextRed; k.doOrnament('player', 600, 320); return r; })); await step(6); }
     await shot('joviality-naughty-throws'); await step(40);
     const lost = h0 - await hp(); const sent = reds.filter(Boolean).length; const green = reds.length - sent;
-    check('red, red, green; nine a red, seven back a green', reds.slice(1).join() === 'true,true,false,true,true,false' && lost >= 9 * sent - 7 * green && lost <= 9 * sent, [reds, lost]);
-    check('one wish, 1s Pacify', await K((sc, k) => { for (const w of ['fire', 'ice']) { k.side('player').pendingWish = w; k.doWishlist('player'); } k.doPacify('player'); return [k.side('player').wishes.length, k.side('player').pacifyUntil - sc.time.now].join(); }) === '1,1000');
+    check('red, red, green; eighteen a red, fourteen back a green', reds.slice(1).join() === 'true,true,false,true,true,false' && lost >= 18 * sent - 14 * green && lost <= 18 * sent, [reds, lost]);
+    check('one wish, a present of 20', await K((sc, k) => { for (const w of ['fire', 'ice']) { k.side('player').pendingWish = w; k.doWishlist('player'); } k.shutIn('player', sc.npc, k.boxHp('player')); return [k.side('player').wishes.length, k.desk.boxOf(sc.npc).hp].join(); }) === '1,20');
     await begin('joviality', 'joviality-santa');
     const w = await K((sc, k) => { const s = k.side('player'); for (const id of ['fire', 'ice']) { s.pendingWish = id; k.doWishlist('player'); } const start = s.wishes.map((q) => q.left); s.wishes[0].left = 0.1; s.wishes[1].left = 12; return start; });
     await step(30); await shot('joviality-santa-wish');
-    const w2 = await K((sc, k) => [k.side('player').wishes.length, k.side('player').wishes[0].left, k.boonsOf(sc.player).units.might]);
-    check('16s, and one hurries the next by 5', w.join() === '16,16' && w2[0] === 1 && w2[1] > 6.3 && w2[1] < 6.7 && w2[2] === 3, [w, w2]);
+    const w2 = await K((sc, k) => [k.side('player').wishes.length, k.side('player').wishes[0].left, k.book.totals(sc.player).dmg, k.giftMs('player')]);
+    check('16s, and one hurries the next by 5', w.join() === '16,16' && w2[0] === 1 && w2[1] > 6.3 && w2[1] < 6.7 && w2[2] === 2 && w2[3] === 10000, [w, w2]);
     const back = await K((sc, k) => { const q = k.side('player').wishes[0]; q.left = 5; sc.player.hp -= 20; k.tickWishes('player', 0); return q.left; });
     check('20 damage costs 4.8s', Math.abs(back - 9.8) < 0.01, back);
     await begin('joviality', 'joviality-prankster');
     const p0 = await hp(); await K((sc, k) => { k.doGift('player', 600, 320); k.side('player').gifts[0].kind = 'haste'; }); await step(4); const p1 = await hp(); await shot('joviality-prankster-bang');
-    await K((sc, k) => k.toss('player', 'shield')); await step(40); const p2 = await hp();
-    const pac = await K((sc, k) => { sc.npc.shieldCharges = 0; k.doPacify('player'); return k.side('player').pacifyUntil - sc.time.now; });
-    await sc((sc) => { sc.player.takeDamage(10, { source: sc.npc }); }); await step(40);
-    check('gifts bang for 18, thrown ones and a Shield too, 2.2s spin', p0 - p1 === 18 && p1 - p2 === 18 && p2 - await hp() >= 15 && pac === 2200, [p0 - p1, p1 - p2, p2 - await hp(), pac]);
+    await K((sc, k) => k.layGift('player', 999, sc.npc.x, sc.npc.y, 'guard', 1, false, false)); await step(40); const p2 = await hp();
+    const pac = await K((sc, k) => { sc.npc.shieldCharges = 0; k.shutIn('player', sc.npc, k.boxHp('player')); return k.desk.boxOf(sc.npc).hp; });
+    check('gifts bang for 18, a Shield too, a present of 50', p0 - p1 === 18 && p1 - p2 === 18 && pac === 50, [p0 - p1, p1 - p2, pac]);
     await start('metal', 'joviality', null, 'joviality-prankster', 4); await step(150);
     check('the bot drops one at your feet', await K((sc, k) => k.side('npc').given.length + k.side('npc').gifts.length) >= 1);
   },
@@ -103,7 +102,7 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     const h = [await hp()]; await ring(600, 320); h.push(await hp()); for (let i = 0; i < 3; i++) { await ring(200, 150); h.push(await hp()); await step(3); }
     await step(4); await shot('friction-hotlap-chain');
     const ls = h.slice(1).map((q, i) => h[i] - q); await step(300); const burning = await K((sc, k) => k.side('player').zones.length); await step(230); const cold = await K((sc, k) => k.side('player').zones.length);
-    check('32, then 16 and 16 from loops elsewhere, no more; 8s of fire', ls.join() === '32,16,16,0' && burning > 0 && cold === 0, [ls, burning, cold]);
+    check('44, then 22 and 22 from loops elsewhere, no more; 8s of fire', ls.join() === '44,22,22,0' && burning > 0 && cold === 0, [ls, burning, cold]);
     await begin('friction', 'friction-topspeed');
     const t = await K((sc, k) => { const s = k.side('player'); s.momentum = 1; const m = k.speedMult('player'); return [Math.round(m * 100)]; });
     const f0 = await hp(); await K((sc, k) => { sc.npc.setPosition(380, 320); k.side('player').momentum = 1; k.startSlide('player', 600, 320, false); }); await step(5); await shot('friction-topspeed-slide'); const f1 = await hp(); await step(20);

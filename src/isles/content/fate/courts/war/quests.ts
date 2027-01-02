@@ -1,26 +1,20 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { SQUARE } from './area';
+import { CADENCE, CALLED_UP, TRENCH_STEW } from './foes';
+import { Q_CADENCE, Q_CALLED, Q_ONE, Q_STEW } from './npcs';
 
 /**
- * The War Court's five side quests.
- *
- * The last court before the House, so between them they show what the Draw costs at the end of
- * the line: a son kept in a trench because his Lot is in a box (Nan), a drum cadence that might be
- * the first proof the Wheel is rigged (Kit), a hot meal for the line and the busted behind the
- * wall (Dunne), an old mare whose number comes up every week (Maud), and finally the boy whose
- * number never does — Prince Banneret, Lot No. 1 (Aubade). Each is someone refusing to be a number.
+ * The War Court's four stories, fought from the dock the sappers cut in the side of the hill. The last court before the House, so
+ * they show what the Draw costs at the end of the line: letters that never arrive (Nan), a drum that tells the crank which ball to
+ * palm (Kit), six hundred lads who have not had a hot dinner since the spring (Dunne), and the boy whose number never comes up
+ * (Aubade). The House sends everything it would rather forget out to sea, and this court pays a bounty on whatever swallowed it.
  */
 export const WAR_QUESTS: QuestDef[] = [
-  // ── 1. Called Up — talk + duel ───────────────────────────────────────
   {
-    id: 'war-q-called-up',
-    area: 'war',
-    name: 'Called Up',
-    giver: 'war-nan',
+    id: Q_CALLED, area: 'war', name: 'Called Up', giver: 'war-nan',
     offer: [
       'My Tam. 0917. Drawn three Sundays running and marched up here, and he hasn\'t written once.',
+      'He PROMISED. Every day, he said. I\'ve stood at that post box so long a bird\'s been at my hat.',
       'He\'s in the line past the trench. They won\'t let mothers over the crossings. They\'d let you.',
-      'Will you find him? Ask him what it would take to bring him home. He\'ll tell a stranger. Not me.',
     ],
     accept: [
       'The west crossing. Look for a boy with my chin and his father\'s ears. Thank you. Go.',
@@ -28,252 +22,199 @@ export const WAR_QUESTS: QuestDef[] = [
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'war-tam',
-          lines: [
-            'Ma sent you? Course she did. Listen — the Provost-Marshal has my Lot. He takes every drawn lad\'s.',
-            'He keeps them in a strongbox on his belt so we can\'t desert. No Lot, and you\'re nobody\'s number.',
-            'Get mine back and I just… walk down the hill. Nobody can call a man with no number. He\'s coming now.',
+          kind: 'talk', npc: 'war-tam', lines: [
+            'Not WRITTEN? I\'ve written every day! Thirty-one letters! I did a drawing of the trench! It\'s got labels!',
+            'They go in the sack, and the sack goes down the dock, and the post boat takes it. And it\'s never come back.',
+            'Nobody\'s had a letter. Nobody in the whole line. We all thought our mums were cross with us.',
           ],
         },
         hint: 'Find Tam Pellow in the line north of the trench, by the west crossing',
       },
       {
         objective: {
-          kind: 'duel', area: 'war',
-          foe: {
-            id: 'war-q-called-up-duel',
-            court: 'war',
-            name: 'Nobody\'s Number',
-            foeName: 'Provost-Marshal Strongbox',
-            foeElement: 'metal',
-            difficulty: 5,
-            hpMult: 0.95,
-            gimmick: '',
-            at: { x: 720, y: 590 },
-            look: { body: 0xb8a490, accent: 0x4a4c54, hat: 'helmet', traits: ['satchel', 'cane'], size: 1.25, eye: 0xd8dade },
-            challenge: [
-              'Talking to the drawn, stranger? The drawn talk to me. They hand me their Lots and they say "sir".',
-              'Six hundred Lots on this belt. Six hundred lads who stay because a brass coin tells them to.',
-              'You want 0917? Take it off me.',
-            ],
-            beaten: ['…There. It\'s in the mud. Pick it up. I didn\'t see it fall. I don\'t see a great many things.'],
-            coins: 135,
-          },
+          kind: 'talk', npc: 'war-wade', lines: [
+            'The post boat? Swallowed. Gulper. Big round thing, all mouth. It had the boat, the sack, and Dennis.',
+            'Dennis got out. He won\'t say how. The letters are still in there, and there\'s a bounty.',
+            'This court pays for every Gulper you burst. Stand off and let it have your broadside. Don\'t let it kiss you.',
+          ],
         },
-        hint: 'Take Tam\'s Lot back from Provost-Marshal Strongbox',
+        hint: 'Ask Ishbel Wade at the War Dock, west of the barracks, about the post boat',
       },
+      { objective: { kind: 'trade', what: 'gulper@fate', count: 1 }, hint: 'Cast off from the dock and burst a Gulper in Lotterhaven\'s water (Seafaring 8)' },
+      {
+        objective: {
+          kind: 'talk', npc: 'war-nan', lines: [
+            '(She opens them one at a time and lays them along the board to dry.) "Dear Ma, I\'m fine." "Dear Ma, I\'m fine."',
+            '"Dear Ma, I\'m fine, this is the trench, that\'s me, that\'s a rat, he is called Ma after you, no offence."',
+            'Thirty-one. He did. He did write. …The last one\'s not to me. It says "Dear anybody, can I please come home."',
+          ],
+        },
+        hint: 'Take the wet sack of letters to Nan Pellow by the Draw board',
+      },
+      { objective: { kind: 'trade', what: 'cargo@fate', count: 1 }, hint: 'Every mother on the hill wants to write back. Take a cargo from the dock and land it, with the post on top' },
+      { objective: { kind: 'duel', area: 'war', foe: CALLED_UP }, hint: 'The Provost-Marshal has Tam\'s Lot on his belt. Take it back, by the west crossing' },
     ],
     complete: [
       'He came down the Muster Road with his coat open and no Lot at his throat, and nobody stopped him.',
-      'He\'s nobody\'s number now. My boy. Nobody\'s. Here — it\'s what we saved for the re-draw. Never needed it.',
+      'He\'s nobody\'s number now. My boy. Nobody\'s. He\'s brought the rat. We\'re getting on very well, considering.',
+      'Here. It\'s what we saved for the re-draw. Never needed it. And there\'s one letter left over. It\'s for Dennis.',
     ],
-    reward: { orbs: 11, coins: 120 },
+    reward: { orbs: 12, coins: 120, also: ['keep:chum:4', 'keep:patch:3', 'xp:seafaring:1000'] },
   },
 
-  // ── 2. The Draw Cadence — collect + talk + duel ──────────────────────
   {
-    id: 'war-q-cadence',
-    area: 'war',
-    name: 'The Draw Cadence',
-    giver: 'war-kit',
+    id: Q_CADENCE, area: 'war', name: 'The Draw Cadence', giver: 'war-kit',
     offer: [
-      'The Drum-Major writes a new cadence for the Draw every week. We learn it off pages at the barracks doors.',
-      'The crank-man never looks at the Wheel. He watches my sticks. When I play a double, he slows the crank.',
-      'I think the drum tells him when to palm a ball. I think it spells numbers. Will you get me the pages?',
+      'The Drum-Major writes a new cadence for the Draw every week. Every Monday he throws the old one in the sea.',
+      'In a drum. With a cannonball in. He salutes it. I said why, and he said "tradition", and I said since when.',
+      'The crank-man never looks at the Wheel, see. He watches my sticks. When I play a double, he slows the crank.',
+      'I think it spells numbers. But I only ever get the one page, and then it\'s gone. I want to see them together.',
     ],
     accept: [
-      'Four pages, one on each door — two on the top hut, one on each of the others. Don\'t let Tattoo see you.',
+      'Ask Ishbel at the dock where things go when you throw them in. She knows. She throws in a LOT.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'war', label: 'Page of the Draw cadence', emoji: '📜', color: 0xf0e6cc,
-          spots: [{ x: 400, y: 1345 }, { x: 610, y: 1345 }, { x: 460, y: 1505 }, { x: 560, y: 1665 }],
-        },
-        hint: 'Take the 4 cadence pages pinned to the barracks doors',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'war-quill',
-          lines: [
-            'A drum score. Doubles and rests… and every double falls on a beat the Wheel turns past a set ball.',
-            'Week after week, the same favourites\' numbers are drummed — so the crank-man knows which to let slip.',
-            'This is the first proof anyone has ever held. Oh. Oh dear. The Drum-Major has seen you holding it.',
+          kind: 'talk', npc: 'war-wade', lines: [
+            'Tattoo\'s drums? They don\'t sink. He thinks they sink. I\'ve watched nine years of them bob off round the point.',
+            'The current has them. Ride it ring to ring and you\'ll go where they go, quick, and feel like a king.',
+            'They fetch up on wrecks. Everything does. And take some Ghost Salt off one, it\'ll bring up the ink.',
           ],
         },
-        hint: 'Show the pages to Registrar Quill Tally at the Drafting stage',
+        hint: 'Ask Ishbel Wade at the War Dock where a thrown drum goes',
       },
+      { objective: { kind: 'trade', what: 'current@fate', count: 2 }, hint: 'Ride 2 currents off Lotterhaven, ring to ring, the way the drums went (Seafaring 5)' },
+      { objective: { kind: 'trade', what: 'wreck@fate', count: 3 }, hint: 'Search 3 wrecks in Lotterhaven\'s water for the Drum-Major\'s drums' },
       {
         objective: {
-          kind: 'duel', area: 'war',
-          foe: {
-            id: 'war-q-cadence-duel',
-            court: 'war',
-            name: 'Rat-a-Tat',
-            foeName: 'Drum-Major Tattoo',
-            foeElement: 'sound',
-            difficulty: 5,
-            hpMult: 0.95,
-            gimmick: 'war-conscription',
-            at: { x: 1300, y: 1200 },
-            look: { body: 0xd0a888, accent: 0xd8a83a, hat: 'shako', traits: ['beard', 'satchel'], size: 1.3, eye: 0xffe090 },
-            challenge: [
-              'That\'s my score, stranger. Every bar of it is mine. A drum-major\'s cadences are his own property.',
-              'What they mean is between me and the crank. And the House. And the Wheel. Mostly the House.',
-              'Give them back, or I\'ll beat the Muster on you and see whose side the drum calls.',
-            ],
-            beaten: ['…Keep them. I\'ve played that cadence nine years. I never once played it for myself.'],
-            coins: 135,
-          },
+          kind: 'deliver', npc: 'war-quill', item: 'good:sea4', count: 6, lines: [
+            'A pinch on the page… and up it comes. Oh, how nice. Oh, I do like ink. Now lay them side by side.',
+            'The doubles all fall on the same beats. Every week. That is a number. That is a number. That is the Mayor.',
+            'Nine years of Sundays, and it\'s the same forty Lots being let slip. Drummed. In front of everyone. To a tune!',
+            'This is proof. I have never held any before. It is heavier than I expected. …He has seen us.',
+          ],
         },
-        hint: 'Beat Drum-Major Tattoo at the Drafting Wheel before he takes the pages back',
+        hint: 'Bring Quill Tally at the Drafting stage 6 Ghost Salt off the wrecks, for the faded ink',
       },
+      { objective: { kind: 'duel', area: 'war', foe: CADENCE }, hint: 'Beat Drum-Major Tattoo at the Drafting Wheel before he takes the pages back' },
     ],
     complete: [
       'Tally copied them three times and locked the copies in three places. Proof! Real proof, in ink!',
-      'I\'m going to play a new cadence on Sunday. My own. It doesn\'t spell anything. Here — Tally paid me for the pages.',
+      'I\'m going to play a new cadence on Sunday. My own. If you write it down it spells BUM. Tally checked.',
+      'Here. Tally paid me for the pages. And for the drums. He\'s got all nine years of them in his bedroom.',
     ],
-    reward: { orbs: 12, coins: 100 },
+    reward: { orbs: 13, coins: 125, also: ['good:sea4:6', 'keep:chum:5', 'xp:seafaring:1400'] },
   },
 
-  // ── 3. Trench Stew — fish + deliver + duel ───────────────────────────
   {
-    id: 'war-q-trench-stew',
-    area: 'war',
-    name: 'Trench Stew',
-    giver: 'war-dunne',
+    id: Q_STEW, area: 'war', name: 'Trench Stew', giver: 'war-dunne', skill: { id: 'seafaring', at: 75 },
     offer: [
-      'The line eats hard tack and the busted behind the wall eat what the House leaves. Neither\'s had hot in weeks.',
-      'Old Hask cooks, when he\'s given anything to cook. He\'d carry a pot down the line and up the wall both.',
-      'Catch three carp out of the sap for him? Brown water, big slow fish. They\'ll come to anything that sinks.',
+      'The line eats hard tack and the busted eat what the House leaves. Six hundred of us. Nothing hot since spring.',
+      'I asked for meat. Captain Moil says meat comes out of stores, and stores belongs to the House. That\'s that.',
+      'But I\'ve been sat here looking at the sea, and I thought: that\'s not stores.',
+      'And there\'s one thing in it that\'d do six hundred. I\'ve seen its back go by. It took ten minutes.',
     ],
     accept: [
-      'Cast off the south bank. When the float goes under, reel steady. Then take them to Hask at the House step.',
+      'Ask Old Hask at the House step. He was a cook before he was a number. He\'ll want to know what sort of pot.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-carp', count: 3 },
-        hint: 'Catch 3 Carp in the Flooded Sap',
-      },
-      {
         objective: {
-          kind: 'deliver', npc: 'war-hask', item: 'fish-carp', count: 3,
-          lines: [
-            'Carp. Three fat ones. For the line? And for the — for us? Behind the wall? Nobody brings us anything.',
-            'I\'ll have a pot on by dusk. Ah. Here comes Captain Moil. He\'ll say the sap\'s rations are the House\'s.',
+          kind: 'talk', npc: 'war-hask', lines: [
+            'A Leviathan. You want me to cook a LEVIATHAN. …How long is it? No. Don\'t show me with your arms.',
+            'I\'d want salt. I\'d want stock, a great deal. And there\'s not a pot on this isle that\'d take it lying down.',
+            'Except. Hang on. What\'s long, and thin, and full of water already, and got a fire-step all down one side?',
+            'We cook it in the TRENCH.',
           ],
         },
-        hint: 'Bring the 3 Carp to Old Hask on the House step',
+        hint: 'Ask Old Hask on the House step how you would cook one',
+      },
+      { objective: { kind: 'trade', what: 'gulper@fate', count: 2 }, hint: 'Burst 2 Gulpers off Lotterhaven for the stock. Throw Chum over the side to fetch one (Seafaring 22)' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'war-hask', item: 'good:sea4', count: 8, lines: [
+            'Salt. Real salt. …Sorry. Give me a minute. You forget there\'s such a thing as a bit of salt.',
+            'The sap\'s on. We\'ve got the fires lit right along the step. Don\'t let anybody get in, it\'s lovely.',
+            'Now how are you going to get a sea monster up a hill? Ask Maud. She\'s got horses. She\'s got one good one.',
+          ],
+        },
+        hint: 'Bring Old Hask 8 Ghost Salt, off wrecks and ghost ships',
       },
       {
         objective: {
-          kind: 'duel', area: 'war',
-          foe: {
-            id: 'war-q-trench-stew-duel',
-            court: 'war',
-            name: 'Ration Strength',
-            foeName: 'Sapper-Captain Moil',
-            foeElement: 'earth',
-            difficulty: 5,
-            hpMult: 0.9,
-            gimmick: 'war-siege-line',
-            at: { x: 1420, y: 300 },
-            look: { body: 0xa88a6c, accent: 0x5c4834, hat: 'miner', traits: ['tool', 'beard'], size: 1.2, eye: 0xd8c09a },
-            challenge: [
-              'Every fish in that sap is rations. Rations are drawn from stores. Stores belong to the House.',
-              'And the busted eat what the House leaves them. That is what busted means. Read the chip.',
-              'Hand over the fish. Or stand out in the open and see where my engines think you are.',
-            ],
-            beaten: ['…Rations are issued to the line. The busted are… on the line. Technically. Cook your fish.'],
-            coins: 135,
-          },
+          kind: 'talk', npc: 'war-maud', lines: [
+            'I\'ll not have Nutmeg pull it. She\'s nineteen. Her number\'s up every Sunday and she\'s never once been let off.',
+            'You can have the other six, if Lance lets go of them. He won\'t. He\'s got a tournament. He\'s ALWAYS got one.',
+            'So knock him off. And while he\'s lying there, get him to sign this. It says Nutmeg\'s retired. I\'ve done the dots.',
+          ],
         },
-        hint: 'See off Sapper-Captain Moil on the House step',
+        hint: 'Ask Maud Farrow at the tilt yard stable about horses',
       },
+      { objective: { kind: 'defeat', encounter: 'war-tilt-yard' }, hint: 'Unhorse Jouster Lance (Tilt Yard), and get his signature' },
+      { objective: { kind: 'trade', what: 'leviathan@fate', count: 1 }, hint: 'Sink a Leviathan in Lotterhaven\'s water (Seafaring 75). Enough Chum brings one up. The court\'s guns take half the iron to build' },
+      { objective: { kind: 'duel', area: 'war', foe: TRENCH_STEW }, hint: 'Captain Moil has smelt it. Meet him on the House step' },
     ],
     complete: [
-      'Hask carried the pot down the line and up the wall, and the lads sang, quietly. You don\'t sing loud here.',
-      'He said to give you this crate. It came up out of the sap with his old whistle in the lid. He\'s kept the whistle.',
+      'Six hundred bowls, and the busted had theirs passed over the wall on a pike. They sent the bowls back washed.',
+      'The lads sang. Quietly. You don\'t sing loud in a trench. Then Moil joined in. He did the low bit.',
+      'Nutmeg had the first carrot. She\'s in the end stall with no shoes on, signed and dotted. She leant on me.',
+      'The crate came up out of the sap when we drained it. It had Hask\'s whistle in the lid. He\'s kept that.',
     ],
-    reward: { orbs: 10, coins: 90, crate: 'item-common' },
+    reward: { orbs: 15, coins: 170, potions: ['speed:g'], crate: 'item-common', also: ['stone:yield:1', 'good:ambergris:1', 'keep:chum:6', 'marks:15'] },
   },
 
-  // ── 4. Nutmeg's Number — collect + defeat ────────────────────────────
   {
-    id: 'war-q-nutmeg',
-    area: 'war',
-    name: 'Nutmeg\'s Number',
-    giver: 'war-maud',
-    offer: [
-      'The horses are drawn too. Nutmeg\'s nineteen. Her number comes up every Sunday. Every one.',
-      'Lance rides her because she won\'t stop. She won\'t stop because she doesn\'t know how. I know how.',
-      'She threw three shoes in the lanes this morning. Fetch them for me — then tell Lance she\'s done.',
-    ],
-    accept: [
-      'In the lanes, both sides of the rail. And mind the rail, he takes it at a gallop.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'collect', area: 'war', label: 'Nutmeg\'s cast shoe', emoji: '🧲', color: 0x80848e,
-          spots: [{ x: 1700, y: 940 }, { x: 1990, y: 1042 }, { x: 2200, y: 940 }],
-        },
-        hint: 'Pick up Nutmeg\'s 3 cast shoes in the tilt-yard lanes',
-      },
-      {
-        objective: { kind: 'defeat', encounter: 'war-tilt-yard' },
-        hint: 'Unhorse Jouster Lance (Tilt Yard) so he\'ll let Nutmeg retire',
-      },
-    ],
-    complete: [
-      'She\'s in the end stall with no shoes on and her nose in the oats. Retired. Lance signed it himself.',
-      'I\'ve cut the Lot off her bridle. Here — the purse, and the Speed Potion they kept to make her gallop. She won\'t be needing it. Take it.',
-    ],
-    reward: { orbs: 11, coins: 110, potions: ['speed:g'] },
-  },
-
-  // ── 5. Number One — talk + visit + prince ────────────────────────────
-  {
-    id: 'war-q-number-one',
-    area: 'war',
-    name: 'Number One',
-    giver: 'war-aubade',
-    requires: { courtReady: 'war' },
+    id: Q_ONE, area: 'war', name: 'Number One', giver: 'war-aubade', requires: { courtReady: 'war' },
     offer: [
       'All five drill-masters. His Highness has called for his sabre and his good boots.',
-      'Before I announce you, you should know who you are fighting. Philippa sewed his first banner. Ask her.',
-      'And go and stand in the calling circle in the square. Every drawn lad on the hill has stood there once.',
+      'He will not come out yet. He is at the window that looks on the sea. He stands there every evening. He won\'t say why.',
+      'I am a herald. I should know what people are called for. Philippa sewed his first banner. Perhaps she knows.',
     ],
     accept: [
-      'Philippa by the parade ground, then the circle. Then the carpet. You may stand on it, this once.',
+      'Philippa Hem, by the parade ground. Then the carpet. You may stand on it, this once.',
     ],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'war-philippa',
-          lines: [
-            'He wanted to be drawn. When he was eight he sat by the Wheel every Sunday waiting for No. 1.',
-            'It never came. He asked his father why. The King laughed and said, "The Wheel loves you, little one."',
-            'So he rides at the front of every charge, to prove he\'d have gone. And the drum sends boys to ride with him.',
+          kind: 'talk', npc: 'war-philippa', lines: [
+            'He wanted to be drawn. When he was eight he sat by the Wheel every Sunday waiting for No. 1. It never came.',
+            'He asked his father why. The King laughed and said, "The Wheel loves you, little one." It wasn\'t a comfort.',
+            'So he made a boat. He put my swallowtail on it, and a note. "I am Number One. Please call me." Off it went.',
+            'He\'s been watching for it ever since. I never had the heart to say. It was made out of a cigar box.',
           ],
         },
         hint: 'Ask Philippa Hem, the banner-maker, about the Prince as a boy',
       },
+      { objective: { kind: 'trade', what: 'current@fate', count: 1 }, hint: 'Ride a current off Lotterhaven, the way a cigar box would go' },
+      { objective: { kind: 'trade', what: 'wreck@fate', count: 3 }, hint: 'Search 3 wrecks off Lotterhaven for a very small one' },
       {
-        objective: { kind: 'visit', area: 'war', at: { x: SQUARE.x, y: SQUARE.y }, r: 60, label: 'The calling circle' },
-        hint: 'Stand in the calling circle in the Drafting Square',
+        objective: {
+          kind: 'deliver', npc: 'war-philippa', item: 'good:driftwood', count: 6, lines: [
+            'That\'s it. That\'s my stitching. I was dreadful. And he\'s drawn a little man at the front. With a hat.',
+            'Twelve years, and it only ever got as far as the point. It was stuck. It wasn\'t that nobody wanted him.',
+            'I\'ll give it a new mast. And then somebody ought to answer the note, don\'t you think? Properly. On a form.',
+          ],
+        },
+        hint: 'Bring Philippa Hem 6 Driftwood, to mend the smallest wreck on the sea',
       },
       {
-        objective: { kind: 'prince', prince: 'banneret' },
-        hint: 'Face Prince Banneret at his pavilion',
+        objective: {
+          kind: 'talk', npc: 'war-quill', lines: [
+            'I have the form. I have had it nine years. "No. 1. Called." I only ever needed somebody to hand it in.',
+            'There. Entered. My hand is quite steady. I\'ve written the name as well. It took ages.',
+            'You will have to be the one who calls him. That is how it works. You go up there, and you say his number.',
+          ],
+        },
+        hint: 'Take the note to Registrar Quill Tally at the Drafting stage',
       },
+      { objective: { kind: 'prince', prince: 'banneret' }, hint: 'Call Number One. Face Prince Banneret at his pavilion' },
     ],
     complete: [
-      'He has taken his Lot off. It is on the map table, on the square for the House. He keeps not looking at it.',
+      'He has taken his Lot off. It is on the map table. The boat is beside it. He has given the little man a name.',
       'He said: "Number One was called." He said it to me, and smiled, and I have never seen him smile.',
       'The marshal\'s purse. He says the Muster is stood down, and a marshal with no muster needs no purse.',
     ],
-    reward: { orbs: 13, coins: 220 },
+    reward: { orbs: 14, coins: 200, also: ['stone:luck:1', 'good:sea4:8', 'marks:12'] },
   },
 ];
-

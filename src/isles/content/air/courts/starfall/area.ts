@@ -1,6 +1,6 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 import { SF } from './palette';
-import { CX, H, LUNG_DOOR, METER_HOUSE, POOL, REGISTRY, SHOP, SIPHON, SOLIDS, TOWER, W } from './layout';
+import { CX, DIG, H, LUNG_DOOR, METER_HOUSE, REGISTRY, SHOP, SIPHON, SOLIDS, TOWER, W } from './layout';
 import { makeStarfallPainter } from './painter';
 
 /**
@@ -34,13 +34,13 @@ const quillon: NpcDef = {
       'The Prince is down, and the Ledger\'s shut. I sold three star-charts this morning to people buying for fun.',
       'For FUN. Do you know how long it\'s been since anyone up here looked at the sky for fun?',
     ] },
-    { when: { questDone: 'starfall-newstar' }, lines: [
+    { when: { questDone: 'starfall-s-newstar' }, lines: [
       'Little Dot\'s nova is in my new edition. "Ashwick\'s Star". First star in forty years named by its finder.',
       'Have a look at the wares. Everything up here is made of something that fell.',
     ] },
     { lines: [
-      'Welcome to the Almanac. Star-charts, tide-tables for the cloud sea, and potions in bottles blown from fallen glass.',
-      'Hold one up to the window. The good ones glow. Crates of them at the back, if you\'re climbing higher.',
+      'Welcome to the Almanac. Star-charts, tide-tables, and potions in bottles blown from fallen glass.',
+      'Star metal and moonrock, at a workbench, make a Stardust Potion. Hold it to the window. It glows.',
       'Breathe slowly in here. The meter-men count from the door. I don\'t charge for browsing; the King does.',
     ] },
   ],
@@ -65,7 +65,7 @@ const dimm: NpcDef = {
       'No Prince, no snuffings. I sat at the Ledger all night with the pen in my hand and wrote nothing at all.',
       'It was the best night\'s work I have done in thirty years.',
     ] },
-    { when: { questDone: 'starfall-snuffed' }, lines: [
+    { when: { questDone: 'starfall-s-paid' }, lines: [
       'Brightwell\'s star is re-lit in the Ledger and Quire\'s pen is in a drawer I have lost the key to.',
       'I should have checked his spike years ago. I am a registrar. I register. I did not want to look.',
     ] },
@@ -96,7 +96,7 @@ const brightwell: NpcDef = {
       'The Prince has fallen. Corvin\'s still asleep — his breath is still up in the Lung, in a bottle with his name.',
       'But nobody\'s coming to take mine. I can sit with him without counting. That\'s something.',
     ] },
-    { when: { questDone: 'starfall-snuffed' }, lines: [
+    { when: { questDone: 'starfall-s-paid' }, lines: [
       'The Ledger says Corvin\'s star is lit. Paid in full. It always WAS paid in full.',
       'They\'ll bring his bottle down from the Lung, Dimm says. Once someone\'s brave enough to go and ask for it.',
     ] },
@@ -115,29 +115,29 @@ const brightwell: NpcDef = {
 const halloran: NpcDef = {
   id: 'starfall-halloran',
   name: 'Old Halloran Tail',
-  title: 'Starpool Angler',
-  look: { body: 0x7a7488, accent: 0x3f8fc4, hand: 0x5a5468, hat: 'aviator', traits: ['rod', 'pipe', 'beard'], size: 1.1 },
-  at: { x: POOL.x - 30, y: POOL.y + POOL.h - 10 },
+  title: 'Foreman of the Crater Works',
+  look: { body: 0x7a7488, accent: 0x3f8fc4, hand: 0x5a5468, hat: 'helmet', traits: ['lantern', 'pipe', 'beard'], size: 1.1 },
+  at: { x: 668, y: 1158 },
   talks: [
     { when: KING, lines: [
       'The pool\'s brighter than I\'ve ever seen it. All the light the King had bottled ran back downhill. Into here.',
-      'I caught a perch last night that lit up the whole of my hut. I put it back. Felt rude not to.',
+      'And they still fall. One came through the roof of the winding-shed this morning. Said hello, as it were.',
     ] },
     { when: PRINCE, lines: [
-      'Prince down, eh? The comets are running thick tonight. They always did love a bit of chaos.',
+      'Prince down, eh? They are falling thick tonight. I think some of them were waiting to see.',
     ] },
-    { when: { questDone: 'starfall-starpool' }, lines: [
-      'Siphon\'s out and the pool\'s filling back up with light. You can see your face in it again. More\'s the pity.',
-      'Bring a rod by any night. It\'s always night. That\'s the best thing about up here.',
+    { when: { questDone: 'starfall-s-poles' }, lines: [
+      'The Lamp-Office has stopped drawing, and the pool\'s filling up. You can see your face in it. More\'s the pity.',
+      'Come down any night. It\'s always night. That\'s the best thing about up here.',
     ] },
     { lines: [
-      'The Starpool. Not water — starlight, pooled up where it fell and cooling. Any rod does. The Skyline does it best.',
-      'Plain fish, mostly, lit up from inside. And once in forty bites, a comet minnow, trailing its little tail.',
-      'Mind, the pool\'s been going dim. The lampwrights stuck copper in it. Says it\'s for the Lung\'s lamps.',
+      'The Crater Works. A star came down here, and we went in after it. Others have come down since. Look up.',
+      'You want Mining 36 in there. Boneiron and moonrock, mostly. But when one falls, run AT it. That\'s star metal.',
+      'It is worth the most while it is hot. It goes off. Like soup. I have burned this hand nine times for soup.',
     ] },
   ],
   barks: [
-    { lines: ['Shh. Comets running.', 'Pool\'s dim again.', 'One bite in forty.', 'Tch. That copper.'] },
+    { lines: ['Heads! ...No. That one missed.', 'Still hot, that.', 'Nine times, this hand.', 'Tch. That copper.'] },
   ],
 };
 
@@ -156,7 +156,7 @@ const dot: NpcDef = {
     { when: PRINCE, lines: [
       'You put out the Prince! Like a candle! Ffff! I watched through Grandad\'s scope the whole time.',
     ] },
-    { when: { questDone: 'starfall-newstar' }, lines: [
+    { when: { questDone: 'starfall-s-newstar' }, lines: [
       'It\'s called ASHWICK\'S STAR. In the real almanac! Not "Ill Wind". Just mine. Well — ours.',
       'Professor Sextant says when I\'m grown I can have a desk at the Registry. I said only if there\'s no ink.',
     ] },
@@ -187,7 +187,7 @@ const sconce: NpcDef = {
     { when: PRINCE, lines: [
       'The meter on my chest still ticks. But it ticks slower, I swear, now the Prince isn\'t there to read it.',
     ] },
-    { when: { questDone: 'starfall-lamps' }, lines: [
+    { when: { questDone: 'starfall-s-poles' }, lines: [
       'Rime\'s off the frost-glass and my reading came down by half. Half! I\'d been paying his breath too.',
       'The lanterns are lit, my chest is out of the red, and I\'m going to climb a ladder just for the view.',
     ] },
@@ -219,7 +219,7 @@ const keel: NpcDef = {
       'The door will open for you now. Inside: the bellows, the bottling floor, the vanes. And him, at the hub.',
       'Every bottle up there has somebody\'s breath in it. Break them. Bring the breath home.',
     ] },
-    { when: { questDone: 'starfall-nova' }, lines: [
+    { when: { questDone: 'starfall-s-nova' }, lines: [
       'Corkwell\'s crates are rolling down the Cloudstair, empty. The Prince is down and the summit still breathes.',
       'One cork on the door has popped. His. Five more to go, one for each of his brothers and sisters.',
     ] },
@@ -253,7 +253,7 @@ const hobb: NpcDef = {
     { when: PRINCE, lines: [
       'Prince fell, and every meter on the arch dropped a notch at once. Like they all breathed out. Spooky.',
     ] },
-    { when: { questDone: 'starfall-lamps' }, lines: [
+    { when: { questDone: 'starfall-s-poles' }, lines: [
       'The frost-glass reads clean now. Turns out it reads a lot less when the Assessor isn\'t breathing on it.',
       'I\'m not saying I knew. I\'m saying I didn\'t look. Up here that\'s practically the same thing.',
     ] },
@@ -285,7 +285,7 @@ const sextant: NpcDef = {
       'He was my pupil, you know. The quickest I ever had. He looked at the sky and saw a ledger.',
       'I looked at it and saw a sky. I should have made him look longer before I let him count.',
     ] },
-    { when: { questDone: 'starfall-newstar' }, lines: [
+    { when: { questDone: 'starfall-s-newstar' }, lines: [
       'Ashwick\'s Star. The plates were clean and the horoscope a forgery. Haze will never cast in this court again.',
       'Nine years old and a nova to her name. I was forty before I found anything but dust.',
     ] },
@@ -366,9 +366,12 @@ export const STARFALL_AREA: AreaDef = {
       open: { princesOfIsle: 'air', count: 6 },
       lockedText: 'Six corks seal the Lung\'s bellows-door, one for each of King Aerion\'s children. It stays shut till all six pop.',
     },
-    { kind: 'water', id: 'starfall-pool', shape: { x: POOL.x, y: POOL.y, w: POOL.w, h: POOL.h }, fishery: 'starfall-pool' },
+    { kind: 'trade', id: 'bench:starfall', at: { x: 1385, y: 1265 } },
+    { kind: 'trade', id: 'board:starfall', at: { x: 1008, y: 1440 } },
+    { kind: 'trade', id: 'dig:starfall', at: DIG },
+    { kind: 'sign', at: { x: 690, y: 1290 }, text: 'THE CRATER WORKS. Mining 36. Stars fall in without notice. Do not put one in your pocket until it stops hissing.' },
     { kind: 'sign', at: { x: 1320, y: 1520 }, text: 'THE CLOUD LINE. All breath drawn above this line is metered at the summit rate. By order of His Majesty.' },
-    { kind: 'sign', at: { x: 1300, y: 1210 }, text: 'WEST: the Registry, the Eclipse Terrace, the craters. EAST: the Great Telescope, the Starpool. NORTH: the Last Stair.' },
+    { kind: 'sign', at: { x: 1300, y: 1210 }, text: 'WEST: the Registry, the Eclipse Terrace, the Crater Works. EAST: the Great Telescope, the Starpool. NORTH: the Last Stair.' },
     { kind: 'sign', at: { x: 1060, y: 790 }, text: 'THE REGISTRY OF STARS. Every soul, a star. Every star, a debt. Plaques inked by order of the Prince.' },
     { kind: 'sign', at: { x: 1310, y: 300 }, text: 'THE LAST STAIR. Collectors and crates only. Beyond: THE LUNG. Breathe quietly in His Majesty\'s presence.' },
     { kind: 'sign', at: { x: SIPHON.x + 40, y: SIPHON.y + 50 }, text: 'PROPERTY OF THE LAMP-OFFICE. Starlight drawn for the Lung\'s lamps. Do not disturb the copper.' },
@@ -389,7 +392,7 @@ export const STARFALL_AREA: AreaDef = {
       [{ x: CX, y: 660 }, { x: 1420, y: 620 }, { x: 1600, y: 615 }, { x: 1420, y: 620 }],
       [{ x: CX, y: 1380 }, { x: 960, y: 1360 }, { x: 800, y: 1340 }, { x: 960, y: 1360 }],
       [{ x: CX, y: 1330 }, { x: 1360, y: 1340 }, { x: 1460, y: 1370 }, { x: 1360, y: 1340 }],
-      [{ x: 1120, y: 1530 }, { x: 1300, y: 1500 }, { x: 1120, y: 1530 }, { x: 960, y: 1520 }],
+      [{ x: 1140, y: 1530 }, { x: 1300, y: 1500 }, { x: 1140, y: 1530 }, { x: 960, y: 1520 }],
     ],
     barks: CROWD_BARKS,
   },

@@ -1,3 +1,4 @@
+import { SK } from '../skills/Skills';
 import { drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
 import { crestCharms, charmState, ownedCount } from '../data/charms/CharmSave';
@@ -17,7 +18,7 @@ export function setMyPlot(p: number | null): void { plot = p; }
 export function myCard(): HubCard {
   const element = hubElement();
   return {
-    name: hubName(), element, skin: PlayerData.getEquippedSkin(element), mastered: PlayerData.isMasteryEnabled(element),
+    name: hubName(), element, skin: PlayerData.getEquippedSkin(element), mastered: PlayerData.isMasteryEnabled(element), cape: SK().cape,
     focus: PlayerData.getEquippedFocus(element), rank: getProfile().name,
     shards: PlayerData.getShards(), nuclei: PlayerData.getNuclei(), divine: PlayerData.getDivineNuclei(), corrupt: PlayerData.getCorruptShards(), fuel: PlayerData.getNightmareFuel(),
     charms: crestCharms(element, 'other').filter((id): id is string => !!id).map((id) => ({ id, asc: charmState(id)?.asc ?? 0 })), potions: drunkKeys(), charmCount: ownedCount(),

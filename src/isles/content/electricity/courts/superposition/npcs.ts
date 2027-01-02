@@ -1,4 +1,5 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
+import { Q_CAT, Q_COLLAPSE, Q_OFF, Q_TWICE } from './quests';
 
 /**
  * The people of the Superposition Court.
@@ -13,11 +14,6 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'both' } as const;
 const EMPRESS = { monarch: 'ohmrine' } as const;
 
-const Q_OFF = 'superposition-q-both-off';
-const Q_CAT = 'superposition-q-cat-crate';
-const Q_FISH = 'superposition-q-probably-perch';
-const Q_TWICE = 'superposition-q-twice';
-const Q_COLLAPSE = 'superposition-q-collapse';
 
 export const SUPERPOSITION_NPCS: NpcDef[] = [
   // ── Ottilie Eigen — the shop ─────────────────────────────────────────
@@ -95,7 +91,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_OFF },
         lines: [
-          'Read as paid. PAID. The needle went the right way while you watched it and it stayed there.',
+          'Read as paid. PAID. The needle went the right way with the eel on it, and it stayed there.',
           'I can open my own front door. You don\'t know what that is till it\'s been locked from the wall.',
         ],
       },
@@ -103,7 +99,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
         when: { quest: Q_OFF },
         lines: [
           'Probst is at the board. He\'ll tell you it\'s nothing personal. It never is, with meters.',
-          'If you watch the meter at the Bell, he says, it has to pick. If it picks short, I\'m switched off.',
+          'It only has to be looked at, all the way through the Bell, by something that won\'t blink. I blinked.',
         ],
       },
       {
@@ -146,7 +142,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
         when: { questDone: Q_OFF },
         lines: [
           'Number Three read as paid, at the Bell, observed. Can\'t argue with observed. That\'s the whole rule.',
-          'The Auditor was very cross. I wrote "observed" very neatly. Twice.',
+          'The Auditor was very cross. I wrote "observed by eel" very neatly. Twice.',
         ],
       },
       {
@@ -183,6 +179,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
         lines: [
           'POUNCE. He\'s only one cat. He was always only one cat. I KNEW it.',
           'He bit Felis on the way out. I said sorry. I didn\'t mean it, and I said that too.',
+          'He still smells of carp. Mum says maybe carp. I say definitely.',
         ],
       },
       {
@@ -270,29 +267,30 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_FISH },
+        when: { questDone: Q_TWICE },
         lines: [
-          'Hesper ate all three perch and said they were the best she\'s had, and also the only ones. Both true.',
+          'So that\'s where the other half of them go. Ambrose\'s bath. Nineteen years I thought I was miscounting.',
           'The Odds-Clerk hasn\'t been back. I think he couldn\'t work out the odds of you.',
         ],
       },
       {
-        when: { quest: Q_FISH },
+        when: { quest: Q_COLLAPSE },
         lines: [
-          'Three perch — striped little things, bite when they\'re likely to. Cast and wait.',
-          'Then take them to Hesper Ket on the Row. Her house is switched off. No heat but her own.',
+          'One in forty has the stripes. Sweet Bait brings it up sooner. It can\'t resist being wanted.',
+          'It\'ll look like two of them. Watch for bubbles. The one that\'s breathing is the one that\'s there.',
         ],
       },
       {
         lines: [
-          'The Quantum Well. Water from under the Coil. Charged, and in two minds. Mind your hands.',
-          'Perch, herring, and the eels that come in pairs. Catch one, someone somewhere feels the other bite.',
-          'One in forty is a Probability Perch. Its stripes are where they probably are. Gus in Terminus wants those.',
+          'The Quantum Well. Water from under the Coil, and in two minds. There\'s two shadows to every fish in it.',
+          'One\'s real. That one leaves bubbles. Cast at the other and you\'ll catch a very convincing nothing.',
+          'Learn it here and you\'ll know it anywhere. They say there\'s a font on Solmara that plays the same trick.',
+          'If you haven\'t the eye yet, sink a crab trap off the post. A trap doesn\'t care what it\'s looking at.',
         ],
       },
     ],
     barks: [
-      { lines: ['Mind the rim, it\'s live.', 'Both ripples. Always both.', 'Bite, or don\'t. Your choice.', 'Probably a perch.'] },
+      { lines: ['Mind the rim.', 'Watch for bubbles.', 'Two shadows. Always two.', 'Probably a carp.'] },
     ],
   },
 
@@ -321,8 +319,8 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
       {
         when: { quest: Q_TWICE },
         lines: [
-          'The other one of me is down at the Twin Squares. I can\'t go — if we stand together we cancel.',
-          'Tell him the census post is up. He\'ll know what that means. He always knows what I\'d know.',
+          'The other one of me is down at the Twin Squares. I can\'t go. If we stand together we cancel.',
+          'He says it all comes down to a carp. I was going to say that. I hadn\'t got round to it.',
         ],
       },
       {
@@ -356,20 +354,21 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
         when: { questDone: Q_TWICE },
         lines: [
           'Both resident! In ink! I\'ve never been anything in ink. Now I\'m half of something in ink.',
+          'I\'m having the bath out. No, I\'m not. The carp are company.',
         ],
       },
       {
         when: { quest: Q_TWICE },
         lines: [
-          'He sent you? Of course he did. I\'d have sent you. The census post is up, is it.',
-          'Then Hora Tally is coming. She counts everything at one time, so nobody can be two.',
-          'Go and stand at the post. She\'ll come to you. She can\'t bear a stranger near her figures.',
+          'A handsome one, mind. Gold grade. If it has a scar, better. I want nobody saying it\'s just some carp.',
+          'The census post is up on the Watched Street. Hora Tally counts everything at one time, so nobody can be two.',
         ],
       },
       {
         lines: [
           'You\'ve met me? Up on the Watched Street? That\'s me. Not me. Me.',
           'I stand on the Twin Squares because here there\'s two of everything and nobody counts.',
+          'I\'d ask you in, but there are fish in the bath. I didn\'t put them there. It\'s a long story, and it\'s wet.',
         ],
       },
     ],
@@ -403,7 +402,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
       {
         when: { quest: Q_COLLAPSE },
         lines: [
-          'Fennick, then the door of the Coil. Then come back to the step and knock. Once, please.',
+          'Fennick first. Then Madam Eigen has a bowl, I believe. Then the step. Knock once, please.',
         ],
       },
       {
@@ -467,6 +466,7 @@ const barks: Talk[] = [
       'Mind the Coil road.',
       'Unread is short.',
       'Maybe. Maybe not. Both.',
+      'There\'s a carp in Ambrose\'s bath.',
     ],
   },
 ];

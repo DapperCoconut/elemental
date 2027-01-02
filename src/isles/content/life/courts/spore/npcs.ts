@@ -2,7 +2,7 @@ import type { AreaDef, NpcDef } from '../../../../IslesTypes';
 import { SHOP } from './layout';
 
 /**
- * The people of the Spore Court. They live inside mushrooms, they fish a black mere, and they owe
+ * The people of the Spore Court. They live inside mushrooms, garden in the dark, and they owe
  * the Empress a Bloom Tithe in caps, truffles and spore, weighed on the Spore Scales at each
  * season's turn. Every household knows the Prince's threads run under its floor and that what is
  * said on a doorstep reaches the Mycelarium by morning — so people here talk softly, look at
@@ -32,7 +32,7 @@ export const SPORE_NPCS: NpcDef[] = [
       { lines: [
         'The Gill & Gather. Potions, steeped and strained and bottled — nothing in here was ever weighed for the tithe.',
         'Damage, Heal, Speed and Clock, and a few crates the bog gave back. They work. Do not ask me how.',
-        'If it is fish you have, that is Ezra Reedbottom\'s trade, down in Mossgate. I cannot abide the smell.',
+        'If you grow anything, grow the pale things here. They want the dark, and we have never run out of it.',
       ] },
     ],
     barks: [
@@ -56,7 +56,7 @@ export const SPORE_NPCS: NpcDef[] = [
         'With the Prince down the Green has gone quiet. The rings still close, but they only go round the corner now.',
         'Wat is asleep by my fire. The real one. He snores like his grandad. I could listen to it all night.',
       ] },
-      { when: { questDone: 'spore-changeling' }, lines: [
+      { when: { questDone: 'spore-s-changeling' }, lines: [
         'He knew the song. He knew all the verses, even the rude one. That is my Wat. Thank you, dear.',
         'The thing that came back in his place — I hope it found its own way home. Even it must have had a mother.',
       ] },
@@ -83,16 +83,16 @@ export const SPORE_NPCS: NpcDef[] = [
         'The frogs sing all night now and nobody comes to weigh them! Gerald is the loudest. Gerald is ENORMOUS.',
       ] },
       { when: PRINCE_DOWN, lines: [
-        'The Prince is gone and the frogs sang ALL night. Mam says it is the loudest the bog has been since she was small.',
+        'The Prince is gone and the frogs sang ALL night. Mam says the bog has not been so loud since she was small.',
       ] },
-      { when: { questDone: 'spore-frog-song' }, lines: [
-        'Gerald and Mabel! They are singing already. Listen — the deep one is Gerald. He is singing about you.',
+      { when: { questDone: 'spore-s-frog-song' }, lines: [
+        'They live under the pufflings now. Listen, the deep one is Gerald. He is singing about you.',
         'Plumb went off with his weights round his neck. Serves him right. Frogs are not a tithe. Frogs are FRIENDS.',
       ] },
       { lines: [
-        'I had a whole choir. Mire frogs, nine of them, in the ditch by our house. The Bailiff took them for the Scales.',
+        'I have a whole choir. Mire frogs, nine of them, in my hat. The Bailiff wants them for the Scales.',
         'He said frogs are "produce". Frogs are not produce. Frogs are a choir.',
-        'Mister Mossop says the big ones live in the Black Mere. I am not allowed near the Mere. Are YOU allowed?',
+        'They want somewhere dark to live. A hat is dark but it is not BIG.',
       ] },
     ],
     barks: [
@@ -115,8 +115,8 @@ export const SPORE_NPCS: NpcDef[] = [
         'The net beneath the lamps has gone still. For the first time in my life a glowcap is only a light.',
         'I have started reading by them. Just reading. Nobody is reading over my shoulder through the floor.',
       ] },
-      { when: { questDone: 'spore-lamplighter' }, lines: [
-        'Every lamp on the bank is lit again, and Hypha has stopped drumming them. The low street can see its feet.',
+      { when: { questDone: 'spore-s-lit-side' }, lines: [
+        'Mooncaps, all along the bank, and Hypha has nothing left to drum. The low street can see its feet.',
         'He came by and asked me how a lamp is lit. Not tapped, not wired. Lit. I showed him. He was very gentle.',
       ] },
       { lines: [
@@ -146,9 +146,9 @@ export const SPORE_NPCS: NpcDef[] = [
         'The Prince is down, and the wisps hang still over the fen, as if they are waiting to see what happens next.',
         'So am I. Edric is still in the hedges. But I know which way to walk now.',
       ] },
-      { when: { questDone: 'spore-wisp-road' }, lines: [
+      { when: { questDone: 'spore-s-lit-side' }, lines: [
         'No false lights on the fen tonight. Only the real ones, and they all lean north. Toward the Glasshouse.',
-        'Edric is up there, then. In the hedges. Still breathing. "Until he learns to flower." Well. I will go and get him.',
+        'Edric is up there, then. In the hedges. Still breathing. "Until he learns to flower." I will go and get him.',
       ] },
       { lines: [
         'My Edric came up a basket short at the autumn weighing. Six caps short. They pruned him for six caps.',
@@ -190,24 +190,24 @@ export const SPORE_NPCS: NpcDef[] = [
   {
     id: 'spore-dace',
     name: 'Dace Mossop',
-    title: 'Mere-Fisher',
-    look: { body: 0x8a8a4a, accent: 0x34261a, hat: 'souwester', traits: ['rod', 'pipe', 'beard'], size: 1.1, eye: 0xe6d9bd },
+    title: 'Peat-Raker',
+    look: { body: 0x8a8a4a, accent: 0x34261a, hat: 'souwester', traits: ['tool', 'pipe', 'beard'], size: 1.1, eye: 0xe6d9bd },
     at: { x: 600, y: 615 },
     talks: [
       { when: EMPRESS_DOWN, lines: [
-        'Fish what you like, keep what you catch. Strangest law I ever heard, and the oldest one. Pull up a stool.',
+        'Grow what you like, keep what you grow. Strangest law I ever heard, and the oldest one. Pull up a stool.',
       ] },
       { when: PRINCE_DOWN, lines: [
-        'The Mere\'s gone still since the Prince fell. The eels have stopped diving quite so nervously.',
+        'The Mere\'s gone still since the Prince fell. I rake the same peat, and it doesn\'t flinch.',
       ] },
       { lines: [
-        'The Black Mere. Bog water. Any rod will fish it, but rinse it after, or it grows caps.',
-        'Mullet in the peat at the edge, eels out in the middle where the drowned caps are. And frogs on the bank.',
-        'You don\'t hook a mire frog. You pick it up, and it kicks like a cat. The tithe-weighers take them by the sack.',
+        'The Black Mere. Nothing lives in it. I fished it nine years before I noticed. Now I rake the peat off it.',
+        'It all goes on the plot by the Thread Yard. Compost does twice the work in there that it does anywhere else.',
+        'And shade crops, they\'ll come up in that plot in broad day. Elsewhere you have to trick them. Not here.',
       ] },
     ],
     barks: [
-      { lines: ['Bite\'s slow under the peat.', 'Rinse your rod after.', 'Shh. Eel.'] },
+      { lines: ['Good peat, this. Very rotten.', 'Twice the work, in there.', 'Nine years. Not one bite.'] },
     ],
   },
   {
@@ -224,7 +224,7 @@ export const SPORE_NPCS: NpcDef[] = [
         'I suppose there is no point weighing anything now. I weighed a cabbage this morning out of habit. It was fine.',
         'I always gave a little on the pan. A thumb\'s worth. For the ones who were close. Tell people that, would you?',
       ] },
-      { when: { questDone: 'spore-frog-song' }, lines: [
+      { when: { questDone: 'spore-s-frog-song' }, lines: [
         'Plumb\'s lead weights went into the Mere. I have no idea how. I have recorded it as "settled by the bog".',
       ] },
       { lines: [

@@ -3,8 +3,7 @@ import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import * as Cheats from '../data/Cheats';
 import { GUIDED_FIGHT, type Door, fightsUntil, needsGuide, newlyOpen, openEverything } from '../data/FirstSteps';
-import { drawCrack } from '../reality/RealityArt';
-import { REALITY_BLUE, CRACK_RED } from '../reality/RealityTypes';
+import { CRACK_PINK, drawCrack, kiriProgress } from '../mountain/Crack';
 import { createCheatSave, topUpCheatSave, verifyCheatSave, applyKonamiCheat } from '../data/CheatSave';
 import { GAUNTLET_COST } from '../data/GauntletData';
 // Straight from their modules: the `../ui` index brings in the ability codex and half the kits, and this screen is the first download.
@@ -109,7 +108,7 @@ export class TitleScene extends Phaser.Scene {
       fontSize: '11px', fontFamily: FONT_UI, color: T.dim, letterSpacing: 1,
     }).setOrigin(0.5).setDepth(DEPTH.content);
 
-    this.buildRealityCrack(height);
+    this.buildCrack(height);
 
     // Konami code: WWSSADADBA → currencies + legends + secret unlocks
     const KONAMI = ['W', 'W', 'S', 'S', 'A', 'D', 'A', 'D', 'B', 'A'];
@@ -362,43 +361,30 @@ export class TitleScene extends Phaser.Scene {
   // ── The crack in the world ──────────────────────────────────────────
 
   /**
-   * Bottom-left: a fissure that appears once Venom's boss form is down, widens
-   * as Dream and Justice come home, and opens outright when the Obsidian King
-   * falls (which is also what gives Astra; Splice counts too, since he used to give that). What waits behind it lives in `src/reality/`. After the fight is
-   * won it stays — small, and the wrong color — and clicking it fights again.
+   * Bottom-left: a fissure that appears once Venom's boss form is down, widens as Dream and Justice come home, and opens
+   * outright when the Obsidian King falls (which is also what gives Astra; Splice counts too, since he used to give that).
+   * Mount Kiri is behind it (`src/mountain/`), and petals blow out. Beaten, it stays, smaller, and can be climbed again.
    */
-  private buildRealityCrack(height: number): void {
+  private buildCrack(height: number): void {
     if (!PlayerData.isVenomDefeated()) return;
-
-    const ax = 26;
-    const ay = height - 30;
-    const defeated = PlayerData.isRealityDefeated();
-    const open = !defeated && (PlayerData.isElementUnlocked('astra') || PlayerData.isElementUnlocked('quantum'));
-    const divines = (PlayerData.isElementUnlocked('dream') ? 1 : 0)
-      + (PlayerData.isElementUnlocked('justice') ? 1 : 0);
-    const size = defeated ? 20 : open ? 92 : 26 + divines * 16;
-    const color = defeated ? CRACK_RED : REALITY_BLUE;
-
-    const g = this.add.graphics().setDepth(DEPTH.content + 7);
-    drawCrack(g, ax, ay, size, color);
-    this.tweens.add({
-      targets: g, alpha: { from: 0.75, to: 1 },
-      duration: defeated ? 700 : 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-    });
-
-    if (!open && !defeated) return;
-
-    const reach = defeated ? 44 : size;
-    const zone = this.add.zone(ax + reach * 0.35, ay - reach * 0.35, reach * 1.6, reach * 1.6)
-      .setInteractive({ useHandCursor: true }).setDepth(DEPTH.content + 8);
+    const ax = 26, ay = height - 30, climb = kiriProgress(), divines = ['dream', 'justice'].filter((id) => PlayerData.isElementUnlocked(id)).length;
+    const open = climb.won || climb.begun || PlayerData.isElementUnlocked('astra') || PlayerData.isElementUnlocked('quantum'), size = climb.won ? 48 : open ? 92 : 26 + divines * 16;
+    const g = this.add.graphics().setDepth(DEPTH.content + 7); drawCrack(g, ax, ay, size, CRACK_PINK);
+    this.tweens.add({ targets: g, alpha: { from: 0.75, to: 1 }, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (!open) return;
+    for (let i = 0; i < (climb.won ? 4 : 9); i++) {
+      const p = this.add.ellipse(0, 0, 7, 4, i % 3 ? 0xffb9d0 : 0xffffff).setDepth(DEPTH.content + 7), blow = (): void => {
+        p.setPosition(ax + Math.random() * size * 0.5, ay - Math.random() * size * 0.5).setAlpha(0).setAngle(Math.random() * 360);
+        this.tweens.add({ targets: p, x: p.x + 60 + Math.random() * 110, y: p.y - 40 - Math.random() * 90, angle: p.angle + 260, duration: 2600 + Math.random() * 1800, delay: Math.random() * 1800, ease: 'Sine.easeOut', onComplete: blow });
+        this.tweens.add({ targets: p, alpha: { from: 0, to: 0.95 }, duration: 500, hold: 900, yoyo: true, delay: 200 });
+      };
+      blow();
+    }
+    const zone = this.add.zone(ax + size * 0.35, ay - size * 0.35, size * 1.6, size * 1.6).setInteractive({ useHandCursor: true }).setDepth(DEPTH.content + 8);
     zone.on('pointerdown', () => {
-      // Through the glass: white-out, then the dungeon (or the chapel, once
-      // the fountain holds a place there). A finished fight can be refought.
-      this.input.enabled = false;
-      this.cameras.main.fadeOut(900, 255, 255, 255);
-      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-        this.scene.start('RealityPickScene', { kind: PlayerData.isRealityFountainLit() ? 'boss' : 'trials' });
-      });
+      this.input.enabled = false; this.cameras.main.fadeOut(900, 255, 225, 236);
+      // A climb that has been begun goes on from its last red gate.
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(climb.begun ? 'MountainScene' : 'MountainPickScene', {}));
     });
   }
 

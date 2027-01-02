@@ -6,6 +6,8 @@ import { makeSkinAvatar } from '../../elements/kits/skins/SkinAvatars';
 import { equippedSkin, skinnedColorFn } from '../../ui/AbilityPreview';
 import { getSkinDef, skinColor } from '../../data/Skins';
 import * as PlayerData from '../../data/PlayerData';
+import { drawCape } from '../../skills/CapeArt';
+import { type SkillId, SK } from '../../skills/Skills';
 
 /**
  * The player's body in town: the real fighter rig of the element they last took into a
@@ -35,11 +37,12 @@ export class TownWalker {
   private needsSort = false;
   private destroyed = false;
   private t = 0;
+  private cape: Phaser.GameObjects.Graphics | null = null;
   private elementId: string;
   /** A stranger's rig (a bot, a champion): no skin and no mastered silhouette — those are the player's. */
   private bare: boolean;
 
-  constructor(private scene: Phaser.Scene, elementId: string, x: number, y: number, private opts: { bare?: boolean; /** Another player's own look, for a bare rig. */ skin?: string | null; mastered?: boolean } = {}) {
+  constructor(private scene: Phaser.Scene, elementId: string, x: number, y: number, private opts: { bare?: boolean; /** A stranger's skill cape. Yours is read from the save. */ cape?: string | null; /** Another player's own look, for a bare rig. */ skin?: string | null; mastered?: boolean } = {}) {
     this.bare = !!opts.bare;
     this.container = scene.add.container(x, y).setScale(SCALE).setDepth(y);
     this.elementId = elementId === 'quantum' ? 'fire' : elementId;
@@ -92,6 +95,7 @@ export class TownWalker {
         a.update(dtMs, 0, 0, 1);
       });
     }
+    this.wearCape(moving, facing);
     if (this.fallback) {
       const g = this.fallback;
       g.clear();
@@ -101,6 +105,17 @@ export class TownWalker {
       g.fillStyle(0x101018, 1); g.fillCircle(Math.cos(facing) * 5.5 - 6, -4 + Math.sin(facing) * 4, 2); g.fillCircle(Math.cos(facing) * 5.5 + 6, -4 + Math.sin(facing) * 4, 2);
     }
     if (this.needsSort) { this.container.sort('depth'); this.needsSort = false; }
+  }
+
+  /** The cape hangs behind you, and over you when you turn your back. */
+  private wearCape(moving: boolean, facing: number): void {
+    const who = (this.bare ? this.opts.cape : SK().cape) as SkillId | 'master' | null | undefined;
+    if (!who) { this.cape?.setVisible(false); return; }
+    if (!this.cape) { this.cape = this.scene.add.graphics(); this.adopt(this.cape); }
+    const back = Math.sin(facing) < -0.6, depth = back ? 90 : -1;
+    if (this.cape.depth !== depth) { this.cape.setDepth(depth); this.needsSort = true; }
+    this.cape.setVisible(true).clear();
+    drawCape(this.cape, -Math.cos(facing) * (back ? 0 : 7), back ? 8 : 15, back ? 36 : 45, who, (moving ? Math.sin(this.t * 10) * 0.9 : Math.sin(this.t * 1.7) * 0.3) - Math.cos(facing) * (moving ? 1.3 : 0.3));
   }
 
   private adopt<T extends Phaser.GameObjects.GameObject>(obj: T): T {

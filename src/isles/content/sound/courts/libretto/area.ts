@@ -7,10 +7,11 @@ import {
   typeSetts, waterWheel,
 } from './art';
 import {
-  GILT, GILT_DARK, GLOW, INK, IRON, LIBRETTO_COLOR, OAK_DARK, PAPER, RACE_LIT, RED, RED_DARK, RED_LIT, SETT,
+  GILT, GILT_DARK, GLOW, GRASS_LIT, INK, INK_BLUE, IRON, LEATHER_LIT, LIBRETTO_COLOR, OAK_DARK, OAK_LIT, PAPER, RACE_LIT, RED, RED_DARK, RED_LIT, SETT,
   SETT_DARK, SETT_LIT, SNOW, WELL_SHEEN,
 } from './palette';
 import { LIBRETTO_CROWD, LIBRETTO_NPCS } from './npcs';
+import { barrow, bellButt, paperMan, penFence, plot, toolRail, trug } from '../../gardenArt';
 
 /**
  * The Libretto Court — the copyists' town, west of Carillon Quay on the isle's lower terraces.
@@ -27,7 +28,8 @@ import { LIBRETTO_CROWD, LIBRETTO_NPCS } from './npcs';
  *   Proving Stage to the cave-mouth stair to the Cavern Court, origami cranes hung across it;
  * • **the mill yard** (west, over the race): the paper mill and its water-wheel, the pulp vat,
  *   the rag cart and the drying lines;
- * • **the Inkwell** (south-west): the black pond the race runs into, with Gall's ink-house;
+ * • **the paper beds** (south-west), below the drying lines: Gall Oakapple's garden, in forty years of old rags;
+ * • **the Inkwell**, the black pond the race runs into, with Gall's ink-house;
  * • **the Censor's Office** (south): soot-dark brick under the giant red pen, with the Press Hall
  *   and its yard of presses east of it.
  */
@@ -38,10 +40,12 @@ export const LIBRETTO_H = 1600;
 /** Proof Square. */
 export const SQUARE: Pt = { x: 1200, y: 820 };
 const SQUARE_R = 200;
-/** The Inkwell pond — its well-head ellipse and the fishing rect. */
+/** The Inkwell pond: ink all the way down, and nothing living in it. */
 export const INKWELL: Pt = { x: 660, y: 1300 };
 const WELL_RX = 150, WELL_RY = 80;
-export const INKWELL_RECT: Rect = { x: 510, y: 1220, w: 300, h: 160 };
+/** The paper beds, 130 across and 96 down so that every one is beside its neighbours. */
+const PLOT: Rect = { x: 82, y: 1084, w: 396, h: 208 };
+const BEDS: Pt[] = [1168, 1264].flatMap((y) => [150, 280, 410].map((x) => ({ x, y })));
 /** The Bindery's front step (Prince Folio). */
 export const BINDERY: Pt = { x: 1990, y: 500 };
 /** The Censor's Office and its pen. */
@@ -109,10 +113,14 @@ addPiece(MILL.x, MILL.y, 360, 400, (g, rng) => paperMill(g, MILL.x, MILL.y, 300,
 chimneys.push({ x: MILL.x + 300 * 0.18 + 8, y: MILL.y - 210 - 210 * 0.55 + 20 });
 addPiece(260, 745, 90, 60, (g) => pulpVat(g, 260, 745), { kind: 'circle', x: 260, y: 731, r: 32 });
 addPiece(190, 690, 100, 60, (g, rng) => ragCart(g, 190, 690, rng), { kind: 'rect', x: 158, y: 672, w: 66, h: 18 });
-for (const y of [880, 1010]) {
+for (const y of [880]) {
   addPiece(300, y, 240, 90, (g, rng) => dryingLines(g, 300, y, 220, rng));
   solids.push({ kind: 'circle', x: 190, y: y - 2, r: 6 }, { kind: 'circle', x: 410, y: y - 2, r: 6 });
 }
+
+// What the paper beds are worked with, behind a fence of old quills.
+pieces.push(toolRail(330, 1040, OAK_LIT, PAPER), bellButt(440, 1036, GILT, RACE_LIT), penFence(90, 1344, 380, [PAPER, RED, INK_BLUE], INK), paperMan(54, 1190, PAPER, INK, RED), barrow(512, 1010, LEATHER_LIT, 0x6a6050, [PAPER, RED, INK_BLUE]), trug(494, 1352, [RED, PAPER, RED]));
+solids.push({ kind: 'rect', x: 292, y: 1028, w: 76, h: 12 }, { kind: 'circle', x: 440, y: 1028, r: 24 }, { kind: 'rect', x: 92, y: 1336, w: 376, h: 8 }, { kind: 'circle', x: 54, y: 1186, r: 9 }, { kind: 'rect', x: 482, y: 996, w: 54, h: 14 });
 
 // The race's bridge parapets where West Street crosses.
 for (const y of [758, 866]) {
@@ -163,7 +171,7 @@ addPiece(2180, 900, 70, 100, (g) => librettoWaystone(g, 2180, 900), { kind: 'cir
 const HOUSES: [number, number, number, number, 'quill' | 'ream' | 'ink' | 'none'][] = [
   [1610, 705, 130, 120, 'quill'], [2290, 700, 140, 120, 'ream'],
   [1650, 1030, 140, 120, 'none'], [2280, 1040, 150, 130, 'quill'],
-  [180, 1460, 150, 130, 'none'], [380, 1545, 120, 110, 'ream'],
+  [180, 1580, 150, 130, 'none'], [380, 1590, 120, 110, 'ream'],
   [900, 165, 150, 120, 'quill'], [1560, 160, 140, 120, 'none'],
   [1650, 1500, 140, 120, 'ream'], [2250, 1505, 150, 120, 'none'],
 ];
@@ -217,6 +225,9 @@ const painter: AreaPainter = {
     // The mill yard: beaten earth, scraps of rag.
     g.fillStyle(0x6a6050, 0.6); g.fillEllipse(320, 820, 420, 420);
     for (let i = 0; i < 30; i++) { g.fillStyle([RED, 0x4a6a9a, PAPER, 0x6a8a4a][i % 4], 0.35); g.fillEllipse(140 + rng() * 360, 620 + rng() * 420, 6, 3); }
+    // The paper beds: dark rag-earth, and a path down to them from the yard.
+    road(g, [{ x: 440, y: 860 }, { x: 452, y: 960 }, { x: 250, y: 1060 }, { x: 250, y: 1100 }], 46, SETT, SETT_DARK, SETT_LIT, rng);
+    plot(g, PLOT, 0x4a4030, SETT_LIT, GRASS_LIT, rng);
     // Proof Square: big flags in rings round the lectern, a brass fleuron rose let into them.
     g.fillStyle(SETT_DARK, 1); g.fillCircle(SQUARE.x, SQUARE.y, SQUARE_R + 6);
     g.fillStyle(SETT_LIT, 1); g.fillCircle(SQUARE.x, SQUARE.y, SQUARE_R);
@@ -344,7 +355,11 @@ export const LIBRETTO_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 2180, y: 932 } },
     { kind: 'prince', id: 'folio', at: { x: BINDERY.x, y: BINDERY.y + 50 } },
-    { kind: 'water', id: 'libretto-inkwell', shape: INKWELL_RECT, fishery: 'libretto-inkwell' },
+    { kind: 'trade', id: 'bench:libretto', at: { x: 2012, y: 932 } },
+    { kind: 'trade', id: 'board:libretto', at: { x: 1852, y: 930 } },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:libretto:${i}`, at })),
+    { kind: 'trade', id: 'seeds:libretto', at: { x: 160, y: 1040 } },
+    { kind: 'trade', id: 'visitor:libretto:0', at: { x: 280, y: 1390 } },
     { kind: 'encounter', id: 'libretto-lanterns' },
     { kind: 'encounter', id: 'libretto-prompter' },
     { kind: 'encounter', id: 'libretto-origami' },
@@ -360,7 +375,11 @@ export const LIBRETTO_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 640, y: 1110 },
-      text: 'THE INKWELL. Ink is rationed by the Office. Fish taken from the Well are taken for their ink.',
+      text: 'THE INKWELL. Ink is rationed by the Office. Persons found dipping will be wrung out.',
+    },
+    {
+      kind: 'sign', at: { x: 516, y: 926 },
+      text: 'THE PAPER BEDS. This ground wastes nothing. Every harvest gives its seed back.',
     },
     {
       kind: 'sign', at: { x: 1300, y: 120 },

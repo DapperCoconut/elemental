@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'banneret' } as const;
 const KING = { monarch: 'lucan' } as const;
 
-const Q_CALLED = 'war-q-called-up';
-const Q_CADENCE = 'war-q-cadence';
-const Q_STEW = 'war-q-trench-stew';
-const Q_NUTMEG = 'war-q-nutmeg';
-const Q_ONE = 'war-q-number-one';
+export const Q_CALLED = 'war-s-called-up';
+export const Q_CADENCE = 'war-s-cadence';
+export const Q_STEW = 'war-s-trench-stew';
+export const Q_ONE = 'war-s-number-one';
 
 export const WAR_NPCS: NpcDef[] = [
   // ── Ottilie Brass — the quartermaster's stall ────────────────────────
@@ -96,7 +95,7 @@ export const WAR_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CALLED },
         lines: [
-          'He\'s in the line north of the trench, by the west crossing. Ask him what he needs. He won\'t tell me.',
+          'He\'s in the line north of the trench, by the west crossing. Tell him I\'m not cross. Tell him I\'m a BIT cross.',
         ],
       },
       {
@@ -124,14 +123,14 @@ export const WAR_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_STEW },
         lines: [
-          'Hask brought carp stew down the line last night. Hot. With salt. First hot thing in the trench all month.',
+          'I had three bowls. THREE. I can\'t feel my belt. First hot thing in the trench since the spring.',
           'We sang. Quietly. You don\'t sing loud in a trench. The House\'s wall has ears and very good lamps.',
         ],
       },
       {
         when: { quest: Q_CALLED },
         lines: [
-          'Ma sent you? Course she did. Listen — I can\'t walk home. Not with my Lot on me. It\'s not on me.',
+          'I can\'t just walk home. Not without my Lot. It\'s on a belt with six hundred others. Jingling.',
           'The Provost-Marshal takes every drawn lad\'s Lot when he reports. Keeps them in his box. So we can\'t run.',
           'A man with no Lot is nobody\'s number, see. Can\'t be called. If I had mine, I could just… not be.',
         ],
@@ -178,8 +177,8 @@ export const WAR_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CADENCE },
         lines: [
-          'The pages are pinned up at the barracks doors — Tattoo makes us learn them by heart. Four of them.',
-          'Then take them to Registrar Tally at the stage. He reads everything. He\'ll know what it means.',
+          'Nine years of them, there must be. That\'s a lot of drums. The fish must think we\'re very musical.',
+          'Take them to Registrar Tally at the stage. He reads everything. He read my sick note out loud.',
         ],
       },
       {
@@ -259,7 +258,7 @@ export const WAR_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_STEW },
         lines: [
-          'The busted ate carp stew last night, behind the wall. With salt. Some of them cried. Don\'t tell anyone.',
+          'The busted had theirs last night, over the wall. With salt. Some of them cried. I was some of them.',
         ],
       },
       {
@@ -296,16 +295,16 @@ export const WAR_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_NUTMEG },
+        when: { questDone: Q_STEW },
         lines: [
           'Nutmeg\'s in the end stall with her nose in a bucket of oats and no shoes on. Retired. Properly.',
           'Lance came by and said sorry to her. Not to me. To her. That\'s the right way round.',
         ],
       },
       {
-        when: { quest: Q_NUTMEG },
+        when: { quest: Q_STEW },
         lines: [
-          'She threw three shoes in the lanes this morning. Find them before Lance does, or he\'ll nail them back.',
+          'Six hundred dinners, and they can have every horse but her. I told her. She went on chewing. But nicely.',
         ],
       },
       {
@@ -320,18 +319,59 @@ export const WAR_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Sapper Dunne — fishing the flooded sap ───────────────────────────
+  // ── Ishbel Wade — at the War Dock ────────────────────────────────────
+  {
+    id: 'war-wade',
+    name: 'Ishbel Wade',
+    title: 'Gunner of the War Dock',
+    look: { body: 0xc89878, accent: 0x2a5a6a, hat: 'souwester', traits: ['tool', 'scarf', 'pipe'], size: 1.15, eye: 0x9ad8d0 },
+    at: { x: 250, y: 1530 },
+    talks: [
+      {
+        when: KING,
+        lines: [
+          'The war\'s off. But nobody\'s told the Gulpers, so the bounty stands. The King said, "What\'s a Gulper?" I showed him.',
+        ],
+      },
+      {
+        when: PRINCE,
+        lines: [
+          'The Prince comes down and watches the boats in. He waves to all of them. He waved to a log.',
+        ],
+      },
+      {
+        when: { questDone: Q_CALLED },
+        lines: [
+          'Chum over the side brings a Gulper. Enough Chum brings something that thinks Gulpers are snacks.',
+          'And do your guns here, if you want guns. Half the iron for a cannon, in this court. We pay for the noise.',
+          'Dennis says hello. He\'s the one behind the bollard.',
+        ],
+      },
+      {
+        lines: [
+          'There was no sea up here, so the sappers dug it a slot. It\'s the only war work that ever worked.',
+          'This court pays a bounty on every Gulper you burst and every Leviathan you sink. Cash. Nobody else does.',
+          'And cannon take half the iron here. Bolt a couple on. The things in the water have read the same notice.',
+        ],
+      },
+    ],
+    barks: [
+      { lines: ['Bounty on Gulpers!', 'Half iron for guns!', 'Dennis, come OUT.', 'That\'s not a rock.', 'Mind the chain.'] },
+    ],
+  },
+
+  // ── Sapper Dunne — keeping the flooded sap ───────────────────────────
   {
     id: 'war-dunne',
     name: 'Sapper Dunne',
     title: 'Keeper of the Flooded Sap',
-    look: { body: 0xb89a7c, accent: 0x4a5636, hat: 'helmet', traits: ['rod', 'pipe'], size: 1.1 },
+    look: { body: 0xb89a7c, accent: 0x4a5636, hat: 'helmet', traits: ['tool', 'pipe'], size: 1.1 },
     at: { x: 1560, y: 740 },
     talks: [
       {
         when: KING,
         lines: [
-          'They\'re filling the trench in. Every crossing. I asked them to leave the sap. They left the sap.',
+          'They\'re filling the trench in. Every crossing. I asked them to leave the sap. They\'re calling it the Tureen.',
         ],
       },
       {
@@ -343,24 +383,24 @@ export const WAR_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_STEW },
         lines: [
-          'Stew went down the line and up the wall to the busted. Moil can count his rations on his fingers now.',
+          'You can still smell it if the sap warms up. Lads come and stand here on their day off. With a spoon.',
         ],
       },
       {
         when: { quest: Q_STEW },
         lines: [
-          'Three Carp. Cast in the brown water there. The sap\'s thick as gravy, so reel steady. They bite at dusk and dinner.',
+          'I\'ve had the lads scrub the sap out. They found a boot, a bicycle and Lieutenant Parr.',
         ],
       },
       {
         lines: [
-          'Dug this sap myself. It flooded the first night. The Captain said dig another. I said I\'d fish this one.',
-          'There\'s carp in it, and eels, and Lotfish. Every one with a number on its side, even down here. Nobody knows how they got in.',
+          'Dug this sap myself. It flooded the first night. The Captain said dig another. So I dug it at the seaside.',
+          'That\'s how we got the dock. West of the barracks. Best hole I ever dug, and I was only trying to get away.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bite, you beggar.', 'Mind the duckboards.', 'Carp at dusk.', 'Keep your head below the bags.'] },
+      { lines: ['Nothing lives in it. I\'ve asked.', 'Mind the duckboards.', 'Could do with warming up.', 'Keep your head below the bags.'] },
     ],
   },
 

@@ -8,8 +8,8 @@ import type { Cond, Talk, WandererDef } from '../../../../IslesTypes';
  * he talks to his altimeter, "Old Needle", which he consults about everything. He is cheerful the way
  * a man is cheerful who has decided to be, fussy about weather, and fluent in nonsense about winds.
  *
- * He is the isle's narrator: the tutorial nudges (wind, the cargo lift, cloud fishing and the skyline
- * rod, waystones, the counters), gossip about every prince, a reaction to each court freed — and his
+ * He is the isle's narrator: the tutorial nudges (wind, the cargo lift, what each court is good for,
+ * waystones, the counters), gossip about every prince, a reaction to each court freed — and his
  * own story, which only moves once the King falls. The bottles in the Lung are broken open, all the
  * isle's stolen breath comes pouring out, and Barnaby holds the silk open over the bottling floor.
  * Thirty-four of the bottles are marked with his name. The *Dandelion* fills. He goes up.
@@ -156,7 +156,7 @@ export const BARNABY: WandererDef = {
         lines: [
           'Brusk went back up the lift with an empty crate. The whole quay heard. Old Needle went up three feet.',
           'Touch the waystone on the waterfront if you have not. M opens the isle map; you can walk the roads in a blink.',
-          'Fen at the Long Line makes the Skyline Rod, for six cirrus sprat and a comet minnow. No better rod up here.',
+          'Ada at the Meter House has something on her mind. It has a number on it. Ask her, once you can fish a cloud.',
         ],
       },
       {
@@ -207,7 +207,7 @@ export const BARNABY: WandererDef = {
         when: pre({ prince: 'zephyr' }),
         lines: [
           'You beat Zephyr! The weathervane prince. He used to set the vanes to tell the mills which way to pay.',
-          'The cloud edge fishes kindly now. Cirrus sprat, in the tops. Four of them make a Swift-Skip Potion.',
+          'The Cloudbank is open to anybody now. Fishing 34. There is a ray in there wider than my basket.',
           'The Millstone bakes here. Flour from the mills, air from the sky. Very light. You have to hold it down.',
         ],
       },
@@ -224,7 +224,7 @@ export const BARNABY: WandererDef = {
         lines: [
           'Every champion here plays a rule — wind, kites, a mill, a meter, a vent. The fight card tells you which.',
           'Lose? You wake where you stood, a bit windswept. Win and the court pays. Coin buys potions.',
-          'You can fish the cloud edge. Any rod; you let the line fall and wait. Fen in Windlass brews what comes up.',
+          'The Cloudbank is the fishing here. Fishing 34, and it bites when it blows. Before that, fish off Windlass.',
         ],
       },
       first('galeward', [
@@ -253,7 +253,7 @@ export const BARNABY: WandererDef = {
         when: pre({ prince: 'reverie' }),
         lines: [
           'Reverie is down! The sleep prince. He kept the becalmed dreaming, so they would not wake and ask.',
-          'The Lake of Nod fishes well now — dozing carp, sleepy perch, and pike that bite you in your dreams.',
+          'The garden behind the Belfry is anybody\'s now. Trees grow a third faster there. In their sleep.',
           'Nobody has woken up yet. The breath is still in the bottles. But they are dreaming their own dreams again.',
         ],
       },
@@ -269,7 +269,7 @@ export const BARNABY: WandererDef = {
         when: pre({ flag: 'barnaby-slumber' }),
         lines: [
           'Keep moving in the feather streets. Stand still and you yawn. Yawn and you sit down. Sit down and, well.',
-          'The Lake of Nod fishes with any rod. The fish are half asleep. So, after a while, are you.',
+          'There is a garden behind the Belfry. Old Fennick keeps the trees. Cut one down and it starts again.',
           'That bell tower rings the lullaby. Every hour. Plug your ears with something. Not feathers. Feathers tickle.',
         ],
       },
@@ -298,7 +298,7 @@ export const BARNABY: WandererDef = {
         when: pre({ prince: 'legend' }),
         lines: [
           'Legend is down! The story prince. He wrote what Highspire was allowed to say, and burned the rest.',
-          'The castle moat fishes well now — carp that grant wishes, and cirrus sprat that hum. Any rod will do it.',
+          'The story garden is south-east of the town. Somebody has planted beans. They never learn.',
           'The censors are standing round their bonfire not knowing what to do with their hands. Give them a book.',
         ],
       },
@@ -343,7 +343,7 @@ export const BARNABY: WandererDef = {
         when: pre({ prince: 'perigee' }),
         lines: [
           'Perigee is down. The gravity prince. He held the debtors down — literally. Heavier the more they owed.',
-          'The moonpool fishes well now — minnows round the rim, eels in the middle. It is a floating ball of water. Cast up.',
+          'The Loose Moon is open to all comers. A mine that would rather be a balloon. I feel we have a lot in common.',
           'People here are bouncing. Not jumping. Bouncing. They have not been light in years. Let them.',
         ],
       },
@@ -360,7 +360,7 @@ export const BARNABY: WandererDef = {
         lines: [
           'The ring-streets move. Wait for the tether bridge to line up before you cross. It always comes round.',
           'Gravity tilts near the lodestone. If you feel heavy, walk away from the black moon. If light, enjoy it.',
-          'The moonpool is a ball of water hanging in the air. Fish swim round and round in it. So does your line.',
+          'That lump on the chains is the Loose Moon. Mining 32. Hit one loose bit into another and both are worth more.',
         ],
       },
       first('orbit', [
@@ -388,7 +388,7 @@ export const BARNABY: WandererDef = {
         when: pre({ prince: 'squall' }),
         lines: [
           'Squall is down! The storm prince. He kept the storm turning round this town so nobody could leave unmetered.',
-          'The cisterns fish well now — perch when it rains, eels when it thunders. Any rod; mind the lightning.',
+          'The sluice is open to everybody now. Ships go out with the rainwater. Backwards, some of them.',
           'The storm still turns. It is the King\'s, not Squall\'s. But the eye has stopped closing on people.',
         ],
       },
@@ -405,7 +405,7 @@ export const BARNABY: WandererDef = {
         lines: [
           'Count between the flash and the thunder. Every count is a few hundred feet. Old Needle taught me that.',
           'Stay off the walls when the lightning gathers. It strikes the highest thing, and the walls are high.',
-          'The cisterns fish well. Storm fish are fat and angry. Fen says they brew the same.',
+          'Ships race from the Moorings, in the Great Cistern. Seafaring 26. I timed one on Old Needle. He was sick.',
         ],
       },
       first('stormeye', [
@@ -441,7 +441,7 @@ export const BARNABY: WandererDef = {
         when: pre({ prince: 'nova' }),
         lines: [
           'Nova is down. The star prince. He read every debtor\'s name off the sky and wrote it in the ledger of stars.',
-          'The starpool is running again. A comet minnow shows once in forty bites, if you are patient. I am not.',
+          'The Crater Works is digging again. Stars fall straight into it. It saves a great deal of looking.',
           'The Lung door is at the peak. Sealed six ways. You have one more broken.',
         ],
       },
@@ -456,8 +456,8 @@ export const BARNABY: WandererDef = {
       {
         when: pre({ flag: 'barnaby-starfall' }),
         lines: [
-          'It is always night up here. The cloud is below us. The stars are so close you could hook one. Some do.',
-          'Any rod fishes the starpool. A Skyline Rod fishes it best; the comets seem to like the line.',
+          'It is always night up here. The cloud is below us. The stars are so close that some of them miss.',
+          'The Crater Works is west, past the plaza. Mining 36. When a star falls in, get to it while it is hot.',
           'The door at the very top is the Lung. Six seals. Not yet. Not for a long while yet.',
         ],
       },
@@ -545,8 +545,8 @@ export const BARNABY: WandererDef = {
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
         'TAB is your bag — potions, crates and fish. C is your charms. G is your gene tree; Orbs grow it. M is the map.',
         'Fish off the Gull Mole in Windlass. Fen at the Long Line sells rods and brews what you catch.',
-        'Each court has its own water — a cloud edge, a lake, a moat, a moonpool, a cistern and a starpool.',
-        'Any rod fishes any water. A better one holds a bigger fish, and the Skyline Rod knows Highspire\'s own.',
+        'Each court has a trade. Galeward fishes, Slumber and Fable garden, Orbit and Starfall dig, Stormeye sails.',
+        'Each has a board with work on it, and a bench to make things at. The signs say how good you need to be.',
         'Waystones! Touch one in every court and the map lets you jump between them. My knees thank you.',
         'Watch the wind. It blows you about out here, and it blows shots about too. Old Needle always knows first.',
         'The lift is cargo only. People go up the Turns. A hundred turns. I counted. Old Needle counted higher.',

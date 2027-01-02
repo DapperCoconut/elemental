@@ -16,11 +16,10 @@ export const NPC_DAGNY = 'boilerworks-dagny';
 export const NPC_AMBROSE = 'boilerworks-ambrose';
 export const NPC_IDA = 'boilerworks-ida';
 
-export const Q_BELL = 'boilerworks-ring-early';
-export const Q_SUPPER = 'boilerworks-bream-supper';
-export const Q_READING = 'boilerworks-true-reading';
-export const Q_GREASE = 'boilerworks-grease-run';
-export const Q_WHISTLE = 'boilerworks-blow-whistle';
+export const Q_GAUGE = 'boilerworks-s-gauge';
+export const Q_MEETING = 'boilerworks-s-meeting';
+export const Q_SUPPER = 'boilerworks-s-supper';
+export const Q_WHISTLE = 'boilerworks-s-whistle';
 
 const PRINCE = { prince: 'gauge' } as const;
 const KING = { monarch: 'ashgrave' } as const;
@@ -45,7 +44,7 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
       { lines: [
         'Welcome to the Company Store. Everything a stoker needs, at prices a stoker can\'t afford.',
         'The workers are paid in scrip that only spends here. That\'s not my idea. My idea is the potions.',
-        'Don\'t show me any fish off that pond. It\'s company property, and I\'d have to write it down.',
+        'Don\'t show me anything you winched up. It\'s company property, and I\'d have to write it down.',
       ] },
     ],
     barks: [
@@ -66,7 +65,7 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
         'They\'ve throttled the Great Boiler back to a sensible line. First time in my life it\'s been quiet.',
         'I can hear my own heart. Turns out it\'s slower than the boiler\'s.',
       ] },
-      { when: { questDone: Q_READING }, lines: [
+      { when: { questDone: Q_GAUGE }, lines: [
         'Every gauge on this yard was reading low on purpose. You put that right. Kessel can rest.',
       ] },
       { lines: [
@@ -87,14 +86,14 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: [
         'The bunkhouses are just houses now. Folk are painting the doors. Over the brands, mostly.',
-        'You come by for supper whenever you like, dear. There\'s always carp.',
+        'You come by for supper whenever you like, dear. There\'s always onions.',
       ] },
       { when: PRINCE, lines: [
         'Eight-hour shifts. Eight! The young ones don\'t know what to do with the rest of the day.',
         'I told them: sleep. Then eat. Then sleep again. That\'s a revolution if I ever saw one.',
       ] },
       { when: { questDone: Q_SUPPER }, lines: [
-        'That carp fed forty. You should have heard the bunkhouse. Like a feast day, it was.',
+        'That pig fed forty. You should have heard the bunkhouse. Like a feast day, it was.',
       ] },
       { lines: [
         'Shh — night shift\'s sleeping. Or trying. Eighteen hours on, six off, and the bell\'s always early.',
@@ -119,8 +118,9 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
         'You knocked the Prince off his tower! Everybody saw! Kessel cried steam!',
         'I\'m still running notes. But nobody\'s scared of the notes now. They\'re just... notes.',
       ] },
-      { when: { questDone: Q_GREASE }, lines: [
-        'Gate didn\'t squeak once! Forty people out and back and the overseer slept right through.',
+      { when: { questDone: Q_MEETING }, lines: [
+        'Forty people in and out of a broken boat and the overseer slept right through!',
+        'I was the forty-first. I don\'t count, I\'m small. I still put my hand up.',
       ] },
       { lines: [
         'I\'m small enough to get under the gantries, so I carry the grease. And other things.',
@@ -135,7 +135,7 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
   {
     id: NPC_CRANKSHAW, name: 'Overseer Crankshaw', title: 'Keeper of the Shift Book',
     look: look({ body: 0xc8a888, accent: 0x1c1c22, hat: 'tophat', traits: ['cane', 'book', 'glasses'], size: 1.05 }),
-    at: { x: 1500, y: 830 }, wander: 60,
+    at: { x: 1690, y: 835 }, wander: 40,
     talks: [
       { when: KING, lines: [
         'I have been asked to work a shift. On the belt. Me.',
@@ -164,27 +164,29 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
     ],
   },
   {
-    id: NPC_DAGNY, name: 'Dagny Fathom', title: 'Pond Angler',
-    look: look({ body: 0xb89070, accent: 0x3a5a4a, hat: 'straw', traits: ['rod', 'pipe'], size: 1 }),
+    id: NPC_DAGNY, name: 'Dagny Fathom', title: 'Salvage Diver',
+    look: look({ body: 0xb89070, accent: 0x3a5a4a, hat: 'goggles', traits: ['tool', 'scarf'], size: 1 }),
     at: { x: 712, y: 1128 },
     talks: [
       { when: KING, lines: [
-        'With the boilers eased off, the pond\'s cooling. The carp are getting fat and lazy. Like me.',
+        'No King\'s seal on the harbour book any more. What you winch up is yours. Took a crown falling off.',
       ] },
       { when: PRINCE, lines: [
-        'The sprats have stopped glowing white. Pond\'s at a sensible pressure for the first time I can remember.',
-        'Good water for eels, now. Take a couple down to Sal in Emberport. Two make a Clock Potion.',
+        'Harbour\'s gone cold. Lovely and cold. I went in this morning and came out the same colour.',
+        'The crane\'s on eight hours like everybody else. It doesn\'t know what to do with itself either.',
       ] },
-      { when: { questDone: Q_READING }, lines: [
-        'A sprat never lies. Wendel knows it now, and so does the yard. Good fishing, stoker.',
+      { when: { questDone: Q_GAUGE }, lines: [
+        'The sea never lies. Wendel knows it now, and so does the yard. Mind the strain out there, stoker.',
+        'Yard work\'s cheaper from this quay, too. An engine costs you half the stuff. We know where the bolts go.',
       ] },
       { lines: [
-        'This pond takes the boilers\' outflow. Warm as soup. The fish come out half-cooked.',
-        'Carp for supper, eels if you\'re quick, and Cinder Sprats that glow with the pressure. Pretty, and worrying.',
+        'Steam harbour. The boilers empty into it, so it never freezes and it never smells right.',
+        'Ships go down off this isle like they\'re paid to. The crane brings them up in bits. We sell the bits.',
+        'There\'s always one lying just outside. Strip her, wait an hour, and there\'s another on the same rock.',
       ] },
     ],
     barks: [
-      { lines: ['Shh. Something\'s nibbling.', 'Warm water, warm fish, warm feet.'] },
+      { lines: ['Mind the hook!', 'Up she comes. Some of her.', 'Finders keepers. Don\'t tell the Store.'] },
     ],
   },
   {
@@ -199,7 +201,7 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
         'The Prince is down and nobody\'s told me what hours to ring. So I ring when it feels right.',
         'Turns out, it feels right a lot less often than eighteen hours.',
       ] },
-      { when: { questDone: Q_BELL }, lines: [
+      { when: { questDone: Q_SUPPER }, lines: [
         'One hour early. One whole hour of sleep for the night shift. They\'ll never know who to thank.',
         'Don\'t tell them. Some kindnesses ring louder unsigned.',
       ] },
@@ -225,7 +227,7 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
         'We blew the whistle and the yard stopped. Every belt. Every hammer. The Prince\'s own works went on strike.',
         'He fought you because he couldn\'t fight us. Remember that.',
       ] },
-      { when: { questDone: Q_GREASE }, lines: [
+      { when: { questDone: Q_MEETING }, lines: [
         'The night meeting went well. Better than well. Forty hands, one plan.',
         'Next is the whistle. Come and find me when you\'re ready to make some noise.',
       ] },

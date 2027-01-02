@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { AreaPainter, Pt, Rect } from '../../../../IslesTypes';
+import { bilgePump, oreTub, propStack, spoilHeap, tubTrack } from '../../courtArt';
 import { blob, dim, glow, groundFill, lit, mixC, shadow, type G } from '../../../../art/IsleArt';
 import {
   CRUDE, CRUDE_AMBER, CRUDE_LIT, FLAME, FLAME_LIT, GILT, GILT_DARK, LAMP_GOLD, LAMP_LIT, RUST, RUST_LIT,
@@ -41,8 +42,8 @@ export const PIERS: Rect[] = [
   { x: 1185, y: SEA_Y - 8, w: 130, h: 262 },
   { x: 1940, y: SEA_Y - 8, w: 96, h: 254 },
 ];
-/** Where you can fish: the black water between the west jetty and the oil jetty. */
-export const FISH_WATER: Rect = { x: 560, y: 1372, w: 560, h: 196 };
+/** The black water between the west jetty and the oil jetty, where the gas comes up. */
+export const GAS_WATER: Rect = { x: 560, y: 1372, w: 560, h: 196 };
 /** The tanker moored along the oil jetty's east side. */
 export const TANKER: Rect = { x: 1340, y: 1392, w: 520, h: 156 };
 /** Houses the Queen left under — roofs poking out of the harbour. */
@@ -93,7 +94,7 @@ export const LAMPS: Pt[] = [
 export const BOLLARDS: number[] = [60, 220, 380, 610, 820, 1020, 1400, 1540, 1780, 1900, 2120, 2290];
 export const CRATES: Pt[] = [{ x: 1810, y: 1200 }, { x: 1850, y: 1180 }, { x: 600, y: 1205 }, { x: 2310, y: 900 }, { x: 1530, y: 870 }];
 export const DRUMS: Pt[] = [
-  { x: 1120, y: 1160 }, { x: 1890, y: 1205 }, { x: 180, y: 700 }, { x: 1580, y: 1140 }, { x: 1060, y: 700 },
+  { x: 1120, y: 1160 }, { x: 1890, y: 1205 }, { x: 1580, y: 1140 }, { x: 1060, y: 700 },
   { x: 2340, y: 1030 }, { x: 730, y: 1170 },
 ];
 /** Ground-level crude mains on sleepers, from the tank farm to the oil jetty and the weighhouse. */
@@ -216,6 +217,8 @@ function paintGround(g: G, rng: () => number): void {
     }
     g.fillStyle(TIMBER_DARK, 1); g.fillRect(p.x - 4, p.y + p.h - 6, p.w + 8, 8);
   }
+  // The tub road out of the Slick mine.
+  tubTrack(g, [{ x: 125, y: 616 }, { x: 125, y: 766 }], 0x6a4a30, 0x9aa0a6);
   // Loading hoses snaking down the oil jetty to the tanker.
   for (const k of [0, 1]) {
     const x0 = PIERS[1].x + 40 + k * 40;
@@ -887,6 +890,11 @@ function torchCart(g: G): void {
 
 function makePieces(): NonNullable<AreaPainter['pieces']> {
   const pieces: NonNullable<AreaPainter['pieces']> = [];
+  // The yard of the Slick mine, by the west road: what came up, what holds it up, and what keeps the sea out of it.
+  pieces.push({ x: 262, y: 500, w: 170, h: 100, draw: (g, rng) => spoilHeap(g, 262, 500, 124, 0x4a4650, 0xa8d8e8, rng) });
+  pieces.push({ x: 74, y: 482, w: 110, h: 80, draw: (g) => propStack(g, 74, 482, 0x8a6442) });
+  pieces.push({ x: 48, y: 690, w: 80, h: 70, draw: (g, rng) => oreTub(g, 48, 690, 0x6a5a4c, 0x3a3440, rng) });
+  pieces.push({ x: 204, y: 672, w: 100, h: 90, draw: (g) => bilgePump(g, 198, 672, 0x4a6a72, 0xc89a40) });
   pieces.push({ x: 1200, y: 116, w: AREA_W, h: 130, draw: (g) => northFence(g) });
   pieces.push({ x: KEEP.x, y: KEEP.y, w: KEEP_W + 60, h: 420, draw: (g) => lamphouse(g) });
   pieces.push({ x: CRACKER.x, y: CRACKER.y, w: 120, h: 380, draw: (g) => crackingTower(g) });
@@ -948,19 +956,13 @@ function animate(g: G, t: number, view: Rect): void {
       g.fillStyle(SEA_LIT, 0.25 * k); g.fillEllipse(x, SEA_Y + 6, 26, 4 + k * 3);
     }
   }
-  // The fishing water: rising bubbles and, now and then, a rainbow shiner flashing under the skin.
-  const fw = FISH_WATER;
+  // Gas coming up between the jetties from the wells under the harbour. Nothing else does.
+  const fw = GAS_WATER;
   if (inView(fw.x + fw.w / 2, fw.y + fw.h / 2, view, 300)) {
     for (let i = 0; i < 8; i++) {
       const ph = (t * 0.45 + i / 8) % 1;
       const x = fw.x + 30 + noise(i * 5.7) * (fw.w - 60), y = fw.y + 20 + noise(i * 2.9) * (fw.h - 40);
       g.lineStyle(1.4, sheenAt(t * 0.5 + i), 0.4 * (1 - ph)); g.strokeEllipse(x, y, 10 + ph * 46, 4 + ph * 14);
-    }
-    const flash = (t * 0.17) % 1;
-    if (flash < 0.08) {
-      const fx = fw.x + 80 + noise(Math.floor(t * 0.17)) * (fw.w - 160), fy = fw.y + 50 + noise(Math.floor(t * 0.17) + 9) * (fw.h - 100);
-      const k = flash / 0.08;
-      g.fillStyle(sheenAt(k * 6), 0.7 * (1 - k)); g.fillEllipse(fx + k * 40, fy, 26, 8);
     }
   }
   // Puddle sheen crawling.

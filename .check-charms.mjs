@@ -1,5 +1,6 @@
 // Validates the charms: the 150, where each is found, their runes, every element's crest, and the level/ascend track.
 //   node .check-charms.mjs
+//   node .check-charms.mjs crests    only the crests; `npm run build` runs this, so a mastery without a mastered crest can't ship
 import { build } from 'esbuild';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -79,16 +80,18 @@ for (const c of kind('fish')) {
 // ── Crests
 for (const { id } of E.allSelectableElements()) want(K.hasCrest(id), `${id}: no crest drawn`);
 for (const list of Object.values(E)) if (Array.isArray(list)) for (const el of list) if (el?.id && el.abilities === undefined) want(K.hasCrest(el.id), `${el.id}: no crest drawn`);
+for (const id of Object.keys(MASTERY_DEFS)) want(K.hasCrest(id), `${id}: has a mastery but no crest`);
 for (const id of K.crestElements()) {
   const plain = K.crestSockets(id, false), full = K.crestSockets(id, true), at = K.socketsOf(id, true);
   want(plain.length >= 3 && plain.length <= 5, `${id}: ${plain.length} sockets`);
   want(plain.every((c, i) => full[i] === c), `${id}: mastery moves a socket`);
-  if (MASTERY_DEFS[id]) want(full.length > plain.length && K.getCrest(id).masteryColor !== null, `${id}: has a mastery but no mastered crest`);
+  if (MASTERY_DEFS[id]) want(full.length > plain.length && K.getCrest(id).masteryColor !== null && K.getCrest(id).strokes.some((s) => s.mastery), `${id}: has a mastery but no mastered crest`);
   want(at.every((s) => s.category && Number.isFinite(s.x) && Number.isFinite(s.y)), `${id}: a socket is miswritten`);
   at.forEach((s, i) => at.slice(i + 1).forEach((o) => { if (Math.hypot(s.x - o.x, s.y - o.y) < 41) err(`${id}: sockets at ${s.x},${s.y} and ${o.x},${o.y} overlap`); }));
   for (const st of K.getCrest(id).strokes) if (!st.sides.flat(2).every(Number.isFinite)) err(`${id}: a stroke is miswritten`);
 }
 want(K.crestSockets('fire', false).join() === 'offense,offense,offense,offense' && K.crestSockets('fire', true).length === 6, 'fire is not 4 offense, +2 mastered');
+if (process.argv[2] === 'crests') { console.log(errors ? `\n${errors} error(s)` : `OK — ${K.crestElements().length} crests, ${Object.keys(MASTERY_DEFS).length} masteries`); process.exit(errors ? 1 : 0); }
 
 // ── The track
 const id = 'charm-damage';

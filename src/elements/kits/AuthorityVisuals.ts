@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { authorityMaster, authorityMasterLaw } from './mastery/Looks3';
 
 /**
- * Authority — a blue police officer in full riot gear, and the black-armoured SWAT officer who
- * replaces him under Martial Law. Everything the kit casts is drawn here: the riot shield, the
+ * Authority — a police officer in blue: a peaked cap, a tie and a badge, and nothing else on. The
+ * black-armoured SWAT officer replaces him under Martial Law. Everything the kit casts is drawn here
+ * (upgrades and mastery: `AuthorityUpgradeVisuals.ts`): the riot shield, the
  * baton and its arc, protestors and revolutionaries with their junk weapons and armour, thrown
  * junk and bullets, tear-gas bottles and clouds, taser darts and their wires, electric zaps, the
  * helicopter and its shadow, and the red-and-blue light from police cars just off screen.
@@ -44,11 +47,10 @@ export const AUT = {
 
 const AUTHORITY_AVATAR: AvatarSpec = {
   hands: [
-    // Black tactical gloves with a navy cuff and a grey knuckle guard.
-    { r: 7.2, color: AUT.navy, alpha: 0.35 },
+    // Plain black gloves.
+    { r: 7, color: AUT.navy, alpha: 0.35 },
     { r: 6.2, color: AUT.blackDark, alpha: 1 },
-    { r: 4.9, color: AUT.black, alpha: 1, ox: -0.6, oy: -0.6 },
-    { r: 2, color: AUT.plate, alpha: 0.9, ox: 1.3, oy: -1.4 },
+    { r: 4.9, color: 0x262a33, alpha: 1, ox: -0.5, oy: -0.5 },
   ],
   eyeWhite: 0xf3f6ff,
   eyePupil: 0x10162e,
@@ -75,18 +77,15 @@ function quad(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number,
 
 // ── The baton ────────────────────────────────────────────────────────────────
 
-/** A side-handle police baton from the grip at (x, y) along `ang`. Electrified: blue arcs crawl along it. */
+/** A plain police baton from the grip at (x, y) along `ang`. Electrified: blue arcs crawl along it. */
 export function drawBaton(g: Phaser.GameObjects.Graphics, col: AuthorityColorFn, x: number, y: number, ang: number, len: number, alpha: number, swat: boolean, charged: number, t: number): void {
   g.fillStyle(col(AUT.baton), alpha);
   quad(g, x, y, ang, -4, len, -2.4, 2.4);
   g.fillStyle(col(AUT.batonLit), 0.8 * alpha);
   quad(g, x, y, ang, -4, len, -2.4, -1.1);
-  // The side handle, sticking out at a right angle near the grip.
-  g.fillStyle(col(AUT.baton), alpha);
-  quad(g, x, y, ang, 5, 8, 2.4, 8);
-  // Rubber grip rings and the end cap.
-  g.fillStyle(col(swat ? AUT.blackLit : AUT.navy), alpha);
-  for (let i = 0; i < 3; i++) quad(g, x, y, ang, -3 + i * 3, -1.8 + i * 3, -2.6, 2.6);
+  // The grip, and a rounded end.
+  g.fillStyle(col(swat ? AUT.blackLit : 0x5a606c), alpha);
+  quad(g, x, y, ang, 4, 6, -3, 3);
   g.fillStyle(col(AUT.batonLit), alpha);
   g.fillCircle(...rot(x, y, ang, len, 0), 2.6);
   if (charged > 0) {
@@ -114,19 +113,29 @@ export class AuthorityAvatar extends BaseAvatar {
   /** 1 on a tase, decays: the taser is held out. */
   taser = 0;
 
+  /** 0–1: Embolden. The Commissioner's eyes and lining go red. */
+  rage = 0;
+
+  /** The Commissioner, or (under Martial Law) the Commissioner in armour. A skin sets it to null. */
+  protected masterForm: MasterLook | null = authorityMaster;
+
   constructor(scene: Phaser.Scene, tint: AuthorityColorFn, depth = 6) {
     super(scene, tint, depth, AUTHORITY_AVATAR);
+  }
+
+  protected formPower(): number { return this.rage; }
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    if (layer === 'extras') this.drawHeld(g, x, y, alpha);
   }
 
   update(delta: number, x: number, y: number, alpha: number): void {
     this.swing = Math.max(0, this.swing - delta / 240);
     this.taser = Math.max(0, this.taser - delta / 700);
+    if (this.masterForm) this.masterForm = this.swat ? authorityMasterLaw : authorityMaster;
     super.update(delta, x, y, alpha);
   }
 
-  protected applyMastery(on: boolean): void {
-    this.forEachHandLayer(0, (arc) => arc.setFillStyle(this.tint(on ? AUT.gold : AUT.navy), on ? 0.55 : 0.35));
-  }
+  protected applyMastery(): void { /* The mastered officer is another man: `masterForm`. */ }
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
     g.fillStyle(0x000000, 0.3 * a);
@@ -134,71 +143,65 @@ export class AuthorityAvatar extends BaseAvatar {
   }
 
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
-    const col = this.tint;
-    const swat = this.swat;
-    const base = swat ? AUT.black : AUT.navy;
-    const lit = swat ? AUT.blackLit : AUT.blue;
-    const dark = swat ? AUT.blackDark : AUT.navyDark;
-    // Uniform under the armour.
-    g.fillStyle(col(dark), alpha);
-    g.fillCircle(x, y, 17.5);
-    g.fillStyle(col(base), alpha);
-    g.fillCircle(x - 0.5, y - 0.6, 16.4);
-    // Shoulder pauldrons: layered plates either side.
-    for (const sx of [-1, 1]) {
-      g.fillStyle(col(swat ? AUT.plate : AUT.navyDark), alpha);
-      g.fillEllipse(x + sx * 12.5, y + 1, 9, 12);
-      g.fillStyle(col(lit), alpha);
-      g.fillEllipse(x + sx * 12.5, y - 0.5, 7, 8);
-      g.lineStyle(0.8, col(dark), alpha);
-      g.lineBetween(x + sx * 9.5, y + 2, x + sx * 15.5, y + 2);
-    }
-    // Chest armour: two plates and a hi-vis band (white on the SWAT vest).
-    g.fillStyle(col(swat ? AUT.plate : AUT.navyDark), alpha);
-    g.fillRoundedRect(x - 9, y + 2, 18, 13, 3);
-    g.fillStyle(col(swat ? AUT.blackLit : AUT.blue), alpha);
-    g.fillRoundedRect(x - 8, y + 3, 7.5, 11, 2);
-    g.fillRoundedRect(x + 0.5, y + 3, 7.5, 11, 2);
-    g.fillStyle(col(swat ? AUT.white : AUT.yellow), 0.95 * alpha);
-    g.fillRect(x - 9, y + 7.5, 18, 2.4);
-    // The badge (a gold shield) over the heart; SWAT wears a subdued grey one.
-    g.fillStyle(col(swat ? 0x8a919c : AUT.gold), alpha);
-    g.fillTriangle(x - 7, y + 3.4, x - 3, y + 3.4, x - 5, y + 7);
-    g.fillCircle(x - 5, y + 4, 1.9);
-    // Helmet: a domed shell with a ridge, the visor raised over the brow, a neck guard behind.
-    g.fillStyle(col(dark), alpha);
-    g.fillEllipse(x, y - 13, 34, 18);
-    g.fillStyle(col(swat ? AUT.blackLit : AUT.blue), alpha);
-    g.fillEllipse(x - 0.5, y - 14, 31, 15);
-    g.fillStyle(col(swat ? 0x4a505c : AUT.blueLit), 0.55 * alpha);
-    g.fillEllipse(x - 4, y - 17, 14, 5);
-    g.lineStyle(1.2, col(dark), alpha);
-    g.lineBetween(x, y - 21, x, y - 9);
-    // Visor: a clear band across the brow, tinted, with a hard glint.
-    g.fillStyle(col(swat ? 0x2a3a4a : AUT.visor), (swat ? 0.75 : 0.42) * alpha);
-    g.fillRoundedRect(x - 15, y - 9.5, 30, 6, 3);
-    g.lineStyle(1, col(dark), 0.9 * alpha);
-    g.strokeRoundedRect(x - 15, y - 9.5, 30, 6, 3);
-    g.fillStyle(AUT.white, 0.55 * alpha);
-    g.fillRect(x - 11, y - 8.6, 6, 1.2);
+    const col = this.tint, swat = this.swat;
+    const fx = Math.cos(this.facing) * 1.6, fy = Math.sin(this.facing) * 1.2;
+    const fill = (c: number, al = 1): void => { g.fillStyle(col(c), al * alpha); };
+    // One round body in uniform blue (black for SWAT), lit from the upper left.
+    fill(swat ? AUT.blackDark : AUT.navyDark); g.fillCircle(x, y, 22);
+    fill(swat ? 0x1c1f26 : 0x2a56c4); g.fillCircle(x - 0.5, y - 0.6, 20.2);
+    fill(swat ? 0x2b303a : 0x3f73e6, 0.7); g.fillEllipse(x - 5, y - 4, 24, 20);
     if (swat) {
-      // Balaclava under the helmet and a headset boom.
-      g.fillStyle(col(AUT.blackDark), alpha);
-      g.fillEllipse(x, y + 0.5, 20, 8);
-      g.lineStyle(1.4, col(AUT.plate), alpha);
-      g.lineBetween(x + 13, y - 6, x + 9, y + 2);
-      g.fillStyle(col(AUT.plate), alpha);
-      g.fillCircle(x + 9, y + 2, 1.6);
+      // A vest, one white strip, and dark glass over the eyes' surround.
+      fill(AUT.blackDark); g.fillRoundedRect(x - 11, y + 6, 22, 12, 4);
+      fill(AUT.white, 0.95); g.fillRect(x - 8, y + 10, 16, 3);
+      fill(AUT.blackDark); g.fillRoundedRect(x - 14 + fx, y - 10 + fy, 28, 12, 6);
     } else {
-      // Chin strap.
-      g.lineStyle(1, col(AUT.navyDark), alpha);
-      g.beginPath();
-      g.arc(x, y - 3, 13, Math.PI * 0.2, Math.PI * 0.8);
-      g.strokePath();
+      // Collar, tie, badge.
+      fill(AUT.blueLit); g.fillTriangle(x - 8, y + 6, x, y + 7.4, x - 3, y + 12); g.fillTriangle(x + 8, y + 6, x, y + 7.4, x + 3, y + 12);
+      fill(AUT.navyDark); g.fillPoints([[-2.4, 7.4], [2.4, 7.4], [1.4, 10], [2.8, 17.5], [0, 20.4], [-2.8, 17.5], [-1.4, 10]].map(([px, py]) => new Phaser.Geom.Point(x + px, y + py)), true);
+      const bx = x + 10.4, by = y + 9.4;
+      fill(0x8a6414); g.fillPoints([[-4, -3.6], [0, -4.8], [4, -3.6], [3.4, 2], [0, 5], [-3.4, 2]].map(([px, py]) => new Phaser.Geom.Point(bx + px, by + py)), true);
+      fill(AUT.gold); g.fillPoints([[-2.9, -2.7], [0, -3.6], [2.9, -2.7], [2.4, 1.5], [0, 3.6], [-2.4, 1.5]].map(([px, py]) => new Phaser.Geom.Point(bx + px, by + py)), true);
+      fill(0xfff2c0); g.fillCircle(bx, by - 0.4, 1.1);
     }
   }
 
-  protected drawExtras(g: Phaser.GameObjects.Graphics, _x: number, _y: number, _a: number, alpha: number): void {
+  /** The cap (a helmet and goggles for SWAT): over the sprite, above the eyes. */
+  private drawHat(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const col = this.tint, hx = x + Math.cos(this.facing) * 1.6, hy = y + Math.sin(this.facing) * 1.2;
+    const fill = (c: number, al = 1): void => { g.fillStyle(col(c), al * alpha); };
+    const shape = (c: number, p: [number, number][]): void => { fill(c); g.fillPoints(p.map(([u, v]) => new Phaser.Geom.Point(hx + u, hy + v)), true); };
+    if (this.swat) {
+      fill(AUT.blackDark); g.fillEllipse(hx, hy - 15, 43, 21);
+      fill(0x2b303a); g.fillEllipse(hx - 0.5, hy - 16.6, 39, 16.5);
+      fill(0x4a515d, 0.7); g.fillEllipse(hx - 7, hy - 20.5, 16, 5);
+      fill(AUT.blackDark); g.fillRoundedRect(hx - 13, hy - 18.5, 26, 8, 4);
+      fill(AUT.visor); g.fillRoundedRect(hx - 11.4, hy - 17, 22.8, 5, 2.5);
+      fill(AUT.white, 0.75); g.fillRect(hx - 9, hy - 16.2, 7, 1.3);
+      if (this.mastered) { fill(AUT.gold); for (const s of [-1, 1]) g.fillCircle(hx + s * 16.5, hy - 14.5, 1.7); }
+      return;
+    }
+    // The crown: wide and flat on top, pinched in to the band.
+    shape(AUT.navyDark, [[-19, -13], [-25, -23], [-21, -28], [-8, -32], [8, -32], [21, -28], [25, -23], [19, -13]]);
+    shape(AUT.navy, [[-17.4, -14], [-22.6, -23], [-19.4, -26.6], [-7.4, -30.2], [7.4, -30.2], [19.4, -26.6], [22.6, -23], [17.4, -14]]);
+    shape(0x2f4a9a, [[-19.4, -26.6], [-7.4, -30.2], [7.4, -30.2], [12, -28.8], [-4, -26], [-20.6, -23.8]]);
+    // Band, and the shiny black peak curving down over the brow.
+    shape(0x0c1023, [[-18.6, -17], [18.6, -17], [18, -11.4], [-18, -11.4]]);
+    shape(AUT.blackDark, [[-18.4, -12], [-10, -13], [10, -13], [18.4, -12], [14, -8], [7, -6.6], [0, -6.2], [-7, -6.6], [-14, -8]]);
+    fill(AUT.white, 0.4); g.fillEllipse(hx - 6, hy - 10.4, 11, 1.8);
+    // The cap badge.
+    shape(0x8a6414, [[0, -25], [5, -22.6], [4.2, -17], [0, -14.2], [-4.2, -17], [-5, -22.6]]);
+    shape(AUT.gold, [[0, -23.6], [3.7, -21.8], [3.1, -17.4], [0, -15.6], [-3.1, -17.4], [-3.7, -21.8]]);
+    fill(0xfff2c0); g.fillCircle(hx, hy - 20, 1.4);
+  }
+
+  protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    this.drawHat(g, x, y, alpha);
+    this.drawHeld(g, x, y, alpha);
+  }
+
+  /** The taser and the baton, whoever is holding them. */
+  private drawHeld(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
     const col = this.tint;
     const hand = this.handPos(1);
     if (this.taser > 0) {
@@ -212,11 +215,11 @@ export class AuthorityAvatar extends BaseAvatar {
       g.fillStyle(col(AUT.blackDark), alpha);
       quad(g, h0.x, h0.y, ang, 11, 14, -2.6, 2.6);
     }
-    // The baton, tucked along the forearm until it swings across the aim.
+    // The baton, held out clear of the body until it swings across the aim.
     const s = this.swing;
-    const rest = this.facing - 2.1;
+    const rest = Math.atan2(hand.y - y, hand.x - x) - 0.55 * (Math.cos(this.facing) < 0 ? -1 : 1);
     const ang = s > 0 ? this.facing - (0.5 - s) * 2.8 : rest;
-    drawBaton(g, col, hand.x - Math.cos(ang) * 5, hand.y - Math.sin(ang) * 5, ang, this.swat ? 34 : 28, alpha, this.swat, this.charged, this.t);
+    drawBaton(g, col, hand.x - Math.cos(ang) * 5, hand.y - Math.sin(ang) * 5, ang, this.mastered ? 42 : this.swat ? 34 : 28, alpha, this.swat, this.charged, this.t);
   }
 }
 
@@ -757,10 +760,12 @@ export function drawLiftedOfficer(g: Phaser.GameObjects.Graphics, col: Authority
   g.fillCircle(x, y, 11 * s);
   g.fillStyle(col(AUT.blue), alpha);
   g.fillCircle(x, y - 1 * s, 9.5 * s);
-  g.fillStyle(col(AUT.blueLit), alpha);
-  g.fillEllipse(x, y - 7 * s, 16 * s, 8 * s);
-  g.fillStyle(col(AUT.yellow), alpha);
-  g.fillRect(x - 6 * s, y + 2 * s, 12 * s, 1.6 * s);
+  g.fillStyle(col(AUT.navy), alpha);
+  g.fillEllipse(x, y - 9 * s, 21 * s, 9 * s);
+  g.fillStyle(col(AUT.blackDark), alpha);
+  g.fillEllipse(x, y - 5.4 * s, 16 * s, 4 * s);
+  g.fillStyle(col(AUT.gold), alpha);
+  g.fillCircle(x, y - 9 * s, 2 * s);
 }
 
 // ── Police lights ────────────────────────────────────────────────────────────

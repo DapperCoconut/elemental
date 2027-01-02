@@ -9,6 +9,7 @@ import {
   CANVAS, DUNESEA_COLOR, FLOW, FLOW_DARK, FLOW_LIT, HEAT, SAND, SAND_DARK, SAND_DEEP, SAND_LIT, SAND_PALE, STONE,
   STONE_DARK, STRIPE_INDIGO, STRIPE_RED, STRIPE_SAFFRON, TILE, TIMBER, TIMBER_DARK, WATER_LIT,
 } from './palette';
+import { creel, dryingLine, netRack, rodRack } from '../../workArt';
 import { DUNESEA_CROWD, DUNESEA_NPCS } from './npcs';
 import { inView } from './util';
 
@@ -127,6 +128,13 @@ addPiece(MOORING_POST.x, MOORING_POST.y - 30, 30, 50, (g) => {
   g.lineStyle(2, 0x5a5a60, 1);
   for (let i = 0; i < 5; i++) g.strokeEllipse(x + 8 + i * 7, y - 14 + i * 4, 7, 4);
 }, { kind: 'circle', x: MOORING_POST.x, y: MOORING_POST.y - 32, r: 8 });
+// The sand-fishers' gear on the two open shores.
+addPiece(396, 1186, 140, 90, (g) => netRack(g, 396, 1186, 116, TIMBER, 0xe8d8b0, STRIPE_RED), { kind: 'rect', x: 336, y: 1178, w: 120, h: 10 });
+addPiece(400, 1276, 130, 100, (g) => dryingLine(g, 400, 1276, TIMBER, [0xd8a860, 0xc88a50, 0xe8c078, 0xb87848, 0xd8a860]), { kind: 'rect', x: 346, y: 1268, w: 108, h: 10 });
+addPiece(446, 1100, 50, 50, (g) => creel(g, 446, 1100, 0xb88a4a, 0xd8a860), { kind: 'circle', x: 446, y: 1092, r: 15 });
+addPiece(1128, 1046, 90, 110, (g) => rodRack(g, 1128, 1046, TIMBER, [STRIPE_RED, STRIPE_SAFFRON, STRIPE_INDIGO]), { kind: 'rect', x: 1094, y: 1036, w: 68, h: 10 });
+addPiece(1158, 1096, 50, 50, (g) => creel(g, 1158, 1096, 0xa87a42, 0xc88a50), { kind: 'circle', x: 1158, y: 1088, r: 15 });
+
 // Ezra's ship on the stocks by the south road.
 addPiece(1380, 980, 220, 210, (g) => {
   // Trestles under the runners.
@@ -369,6 +377,9 @@ export const DUNESEA_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 2230, y: 900 } },
     { kind: 'prince', id: 'sirocco', at: { x: PALACE.x, y: PALACE.y + 46 } },
     { kind: 'water', id: 'dunesea-sands', shape: SAND_SEA, fishery: 'dunesea-sands' },
+    { kind: 'trade', id: 'bench:dunesea', at: { x: 2060, y: 930 } },
+    { kind: 'trade', id: 'board:dunesea', at: { x: 1900, y: 910 } },
+    { kind: 'trade', id: 'trap:dunesea', at: { x: 530, y: 1184 } },
     { kind: 'encounter', id: 'dunesea-sand-ships' },
     { kind: 'encounter', id: 'dunesea-sandworm' },
     { kind: 'encounter', id: 'dunesea-mirage' },
@@ -381,6 +392,10 @@ export const DUNESEA_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 600, y: 860 },
       text: 'THE DIGS OF OLD HAMRA. Stone dug here is the Regent\'s. A pit the dune takes is a pit forfeit.',
+    },
+    {
+      kind: 'sign', at: { x: 560, y: 1250 },
+      text: 'THE SAND SEA. No shadows, sand being solid. Watch for a ripple going the wrong way and cast ahead of it. Do not paddle.',
     },
     {
       kind: 'sign', at: { x: 1300, y: 1490 },

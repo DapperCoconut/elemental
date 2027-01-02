@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'mortis' } as const;
 const MATRIARCH = { monarch: 'nyxa' } as const;
 
-const Q_NOT_YET = 'grave-q-not-yet';
-const Q_MUFFLED = 'grave-q-muffled';
-const Q_WAKE = 'grave-q-wake-bread';
-const Q_DIG_SLOW = 'grave-q-dig-slow';
-const Q_LAST_BELL = 'grave-q-last-bell';
+const Q_NOT_YET = 'grave-s-not-yet';
+const Q_MUFFLED = 'grave-s-muffled';
+const Q_DIG_SLOW = 'grave-s-dig-slow';
+const Q_LAST_BELL = 'grave-s-last-bell';
 
 export const GRAVE_NPCS: NpcDef[] = [
   // ── Ossian Lathe — the coffin-maker, the shop ────────────────────────
@@ -42,6 +41,13 @@ export const GRAVE_NPCS: NpcDef[] = [
         lines: [
           'The Lych House door\'s open and nobody\'s writing in the Register. I\'ve had no orders in two days.',
           'Two days! I\'ve started making chairs. Nobody here knows what to do with a chair. Sit on it, I tell them.',
+        ],
+      },
+      {
+        when: { questDone: 'slime-long' },
+        lines: [
+          'A woman came in and stood where you\'re standing. Long coat, plague hat. She put a tooth on the counter. My tooth.',
+          'She said, "Could you take the tip down a little more? For the small ones." I said I could. We had some tea.',
         ],
       },
       {
@@ -89,7 +95,7 @@ export const GRAVE_NPCS: NpcDef[] = [
       },
       {
         when: { quest: Q_LAST_BELL, stage: 1 },
-        lines: ['The Lych House is up the Lych Walk, east of the pool. Mind the steps. They\'re wet; they\'re always wet.'],
+        lines: ['The garden is west along the Bier Road, across from Tobit\'s yard. She liked beans. I don\'t suppose it matters.'],
       },
       {
         when: { questDone: Q_NOT_YET },
@@ -137,7 +143,7 @@ export const GRAVE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_DIG_SLOW },
         lines: [
-          'I gave out Tansy\'s vials down the Ward. Nine doses for thirty cots. We drew straws. I drew short.',
+          'I gave out the vials down the Ward. Nine doses for thirty cots. We drew straws. I drew short.',
           'Don\'t look like that. I\'ve been grey a year. I can be grey a while longer. The Birch girl is seven.',
         ],
       },
@@ -150,7 +156,7 @@ export const GRAVE_NPCS: NpcDef[] = [
       },
       {
         when: { quest: Q_NOT_YET },
-        lines: ['Go and look at it. West, in Tobit\'s yard. My name on the cross. I can\'t bring myself to.'],
+        lines: ['Is it up yet? I don\'t like to go and look. My name\'s on the cross. I can\'t bring myself to read it.'],
       },
       {
         lines: [
@@ -195,8 +201,8 @@ export const GRAVE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_MUFFLED },
         lines: [
-          'Pull the rags off the bells — all of them in this row and the next. Quick, before the Hush-Warden comes.',
-          'Then fetch Tobit. He\'s the only digger who\'ll dig UP.',
+          'I keep listening. There\'s eleven bells I think are her. She\'d be so annoyed.',
+          'Tobit\'s the one to ask. He\'s the only digger who\'d dig UP.',
         ],
       },
       {
@@ -262,15 +268,15 @@ export const GRAVE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_DIG_SLOW },
         lines: [
-          'Delve\'s gone off to the Fang road with a sore head and no quota. Nine doses went down the Ward.',
+          'Nineteen holes and nobody in them. Delve\'s been made Warden. He\'s too frightened to come and look.',
           'Nine people who won\'t need a hole this moon. That\'s my quota, now. Holes I don\'t dig.',
         ],
       },
       {
         when: { quest: Q_DIG_SLOW },
         lines: [
-          'Hollow stones. You\'ll know them — they ring wrong if you tap them. Tansy leaves the vials inside.',
-          'Then up the field to the Quiet Ward with them. Corwen\'ll give them out. He knows who\'s still got a chance.',
+          'Two of a kind side by side. Black soil if you have it. Then stand back and give it somewhere to go.',
+          'If one gets up while you\'re there, hold it down and it\'ll give you double. Or let it go. I let mine go.',
         ],
       },
       {
@@ -284,7 +290,8 @@ export const GRAVE_NPCS: NpcDef[] = [
         lines: [
           'Twelve holes a day, the quota is. I dig four. I dig them slow and I dig them shallow and I dig them late.',
           'Every day a grave isn\'t ready is a day somebody in the Ward isn\'t in it.',
-          'Barrow digs twelve. Barrow\'s a good man, he just doesn\'t think. I think. It\'s slower.',
+          'And across the road there\'s six I dug early and planted. Once there\'s something alive in it, it\'s a bed. Rule Nine.',
+          'Blood plants love it over there. One fight won is as good as two. And the purple sorts all start here.',
         ],
       },
     ],
@@ -314,26 +321,22 @@ export const GRAVE_NPCS: NpcDef[] = [
         lines: ['No funerals in three days. My voice has gone all soft. I keep humming. Humming! At my age.'],
       },
       {
-        when: { questDone: Q_WAKE },
+        when: { questDone: Q_MUFFLED },
         lines: [
-          'The Merrow wake had fish on the table and Hessel\'s bread and everyone ate. Nobody ate at a wake before.',
-          'I keened, and then I stopped, and somebody laughed at something, and nobody told them off.',
+          'Best wake I ever worked. I was on the high note, and in she walked, and asked whose coat that was.',
+          'Nobody ate at a wake before. We had soup. Rime Gallow had three bowls. Somebody laughed, and nobody told them off.',
         ],
-      },
-      {
-        when: { quest: Q_WAKE },
-        lines: ['Eels, two of them. They lie under the lamp\'s reflection. Then take them to Mother Hessel.'],
       },
       {
         lines: [
           'I keen. A dose a funeral, from the Prince, and I weep for whoever they put in front of me.',
           'The wakes are the worst of it. A passed-over house has nothing on the table. They sit and look at the coffin.',
-          'There\'s fish in the Lych Pool. Nobody eats them. Some say it\'s because of what they eat. I say: fish is fish.',
+          'I look at the Lych Pool, after. Nothing in it. Nobody\'s fished it in my time. Nobody\'s wanted to ask.',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_WAKE }, lines: ['Fish at a wake!', 'Somebody laughed.'] },
+      { when: { questDone: Q_MUFFLED }, lines: ['She asked who\'d DIED!', 'Somebody laughed.'] },
       { lines: ['Ohhh-oh-oh.', 'A dose a funeral.', 'Weep, weep.', 'Who\'s next for the cart?'] },
     ],
   },
@@ -372,8 +375,8 @@ export const GRAVE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_WAKE },
-        lines: ['You brought me two eels and I baked them in bread for the Merrows. A wake with food. Imagine.'],
+        when: { questDone: Q_MUFFLED },
+        lines: ['Gammer Toller. I washed her on the Tuesday, and she was warm, and I said so to the sheets. I\'ll say it louder next time.'],
       },
       {
         lines: [

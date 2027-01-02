@@ -344,6 +344,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'pressure-point': ['curse-cast', 0.75, 0.9],
   'pressure-release': ['sizzle', 1.0, 0.7],
   'pressure-exceed': ['beam-charge', 1.0, 0.6],
+  'pressure-build': null,
 
   // ── Astra ──
   // A crackle of solar shots, the flare's roar, a thunderclap, the wormhole and the star waking.
@@ -379,13 +380,15 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'space-constrict': ['space-slash', 0.9, 0.6],
   'space-swap': ['portal', 1.3, 0.5],
   'space-blitz': ['electric-charge', 1.4, 0.55],
-  'space-crumple': ['blink', 0.7, 0.8],
+  'space-reform': null, // the portal opens in SpaceWorld
+  'space-paths': null,
 
-  // ── Joviality ── (JovialityKit plays the shatters, unwrapping and tree; these are the cast cues)
+  // ── Festivity ── (JovialityKit plays the shatters, blasts, unwrapping and tree; these are the cast cues)
   'jov-ornament': ['whoosh', 1.6, 0.35],
   'jov-gift': ['crystal-chime', 1.2, 0.5],
   'jov-wishlist': ['crystal-chime', 0.8, 0.45],
-  'jov-pacify': ['skate', 1.4, 0.6],
+  'jov-wrap': ['skate', 0.8, 0.6],
+  'jov-pierce': null,
   'jov-tree': ['stone-rise', 1.3, 0.6],
   // ── Stone ── (StoneKit plays the landings, quakes, splashes and the roof; these are the cast cues)
   'stone-lob': ['stone-slam', 1.6, 0.2],
@@ -393,12 +396,13 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'stone-statue': ['stone-slam', 0.7, 0.35],
   'stone-rend': ['water-jet', 0.9, 0.4],
   'stone-catacombs': ['golem-ritual', 0.8, 0.6],
-  // ── Friction ── (FrictionKit plays the grinds, blasts, sparks and the slip; these are the cast cues)
+  // ── Friction ── (FrictionKit plays the grinds, blasts, sparks, cuts and eruptions; these are the cast cues)
   'fric-slide': ['dash', 1.3, 0.3],
   'fric-grind': ['skate', 0.8, 0.4],
   'fric-eight': ['blink', 1.4, 0.3],
   'fric-dance': ['whoosh', 1.2, 0.35],
   'fric-fault': ['quake', 0.5, 0.5],
+  'fric-tag': null,
 
   // ── Slime (id `goo`) ── (GooKit plays the splats, slams, catches and the rain; these are the cast cues)
   'goo-launch': ['boing', 1.1, 0.25],
@@ -412,12 +416,13 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'mute-sanctuary': ['status-silence', 0.8, 0.4],
   'mute-focus': ['cast-f', 0.7, 0.3],
   'mute-muffle': ['hush', 0.7, 0.5],
-  // ── Flint ── (FlintKit plays the throws, sparks, bursts and eruptions; these are the cast cues)
+  // ── Flint ── (FlintKit plays the throws, sparks, dash and eruptions; these are the cast cues)
   'flint-starter': null,
   'flint-hands': ['flame-burst', 1.2, 0.4],
-  'flint-fractile': ['rock-throw', 1.1, 0.45],
+  'flint-striker': null,
   'flint-refine': null,
   'flint-shock': ['inferno', 1.0, 0.6],
+  'flint-geomancy': null,
   // ── Laser ── (LaserKit plays the beams, field, tripwire, blink and railgun itself)
   'laser-refraction': null,
   'laser-field': null,
@@ -430,6 +435,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'steel-strapon': null,
   'steel-wrangle': null,
   'steel-behemoth': ['engine', 0.5, 0.7],
+  'steel-destroyer': null,
   // ── Authority ── (AuthorityKit plays the swings, darts, crowd and helicopters; these are the cast cues)
   'authority-cripple': null,
   'authority-riot': null,
@@ -447,6 +453,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'lead-accumulate': null,
   'lead-disposal': null,
   'lead-builder': null,
+  'lead-bite': null,
   // ── Alcohol ── (AlcoholKit plays the throws, bursts, fire and the toast)
   'alcohol-flask': null,
   'alcohol-molotov': null,

@@ -1,4 +1,5 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
+import { Q_BELL, Q_CAGE, Q_LOAF, Q_METER } from './quests';
 
 /**
  * The people of the Dynamo Court.
@@ -15,11 +16,6 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'volt' } as const;
 const EMPRESS = { monarch: 'ohmrine' } as const;
 
-const Q_METER = 'dynamo-q-crooked-meter';
-const Q_LOAF = 'dynamo-q-brownout-loaf';
-const Q_CAGE = 'dynamo-q-three-times-off';
-const Q_RACE = 'dynamo-q-race-grilles';
-const Q_BELL = 'dynamo-q-brownout-bell';
 
 export const DYNAMO_NPCS: NpcDef[] = [
   // ── Ottilie Spool — the shop ─────────────────────────────────────────
@@ -48,7 +44,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_METER },
         lines: [
-          'Quill Tally\'s seals, scratched, all down the row. And everyone thought it was just a lean season.',
+          'A herring. Forty years of meters, and it took a herring. Everyone thought it was just a lean season.',
           'Hettie\'s at the Board making Ambrose re-chalk the whole terrace. He\'s doing it. He looks relieved.',
         ],
       },
@@ -97,15 +93,15 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_LOAF },
         lines: [
-          'The Draycott children ate a whole loaf between them standing at the door. Crumbs on the frost.',
+          'The Draycott children slept round a loaf last night like it was a stove. Then they ate the stove.',
           'Rimewell Sharpe wrote me up for "heat loss to an unmetered house". I\'ve framed it.',
         ],
       },
       {
         when: { quest: Q_LOAF },
         lines: [
-          'Three perch, off the race by the wheelhouses. Gus Varnish in Terminus makes them into a Heal Potion.',
-          'Then straight to Sal\'s letterbox with it, and the loaves. Number thirteen, on Crank Row.',
+          'Storm Oil, love. It comes out of every fish on this isle. Six of it does a batch. Do not rub it. I\'ll rub it.',
+          'And a Heal Potion for the cough. Then to Sal\'s letterbox with the lot. Number thirteen, on Crank Row.',
         ],
       },
       {
@@ -160,8 +156,8 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: { quest: Q_METER },
         lines: [
-          'The seals on the meters — the little brass ones the reader stamps. Look at the neighbours\' doors.',
-          'If they\'re scratched like mine, take them to Ambrose at the Board. He reads true, when he\'s let.',
+          'A herring off Bram\'s race, still lit. Hang it on a meter and see who blushes, the fish or the dial.',
+          'Then show Ambrose, at the Board. He reads true, when he\'s let.',
         ],
       },
       {
@@ -204,7 +200,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
         when: { questDone: Q_METER },
         lines: [
           'I have re-chalked Crank Row back a month. Eleven tags came off. Eleven doors with the lights back.',
-          'I should have looked at the seals myself. I read numbers. Nobody ever asked me to read people.',
+          'I keep a herring by the chalk now. I check it against the master meter. The herring is always right.',
         ],
       },
       {
@@ -245,7 +241,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_LOAF },
         lines: [
-          'Bread. Warm bread, through the door, on a switched-off night. And my little one\'s cough is gone.',
+          'Hot bread, through the door, on a switched-off night. Hot till MORNING. And my little one\'s cough is gone.',
           'Tell Bettony she\'s mad. Tell her thank you. Tell her both, she\'ll know which is which.',
         ],
       },
@@ -295,7 +291,8 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CAGE },
         lines: [
-          'Talk to Mott. He keeps the cage. He\'s not a bad man — he just has the key, and keys are heavy.',
+          'Talk to Mott. He keeps the cage. He\'s not a bad man. He just has the key, and keys are heavy.',
+          'If it\'s the wheel he told you about, there\'s a workbench at the crossing. It wants Blood Bait, he says. It would.',
         ],
       },
       {
@@ -376,22 +373,37 @@ export const DYNAMO_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_RACE },
+        when: { questDone: Q_CAGE },
         lines: [
-          'Grilles clear, the wheels turning, and Tessa sat in the race up to her middle, laughing. Well done.',
-          'Ivy had a carp on the wheel. First fish she\'s eaten in a month. She said it tasted of the river.',
+          'The Door\'s back under wheel three. I heard him this morning. I said good morning. It\'s only manners.',
+          'If he takes one off your line, let him have it, and hold on. He can\'t bear to let go either.',
+        ],
+      },
+      {
+        when: { questDone: Q_LOAF },
+        lines: [
+          'Fines torn up, the wheels turning, and Tessa sat in the race up to her middle, laughing. Well done.',
+          'Bettony\'s had me saving her the oil. My whole shed is warm. I don\'t know how. I\'ve stopped asking.',
+        ],
+      },
+      {
+        when: { quest: Q_METER },
+        lines: [
+          'Sparks on the line: LET GO. Sparks gone: pull. The jolt goes down to the fish instead of up to you.',
+          'Any herring with a lit stripe will do. They run in the race, and off the quay in Terminus as well.',
         ],
       },
       {
         lines: [
-          'The race. Cut straight off the storm river to drive the wheelhouses. I keep the grilles clean.',
-          'Fish clog the grilles, the wheel stops, the Wheelhouse comes up short, and the fine lands on me.',
-          'Fish it if you like, but the race is charged and the fish fight back. Gus in Terminus sells rods.',
+          'The race. It hums, and fish come to a hum. You\'ll see twice the shoals here that you\'ll see anywhere.',
+          'Cast into the ring and keep them coming. Lose one and the chain only drops to two here, never to nothing.',
+          'Mind the sparks. When the gauge says LET GO, let go. The fish gets the jolt. It\'s very satisfying.',
+          'They clog my grilles, the wheel stops, and the fine lands on me. So you\'d be doing me a kindness.',
         ],
       },
     ],
     barks: [
-      { lines: ['Mind the grilles!', 'Carp in the wheel again.', 'Charged water, friend.', 'The race never stops.'] },
+      { lines: ['Mind the grilles!', 'Shoal by wheel two!', 'Sparks? LET GO.', 'The race never stops.'] },
     ],
   },
 
@@ -411,16 +423,16 @@ export const DYNAMO_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: Q_BELL },
+        lines: [
+          'He keeps the lamp by him, they say. A grown prince, with a herring in a jar. I have never been so proud.',
+        ],
+      },
+      {
         when: PRINCE,
         lines: [
           'He came to the yard. Volt. He stood at the wheel and asked me to stop walking. Asked, not told.',
           'I stepped off. He held my hand to steady me. His hand was shaking. It always was, poor boy.',
-        ],
-      },
-      {
-        when: { questDone: Q_RACE },
-        lines: [
-          'Carp! A whole carp, on the wheel, from a stranger. I ate it walking. I am very good at eating walking.',
         ],
       },
       {
@@ -452,16 +464,16 @@ export const DYNAMO_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: Q_BELL },
+        lines: [
+          'You put him down, and you left him a light on. The Bell\'s still hanging, but nobody\'s rung it. The hammer\'s cold.',
+        ],
+      },
+      {
         when: PRINCE,
         lines: [
           'His Highness came down at the Bell and didn\'t ring it. Stood under it with his hand on the bronze.',
           'Then he went and sat on the Ovenlight step. I\'ve never seen him sit. I didn\'t know he had a sitting shape.',
-        ],
-      },
-      {
-        when: { questDone: Q_BELL },
-        lines: [
-          'You put him down. The Bell\'s still hanging, but nobody\'s rung it. The hammer\'s cold.',
         ],
       },
       {
@@ -518,7 +530,7 @@ const barks: Talk[] = [
     lines: [
       'An hour to the Bell.', 'Crank, crank, crank.', 'Number nine\'s full.', 'Two tags on the Draycotts.',
       'Mind the wire.', 'Don\'t stand under the rods.', 'Short again.', 'Who\'s on the wheel tonight?',
-      'Smell that? Bread.', 'No candles. NO candles.',
+      'Smell that? Bread.', 'No candles. NO candles.', 'Shoal in the race!', 'Is that a herring over the door?',
     ],
   },
 ];

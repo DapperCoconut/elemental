@@ -5,18 +5,18 @@ export const jovialityToFriction: FocusSet = {
   homeHue: { joviality: 130, leather: 28, romance: 338, stone: 38, friction: 32 },
   greyLift: { leather: 0.25, stone: 0.4, friction: 0.35 },
   focuses: [
-    // ── Joviality ───────────────────────────────────────────────────
+    // ── Festivity ───────────────────────────────────────────────────
     {
       id: 'joviality-naughty', elementId: 'joviality', name: 'Naughty List', emoji: '📜', tint: 0xf04848,
       description: 'He has checked it twice. You are on it twice.',
       showcase: 'jov-ornament',
       gains: [
         'Ornaments come in a fixed order, red, red, green, instead of at random',
-        'A red one deals 9 instead of 7',
+        'A red one deals 18 instead of 14',
       ],
       costs: [
         'Your Wishlist holds one wish instead of three',
-        'Pacify lasts 1 second instead of 1.5',
+        'The present Wrap makes has 20 health instead of 35',
       ],
       stats: {},
     },
@@ -30,7 +30,7 @@ export const jovialityToFriction: FocusSet = {
       ],
       costs: [
         'Damage you take pushes wishes back twice as far',
-        'Gift! draws the enemy for 2 seconds instead of 4',
+        'Gifts lie on the floor for 10 seconds instead of 20',
       ],
       stats: {},
     },
@@ -40,10 +40,10 @@ export const jovialityToFriction: FocusSet = {
       showcase: 'jov-gift',
       gains: [
         'Every gift goes off in the face of the enemy who opens it, for 18 damage',
-        'Pacify, which throws gifts of its own, lasts 2.2 seconds instead of 1.5',
+        'The present Wrap makes has 50 health instead of 35',
       ],
       costs: [
-        'A red ornament deals 5 instead of 7',
+        'A red ornament deals 10 instead of 14',
         'Wishlist takes 50% longer to come back',
       ],
       stats: { cooldowns: { 'jov-wishlist': 1.5 } },
@@ -193,7 +193,7 @@ export const jovialityToFriction: FocusSet = {
       description: 'Round again. And again. And again.',
       showcase: 'fric-eight',
       gains: [
-        'Closing a loop sets off all ground still burning, for 16 damage. A patch can go off twice more',
+        'Closing a loop sets off all ground still burning, for 22 damage. A patch can go off twice more',
         'Ground burns for 8 seconds instead of 4.5',
       ],
       costs: [
@@ -212,7 +212,7 @@ export const jovialityToFriction: FocusSet = {
       ],
       costs: [
         'Being hit costs you half your momentum bar instead of 30%',
-        'Closing a loop deals 20 instead of 32',
+        'Closing a loop deals 28 instead of 44',
       ],
       stats: {},
     },
@@ -221,8 +221,8 @@ export const jovialityToFriction: FocusSet = {
       description: 'Always leave them wanting less.',
       showcase: 'fric-dance',
       gains: [
-        'Spark Dance holds three charges instead of two',
-        'A third dance straight after the flip throws a giant barrage, fault line or not',
+        'Spark Dance holds one more charge',
+        'A third dance straight after the flip throws a giant barrage',
       ],
       costs: [
         'Spark Slide takes 40% longer to come back',

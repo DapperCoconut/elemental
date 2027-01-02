@@ -84,7 +84,7 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     const P = (fn) => sc(`(sc) => (${fn})(sc, sc.pressureKit)`);
     await begin('pressure', 'pressure-jackhammer');
     await sc((sc) => sc.npc.setPosition(350, 320));
-    const j = await P((sc, k) => { const rate = k.rate('player', 'click') / k.rate('player', 'e'); const h = sc.npc.hp; k.landPunch('player', 60, 0); const dealt = h - sc.npc.hp; k.startCharge('player', 'click'); return [Math.round(rate * 100), dealt, k.sides.player.charge]; });
+    const j = await P((sc, k) => { const rate = k.rate('player', 'click') / k.rate('player', 'e'); const h = sc.npc.hp; k.landPunch('player', 60, 0); const dealt = h - sc.npc.hp; k.startCharge('player', 'click'); return [Math.round(rate * 100), dealt, k.sides.player.charge.click]; });
     await P((sc, k) => { k.dropCharge('player'); k.landPunch('player', 100, 0); }); await step(3); await shot('pressure-jackhammer-punch');
     const pin = await P((sc, k) => { k.resolveSlam('player', 100); return sc.npc.pressureGroundedUntil - Date.now(); });
     check('40% faster, next starts at 35, 1.5s in the floor', j[0] === 140 && j[1] === 27 && j[2] === 35 && pin > 1300 && pin <= 1500, [j, pin]);

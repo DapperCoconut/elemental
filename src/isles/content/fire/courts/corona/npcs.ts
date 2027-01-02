@@ -1,4 +1,5 @@
 import type { AreaDef, NpcDef } from '../../../../IslesTypes';
+import { Q_COLOUR, Q_LABEL, Q_MIRROR, Q_NIGHT } from './quests';
 
 /**
  * The people of the Corona plateau. The sun never sets here — Prince Flux keeps it in a cage —
@@ -54,7 +55,7 @@ export const CORONA_NPCS: NpcDef[] = [
         'No Prince, no meter. I have nothing to clerk. I keep opening the ledger and closing it again.',
         'Who decides who gets the light now? ...Everyone? Is that allowed? Is that written down anywhere?',
       ] },
-      { when: { questDone: 'corona-cold-mirror' }, lines: [
+      { when: { questDone: Q_MIRROR }, lines: [
         'Calla\'s mirror faces the sun again. I signed the correction myself. My hand shook. It still shakes.',
         'Do not tell the Prince. Or do. I find I am tired of being afraid of a man who lives in a lamp.',
       ] },
@@ -84,9 +85,9 @@ export const CORONA_NPCS: NpcDef[] = [
         'I felt it on my face when the cage opened. Cool. Then cooler. Then — oh — then night.',
         'I was his tutor, you know. Flux. He asked me once what was behind the sky. I should have said "us".',
       ] },
-      { when: { questDone: 'corona-blind-hesper' }, lines: [
-        'The carp is in a glass bowl by my pillow. Warm as a hand. I dream in colours I had forgotten were colours.',
-        'You wrestled the little sun and won me a fish. That is the best sentence I have ever said aloud.',
+      { when: { questDone: Q_COLOUR }, lines: [
+        'The tetra is in a glass bowl by my pillow. Warm as a hand. I dream in colours I had forgotten were colours.',
+        'You let go of the lightning and brought me a fish. That is the best sentence I have ever said aloud.',
       ] },
       { lines: [
         'Come closer, I cannot see you. I looked at the captive sun the day it was caged. Just the once.',
@@ -108,8 +109,8 @@ export const CORONA_NPCS: NpcDef[] = [
     wander: 40,
     talks: [
       { when: KING_DOWN, lines: [
-        'The minnows blink at night! All at once! Like the pool is talking! Hesper says that is what stars looked like.',
-        'I am going to catch the biggest carp in the WORLD and name it after you. Probably.',
+        'The tetras blink at night! All at once! Like the pool is talking! Hesper says that is what stars looked like.',
+        'I am going to catch the biggest Sunspot in the WORLD and name it after you. Probably.',
       ] },
       { when: PRINCE_DOWN, lines: [
         'Is it true it gets dark now? Like properly dark? Mam says I have to go to bed when it gets dark. Unfair.',
@@ -117,12 +118,13 @@ export const CORONA_NPCS: NpcDef[] = [
       ] },
       { lines: [
         'This is the glass pool! The bottom is made of glass and the top is made of water. I checked.',
-        'Little ones are minnows. They blink. The big gold one is a carp and it is older than me and I hate it.',
-        'If you have a rod you can fish anywhere round the edge. Sal down in Emberport buys them. He pays in coins, not sweets.',
+        'Blinky ones are tetras. Bitey ones are lampreys. And there\'s a Sunspot, and it is older than me and I hate it.',
+        'When your line hums, LET GO. The copper eats the bang. Every one you let go of, the fish gets tired too!',
+        'If you learn it here you can do it in any water with lightning in it. I\'m basically a teacher.',
       ] },
     ],
     barks: [
-      { lines: ['Blink, blink, blink!', 'I nearly had it!', 'Don\'t scare the minnows!'] },
+      { lines: ['Blink, blink, blink!', 'I nearly had it!', 'Let go! LET GO!'] },
     ],
   },
   {
@@ -141,8 +143,8 @@ export const CORONA_NPCS: NpcDef[] = [
         'Pylons are humming softer now. Nobody is pushing current through them to scare us.',
         'Flux built these to "contain an outbreak". The outbreak was people leaving at night. Not that there was night.',
       ] },
-      { when: { questDone: 'corona-fuse-run' }, lines: [
-        'Every fuse back where it belongs, and the arcs run where I say. You are a terrible influence on Ampere.',
+      { when: { questDone: Q_COLOUR }, lines: [
+        'The arcs run where I say, and the pool only gets what it can drink. You are a terrible influence on Ampere.',
         'He showed up for work humming. HUMMING. I think you knocked something loose in him. Something good.',
       ] },
       { lines: [
@@ -164,6 +166,10 @@ export const CORONA_NPCS: NpcDef[] = [
       { when: KING_DOWN, lines: [
         'There is shade everywhere now. Every evening. I am a keeper of something nobody needs kept. It is wonderful.',
         'I have taken up stargazing. Badly. Hesper corrects me. She is blind and still correct.',
+      ] },
+      { when: { questDone: Q_NIGHT }, lines: [
+        'They go out on the glass every evening now. They have found the Kettle, and a second kettle, and a duck.',
+        'There is no duck. Hesper says there is now.',
       ] },
       { when: PRINCE_DOWN, lines: [
         'The night came. The children ran out of the circle and lay on the glass and just looked up.',
@@ -195,7 +201,7 @@ export const CORONA_NPCS: NpcDef[] = [
         'The clerks took their seal off my post. I did not ask them to. They just came, and did it, and left.',
         'I sat in the sun all morning. My own share of it. I cried a bit. Then I made soup.',
       ] },
-      { when: { questDone: 'corona-cold-mirror' }, lines: [
+      { when: { questDone: Q_MIRROR }, lines: [
         'The mirror faces the sun again. My kitchen is warm. I keep touching the walls to make sure.',
         'You and that mad clerk. I never thought Dimm had a spine. Turns out he keeps it in a ledger.',
       ] },
@@ -205,7 +211,7 @@ export const CORONA_NPCS: NpcDef[] = [
       ] },
     ],
     barks: [
-      { when: { questDone: 'corona-cold-mirror' }, lines: ['Warm walls. Warm walls.', 'Mind the soup.'] },
+      { when: { questDone: Q_MIRROR }, lines: ['Warm walls. Warm walls.', 'Mind the soup.'] },
       { lines: ['Cold again today.', 'Tam would have kicked that post over.', 'They call me the mirror-widow.'] },
     ],
   },
@@ -225,7 +231,7 @@ export const CORONA_NPCS: NpcDef[] = [
         'I unlocked every tank in the vault. Most were empty. The ones that were not... they are being looked after.',
         'I worked for the Prince for nine years. I wrote down everything. I am going to have to read it all back now.',
       ] },
-      { when: { questDone: 'corona-q7' }, lines: [
+      { when: { questDone: Q_LABEL }, lines: [
         'Quentin Seward. His name was Quentin Seward. He is sitting in the vault with the door open, just... sitting.',
         'He does not want to leave yet. He says the plates are comfortable. I suppose they would be.',
       ] },

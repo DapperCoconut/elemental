@@ -84,7 +84,7 @@ const dark: ScreenDef = {
 
 const harp: ScreenDef = {
   id: 'sound-strings', area: 'cavern', at: { x: 500, y: 420 }, title: 'THE HARP BRIDGE',
-  enter: { x: 1120, y: 420 }, exit: { x: 60, y: 620, dir: 'w' }, den: { x: 1000, y: 640 },
+  enter: { x: 1120, y: 420 }, exit: { x: 60, y: 620, dir: 'w' }, den: { x: 780, y: 680 },
   data: ears({ gongs: [{ x: 1050, y: 200 }], carry: 0.85 }),
   steps: [{
     kind: 'script', script: strings, goal: 'Tune all five strings and the bridge will lift',

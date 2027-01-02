@@ -471,8 +471,10 @@ export interface NpcAiState {
    */
   npcLightNovaReady?: boolean;
   // Pressure
-  /** The kit is holding one of the bot's keys and will let go itself — hands full. */
+  /** The kit is holding as many of the bot's keys as it can and will let go itself — hands full. */
   npcPressureCharging?: boolean;
+  /** The abilities being held: with Dual-Cycle there can be one and still a free hand. */
+  npcPressureHolding?: string[];
   /** The target is grounded or stunned long enough to wind a punch up on. */
   npcPressureTargetPinned?: boolean;
   /** Release has enough banked, the target is in the jet, and the bank is not worth more kept. */
@@ -1808,6 +1810,10 @@ export class NpcOpponent extends Fighter {
    *   key; F+ turns 75+ into damage), unless it finishes them or peels them off.
    * - **Pressure Point → Compression** (R+): walk into its own orb (the seek above).
    * - **Exceed → everything at 100**: the kit plans full charges while it runs.
+   * - **Dual-Cycle** (mastery): with a hand free the rotation starts a second key. A punch wound beside a
+   *   full slam is kept until the slam has them in the floor.
+   * - **Build** (mastery): the kit raises the fists when something is coming, and the key held next starts
+   *   from what they took in, so it is planned all the way to 100.
    *
    * Then the rotation: slam up close, the orb at range, punches in between.
    */
@@ -1825,27 +1831,29 @@ export class NpcOpponent extends Fighter {
     void time;
     void hpRatio;
     if (aiState.npcPressureCharging) return null;
+    // A key already in one fist is not started again in the other.
+    const cast = (id: string, ctx: CastContext): boolean => !aiState.npcPressureHolding?.includes(id) && this.castAbility(id, ctx);
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
     if (aiState.npcPressureTargetPinned && dist < 300) {
-      if (this.castAbility('pressure-punch', buildContext(aimX, aimY))) return 'pressure-punch';
+      if (cast('pressure-punch', buildContext(aimX, aimY))) return 'pressure-punch';
     }
     if (aiState.npcPressureVentShot) {
-      if (this.castAbility('pressure-release', buildContext(aimX, aimY))) return 'pressure-release';
+      if (cast('pressure-release', buildContext(aimX, aimY))) return 'pressure-release';
     }
     if (!skipSpecials && aiState.npcPressureExceedReady) {
-      if (this.castAbility('pressure-exceed', buildContext(aimX, aimY))) return 'pressure-exceed';
+      if (cast('pressure-exceed', buildContext(aimX, aimY))) return 'pressure-exceed';
     }
 
     // ── Rotation ──
     if (!skipSpecials && dist < 170) {
-      if (this.castAbility('pressure-slam', buildContext(aimX, aimY))) return 'pressure-slam';
+      if (cast('pressure-slam', buildContext(aimX, aimY))) return 'pressure-slam';
     }
     if (!skipSpecials && dist > 130 && dist < 460) {
-      if (this.castAbility('pressure-point', buildContext(aimX, aimY))) return 'pressure-point';
+      if (cast('pressure-point', buildContext(aimX, aimY))) return 'pressure-point';
     }
     if (dist < 300) {
-      if (this.castAbility('pressure-punch', buildContext(aimX, aimY))) return 'pressure-punch';
+      if (cast('pressure-punch', buildContext(aimX, aimY))) return 'pressure-punch';
     }
     return null;
   }

@@ -204,6 +204,7 @@ export const radiationToPressure: FocusSet = {
       gains: [
         'Pressure Punch charges 40% faster',
         'A punch that lands at 50 pressure or more starts your next one at 35',
+        'Pressure from Build (mastery) counts for 50% more in a punch',
       ],
       costs: [
         'A full Seismic Slam holds them in the floor for 1.5 seconds instead of 3',
@@ -219,6 +220,7 @@ export const radiationToPressure: FocusSet = {
         'Release banks pressure twice as fast',
         'The jet turns to follow your aim',
         'It reaches 100px further',
+        'Half the pressure Build (mastery) takes in is banked in Release as well',
       ],
       costs: [
         'Pressure Punch deals 30% less',
@@ -234,6 +236,7 @@ export const radiationToPressure: FocusSet = {
         'Seismic Slam sends out two aftershocks, each 40px wider than the ring before it',
         'Each deals half the slam\'s damage',
         'After a full slam, each one drives them back into the floor',
+        'Build (mastery) ends in an aftershock as strong as what it took in',
       ],
       costs: [
         'PainLock lasts half as long',

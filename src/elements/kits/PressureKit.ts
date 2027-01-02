@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
+import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import {
-  PRESSURE, PressureAvatar, PressureColorFn, PressureFx, groundedCrater, painLockMark, painOrb, pressureBar, ventJet,
+  PRESSURE, PressureAvatar, PressureColorFn, PressureFx, buildGuard, groundedCrater, painLockMark, painOrb, pressureBar, ventJet,
 } from './PressureVisuals';
 
 type Owner = 'player' | 'npc';
@@ -113,8 +114,24 @@ const EXCEED_MS = 15000;
 const EXCEED_RATE = 2;
 const EXCEED_CRASH_MS = 3000;
 
+// ── Mastery ──────────────────────────────────────────────────────────────────
+/** Dual-Cycle: how many keys can be held at once. */
+const DUAL_HOLDS = 2;
+/** Build: fists out, every hit taken becomes pressure for the next key held. */
+export const BUILD_ID = 'pressure-build';
+const BUILD_MS = 2000;
+const BUILD_CD_MS = 14000;
+/** Pressure per point of damage taken in: 50 damage is a full charge. */
+const BUILD_PER_DAMAGE = 2;
+const BUILD_WALK = 0.5;
+
 // ── Bot ──────────────────────────────────────────────────────────────────────
-/** How long past its planned pressure a bot will keep holding for the target to come into reach. */
+/** Build: how often the bot looks for something coming, and how often it reacts to it. */
+const NPC_BUILD_LOOK_MS = 200;
+const NPC_BUILD_CHANCE = 0.45;
+const NPC_BUILD_SHOT_RANGE = 230;
+const NPC_BUILD_MELEE_RANGE = 190;
+/** How long past past its planned pressure a bot will keep holding for the target to come into reach. */
 const NPC_HOLD_GRACE_MS = 2500;
 const NPC_EXCEED_RANGE = 320;
 
@@ -136,6 +153,9 @@ const SHOCK_GAP_MS = 450;
 const SHOCK_GROW = 40;
 const SHOCK_DAMAGE = 0.5;
 const SHOCK_EXCEED_MS = 10000;
+/** With Build: Jackhammer's punches get more out of it, Old Faithful banks some of it in Release. */
+const JACK_BUILT = 1.5;
+const GEYSER_BUILT = 0.5;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -182,10 +202,10 @@ interface Pin {
 interface Side {
   aimX: number;
   aimY: number;
-  /** The key being held, and the pressure it has built. Release banks into `store` instead. */
-  charging: Slot | null;
-  charge: number;
-  chargeStart: number;
+  /** The keys being held, oldest first (two at most, one without Dual-Cycle), and the pressure each has built. Release banks into `store` instead. */
+  holds: Slot[];
+  charge: Record<Slot, number>;
+  heldAt: Record<Slot, number>;
   /** What the next cast resolves at: the player's release, or a relayed one. -1 when none. */
   pending: number;
   /** Release's banked pressure — kept between holds. */
@@ -205,24 +225,34 @@ interface Side {
   lastHp: number;
   lunge: Lunge | null;
   /** Player input edges. */
-  wasLeft: boolean;
-  wasE: boolean;
-  wasR: boolean;
-  wasF: boolean;
+  was: Record<Slot, boolean>;
+  /** Pressed while the fists were out for Build: the hold starts when they come down, if the key is still held. */
+  want: Record<Slot, boolean>;
   fDownAt: number;
-  /** Bot: the pressure it means to let go at, and when it gives up waiting for reach. */
-  plan: number;
-  planDeadline: number;
+  /** Bot: the pressure it means to let each key go at, and when it gives up waiting for reach. */
+  plan: Record<Slot, number>;
+  planDeadline: Record<Slot, number>;
+  /** Build: scene times it ends and was last used, what this stance has taken in, and the pressure waiting for the next hold. */
+  buildUntil: number;
+  buildAt: number;
+  buildTaken: number;
+  built: number;
+  /** Bot: when it next looks for something to Build on, and when its target last cast. */
+  nextLook: number;
+  threatAt: number;
   /** The fighter instance whose `cast` event this side listens to. */
   hooked: Fighter | null;
 }
 
+function perSlot<T>(v: T): Record<Slot, T> { return { click: v, e: v, r: v, f: v }; }
+
 function makeSide(): Side {
   return {
-    aimX: 0, aimY: 0, charging: null, charge: 0, chargeStart: 0, pending: -1, store: 0, gear: 0, head: 0,
+    aimX: 0, aimY: 0, holds: [], charge: perSlot(0), heldAt: perSlot(0), pending: -1, store: 0, gear: 0, head: 0,
     exceedUntil: 0, crashOwed: false, compressUntil: 0, compressCost: 0, compressBonus: 0,
-    hurtBoostUntil: 0, lastHp: -1, lunge: null, wasLeft: false, wasE: false, wasR: false, wasF: false,
-    fDownAt: 0, plan: 0, planDeadline: 0, hooked: null,
+    hurtBoostUntil: 0, lastHp: -1, lunge: null, was: perSlot(false), want: perSlot(false),
+    fDownAt: 0, plan: perSlot(0), planDeadline: perSlot(0), hooked: null,
+    buildUntil: 0, buildAt: -BUILD_CD_MS, buildTaken: 0, built: 0, nextLook: 0, threatAt: -Infinity,
   };
 }
 
@@ -240,6 +270,8 @@ export interface PressureArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  get masteryKey(): Phaser.Input.Keyboard.Key;
+  get projectiles(): readonly Projectile[];
   get elementId(): string;
   get npcElementId(): string;
   /** The arena's walls — a pain orb that leaves them is gone. */
@@ -257,6 +289,9 @@ export interface PressureArenaApi {
   hasUpgrade(owner: Owner, slot: string): boolean;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
+  /** The mastery ability that side has on C, or null. */
+  masteryBind(owner: Owner): string | null;
+  recordMasteryStat(key: string, amount: number): void;
 }
 
 // ── PressureKit ──────────────────────────────────────────────────────────────
@@ -278,6 +313,9 @@ export interface PressureArenaApi {
  * - **Release** — banks pressure three times slower, keeps it, and vents on a tap: a steam jet
  *   that disarms and (50+) slows, with a stunning blast at 100. A full bank speeds every other key.
  * - **Exceed** — every gauge charges twice as fast for 15 seconds, then a 3 second seizure.
+ * - **Dual-Cycle** (mastery) — two keys can be held at once, each with its own gauge (`holds`).
+ * - **Build** (mastery, C) — fists out for 2 seconds: `Fighter.pressureBuild` eats every hit and
+ *   turns it into `built`, which the next key held starts from. Holds wait while the fists are out.
  *
  * Online, the owner's sim decides everything; the level rides ahead of each cast as
  * `pressure-lvl:<n>`, and holds, banks and compressions are relayed as visuals.
@@ -307,6 +345,8 @@ export class PressureKit {
   private pins = new Map<Fighter, Pin>();
   /** Victim side: when a body was last knocked loose, so a stale mirror cannot re-pin it. */
   private loosedAt = new Map<Fighter, number>();
+  /** The player's body the bot is listening to for casts, to Build against. */
+  private foeHooked: Fighter | null = null;
   /** Last PainLock jolt drawn per body. */
   private joltSeen = new Map<Fighter, number>();
   /** Husks under PainLock: when each is next jolted. */
@@ -378,6 +418,18 @@ export class PressureKit {
 
   private exceeding(owner: Owner): boolean { return this.now < this.side(owner).exceedUntil; }
 
+  private mastered(owner: Owner): boolean {
+    return this.isPressure(owner) && (owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive);
+  }
+
+  /** How many keys this side can hold at once. */
+  private holdLimit(owner: Owner): number { return this.mastered(owner) ? DUAL_HOLDS : 1; }
+  private building(owner: Owner): boolean { return this.now < this.side(owner).buildUntil; }
+  private stat(owner: Owner, key: string): void { if (owner === 'player') this.api.recordMasteryStat(key, 1); }
+
+  /** The pressure on a held key: Release's is its bank. */
+  private gauge(s: Side, slot: Slot): number { return slot === 'f' ? s.store : s.charge[slot]; }
+
   /** The most pressure a gauge may hold right now. */
   private maxCharge(owner: Owner): number {
     return this.exceeding(owner) && this.up(owner, 'q') ? OVERCHARGE_MAX : MAX_PRESSURE;
@@ -440,6 +492,7 @@ export class PressureKit {
 
   private ground(owner: Owner, f: Fighter, ms: number): void {
     if (f.unstoppable) return;
+    this.stat(owner, 'grounds');
     f.pressureGroundedUntil = Math.max(f.pressureGroundedUntil, Date.now() + ms);
     this.loosedAt.delete(f);
     this.pins.set(f, { x: f.x, y: f.y, hp: f.hp, seed: Math.random() * 6 });
@@ -503,12 +556,13 @@ export class PressureKit {
       f.pressureSlowUntil = 0;
       f.pressureSlowFactor = 1;
       f.pressureGroundedUntil = 0;
+      f.pressureBuild = null;
     }
     this.playerAvatar?.destroy(); this.playerAvatar = null;
     this.npcAvatar?.destroy(); this.npcAvatar = null;
     for (const g of [this.groundGfx, this.veilGfx, this.airGfx]) g?.destroy();
     this.groundGfx = this.veilGfx = this.airGfx = null;
-    for (const id of ['pressure-charge', 'pressure-bank', 'pressure-exceed', 'pressure-compress', 'pressure-gear']) {
+    for (const id of ['pressure-charge', 'pressure-bank', 'pressure-exceed', 'pressure-compress', 'pressure-gear', 'pressure-built']) {
       this.api.setStatusIndicator(id, null);
     }
   }
@@ -536,107 +590,178 @@ export class PressureKit {
     s.aimX = mouseX;
     s.aimY = mouseY;
     const p = this.api.player;
-    const left = pointer.leftButtonDown();
-    const eDown = this.api.eKey.isDown;
-    const rDown = this.api.rKey.isDown;
-    const fDown = this.api.fKey.isDown;
-    const edges = {
-      click: { down: left && !s.wasLeft, up: !left && s.wasLeft },
-      e: { down: eDown && !s.wasE, up: !eDown && s.wasE },
-      r: { down: rDown && !s.wasR, up: !rDown && s.wasR },
+    const down: Record<Slot, boolean> = {
+      click: pointer.leftButtonDown(), e: this.api.eKey.isDown, r: this.api.rKey.isDown, f: this.api.fKey.isDown,
     };
-    const fPressed = fDown && !s.wasF;
-    const fReleased = !fDown && s.wasF;
-    s.wasLeft = left;
-    s.wasE = eDown;
-    s.wasR = rDown;
-    s.wasF = fDown;
+    const was = s.was;
+    s.was = down;
+    const qDown = Phaser.Input.Keyboard.JustDown(this.api.qKey);
+    const cDown = Phaser.Input.Keyboard.JustDown(this.api.masteryKey);
     if (!this.alive(p)) { this.dropCharge('player'); return; }
 
     // A stun, a disarm or the Exceed crash empties whatever was being held.
-    if (s.charging && !this.canAct(p, s.charging)) this.dropCharge('player');
+    for (const slot of [...s.holds]) if (!this.canAct(p, slot)) this.dropCharge('player', slot);
 
-    // Let go of the held key: spend it.
-    if (s.charging && s.charging !== 'f' && edges[s.charging].up) {
-      this.releaseHeld('player', mouseX, mouseY);
+    if (cDown) this.tryBuild('player');
+    const building = this.building('player');
+
+    // Let go of a held key: spend it. One let go while the fists are out for Build goes off when they come down.
+    if (!building) {
+      for (const slot of [...s.holds]) if (slot !== 'f' && !down[slot]) this.releaseHeld('player', slot, mouseX, mouseY);
     }
     // Start a hold.
-    if (!s.charging) {
-      for (const slot of ['click', 'e', 'r'] as const) {
-        if (!edges[slot].down) continue;
-        if (!this.canAct(p, slot) || p.getCooldownRatio(SLOT_ID[slot]) < 1) continue;
-        this.startCharge('player', slot);
-        break;
-      }
+    for (const slot of ['click', 'e', 'r'] as const) {
+      const pressed = down[slot] && !was[slot];
+      if (!down[slot]) s.want[slot] = false;
+      else if (pressed && building) s.want[slot] = true;
+      if (building || !(pressed || s.want[slot])) continue;
+      s.want[slot] = false;
+      if (s.holds.includes(slot) || s.holds.length >= this.holdLimit('player')) continue;
+      if (!this.canAct(p, slot) || p.getCooldownRatio(SLOT_ID[slot]) < 1) continue;
+      this.startCharge('player', slot);
     }
 
     // Release: a hold banks, a tap vents.
-    if (fPressed) {
-      s.fDownAt = this.now;
-      if (!s.charging && this.canAct(p, 'f')) this.startCharge('player', 'f');
+    if (down.f && !was.f) {
+      s.fDownAt = building ? -Infinity : this.now;
+      if (!building && s.holds.length < this.holdLimit('player') && this.canAct(p, 'f')) this.startCharge('player', 'f');
     }
-    if (fReleased) {
-      const tapped = this.now - s.fDownAt < TAP_MS;
-      if (s.charging === 'f') {
-        s.charging = null;
+    if (!down.f && was.f) {
+      const tapped = !building && this.now - s.fDownAt < TAP_MS;
+      if (s.holds.includes('f')) {
         this.relay('player', `pressure-bank:${Math.round(s.store)}`);
-        this.relay('player', 'pressure-drop');
+        this.dropCharge('player', 'f');
       }
       if (tapped && s.store >= 1 && this.canAct(p, 'f') && p.getCooldownRatio(SLOT_ID.f) >= 1) {
         s.pending = s.store;
-        this.relay('player', `pressure-lvl:${Math.round(s.pending)}`);
+        this.relay('player', `pressure-lvl:${Math.round(s.pending)}:f`);
         if (!p.castAbility(SLOT_ID.f, this.api.buildPlayerContext(mouseX, mouseY))) s.pending = -1;
       }
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
+    if (qDown && !building) {
       p.castAbility('pressure-exceed', this.api.buildPlayerContext(mouseX, mouseY));
     }
   }
 
   private startCharge(owner: Owner, slot: Slot): void {
     const s = this.side(owner);
-    s.charging = slot;
-    s.chargeStart = this.now;
-    s.charge = 0;
+    s.holds.push(slot);
+    s.heldAt[slot] = this.now;
+    s.charge[slot] = 0;
     // Click+ Pressure-gear: the punch starts wherever the gear has wound it to, and spends it.
     if (slot === 'click' && this.up(owner, 'click')) {
-      s.charge = s.gear;
+      s.charge.click = s.gear;
       s.gear = 0;
     }
     if (slot === 'click') {
-      s.charge = Math.max(s.charge, s.head);
+      s.charge.click = Math.max(s.charge.click, s.head);
       s.head = 0;
     }
+    // Release takes Build's pressure once it is clearly a hold (`updateSides`): a tap is there to vent.
+    if (slot !== 'f') this.spendBuilt(owner, slot);
     this.avatar(owner)?.setHold(slot === 'click' ? 'brace' : 'charge', Math.atan2(s.aimY - this.fighter(owner).y, s.aimX - this.fighter(owner).x));
-    this.relay(owner, `pressure-hold:${slot}`);
+    this.relay(owner, `pressure-hold:${slot}:${Math.round(s.charge[slot])}`);
   }
 
-  private dropCharge(owner: Owner): void {
+  /** Let a hold (or every hold) go without casting it. */
+  private dropCharge(owner: Owner, slot?: Slot): void {
     const s = this.side(owner);
-    if (!s.charging) return;
-    s.charging = null;
-    s.charge = 0;
-    this.avatar(owner)?.setHold(null);
-    this.relay(owner, 'pressure-drop');
+    for (const held of slot ? [slot] : [...s.holds]) {
+      if (!s.holds.includes(held)) continue;
+      this.endHold(owner, held);
+      this.relay(owner, `pressure-drop:${held}`);
+    }
+  }
+
+  private endHold(owner: Owner, slot: Slot): void {
+    const s = this.side(owner);
+    s.holds = s.holds.filter((h) => h !== slot);
+    s.charge[slot] = 0;
+    if (!s.holds.length) this.avatar(owner)?.setHold(null);
   }
 
   /** The player lets go of a held key (not Release): the cast goes off at the pressure built. */
-  private releaseHeld(owner: Owner, tx: number, ty: number): void {
+  private releaseHeld(owner: Owner, slot: Slot, tx: number, ty: number): void {
     const s = this.side(owner);
-    const slot = s.charging;
-    if (!slot || slot === 'f') return;
-    const level = s.charge;
-    s.charging = null;
-    s.charge = 0;
-    this.avatar(owner)?.setHold(null);
+    const level = s.charge[slot];
+    this.endHold(owner, slot);
     s.pending = level;
     // Ahead of the cast, so the opponent's replay resolves at the same pressure as ours.
-    this.relay(owner, `pressure-lvl:${Math.round(level)}`);
-    const p = this.fighter(owner);
-    if (!p.castAbility(SLOT_ID[slot], this.api.buildPlayerContext(tx, ty))) {
-      s.pending = -1;
-      this.relay(owner, 'pressure-drop');
+    this.relay(owner, `pressure-lvl:${Math.round(level)}:${slot}`);
+    if (!this.fighter(owner).castAbility(SLOT_ID[slot], this.api.buildPlayerContext(tx, ty))) s.pending = -1;
+  }
+
+  // ── Mastery: Build ─────────────────────────────────────────────────────────
+
+  /** C — fists out in front for 2 seconds. Keys already held keep their pressure and wait. */
+  tryBuild(owner: Owner): boolean {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (!this.mastered(owner) || this.api.masteryBind(owner) !== BUILD_ID) return false;
+    if (!this.alive(f) || !this.canAct(f, 'q') || this.now - s.buildAt < BUILD_CD_MS) return false;
+    this.raiseFists(owner);
+    this.relay(owner, BUILD_ID);
+    return true;
+  }
+
+  private raiseFists(owner: Owner): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    this.ensureLayers();
+    s.buildAt = this.now;
+    s.buildUntil = this.now + BUILD_MS;
+    s.buildTaken = 0;
+    this.fx(owner).buildUp(f.x, f.y);
+    Sfx.playAt('beam-charge', f.x, { rate: 0.7, volume: 0.5 });
+  }
+
+  /** `Fighter.pressureBuild`: a hit that landed on the fists. True when it was taken in whole. */
+  private takeIn(owner: Owner, amount: number, opts?: DamageOpts): boolean {
+    if (!this.building(owner)) return false;
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    const gain = amount * BUILD_PER_DAMAGE;
+    s.buildTaken = Math.min(MAX_PRESSURE, s.buildTaken + gain);
+    s.built = Math.min(MAX_PRESSURE, s.built + gain);
+    if (this.focus(owner, 'old-faithful')) {
+      s.store = Math.max(s.store, Math.min(MAX_PRESSURE, s.store + gain * GEYSER_BUILT));
+      this.relay(owner, `pressure-bank:${Math.round(s.store)}`);
+    }
+    const from = opts?.sourceX !== undefined && opts.sourceY !== undefined
+      ? Math.atan2(opts.sourceY - f.y, opts.sourceX - f.x) : Math.random() * Math.PI * 2;
+    this.fx(owner).buildHit(f.x, f.y, from, s.built);
+    Sfx.playAt('shield-absorb', f.x, { rate: 0.7 + s.built / 125, volume: 0.9 });
+    this.relay(owner, `pressure-built:${Math.round(s.built)}`);
+    return true;
+  }
+
+  /** The next key held starts from what Build took in. */
+  private spendBuilt(owner: Owner, slot: Slot): void {
+    const s = this.side(owner);
+    const have = this.gauge(s, slot);
+    const max = this.maxCharge(owner);
+    if (s.built < 1 || have >= max) return;
+    const add = s.built * (slot === 'click' && this.focus(owner, 'jackhammer') ? JACK_BUILT : 1);
+    s.built = 0;
+    if (slot === 'f') s.store = Math.min(max, have + add);
+    else s.charge[slot] = Math.min(max, have + add);
+    const f = this.fighter(owner);
+    this.fx(owner).buildSpent(f.x, f.y, Math.min(MAX_PRESSURE, add));
+    Sfx.playAt('sizzle', f.x, { rate: 0.8, volume: 0.6 });
+    this.relay(owner, 'pressure-built:0');
+  }
+
+  /** The fists come down. Aftershock sends what they took in out through the floor as well. */
+  private updateBuild(owner: Owner): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    f.pressureBuild = this.mastered(owner) && !this.isReplica(owner) ? (n, opts) => this.takeIn(owner, n, opts) : null;
+    if (s.buildUntil === 0 || this.building(owner)) return;
+    s.buildUntil = 0;
+    if (!s.holds.length) this.avatar(owner)?.setHold(null);
+    if (s.buildTaken >= 1 && this.focus(owner, 'aftershock')) {
+      this.shocks.push({ owner, x: f.x, y: f.y, at: this.now, r: splashOf(f, SLAM_R), p: s.buildTaken });
     }
   }
 
@@ -654,25 +779,31 @@ export class PressureKit {
    */
   replayNet(id: string): void {
     const s = this.sides.npc;
-    const [head, arg] = id.split(':');
+    const [head, arg, extra] = id.split(':');
     const n = Number(arg);
     if (head === 'pressure-lvl') {
       s.pending = Number.isFinite(n) ? n : 0;
-      s.charging = null;
-      s.charge = 0;
-      this.npcAvatar?.setHold(null);
+      if (extra in SLOT_ID) this.endHold('npc', extra as Slot);
     } else if (head === 'pressure-hold') {
       const slot = arg as Slot;
       if (slot in SLOT_ID) {
-        s.charging = slot;
-        s.chargeStart = this.now;
-        s.charge = 0;
+        if (!s.holds.includes(slot)) s.holds.push(slot);
+        s.heldAt[slot] = this.now;
+        s.charge[slot] = Number(extra) || 0;
         this.npcAvatar?.setHold(slot === 'click' ? 'brace' : 'charge');
       }
     } else if (head === 'pressure-drop') {
-      s.charging = null;
-      s.charge = 0;
-      this.npcAvatar?.setHold(null);
+      if (arg in SLOT_ID) this.endHold('npc', arg as Slot);
+    } else if (head === BUILD_ID) {
+      if (this.alive(this.api.npc)) this.raiseFists('npc');
+    } else if (head === 'pressure-built') {
+      const f = this.api.npc;
+      const was = s.built;
+      s.built = Number.isFinite(n) ? n : 0;
+      s.buildTaken = Math.max(s.buildTaken, s.built);
+      if (!this.alive(f)) return;
+      if (s.built > was) this.nfx.buildHit(f.x, f.y, Math.atan2(this.api.player.y - f.y, this.api.player.x - f.x), s.built);
+      else if (s.built < 1 && was >= 1) this.nfx.buildSpent(f.x, f.y, was);
     } else if (head === 'pressure-bank') {
       s.store = Number.isFinite(n) ? n : 0;
     } else if (head === 'pressure-comp') {
@@ -695,9 +826,9 @@ export class PressureKit {
     s.aimX = tx;
     s.aimY = ty;
     this.startCharge(owner, slot);
-    s.plan = this.botPlan(slot);
-    const toPlan = Math.max(0, s.plan - s.charge) / Math.max(1, this.rate(owner, slot));
-    s.planDeadline = this.now + toPlan * 1000 + NPC_HOLD_GRACE_MS;
+    s.plan[slot] = this.botPlan(slot);
+    const toPlan = Math.max(0, s.plan[slot] - s.charge[slot]) / Math.max(1, this.rate(owner, slot));
+    s.planDeadline[slot] = this.now + toPlan * 1000 + NPC_HOLD_GRACE_MS;
     return true;
   }
 
@@ -803,6 +934,7 @@ export class PressureKit {
     this.fx(owner).punchHit(t.x - Math.cos(ang) * this.bodyR(t) * 0.6, t.y - Math.sin(ang) * this.bodyR(t) * 0.6, ang, p);
     this.hit(owner, t, dmg * (this.focus(owner, 'old-faithful') ? GEYSER_PUNCH : 1), p);
     if (p >= MAX_PRESSURE) {
+      this.stat(owner, 'fullHits');
       this.stun(t, PUNCH_STUN_MS * (p / MAX_PRESSURE));
       this.api.scene.cameras.main.shake(160, 0.005);
     } else if (p >= 50) {
@@ -822,6 +954,7 @@ export class PressureKit {
     for (const t of this.targetsOf(owner)) {
       if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > R + this.bodyR(t)) continue;
       this.hit(owner, t, dmg, p, { aoe: true });
+      if (p >= MAX_PRESSURE) this.stat(owner, 'fullHits');
       if (p >= MAX_PRESSURE && this.alive(t)) this.ground(owner, t, this.groundMs(owner) * (p / MAX_PRESSURE));
     }
     if (this.focus(owner, 'aftershock')) {
@@ -896,6 +1029,7 @@ export class PressureKit {
 
     this.updateSides(dt);
     this.updateBotBank(dt);
+    this.updateBotBuild();
     this.updateBotHolds();
     this.updateOrbs(dt);
     this.updateVents(dt);
@@ -914,27 +1048,36 @@ export class PressureKit {
       const s = this.side(owner);
       const f = this.fighter(owner);
       if (!this.isPressure(owner) || !this.alive(f)) {
-        s.charging = null;
+        s.holds = [];
         s.lunge = null;
+        s.buildUntil = 0;
+        if (f) f.pressureBuild = null;
         continue;
       }
+      this.updateBuild(owner);
       // The cast stamp is where Compression Charge costs health — hooked once per body.
       if (s.hooked !== f) {
         s.hooked = f;
         f.on('cast', () => this.onOwnCast(owner, f));
       }
+      const foe = owner === 'npc' && !this.isReplica(owner) ? this.api.player : null;
+      if (foe && this.foeHooked !== foe) {
+        this.foeHooked = foe;
+        foe.on('cast', () => { this.sides.npc.threatAt = this.now; });
+      }
       const max = this.maxCharge(owner);
-      if (s.charging === 'f') {
-        s.store = Math.min(max, s.store + this.rate(owner, 'f') * dt);
-      } else if (s.charging) {
-        s.charge = Math.min(max, s.charge + this.rate(owner, s.charging) * dt);
+      if (!this.building(owner)) {
+        for (const slot of s.holds) {
+          if (slot === 'f') {
+            if (s.built >= 1 && !this.isReplica(owner) && this.now - s.heldAt.f >= TAP_MS) this.spendBuilt(owner, 'f');
+            s.store = Math.min(max, s.store + this.rate(owner, 'f') * dt);
+          } else {
+            s.charge[slot] = Math.min(max, s.charge[slot] + this.rate(owner, slot) * dt);
+          }
+        }
       }
-      if (this.up(owner, 'click') && s.charging !== 'click') {
+      if (this.up(owner, 'click') && !s.holds.includes('click')) {
         s.gear = Math.min(MAX_PRESSURE, s.gear + GEAR_PER_SEC * dt);
-      }
-      // A gauge overcharged under Exceed settles back to 100 once it ends.
-      if (!this.exceeding(owner)) {
-        if (s.charge > MAX_PRESSURE && s.charging !== null && s.charging !== 'f') s.charge = MAX_PRESSURE;
       }
       // Exceed runs out: the boiler seizes.
       if (s.crashOwed && this.now >= s.exceedUntil) {
@@ -971,32 +1114,66 @@ export class PressureKit {
     if (!this.isPressure(owner) || this.isReplica(owner)) return;
     const s = this.side(owner);
     const f = this.fighter(owner);
-    if (!this.alive(f) || s.charging || !this.canAct(f, 'f')) return;
+    if (!this.alive(f) || s.holds.length >= this.holdLimit(owner) || this.building(owner) || !this.canAct(f, 'f')) return;
     s.store = Math.min(MAX_PRESSURE, s.store + this.rate(owner, 'f') * dt);
+  }
+
+  /**
+   * The bot puts its fists out when something is on its way: a shot about to land, or a target up
+   * close that is being hit by or has just used something. What it takes in goes into the next key
+   * it holds, which its rotation starts as soon as the fists come down.
+   */
+  private updateBotBuild(): void {
+    const owner: Owner = 'npc';
+    if (!this.mastered(owner) || this.isReplica(owner)) return;
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (this.now < s.nextLook || s.built >= 70 || !this.alive(f) || this.now - s.buildAt < BUILD_CD_MS) return;
+    s.nextLook = this.now + NPC_BUILD_LOOK_MS;
+    const t = this.targetsOf(owner)[0];
+    if (!t || this.pinnedLeftMs(t) > 0) return;
+    const near = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) < NPC_BUILD_MELEE_RANGE;
+    if (!(near && this.now - s.threatAt < 500) && !this.shotIncoming(f)) return;
+    if (Math.random() < NPC_BUILD_CHANCE) this.tryBuild(owner);
+  }
+
+  /** One of the player's shots is close and heading for this body. */
+  private shotIncoming(f: Fighter): boolean {
+    for (const shot of this.api.projectiles) {
+      if (!shot.active || !shot.isFromPlayer || shot.isHeal) continue;
+      const v = (shot.body as Phaser.Physics.Arcade.Body | null)?.velocity;
+      const d = Phaser.Math.Distance.Between(shot.x, shot.y, f.x, f.y);
+      if (!v || d > NPC_BUILD_SHOT_RANGE || v.lengthSq() < 400) continue;
+      const off = Phaser.Math.Angle.Wrap(Math.atan2(f.y - shot.y, f.x - shot.x) - Math.atan2(v.y, v.x));
+      if (Math.abs(off) < Math.PI / 2 && Math.abs(Math.sin(off)) * d < this.bodyR(f) + 20) return true;
+    }
+    return false;
   }
 
   /** A bot lets go once it has the pressure it planned and the target is where it lands. */
   private updateBotHolds(): void {
     const owner: Owner = 'npc';
-    if (!this.isPressure(owner) || this.isReplica(owner)) return;
+    if (!this.isPressure(owner) || this.isReplica(owner) || this.building(owner)) return;
     const s = this.side(owner);
     const f = this.fighter(owner);
-    const slot = s.charging;
-    if (!slot || slot === 'f') return;
-    if (!this.alive(f) || !this.canAct(f, slot)) { this.dropCharge(owner); return; }
-    const t = this.targetsOf(owner)[0];
-    if (t) { s.aimX = t.x; s.aimY = t.y; }
-    const ready = s.charge >= Math.min(s.plan, this.maxCharge(owner)) - 0.01;
-    const maxed = s.charge >= this.maxCharge(owner) - 0.01;
-    const timedOut = this.now >= s.planDeadline;
-    if (!ready && !maxed && !timedOut) return;
-    if (!timedOut && !this.inReach(owner, slot, s.charge)) return;
-    const level = s.charge;
-    s.charging = null;
-    s.charge = 0;
-    if (slot === 'click') this.resolvePunch(owner, level, s.aimX, s.aimY);
-    else if (slot === 'e') this.resolveSlam(owner, level);
-    else this.resolvePoint(owner, level, s.aimX, s.aimY);
+    for (const slot of [...s.holds]) {
+      if (slot === 'f') continue;
+      if (!this.alive(f) || !this.canAct(f, slot)) { this.dropCharge(owner, slot); continue; }
+      const t = this.targetsOf(owner)[0];
+      if (t) { s.aimX = t.x; s.aimY = t.y; }
+      const level = s.charge[slot];
+      const ready = level >= Math.min(s.plan[slot], this.maxCharge(owner)) - 0.01;
+      const maxed = level >= this.maxCharge(owner) - 0.01;
+      const timedOut = this.now >= s.planDeadline[slot];
+      if (!ready && !maxed && !timedOut) continue;
+      if (!timedOut && !this.inReach(owner, slot, level)) continue;
+      // Dual-Cycle: with a full slam winding in the other fist, the punch waits for the floor to hold them.
+      if (slot === 'click' && !timedOut && s.holds.includes('e') && s.plan.e >= MAX_PRESSURE) continue;
+      this.endHold(owner, slot);
+      if (slot === 'click') this.resolvePunch(owner, level, s.aimX, s.aimY);
+      else if (slot === 'e') this.resolveSlam(owner, level);
+      else this.resolvePoint(owner, level, s.aimX, s.aimY);
+    }
   }
 
   /** Would this key, let go at `p` now, land on the bot's target? */
@@ -1020,6 +1197,7 @@ export class PressureKit {
     const t = this.targetsOf(owner)[0];
     const rate = this.rate(owner, slot);
     const pinnedMs = t ? this.pinnedLeftMs(t) : 0;
+    const s = this.side(owner);
     if (slot === 'click') {
       // A body held in place can be wound up on: as much as the hold leaves time for.
       if (pinnedMs > 0) {
@@ -1028,11 +1206,12 @@ export class PressureKit {
         const reachable = (pinnedMs / 1000 - 0.3) * rate;
         return Phaser.Math.Clamp(reachable, 50, max);
       }
-      if (this.exceeding(owner)) return max;
+      // Started near the top by Build, or held through a full slam in the other fist: take it all the way.
+      if (this.exceeding(owner) || s.charge.click >= 40 || (s.holds.includes('e') && s.plan.e >= MAX_PRESSURE)) return max;
       return Math.random() < 0.35 ? MAX_PRESSURE : 55 + Math.random() * 15;
     }
-    if (slot === 'e') return this.exceeding(owner) || Math.random() < 0.55 ? Math.min(max, MAX_PRESSURE) : 55;
-    return this.exceeding(owner) || Math.random() < 0.4 ? MAX_PRESSURE : 50 + Math.random() * 20;
+    if (slot === 'e') return this.exceeding(owner) || s.charge.e >= 30 || Math.random() < 0.55 ? Math.min(max, MAX_PRESSURE) : 55;
+    return this.exceeding(owner) || s.charge.r >= 30 || Math.random() < 0.4 ? MAX_PRESSURE : 50 + Math.random() * 20;
   }
 
   /** How much longer this body is held still by Pressure's own control (stun or the floor). */
@@ -1074,6 +1253,8 @@ export class PressureKit {
     const p = o.p;
     this.fx(o.owner).orbHit(t.x, t.y);
     this.hit(o.owner, t, ORB_BASE + ORB_PER_P * p, p);
+    this.stat(o.owner, 'painLocks');
+    if (p >= MAX_PRESSURE) this.stat(o.owner, 'fullHits');
     const wall = Date.now();
     const lockMs = (LOCK_BASE_MS + LOCK_PER_P_MS * p) * (this.focus(o.owner, 'aftershock') ? 0.5 : 1);
     const live = wall < t.painLockUntil;
@@ -1144,7 +1325,7 @@ export class PressureKit {
         if (this.now >= v.nextTick) {
           v.nextTick += VENT_TICK_MS;
           const dmg = (VENT_DPS + VENT_DPS_PER_P * v.p) * (VENT_TICK_MS / 1000);
-          for (const t of inside) this.hit(v.owner, t, Math.max(1, dmg), v.p);
+          for (const t of inside) { this.hit(v.owner, t, Math.max(1, dmg), v.p); this.stat(v.owner, 'steamHits'); }
         }
         keep.push(v);
         continue;
@@ -1158,6 +1339,7 @@ export class PressureKit {
         for (const t of this.targetsOf(v.owner)) {
           if (!this.inVent(v, t, 30)) continue;
           this.hit(v.owner, t, dmg, v.p, { aoe: true });
+          this.stat(v.owner, 'fullHits');
           this.stun(t, VENT_BLAST_STUN_MS);
         }
       }
@@ -1268,11 +1450,20 @@ export class PressureKit {
       const f = this.fighter(owner);
       if (!this.alive(f)) continue;
       const s = this.side(owner);
-      const live = s.charging === 'f' ? s.store : s.charging ? s.charge : 0;
-      const show = s.charging !== null || s.store > 0 || (owner === 'player' && s.gear > 0);
-      if (!show) continue;
+      const show = s.holds.length > 0 || s.store > 0 || s.built >= 1 || (owner === 'player' && s.gear > 0);
       const max = this.maxCharge(owner);
-      pressureBar(air, this.col(owner), f.x, f.y + 30, live, max, s.charging === 'f' ? 0 : s.store, s.charging ? 1 : 0.55, t);
+      if (show) {
+        const banked = s.holds.includes('f') ? 0 : s.store;
+        // Dual-Cycle: a bar for each key, the older on top, and the bank under the last.
+        const rows = s.holds.length || 1;
+        for (let i = 0; i < rows; i++) {
+          const held = s.holds[i];
+          pressureBar(air, this.col(owner), f.x, f.y + (this.mastered(owner) ? 42 : 30) + i * 11, held ? this.gauge(s, held) : 0, max, i === rows - 1 ? banked : 0, held ? 1 : 0.55, t, i === 0 ? s.built : 0);
+        }
+      }
+      if (this.building(owner)) {
+        buildGuard(air, this.col(owner), f.x, f.y, Math.atan2(s.aimY - f.y, s.aimX - f.x), (s.buildUntil - this.now) / BUILD_MS, s.built / MAX_PRESSURE, t);
+      }
     }
   }
 
@@ -1283,16 +1474,23 @@ export class PressureKit {
       const f = this.fighter(owner);
       if (!this.alive(f)) { av.update(delta, f?.x ?? 0, f?.y ?? 0, 0); continue; }
       const s = this.side(owner);
-      if (owner === 'npc' && !s.charging) {
+      if (owner === 'npc' && !s.holds.length) {
         const t = this.targetsOf('npc')[0] ?? this.api.player;
         if (t) { s.aimX = t.x; s.aimY = t.y; }
       }
       const facing = Math.atan2(s.aimY - f.y, s.aimX - f.x);
       av.setFacing(facing);
-      if (s.charging) av.setHold(s.charging === 'click' ? 'brace' : 'charge', facing);
-      av.setCharge(s.charging === 'f' ? s.store : s.charge);
+      const building = this.building(owner);
+      // Mastered, a held key always draws a fist back at the hip: orbiting the chest, the two would hide the face.
+      const drawn = !building && s.holds.length > 0 && this.mastered(owner);
+      if (building || drawn) av.setHold('brace', facing);
+      else if (s.holds.length) av.setHold(s.holds[0] === 'click' ? 'brace' : 'charge', facing);
+      av.setStance(building ? 'build' : drawn ? 'dual' : null);
+      // A fist to each key: the older in the right hand.
+      av.setCharge(s.holds[0] ? this.gauge(s, s.holds[0]) : 0, s.holds[1] ? this.gauge(s, s.holds[1]) : 0);
+      av.setBuilt(s.built / MAX_PRESSURE);
       av.setExceed(this.exceeding(owner));
-      av.setMastered(false);
+      av.setMastered(this.mastered(owner));
       av.update(delta, f.x, f.y, f.alpha);
     }
   }
@@ -1300,15 +1498,18 @@ export class PressureKit {
   private pushStatuses(playerIs: boolean): void {
     const s = this.sides.player;
     const set = this.api.setStatusIndicator.bind(this.api);
-    const live = s.charging === 'f' ? s.store : s.charge;
-    set('pressure-charge', playerIs && s.charging ? {
+    const banking = s.holds.includes('f');
+    const live = Math.max(0, ...s.holds.map((h) => this.gauge(s, h)));
+    set('pressure-charge', playerIs && s.holds.length ? {
       name: 'Pressure', emoji: '🔩', color: PRESSURE.amber, priority: 150,
-      description: s.charging === 'f'
+      description: s.holds.length > 1
+        ? `Building pressure in two abilities: ${s.holds.map((h) => Math.round(this.gauge(s, h))).join(' and ')}. Let go of a key to spend its own.`
+        : banking
         ? 'Banking Release. Let go to keep it; tap F to vent it.'
         : 'Building pressure. Let go to spend it — 50 and 100 each add something.',
       count: Math.round(live),
     } : null);
-    set('pressure-bank', playerIs && s.store >= 1 && s.charging !== 'f' ? {
+    set('pressure-bank', playerIs && s.store >= 1 && !banking ? {
       name: 'Release banked', emoji: '♨️', color: PRESSURE.steam, priority: 151,
       description: s.store >= MAX_PRESSURE
         ? 'A full bank: every other key charges 20% faster. Tap F to vent it.'
@@ -1325,10 +1526,15 @@ export class PressureKit {
       description: `Every ability you use costs ${s.compressCost} health. Everything charges ${Math.round(s.compressBonus * 100)}% faster — twice as fast for a second after you take damage.`,
       until: s.compressUntil,
     } : null);
-    set('pressure-gear', playerIs && this.up('player', 'click') && s.charging !== 'click' ? {
+    set('pressure-gear', playerIs && this.up('player', 'click') && !s.holds.includes('click') ? {
       name: 'Pressure-gear', emoji: '⚙️', color: PRESSURE.brassLit, priority: 153,
       description: 'Your next Pressure Punch starts from what the gear has wound.',
       count: Math.round(s.gear),
+    } : null);
+    set('pressure-built', playerIs && s.built >= 1 ? {
+      name: 'Built up', emoji: '🌋', color: PRESSURE.hot, priority: 148,
+      description: 'Pressure from the hits you took during Build. The next ability you hold starts with it.',
+      count: Math.round(s.built),
     } : null);
   }
 
@@ -1338,7 +1544,8 @@ export class PressureKit {
   /** Memory's Rebirth: the struck side loses part of what it has built up. Returns a label, or null. */
   rebirthDrain(owner: Owner): string | null {
     const s = this.side(owner);
-    if (s.store <= 0 && s.gear <= 0) return null;
+    if (s.store <= 0 && s.gear <= 0 && s.built <= 0) return null;
+    s.built = Math.floor(s.built * 0.5);
     s.store = Math.floor(s.store * 0.5);
     s.gear = Math.floor(s.gear * 0.5);
     return '−50% BANKED';
@@ -1350,16 +1557,22 @@ export class PressureKit {
   private speedMult(owner: Owner): number {
     if (!this.isPressure(owner)) return 1;
     const s = this.side(owner);
-    return s.charging ? CHARGE_SLOW[s.charging] : 1;
+    if (this.building(owner)) return BUILD_WALK;
+    return Math.min(1, ...s.holds.map((h) => CHARGE_SLOW[h]));
   }
 
   /** The ability cards: a held key shows its gauge, the click its gear, Release its bank. */
   getBarRatio(abilityId: string): number {
     const p = this.api.player;
     const s = this.sides.player;
+    if (abilityId === BUILD_ID) {
+      if (this.building('player')) return (s.buildUntil - this.now) / BUILD_MS;
+      return Phaser.Math.Clamp((this.now - s.buildAt) / BUILD_CD_MS, 0, 1);
+    }
     const cd = p.getCooldownRatio(abilityId);
+    const held = s.holds.find((h) => h !== 'f' && SLOT_ID[h] === abilityId);
     if (cd < 1) return cd;
-    if (s.charging && s.charging !== 'f' && SLOT_ID[s.charging] === abilityId) return Math.min(1, s.charge / MAX_PRESSURE);
+    if (held) return Math.min(1, s.charge[held] / MAX_PRESSURE);
     if (abilityId === SLOT_ID.f) return Math.min(1, s.store / MAX_PRESSURE);
     if (abilityId === SLOT_ID.click && this.up('player', 'click')) return Math.min(1, s.gear / MAX_PRESSURE);
     if (abilityId === SLOT_ID.click && s.head > 0) return s.head / MAX_PRESSURE;
@@ -1368,8 +1581,11 @@ export class PressureKit {
 
   // ── Readers for the bot (side-effect-free) ─────────────────────────────────
 
-  /** The bot is holding a key: its hands are full until the kit lets go. */
-  npcCharging(): boolean { return this.sides.npc.charging !== null && this.sides.npc.charging !== 'f'; }
+  /** The bot's hands are full (two keys with Dual-Cycle, or its fists out for Build) until the kit lets go. */
+  npcCharging(): boolean { return this.building('npc') || this.sides.npc.holds.length >= this.holdLimit('npc'); }
+
+  /** The abilities the bot is already holding, which it must not start again. */
+  npcHolding(): string[] { return this.sides.npc.holds.map((h) => SLOT_ID[h]); }
 
   /** The bot's target is held in place by its own control — time to wind up on it. */
   npcTargetPinned(): boolean {
@@ -1401,7 +1617,7 @@ export class PressureKit {
     if (!this.up('npc', 'r')) return null;
     const s = this.sides.npc;
     const f = this.api.npc;
-    if (!this.alive(f) || this.now < s.compressUntil || f.hp < f.maxHp * 0.5 || s.charging) return null;
+    if (!this.alive(f) || this.now < s.compressUntil || f.hp < f.maxHp * 0.5 || s.holds.length) return null;
     let best: Orb | null = null;
     let bestD = 260;
     for (const o of this.orbs) {

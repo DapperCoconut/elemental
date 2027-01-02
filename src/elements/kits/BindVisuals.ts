@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { bindMaster } from './mastery/Looks3';
 
 /**
  * Everything Bind draws.
@@ -2072,6 +2074,13 @@ const BIND_AVATAR: AvatarSpec = {
  * corona.
  */
 export class BindAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = bindMaster;
+  protected formPower(): number { return Math.max(this.strain, this.channel * 0.5); }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') this.drawManacles(g, x, y, alpha);
+  }
   /** 0–1: the patron's patience, running out. Drives halo tension and colour. */
   private strain = 0;
   private strainTarget = 0;

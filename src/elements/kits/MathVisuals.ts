@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { mathMaster } from './mastery/Looks2';
 
 /**
  * Math's drawing kit: a blackboard's worth of chalk.
@@ -506,6 +508,8 @@ const MATH_AVATAR: AvatarSpec = {
  * faint equals sign chalked on its cheek. Solved pillars light the tassel.
  */
 export class MathAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = mathMaster;
+  protected formPower(): number { return Math.max(this.stock, this.spark); }
   /** 0..1 — how full the pillar ring is; warms the glow and swings the tassel. */
   private stock = 0;
   /** 0..1 flash on a solve. */

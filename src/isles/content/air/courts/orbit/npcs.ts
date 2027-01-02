@@ -1,5 +1,5 @@
 import type { AreaDef, NpcDef } from '../../../../IslesTypes';
-import { POOL_AT, SHOP } from './layout';
+import { SHOP } from './layout';
 
 /**
  * The people of the Orbit Court. They live on islets that swing round a black moon on chains,
@@ -35,7 +35,7 @@ export const ORBIT_NPCS: NpcDef[] = [
       { lines: [
         'The Brass Almanac. Tide-tables, perigee charts, and potions, stoppered in the same brass as the orrery.',
         'I sell them by the bottle or by the crate. The Clock Potion is the one I would keep. But I would say that.',
-        'Fish I do not buy. Fen Halyard does, at the Long Line in Windlass, and brews them too.',
+        'Moonrock I do buy, after a fashion. Put some with two leaves at a bench and you have a Swift-Skip Potion.',
       ] },
     ],
     barks: [
@@ -46,29 +46,29 @@ export const ORBIT_NPCS: NpcDef[] = [
   {
     id: 'orbit-hobb',
     name: 'Ferrule Hobb',
-    title: 'Moonpool Angler',
-    look: { body: 0x8a8494, accent: 0x2a6aa6, hat: 'souwester', traits: ['rod', 'pipe', 'beard'], size: 1.1, eye: 0xcaf0ff },
-    at: { x: POOL_AT.x + 130, y: POOL_AT.y + 60 },
+    title: 'Foreman of the Loose Moon',
+    look: { body: 0x8a8494, accent: 0x2a6aa6, hat: 'helmet', traits: ['lantern', 'pipe', 'beard'], size: 1.1, eye: 0xcaf0ff },
+    at: { x: 892, y: 736 },
     talks: [
       { when: KING_DOWN, lines: [
-        'The Moonpool has been calm as a saucer since the King went down. The eels lie wherever they like now.',
-        'I took my meter off and threw it in. It sank straight through the ball and out the bottom. Splendid sight.',
+        'The Loose Moon has stopped pulling so hard since the King went down. I think it likes it here.',
+        'I took my meter off and dropped it down the shaft. It came back up. I dropped it again. Lovely afternoon.',
       ] },
       { when: PRINCE_DOWN, lines: [
-        'With the Prince fallen the little moon runs a clean orbit. The eels point at it and nobody hides it.',
+        'No more Crown tally on the tubs. I still count them. Somebody should, and I have the chalk.',
       ] },
-      { when: { questDone: 'orbit-moonfish' }, lines: [
-        'Selene\'s moon goes where the fish say now, not where the ledger wants. The Vanes\' windows are dark at night.',
-        'Fish are honest. Water is honest. It is only the people holding the chains you have to watch.',
+      { when: { questDone: 'orbit-s-low' }, lines: [
+        'Hollis Vane came by in the boots. I said hello. She said it back from the other side of the chains.',
+        'Rock is honest. Rock that floats is honest too. It is only the people holding the chains you have to watch.',
       ] },
       { lines: [
-        'The Moonpool. A whole lake, held up in a ball by the moon. Cast UP into it — the line goes in sideways.',
-        'Minnows round the outside, where the water is lazy. Eels in the middle, with their noses to the moon.',
-        'Any rod will do. The water in a ball does not bite rods. It does not do much of anything except float.',
+        'The Loose Moon. Came down in my grandfather\'s day, and we chained it before it could change its mind.',
+        'Nothing is nailed down in there. Knock one lump into another, and the two become one worth more than both.',
+        'Mining 32, if you want to do it properly. Moonrock, mostly. Boneiron under that, and amber on a good day.',
       ] },
     ],
     barks: [
-      { lines: ['Cast up, lad. UP.', 'Bite\'s on the moon side.', 'There goes a minnow, round and round.'] },
+      { lines: ['Mind the chains, she\'s pulling.', 'That tub was on the floor a minute ago.', 'Who let go of the left one?'] },
     ],
   },
   {
@@ -86,7 +86,7 @@ export const ORBIT_NPCS: NpcDef[] = [
       { when: PRINCE_DOWN, lines: [
         'No more shortening orders. I keep checking the post for one. Then I remember, and I laugh at myself.',
       ] },
-      { when: { questDone: 'orbit-short-chain' }, lines: [
+      { when: { questDone: 'orbit-s-links' }, lines: [
         'The Orbels\' chain is back to full. Their islet swung out wide this morning and Pim screamed with joy.',
         'Shackle\'s cutters are in the bottom of the gulf. Bit by bit I will put a link back on every short chain here.',
       ] },
@@ -115,7 +115,7 @@ export const ORBIT_NPCS: NpcDef[] = [
       { when: PRINCE_DOWN, lines: [
         'The Prince is gone and our house swings out so far I can see the Windlass sails! I threw a pebble at them.',
       ] },
-      { when: { questDone: 'orbit-short-chain' }, lines: [
+      { when: { questDone: 'orbit-s-links' }, lines: [
         'Our chain is LONG again! We swung out so wide this morning the moon looked as small as a marble!',
         'I am saving my best pebble for you. It went round the moon four times before it came back. That is a record.',
       ] },
@@ -143,14 +143,14 @@ export const ORBIT_NPCS: NpcDef[] = [
       { when: PRINCE_DOWN, lines: [
         'Every clock in town agrees with every other clock for the first time in my life. It is eerie. I love it.',
       ] },
-      { when: { questDone: 'orbit-fast-clocks' }, lines: [
+      { when: { questDone: 'orbit-s-clocks' }, lines: [
         'All the town clocks run true now. Bills fall due when they ought to — and nobody has to pay them yet!',
-        'Master Tycho cried when I showed him the regulator pins. Then he made me do the mainspring again. Twice.',
+        'Master Tycho cried when they all struck together. Then he made me do the mainspring again. Twice.',
       ] },
       { lines: [
         'I am Master Tycho\'s apprentice. I wind the orrery, oil the arms, and do NOT touch the Ledger Arm.',
         'The town clocks keep running fast. Ten minutes a day. Bills fall due on clock-time, so everybody is late.',
-        'Somebody has been pulling the regulator pins out of them. I think I know who. He winds the clocks at night.',
+        'Somebody has been filing the bearings. I think I know who. He winds the clocks at night.',
       ] },
     ],
     barks: [
@@ -174,7 +174,7 @@ export const ORBIT_NPCS: NpcDef[] = [
         'The Prince has fallen and the Low Orbit hangs empty. Tobin sleeps in his own bed, still barely breathing.',
         'They say his breath is corked in a bottle in the Lung. Then I will wait at the top of the island for it.',
       ] },
-      { when: { questDone: 'orbit-low-orbit' }, lines: [
+      { when: { questDone: 'orbit-s-low' }, lines: [
         'He is home. Asleep, and so light I could carry him myself — and I did, all the way down the Ring-Street.',
         'He breathes like a moth. But he breathes in our house, not on the side of the moon. That is enough for now.',
       ] },
@@ -199,7 +199,7 @@ export const ORBIT_NPCS: NpcDef[] = [
       { when: KING_DOWN, lines: [
         'I have started a new archive. The Archive of Things That Came Back. It is already bigger than the old one.',
       ] },
-      { when: { questDone: 'orbit-perigee-ledger' }, lines: [
+      { when: { questDone: 'orbit-s-ledger' }, lines: [
         'The Chain Ledger is open on the Ring-Street for anyone to read. People are adding links back with ink.',
         'Rime went north with a sled of ice and her own name crossed out. I hope she finds somewhere warm.',
       ] },

@@ -1,46 +1,56 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { BELL_POSTS, CORWEN_GRAVE, LYCH_HOUSE } from './area';
 
 /**
- * The Grave Court's five side quests.
+ * Four stories about people who decline to be buried yet, and the garden that helps them do it.
  *
- * The last court up the Fang road, where the passed-over end up, so between them they show the
- * bottom of the Matriarch's rationing: a man entered in the Register before he has died (Corwen),
- * a grandmother buried with her bell muffled (Wick), a wake with nothing on the table (Nan), the
- * bootleg Draught hidden in hollow headstones and the digger who digs slow to buy it time (Tobit),
- * and at last the woman who has washed every greyed body for forty years sending you to ring
- * the Keeper down (Hessel). Every one of them is somebody refusing to be buried yet.
+ * A hole with something alive in it is a bed, by Rule Nine, and may not be used for anything else. Corwen gets out of the Register that
+ * way, Gammer Toller is found by the mushrooms leaning over her, Tobit meets his quota with holes that walked off by themselves, and
+ * Mother Hessel sends flowers in with you to ring the Keeper down.
  */
 export const GRAVE_QUESTS: QuestDef[] = [
-  // ── 1. Not Yet — visit + talk + duel ─────────────────────────────────
   {
-    id: 'grave-q-not-yet',
-    area: 'grave',
-    name: 'Not Yet',
-    giver: 'grave-corwen',
+    id: 'grave-s-not-yet', area: 'grave', name: 'Not Yet', giver: 'grave-corwen',
     offer: [
       'They\'ve dug my grave. In Tobit\'s yard, west of the road. My name\'s on the cross already. In paint.',
-      'And it\'s in the Register — Corwen Peat, passed over, and a space left for the day. They\'re only waiting.',
+      'And it\'s in the Register. Corwen Peat, passed over, and a space left for the day. They\'re only waiting.',
       'I\'m not asking for a cure. Nobody gets a cure. I\'m asking to be crossed out. Until I\'m actually done.',
-      'Go and see the grave, would you? Then talk to the Verger. He keeps the book. He might listen to a stranger.',
+      'The Verger keeps the book. He won\'t break a rule for a stranger. But he might know one.',
     ],
-    accept: ['Bless you. West along the Bier Road, into the digger\'s yard. You\'ll see the paint. It\'s very fresh.'],
+    accept: [
+      'Bless you. Quillon, inside the lych-gate. Tell him I waved.',
+    ],
     stages: [
       {
-        objective: { kind: 'visit', area: 'grave', at: CORWEN_GRAVE, r: 70, label: 'Corwen\'s grave' },
-        hint: 'See the grave dug for Corwen Peat in Tobit\'s yard, west on the Bier Road',
+        objective: {
+          kind: 'talk', npc: 'grave-quillon', lines: [
+            'Corwen Peat. Page four hundred and nine. Not dead? I know he isn\'t dead. He waves at me. I wave back.',
+            'I can\'t strike a name for not being dead. Half the book would want it. But there is Rule Nine.',
+            '"A plot with something living in it is a bed, and may not be buried in." Nobody has used it. Nobody gardens here.',
+            'Plant something that wants to be in a grave. A Bloodrose would do. They drink fights, not water.',
+          ],
+        },
+        hint: 'Ask Verger Quillon at the Register about Corwen\'s name',
       },
       {
         objective: {
-          kind: 'talk', npc: 'grave-quillon',
-          lines: [
-            'Corwen Peat. Yes. Page four hundred and nine. Passed over at the new moon, the house of Peat.',
-            'Not dead? I know he isn\'t dead. I\'ve seen him on the Ward porch. He waves at me. I wave back.',
-            'I can\'t strike a name. Only the Tally-Warden strikes names, and only upward. To the date. Never out.',
-            '...Though if somebody were to take the pen off her, I suppose there\'d be nobody to stop me.',
+          kind: 'talk', npc: 'grave-tobit', lines: [
+            'Plots one to six, across the road. I dug them early, so I did. Ready for anyone. Nobody\'s in them. Yet.',
+            'Stall\'s beside them. A Bloodrose doesn\'t care what day it is. Win a fight, any fight, and it has a drink.',
+            'And this is grave peat. It drinks double here. Six fights, where you\'d want twelve. I don\'t ask why. I dig.',
           ],
         },
-        hint: 'Ask Verger Quillon at the Register, inside the lych-gate',
+        hint: 'Ask Tobit Sump in the digger\'s yard for a plot',
+      },
+      { objective: { kind: 'trade', what: 'harvest:bloodrose', count: 1 }, hint: 'Plant a Bloodrose in the Grave Court\'s garden, win 6 fights of any kind, and pick it' },
+      {
+        objective: {
+          kind: 'talk', npc: 'grave-quillon', lines: [
+            'In bloom? In plot five? Then plot five is a bed. And if Corwen Peat\'s plot is a bed, he has no plot.',
+            'And a man with no plot can\'t be in the Register. There\'s nowhere to put him. Oh, that\'s lovely. That\'s very tidy.',
+            'I only need the good pen. The Tally-Warden has the good pen. She\'s standing behind you with it.',
+          ],
+        },
+        hint: 'Tell Verger Quillon the rose has bloomed',
       },
       {
         objective: {
@@ -59,7 +69,7 @@ export const GRAVE_QUESTS: QuestDef[] = [
             challenge: [
               'A name in the Register is a promise to Her Grace. The Register does not break promises. Neither do I.',
               'Peat, Corwen. He\'ll be done by the dark of the moon. I\'ve already blotted the space.',
-              'Hand me the pen, Verger. And you, stranger — stand still while I enter you.',
+              'A rose? I wrote Rule Nine. It was about TURNIPS. Stand still, stranger, while I enter you.',
             ],
             beaten: ['...Strike it, then. One line. If he dies anyway I shall write it back in, very small.'],
             coins: 120,
@@ -70,43 +80,45 @@ export const GRAVE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Ruled through! Quillon came up the field to tell me himself. One line, he said. His best line.',
+      'I went to see the rose. It snapped at me. I\'m told that means it knows I\'m alive. Good enough for me.',
       'I\'m going to sit on this porch and not be dead at everybody who goes past. Here. It\'s all I have.',
     ],
-    reward: { orbs: 10, coins: 80 },
+    reward: { orbs: 11, coins: 80, also: ['seed:bloodrose:1', 'seed:mourncap:3', 'seed:gravewillow:1', 'xp:gardening:1000'] },
   },
 
-  // ── 2. Muffled — collect + talk + duel ──────────────────────────────
   {
-    id: 'grave-q-muffled',
-    area: 'grave',
-    name: 'Muffled',
-    giver: 'grave-wick',
+    id: 'grave-s-muffled', area: 'grave', name: 'Muffled', giver: 'grave-wick',
     offer: [
-      'My Gammer\'s bell rang last night. Third post. I KNOW it did. I felt it in my teeth.',
-      'But the Hush-Warden tied rag round every clapper in the field, by the Prince\'s order. So it rang quiet.',
-      'If she\'s ringing she\'s pulling the cord. If she\'s pulling the cord she\'s — she isn\'t —',
-      'Pull the rags off, please. All the posts. If they\'re open, everyone will hear, and they\'ll have to dig.',
+      'My Gammer\'s bell rang last night. I KNOW it did. I felt it in my teeth.',
+      'But the Hush-Warden tied rag round every clapper in the field, by order. So it rang quiet.',
+      'If she\'s ringing she\'s pulling the cord. If she\'s pulling the cord she\'s, she isn\'t, she\'s...',
+      'They all rang. They all ring when it\'s windy. I don\'t know which post is hers. They moved the numbers.',
     ],
-    accept: ['Two rows of posts, east of the Carrying Road. Quick. The Hush-Warden walks the field at dusk.'],
+    accept: [
+      'Tobit would dig. I know he would. But he can\'t dig up three hundred people to see who\'s cross.',
+    ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'grave', label: 'A muffling rag', emoji: '🧻', color: 0xc9cfd3,
-          spots: [0, 2, 4, 6, 8].map((i) => ({ x: BELL_POSTS[i].x + 16, y: BELL_POSTS[i].y + 30 })),
-        },
-        hint: 'Pull the muffling rags off 5 bell posts in the Sexton\'s field',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'grave-tobit',
-          lines: [
-            'The third post rang? ...Right. Don\'t say another word. Stand there and look like a mourner.',
-            'I\'ll dig. UP, mind. First time in thirty years I\'ve dug up. My arms don\'t know which way to go.',
-            '...Wood. Elm. And — knocking. Lad! LAD! Get the Ward-nurse and a blanket. Oh, she\'s furious.',
-            'Uh-oh. That\'s the Hush-Warden on the path. She\'ll have heard the bells. Everyone heard the bells.',
+          kind: 'talk', npc: 'grave-tobit', lines: [
+            'Ringing, was she? Right. Don\'t say another word. Stand there and look like a mourner.',
+            'You want Mourncaps. They come up in a ring and lean in. Know what they lean at? Warm. They can\'t help it.',
+            'Grow me two in the garden. They like it dim. Put them beside a Grave Willow, or in the pots by the bench.',
+            'Then I\'ll walk them down the rows on a tray, and we\'ll see who they bow to.',
           ],
         },
-        hint: 'Fetch Tobit Sump from his digger\'s yard, west on the Bier Road',
+        hint: 'Ask Tobit Sump how to find one warm grave in three hundred',
+      },
+      { objective: { kind: 'trade', what: 'harvest:mourncap', count: 2 }, hint: 'Grow and pick 2 Mourncaps (4 hours here). They need shade: beside a Grave Willow, or in a flower pot' },
+      {
+        objective: {
+          kind: 'talk', npc: 'grave-wick', lines: [
+            'They\'re leaning. They\'re all leaning! Third post! It WAS the third post! Tobit! TOBIT! Dig UP!',
+            'That\'s wood. That\'s elm. And that\'s knocking. That\'s her knocking, she always knocks like she\'s owed money.',
+            'Oh no. That\'s the Hush-Warden on the path. She heard the spade. She can hear a spade being thought about.',
+          ],
+        },
+        hint: 'Take the Mourncaps down the rows with Wick Toller',
       },
       {
         objective: {
@@ -124,7 +136,7 @@ export const GRAVE_QUESTS: QuestDef[] = [
             look: { body: 0xc4c0cc, accent: 0x17151b, hat: 'veil', traits: ['satchel', 'scarf'], size: 1, eye: 0xc9cfd3 },
             challenge: [
               'A bell in the night frightens the town, and a frightened town asks for more Draught. So I muffle them.',
-              'Now every bell in the field is ringing and the Ward is awake and somebody is DIGGING. Stop that.',
+              'Now the Ward is awake, and a child is shouting, and somebody is DIGGING. Stop that.',
               'Hush, now. Everything hushes for me, in the end.',
             ],
             beaten: ['...Let them ring. Let them ring. I\'m going to go and sit somewhere with my fingers in my ears.'],
@@ -133,40 +145,15 @@ export const GRAVE_QUESTS: QuestDef[] = [
         },
         hint: 'Stand off Hush-Warden Lisle Muffet in the bell field',
       },
-    ],
-    complete: [
-      'She\'s ALIVE. She\'s in the Ward with a blanket telling everybody off. She told ME off. For the rags!',
-      'Sexton Toll says this is mine to give and nobody else\'s. It was under her grave-post, all nailed up. She wants you to have it.',
-    ],
-    reward: { orbs: 11, coins: 60, crate: 'item-common' },
-  },
-
-  // ── 3. A Wake Without Bread — fish + deliver + duel ──────────────────
-  {
-    id: 'grave-q-wake-bread',
-    area: 'grave',
-    name: 'A Wake Without Bread',
-    giver: 'grave-nan',
-    offer: [
-      'The Merrows hold their wake tonight. Passed-over house. There\'ll be nothing on the table but the coffin.',
-      'Mother Hessel bakes for wakes when she has flour, but flour\'s on the Tithe. Fish isn\'t, if nobody sees.',
-      'The eels in the Lych Pool. Catch me two and take them to Hessel. Nobody eats them. We will.',
-    ],
-    accept: ['The water here is black. You won\'t see them till they\'re up. Fish under the lamp-light, and hold on tight.'],
-    stages: [
-      {
-        objective: { kind: 'fish', fish: 'fish-eel', count: 2 },
-        hint: 'Catch 2 Eels in the Lych Pool',
-      },
       {
         objective: {
-          kind: 'deliver', npc: 'grave-hessel', item: 'fish-eel', count: 2,
-          lines: [
-            'Eels! From the pool? Nan sent you. Of course she did. Give them here, I\'ll bake them in a crust.',
-            'Oh, bother. That\'s the cold-house keeper on the walk. He says the pool\'s fish feed the cold-house tithe.',
+          kind: 'deliver', npc: 'grave-hessel', item: 'good:leaf4', count: 6, lines: [
+            'Alive? I KNEW she was warm. I said so to the sheets. Give me the leaves, I\'ll have a broth on in no time.',
+            'The colour\'s coming. She\'s called me a slattern. Oh, that\'s a good sign, that\'s a very good sign.',
+            'Bother. It\'s the cold-house keeper. He\'s got a docket for her. He says anything cold in this court is his.',
           ],
         },
-        hint: 'Bring 2 Eels to Mother Hessel at the laying-out house',
+        hint: 'Bring Mother Hessel 6 Duskleaf for a broth to warm Gammer',
       },
       {
         objective: {
@@ -183,10 +170,10 @@ export const GRAVE_QUESTS: QuestDef[] = [
             at: { x: 1460, y: 1040 },
             look: { body: 0xc8d4dc, accent: 0x6aa898, hat: 'hood', traits: ['apron', 'tool'], size: 1.15, eye: 0xc9eef8 },
             challenge: [
-              'The Lych Pool is cold-house water. The cold-house keeps the greyed till the holes are dug. The fish are mine.',
-              'A wake with fish on the table. Next you\'ll want the dead warm. It doesn\'t do. Hand over the eels.',
+              'The cold-house keeps the greyed till the holes are dug. Toller, one, elm. Signed in on Tuesday. She is mine.',
+              'I hear she\'s been given SOUP. Next you\'ll want them all warm. It doesn\'t do. Hand over the old lady.',
             ],
-            beaten: ['Keep your eels. Keep your crust. ...Is there enough crust for one more at the Merrows\'?'],
+            beaten: ['Keep her, then. She bit me. I\'ve never been bitten by stock. ...Is there any of that soup left?'],
             coins: 120,
           },
         },
@@ -194,44 +181,55 @@ export const GRAVE_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Fish and bread at a Merrow wake, and Rime Gallow at the end of the table asking for more. What a night.',
-      'I keened. Then I ate. Then I keened again, but it came out more like a song. Take this.',
+      'She\'s ALIVE. She\'s in the Ward with a blanket telling everybody off. She told ME off. For the rags!',
+      'They were halfway through her wake. Nan Brindle was keening. Gammer walked in and asked who\'d died.',
+      'Sexton Toll says this is mine to give. It was under her grave-post, all nailed up. She wants you to have it.',
     ],
-    reward: { orbs: 9, coins: 70 },
+    reward: { orbs: 13, coins: 110, crate: 'item-common', also: ['seed:mourncap:4', 'good:compost:12', 'keep:feed:4', 'xp:gardening:1500'] },
   },
 
-  // ── 4. Dig Slow — collect + talk + duel ──────────────────────────────
   {
-    id: 'grave-q-dig-slow',
-    area: 'grave',
-    name: 'Dig Slow',
-    giver: 'grave-tobit',
-    requires: { questDone: 'grave-q-not-yet' },
+    id: 'grave-s-dig-slow', area: 'grave', name: 'Twelve a Day', giver: 'grave-tobit', requires: { questDone: 'grave-s-not-yet' }, skill: { id: 'gardening', at: 72 },
     offer: [
       'Here\'s a thing I\'ve never said aloud. Tansy Rue comes through the yard at night with her kettle.',
-      'Bootleg Draught. Contraband. She leaves vials in the hollow headstones — four of them, about the court.',
-      'Somebody has to fetch them to the Ward before the Quota-Master finds them, and it can\'t be me. He watches me.',
-      'Will you? Then get them to Corwen on the Ward porch. He\'ll know who still has a chance.',
+      'Bootleg Draught. She leaves the vials with me. Nine doses a moon, for a Ward with thirty cots.',
+      'But Delve wants twelve holes a day, and while I\'m digging I can\'t carry. And a hole doesn\'t stay empty here.',
+      'So I want holes. Dozens. Big ones, in the book, that nobody dug and nobody can ever be put in.',
     ],
-    accept: ['The hollow stones ring wrong if you tap them. One in the west rows, one east, one north, one by the pools.'],
+    accept: [
+      'You\'ve grown giants? You\'ll have seen one get up, then. Well. What does it leave behind it?',
+    ],
     stages: [
+      { objective: { kind: 'trade', what: 'giant@slime', count: 2 }, hint: 'Grow 2 giants in Fangmire. Two neighbours of one kind may join, and some of them get up and leave' },
       {
         objective: {
-          kind: 'collect', area: 'grave', label: 'A vial of bootleg Draught', emoji: '🧪', color: 0x9ae04a,
-          spots: [{ x: 335, y: 1100 }, { x: 1757, y: 1100 }, { x: 1475, y: 335 }, { x: 668, y: 800 }],
+          kind: 'talk', npc: 'grave-quillon', lines: [
+            'The quota counts holes. It has never once said who dug them, or that there should be a person at the end of it.',
+            'Six foot by four, roots torn, and a trail going off into the mire. I shall enter it as "dug, departed".',
+            'Two already. That\'s more than Barrow does in a morning. Does it want a name? I\'ll put "Turnip, Mrs".',
+          ],
         },
-        hint: 'Find Tansy\'s 4 vials in the hollow headstones about the court',
+        hint: 'Have Verger Quillon enter the holes in the Register',
       },
       {
         objective: {
-          kind: 'talk', npc: 'grave-corwen',
-          lines: [
-            'Tansy\'s vials? Here — give them here, quick, before the Ward-nurse turns round.',
-            'Four vials, nine doses if we\'re careful. Thirty cots. I\'ll see they go to the ones with colour left.',
-            'Oh no. Oh, look down the field. That\'s Delve. That\'s the Quota-Master, and he\'s seen you.',
+          kind: 'deliver', npc: 'grave-lathe', item: 'good:gravewood', count: 6, lines: [
+            'Gravewood! Cut from a willow, not a door. Look how it bends. It leans on your hand, doesn\'t it? Feel.',
+            'One coffin, then, with a floor that lifts. Vials below, a few stones on top so it sounds occupied.',
+            'I\'ve waited thirty years for somebody to order one of these. I drew it up the first week. Don\'t tell my daughter.',
           ],
         },
-        hint: 'Get the vials to Corwen Peat on the Quiet Ward porch',
+        hint: 'Bring Ossian Lathe 6 Gravewood (from a Grave Willow) for a coffin with a false floor',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'grave-corwen', lines: [
+            'They\'ve delivered a coffin to the WARD? That\'s in very poor taste, that is, we\'re all sitting up in... Oh.',
+            'Oh, it clinks. Here, give them here, quick, before the nurse turns round. To the ones with colour left first.',
+            'Look down the field. That\'s Delve. He\'s counting holes. His lips are moving. He\'s found Mrs Turnip.',
+          ],
+        },
+        hint: 'See the coffin up to Corwen Peat on the Quiet Ward porch',
       },
       {
         objective: {
@@ -248,10 +246,10 @@ export const GRAVE_QUESTS: QuestDef[] = [
             at: { x: 400, y: 1240 },
             look: { body: 0x8a7c66, accent: 0x9ae04a, hat: 'helmet', traits: ['book', 'tool'], size: 1.25, eye: 0x9ae04a },
             challenge: [
-              'Twelve holes a day. Sump digs four. I\'ve wondered why. Now I find vials in my stones. Contraband.',
-              'Every dose that isn\'t Her Grace\'s is a theft from Her Grace. And every thief gets a hole. Dig your own.',
+              'Twelve holes a day. Sump digs four. Today there are nineteen, and two of them have FOOTPRINTS coming OUT.',
+              'I don\'t know what you\'ve done. But every thief gets a hole, and I\'ve a great many spare. Get in one.',
             ],
-            beaten: ['...Four a day, then. Write it down as twelve. I can\'t count in this light anyway.'],
+            beaten: ['...Nineteen. I\'ll put nineteen. They\'ll make me Warden for nineteen. Please don\'t tell me how.'],
             coins: 120,
           },
         },
@@ -259,49 +257,63 @@ export const GRAVE_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Nine doses down the Ward and Delve gone off rubbing his head. I\'ll dig slower than ever now. Watch me.',
-      'Tansy left a Heal Potion in the last stone, a big one. For whoever carried them, she says. That\'s you.',
+      'Nine doses down the Ward, and Delve\'s had a letter from the Prince saying well done. He\'s framed it.',
+      'I saw one of your giants last night, out by the mire. It was sitting with its feet in. It looked happy.',
+      'Tansy left a Heal Potion in the last stone, a big one. For whoever grew the holes, she says. That\'s you.',
     ],
-    reward: { orbs: 10, coins: 90, potions: ['heal:g'] },
+    reward: { orbs: 11, coins: 110, potions: ['heal:g'], also: ['good:gravewood:8', 'stone:yield:1', 'marks:12', 'xp:gardening:2800'] },
   },
 
-  // ── 5. The Last Bell — talk + visit + the Prince ─────────────────────
   {
-    id: 'grave-q-last-bell',
-    area: 'grave',
-    name: 'The Last Bell',
-    giver: 'grave-hessel',
+    id: 'grave-s-last-bell', area: 'grave', name: 'The Last Bell', giver: 'grave-hessel',
     requires: { courtReady: 'grave' },
     offer: [
       'Forty years I\'ve laid out the greyed. I put two pennies on every pair of eyes. The Keeper pays for them.',
       'I\'ve never asked a thing of him. I\'m asking now, through you. Go up to the Lych House and ring him down.',
       'Talk to Quillon first. He\'s kept that Register thirty years. He\'ll want to give you something to carry.',
     ],
-    accept: ['Go on. He\'s gentle, the Keeper. That\'s the worst of him. Don\'t let it fool you.'],
+    accept: [
+      'Go on. He\'s gentle, the Keeper. That\'s the worst of him. Don\'t let it fool you.',
+    ],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'grave-quillon',
-          lines: [
-            'Hessel sent you. Here. This is page one of the Register — the first name I ever wrote. My own mother.',
-            'Show it to him. He thinks the book is gentle. Let him read who\'s in it. All of them, one at a time.',
+          kind: 'talk', npc: 'grave-quillon', lines: [
+            'Hessel sent you. Here. This is page one of the Register. The first name I ever wrote. My own mother.',
+            'She had a garden. It was where the Lych House is now. They built it on her beans. She never got a flower.',
+            'None of them did. Four thousand names, and I don\'t believe there\'s been one flower. Would you see to that?',
           ],
         },
         hint: 'Talk to Verger Quillon at the Register',
       },
+      { objective: { kind: 'trade', what: 'harvest@slime', count: 4 }, hint: 'Grow and pick 4 plants in the Grave Court\'s garden. Any kind. Nobody here is proud' },
       {
-        objective: { kind: 'visit', area: 'grave', at: { x: LYCH_HOUSE.x, y: LYCH_HOUSE.y + 60 }, r: 70, label: 'The Lych House' },
-        hint: 'Go up the Lych Walk to the Lych House door',
+        objective: {
+          kind: 'deliver', npc: 'grave-hessel', item: 'good:leaf4', count: 8, lines: [
+            'Flowers on my table. I\'ve had everything on that table but flowers. No, I\'m all right. It\'s the copper. It steams.',
+            'I\'ve wound them in a sheet, the way I do. Page one\'s on top. Take it up to him and put it in his arms.',
+            'He\'s carried every one of them to the hole himself, you know. He\'s never once been given anything to hold.',
+          ],
+        },
+        hint: 'Bring Mother Hessel 8 Duskleaf to bind the flowers',
       },
       {
-        objective: { kind: 'prince', prince: 'mortis' },
-        hint: 'Ring down Prince Mortis in the Lych House',
+        objective: {
+          kind: 'talk', npc: 'grave-wick', lines: [
+            'You\'re going up? Then I\'m pulling the rags off. All of them. I don\'t care who\'s on the path.',
+            'When you go in, I\'ll ring. Third post first, that\'s Gammer\'s. Then all of them, as loud as they go.',
+            'So if it goes badly you\'ll know somebody\'s listening. That\'s what bells are FOR. I\'ve always said so.',
+          ],
+        },
+        hint: 'Tell Wick Toller in the bell field that you are going up',
       },
+      { objective: { kind: 'prince', prince: 'mortis' }, hint: 'Ring down Prince Mortis in the Lych House' },
     ],
     complete: [
-      'He came out and asked Quillon to read him the names. All of them. He\'s still out there, listening.',
-      'I\'ll put the pennies in a jar. Spend them on something warm. Take these too — they\'re yours by rights.',
+      'He came out with the flowers and asked Quillon to read him the names. All of them. He\'s still out there.',
+      'He puts one down for each. We\'re running out. Everyone\'s gone to the garden for more. Everyone.',
+      'I\'ll put the pennies in a jar. Spend them on something warm. Take these too, they\'re yours by rights.',
     ],
-    reward: { orbs: 12, coins: 150 },
+    reward: { orbs: 14, coins: 150, also: ['seed:bloodrose:2', 'good:gravewood:6', 'stone:luck:1', 'xp:gardening:2000'] },
   },
 ];

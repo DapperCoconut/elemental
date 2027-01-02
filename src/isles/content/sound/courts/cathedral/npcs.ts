@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'vesper' } as const;
 const MAESTRO = { monarch: 'cadenza' } as const;
 
-export const Q_COMPLINE = 'cathedral-q-compline';
-export const Q_VOICE = 'cathedral-q-breaking-voice';
-export const Q_GLASS = 'cathedral-q-face-in-glass';
-export const Q_TALLOW = 'cathedral-q-pauper-candles';
-export const Q_VESPERS = 'cathedral-q-vespers';
+export const Q_VOICE = 'cathedral-s-breaking-voice';
+export const Q_NIL = 'cathedral-s-nil';
+export const Q_GLASS = 'cathedral-s-face-in-glass';
+export const Q_VESPERS = 'cathedral-s-vespers';
 
 export const CATHEDRAL_NPCS: NpcDef[] = [
   // ── Brother Anselm Tallowby — the shop ───────────────────────────────
@@ -46,10 +45,10 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_TALLOW },
+        when: { questDone: Q_NIL },
         lines: [
-          '(whispering) Somebody lit forty pauper stubs on the stair. Unpaid. Forty prayers I never sold.',
-          'Osric says it was the wind. I say the wind doesn\'t carry a taper. I say nothing else. Nothing.',
+          '(whispering) There\'s a candle in the Organ Yard as tall as a door. I did not sell it. I have checked. Twice.',
+          'Four hundred people lit theirs off it. For NOTHING. I stood there and did the sum until I had to sit down.',
         ],
       },
       {
@@ -90,17 +89,17 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_COMPLINE },
+        when: { questDone: Q_NIL },
         lines: [
           'At Compline the seventh pipe from the left went flat. Just for a bar. Just for me. He heard.',
           'Thank you. I\'ll come up tomorrow and the night after. Somebody has to listen. It\'s what mothers are for.',
         ],
       },
       {
-        when: { quest: Q_COMPLINE },
+        when: { quest: Q_NIL },
         lines: [
-          'Tie the ribbons to the grilles — his white ribbon, and two of mine. Simeon says the wind takes them up.',
-          'He hears the ribbons. He was always good at hearing. Better at hearing than singing. That was the trouble.',
+          'This grille feeds the seventh pipe. I put my hands on it every night. I tell him it\'s the draught, if anybody asks.',
+          'Osric\'s making something. He won\'t say. He measured me for height, and then he said "taller than that".',
         ],
       },
       {
@@ -142,15 +141,15 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_VOICE },
         lines: [
-          'The poultice works! Mostly. I held my high G through the whole of Vespers and only squeaked at the end.',
+          'The gargle works! Mostly. I held my high G through the whole of Vespers and only squeaked at the end.',
           'The Precentor looked at me. I looked at my book. She looked away. I think she knew. I think she let it go.',
         ],
       },
       {
         when: { quest: Q_VOICE },
         lines: [
-          '(whispering) Two Chimefish from the cloister pond — the silver ones that ring. Sister Fenella will know what to do.',
-          'Gran made a chimefish-and-honey poultice for the throat. She said it held her voice up through three winters.',
+          '(whispering) Sister Fenella\'s in the cloister garth, in the warm. She makes it out of sunleaf and something brown.',
+          'Gran never said what the brown was. She said I\'d be happier. I\'m not sure she meant about the gargle.',
         ],
       },
       {
@@ -167,46 +166,47 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Sister Fenella Frost — fishes the cloister pond ──────────────────
+  // ── Sister Fenella Frost: keeps the cloister garden ──────────────────
   {
     id: 'cathedral-fenella',
     name: 'Sister Fenella Frost',
-    title: 'Infirmarian, Who Fishes',
-    look: { body: 0xe4d4c4, accent: 0x6a9ab4, hat: 'veil', traits: ['rod', 'apron'], size: 1, eye: 0x9ad0ff },
-    at: { x: 1980, y: 1160 },
+    title: 'Infirmarian, and the Garden',
+    look: { body: 0xe4d4c4, accent: 0x6a9ab4, hat: 'veil', traits: ['apron', 'tool'], size: 1, eye: 0x9ad0ff },
+    at: { x: 1980, y: 1196 },
     talks: [
       {
         when: MAESTRO,
         lines: [
           'I\'ve had nine people in the infirmary this morning with sore throats. From SINGING. Their own songs!',
-          'I have never been so happy to brew a poultice. I\'m out of honey. I\'m out of flannel. I\'m out of everything!',
+          'I have never been so happy to mix a gargle. I\'m out of honey. I\'m out of flannel. I\'m out of everything!',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'The ice sang last night. Not the Score — just ice, settling. It made the most terrible noise. I loved it.',
-          'Cast through the holes as always. The chimefish don\'t know anything has changed. Fish never do.',
+          'The cedars hummed something flat last night. Not the Score. I stood in the bed in my nightdress and loved it.',
+          'The beds don\'t know anything has changed. They still do better next to somebody different. Plants are ahead of us.',
         ],
       },
       {
         when: { questDone: Q_VOICE },
         lines: [
-          'Young Penn held his note. Chimefish-and-honey: his granny\'s cure. I should have thought of it myself.',
+          'Young Penn held his note. His granny\'s cure. It\'s mostly sunleaf. The rest is a secret, and the secret is hedge.',
           'Mind — it only buys him a season. By spring he\'ll be a baritone. Let\'s hope the world has changed by spring.',
         ],
       },
       {
         lines: [
-          '(whispering) The pond is frozen nine months of twelve. We fish it through the holes. Any rod will do.',
-          'Chimefish, mostly. You hear them ring under the ice. And a Whisper Whiting, once in a winter, at Vespers.',
+          '(whispering) The Organ\'s breath comes up under this bed, so it never freezes. It is good for something, then.',
+          'A plant here sings better for every different plant beside it. Plant the lot. It\'s a choir, not a regiment.',
+          'Or go the other way. All one kind, side by side, and here they\'ll join into a giant half as often again.',
           'I\'m the infirmarian. When the Tuners take a voice, the throat is very sore after. I see them all.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Ha! The ice is groaning!', 'Bite, you little bell.'] },
-      { lines: ['(whisper) Bite, bite…', '(whisper) Mind the thin ice by the kerb.', '(whisper) Vespers soon. They rise for it.'] },
+      { when: PRINCE, lines: ['Ha! Flat as a plank, that one!', 'Grow how you like, dear.'] },
+      { lines: ['(whisper) Somebody different beside you, dear.', '(whisper) Mind the giant. It bruises.', '(whisper) Vespers soon. They all lean.'] },
     ],
   },
 
@@ -242,7 +242,7 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_GLASS },
         lines: [
-          'Three pieces of ruby flash, the size of a fingernail, pushed into the snow round the kiln-yard. Bring them.',
+          'One petal, as big as you can grow it, and the sap to set it with. Fenella knows how they get that size.',
           'Mind Canon Vane. He checks every pane before it goes up. With a lens. He\'d see a face at fifty paces.',
         ],
       },
@@ -282,17 +282,17 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_TALLOW },
+        when: { questDone: Q_NIL },
         lines: [
-          'The stubs burned all night. I counted them, out of habit, and then I tore the page out. Here\'s the page.',
-          'No — keep it. I don\'t want it. Taper came to snuff them and you had already knocked her into the snow.',
+          'It is still alight. It has grown four inches. I put my hand on it in the mornings, and then I write down the number.',
+          'Taper came to look at it yesterday. She had brought a stub with her. I turned my back and was very busy.',
         ],
       },
       {
-        when: { quest: Q_TALLOW },
+        when: { quest: Q_NIL },
         lines: [
-          '(whispering) The stubs are pushed into the snow along the stair, both sides. Light four. Just four.',
-          'Taper will come. She snuffs every unpaid flame. She\'s quick, she\'s cruel, and she carries a wick-hook.',
+          '(whispering) Two of a kind in beds side by side, and leave them until they make up their minds. Then the sap.',
+          'Taper will come. She snuffs every unpaid flame. She\'s quick, she\'s cruel, and she carries a seven-foot hook.',
         ],
       },
       {
@@ -374,9 +374,9 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_COMPLINE },
+        when: { questDone: Q_NIL },
         lines: [
-          '(He signs: RIBBONS UP. THE WIND TOOK THEM. He mimes a pipe going flat, and grins without a sound.)',
+          '(He signs: CANDLE. BIG. THE WIND TOOK THE WARM UP. He mimes a pipe going flat, and grins without a sound.)',
         ],
       },
       {
@@ -490,7 +490,7 @@ export const CATHEDRAL_CROWD: NonNullable<AreaDef['crowd']> = {
     // Through the Votive Forest.
     [{ x: 520, y: 1000 }, { x: 470, y: 1270 }, { x: 420, y: 1520 }, { x: 700, y: 1640 }, { x: 420, y: 1520 }, { x: 470, y: 1270 }],
     // Round the cloister walks.
-    [{ x: 1680, y: 1050 }, { x: 1800, y: 1050 }, { x: 1980, y: 1160 }, { x: 2160, y: 1050 }, { x: 1980, y: 1160 }, { x: 1800, y: 1050 }],
+    [{ x: 1600, y: 1050 }, { x: 1744, y: 1060 }, { x: 1770, y: 1150 }, { x: 1920, y: 1156 }, { x: 1980, y: 1250 }, { x: 1980, y: 1400 }, { x: 1980, y: 1250 }, { x: 1920, y: 1156 }, { x: 1770, y: 1150 }, { x: 1744, y: 1060 }],
     // Up the flank paths to the Organ Yard to listen.
     [{ x: 820, y: 860 }, { x: 820, y: 300 }, { x: 1080, y: 220 }, { x: 820, y: 300 }],
     [{ x: 1580, y: 860 }, { x: 1580, y: 300 }, { x: 1320, y: 230 }, { x: 1580, y: 300 }],

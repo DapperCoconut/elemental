@@ -3,6 +3,8 @@ import {
   ArmGesture, ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut,
 } from './ElementVisuals';
 import { ROCKET_HERALD, RocketFx, launchPad, rocketFlame, rocketLaneBed } from './skins/RocketFx';
+import type { MasterLook } from './mastery/Brush';
+import { tempestMaster } from './mastery/Looks3';
 
 /**
  * Everything Tempest draws.
@@ -1146,6 +1148,14 @@ const TEMPEST_AVATAR: AvatarSpec = {
  * and the eyes go lightning-yellow.
  */
 export class TempestAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = tempestMaster;
+  protected formPower(): number { return this.flare; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'glow') this.drawUpdraft(g, x, y, alpha);
+    if (layer === 'extras') { this.handWisps(g, alpha); if (this.eye > 0.02) this.drawEye(g, x, y, alpha); }
+  }
   private air = 0;
   private airTarget = 0;
   private fall = 0;
@@ -1226,6 +1236,10 @@ export class TempestAvatar extends BaseAvatar {
         g.lineBetween(rx, ry, rx - 1.5, ry + 6);
       }
     }
+    this.drawUpdraft(g, x, y, alpha);
+  }
+
+  private drawUpdraft(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
     if (this.air > 0.05) {
       // Streaks peel off below and behind: the direction of travel is up when rising, and the
       // fall leans them the other way.

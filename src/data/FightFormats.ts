@@ -1,4 +1,4 @@
-/** Fights that go on past the player's fall: Venom's tags and Reality's vessels. */
+/** Fights that go on past the player's fall: Venom's tags. */
 
 /**
  * Tag-team run state, carried between ArenaScene restarts and the element
@@ -25,30 +25,8 @@ export interface TagTeamState {
    * `eaten` is Venom's: the elements he has taken in, which decide what his body is.
    */
   bossResume?: { phaseIdx: number; hp: number; eaten?: string[] } | null;
-  /**
-   * Reality only. Five phases and, in one of them, two bodies — `bossResume`'s
-   * single `{phaseIdx, hp}` cannot carry that, and widening it would drag every
-   * Venom and Sovereign code path along. A parallel slot keeps them untouched.
-   */
-  realityResume?: RealityResumeState | null;
   /** Wood's Cycle of Life: where this bout's Woods fell. Their roots stay for every later element. */
   woodRoots?: { x: number; y: number }[];
-}
-
-/** Where the Reality fight stands when an element falls and the next one walks in. */
-export interface RealityResumeState {
-  phase: 'scripted' | 'prime' | 'split' | 'survivor' | 'final' | 'laststand';
-  /** Reality's own pool — the prime/final/laststand body, or the survivor twin's. */
-  hpMain: number;
-  /** Split phase only. */
-  hpChaos?: number;
-  hpOrder?: number;
-  /** Set the moment the first twin dies; decides the survivor and, later, the shard. */
-  killOrder?: 'chaos-first' | 'order-first';
-  /** The scripted 999 beam and its fake death screen have already run — never replay them. */
-  fakeDeathDone: boolean;
-  /** "You should have given up by now" has been said. */
-  saidCuriousLine: boolean;
 }
 
 /** True for the Amalgam's lives system — one foe, several elements. */
@@ -73,23 +51,6 @@ export function freshVenomTagTeam(): TagTeamState {
     usedElements: [],
     pledgesLeft: VENOM_TAG_SWITCHES,
     bossResume: null,
-  };
-}
-
-/**
- * A fresh run at Reality. The whole unlocked roster is the bench: every element
- * is one life and fights at most once, so a save with the full game open walks
- * in with up to ~50 lives — and needs them.
- */
-export function freshRealityTagTeam(unlockedCount: number): TagTeamState {
-  return {
-    enemies: ['reality'],
-    index: 0,
-    enemyHp: null,
-    usedElements: [],
-    pledgesLeft: Math.max(0, unlockedCount - 1),
-    bossResume: null,
-    realityResume: null,
   };
 }
 

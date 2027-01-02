@@ -1,5 +1,5 @@
 import type { NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
-import { NPC, Q_HIVE, Q_INCH_TAX, Q_LEDGER, Q_NAVE, Q_POND } from './quests';
+import { NPC, Q_HIVE, Q_LEDGER, Q_NAVE, Q_WICK } from './quests';
 
 /**
  * The people of Candlewick. Every one of them lives in a candle, pays the Inch-Tax and has an
@@ -25,7 +25,7 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
         'The Tall Candle, out. I\'d have paid to see that. Actually, I suppose I did — I sold you the potions cheap.',
         'The Inchwardens have all gone very quiet. One asked me for work. I said I\'d measure him for it.',
       ] },
-      { when: { questDone: Q_INCH_TAX }, lines: [
+      { when: { questDone: Q_WICK }, lines: [
         'That Tallowby wick\'s holding, I hear. Of course it is. I braided it.',
         'Now, are you buying, or are you just here to be thanked?',
       ] },
@@ -53,8 +53,8 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
         'I baked a cake in the shape of the Prince. Very tall. Then I cut it in half. Very satisfying.',
         'Everyone wants a slice. I\'ve got a great deal of celebrating to cater.',
       ] },
-      { when: { questDone: Q_POND }, lines: [
-        'Marisol\'s candles! Did you see? White as milk. I\'ve been saving her every drop of carp fat since.',
+      { when: { questDone: Q_WICK }, lines: [
+        'Marisol\'s candles! Did you see? White as milk. I\'d swap her a loaf for every one she makes.',
       ] },
       { lines: [
         'The Honeyed Wick! Honey cake, honey loaf, honey on toast. All of it promised to the Kiln by sundown.',
@@ -64,7 +64,7 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: PRINCE, lines: ['Short cake! Get your short cake!', 'Fresh out of the oven and nobody to tithe it to.'] },
-      { lines: ['Mind, the oven\'s hot.', 'Honey on everything. That\'s the rule.', 'Who brought a sprat? I can smell a sprat.'] },
+      { lines: ['Mind, the oven\'s hot.', 'Honey on everything. That\'s the rule.', 'Who\'s got comb? I can smell comb.'] },
     ],
   },
 
@@ -78,15 +78,15 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
         'Mum says no. Mum says we light it for us now.',
       ] },
       { when: PRINCE, lines: [
-        'The Inchwardens threw their rods in the wax pond! Marisol\'s been fishing them out to use as kindling.',
+        'The Inchwardens threw their rods in the wax pond! Marisol\'s been raking them out to use as kindling.',
         'I measured myself on one. I\'m forty inches. That\'s taller than the Prince\'s stub now!',
       ] },
-      { when: { questDone: Q_INCH_TAX }, lines: [
+      { when: { questDone: Q_WICK }, lines: [
         'Our house is burning just right. The Inchwarden said "acceptable" and wrote it in his book.',
         'Acceptable! That\'s the best one!',
       ] },
-      { when: { quest: Q_INCH_TAX, stage: 2 }, lines: ['You got the wick? Quick, before dawn! Our house is on Wick Street — the leaning one.'] },
-      { when: { quest: Q_INCH_TAX }, lines: ['Five wick-ends from Chandlers\' Lane. Little black curly ones. Please hurry.'] },
+      { when: { quest: Q_WICK, stage: 0 }, lines: ['Blue flowers, in the beds past the bakery. They take a few minutes. I\'ve been counting. I\'m at nine thousand.'] },
+      { when: { quest: Q_WICK }, lines: ['Our house is on Wick Street, the leaning one. Please hurry. It\'s leaning more.'] },
       { lines: [
         'Are you from off-island? Do your houses burn too? Ours do. All the time. On purpose.',
         'I run wicks. Sometimes I run messages. Mostly I run away from the Inchwardens.',
@@ -94,7 +94,7 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: PRINCE, lines: ['Forty inches!', 'I\'m taller than a prince!'] },
-      { when: { questDone: Q_INCH_TAX }, lines: ['Acceptable! Acceptable!'] },
+      { when: { questDone: Q_WICK }, lines: ['Acceptable! Acceptable!'] },
       { lines: ['Wick! Wick for sale! Barely used!', 'Don\'t step in the runnels.', 'Our candle\'s going out...'] },
     ],
   },
@@ -119,7 +119,8 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
         'We poured the great candle from the stubs. It is lopsided and enormous and I love it.',
         'Old Snuff lights it every evening now. His hands shake. He does not let anyone help.',
       ] },
-      { when: { quest: Q_NAVE }, lines: ['Amonet keeps her vigil on the steps. Please — gently, if you can manage it.'] },
+      { when: { quest: Q_NAVE, stage: 0 }, lines: ['Amonet keeps her vigil on the steps. Gently, please, if you can manage it.'] },
+      { when: { quest: Q_NAVE }, lines: ['Hob leads his bees at a walk. I am told that if you run, you are simply a person running, and some bees.'] },
       { lines: [
         'Welcome to the Taper Cathedral. Mind the drips; the spires are older than the King.',
         'A candle is a prayer you do not have to say. Lately there is no one left to hear them.',
@@ -134,7 +135,7 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
   {
     id: NPC.hob, name: 'Hob Combsby', title: 'Beekeeper',
     look: { body: 0xe0b860, accent: 0xf0ecd8, hat: 'straw', traits: ['beard', 'satchel'], size: 1.15 },
-    at: { x: 1752, y: 478 },
+    at: { x: 1950, y: 512 },
     talks: [
       { when: KING, lines: [
         'The bees have started building comb on the King\'s statue in the square. I\'m not stopping them.',
@@ -146,11 +147,12 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
       { when: PRINCE, lines: [
         'The palace bees came out when the Prince went down. Half of them went straight to Hum, the traitors.',
       ] },
-      { when: { quest: Q_HIVE, stage: 2 }, lines: ['You found them? Then bring me a Heal Potion for them. Cerelle sells it, the robber.'] },
-      { when: { quest: Q_HIVE }, lines: ['Get past Hum, then round the back of the palace. The royal apiary. You\'ll hear it.'] },
+      { when: { quest: Q_HIVE, stage: 1 }, lines: ['A Heal Potion, for the girls. Boil one up at the bench. Or there\'s Cerelle, the robber.'] },
+      { when: { quest: Q_HIVE }, lines: ['Round the back of the palace. The royal apiary. You\'ll hear it.'] },
       { lines: [
-        'Wax comes from bees, you know. Every candle in this court started in one of my towers.',
-        'The Prince forgets that. Bees don\'t.',
+        'Two hives by the beds have gone wild. Cut what you like, but stop when they hum. That hum means no.',
+        'And lead them out for a walk when you\'re up to it. Whatever they visit bears double.',
+        'They\'ll do five plants from here. Bees from anywhere else get bored after three.',
       ] },
     ],
     barks: [
@@ -160,30 +162,29 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
   },
 
   {
-    id: NPC.marisol, name: 'Marisol Dipwell', title: 'Pond-Fisher',
-    look: { body: 0xd8b888, accent: 0x2a5a5a, hat: 'straw', traits: ['rod', 'scarf'], size: 1 },
+    id: NPC.marisol, name: 'Marisol Dipwell', title: 'Quiet Chandler',
+    look: { body: 0xd8b888, accent: 0x2a5a5a, hat: 'straw', traits: ['tool', 'scarf'], size: 1 },
     at: { x: 600, y: 1094 },
     talks: [
       { when: KING, lines: [
         'I light an unbranded candle on the pier every night now. Last night there were forty others beside it.',
       ] },
-      { when: { questDone: Q_POND }, lines: [
-        'The candle burned all night without a flicker. No brand, no tax, no Inchwarden.',
-        'Catch me more sprats and I\'ll make one for every house on Wick Street.',
+      { when: { questDone: Q_WICK }, lines: [
+        'The Tallowbys\' wick burned all night without a flicker. No brand, no tax, no Inchwarden.',
+        'Bring me enough comb and I\'ll make one for every house on Wick Street.',
       ] },
       { when: PRINCE, lines: [
-        'The Inchwardens threw their measuring rods in my pond. I\'ve hooked six so far. Fish don\'t like them either.',
+        'The Inchwardens threw their measuring rods in my pond. I\'ve raked out six. They won\'t even melt.',
       ] },
-      { when: { quest: Q_POND, stage: 2 }, lines: ['Now the potion. Two of the sprats to Sal Gudgeon in Emberport. Burning, tell him. He\'ll know.'] },
-      { when: { quest: Q_POND }, lines: ['Three Cinder Sprats and a carp. Let the line sink; they bite on the way down.'] },
       { lines: [
-        'This is the wax pond. Hot on top, warm underneath, and full of fish that shouldn\'t exist.',
-        'Keep your line moving. Leave it still and it sets solid, and then you\'ve caught the pond.',
+        'This is the wax pond. Every candle that gutters in Candlewick gets thrown in it. Hundreds a year.',
+        'I rake out the good bits and pour them again. Quietly. Nobody measures a candle that\'s already dead.',
+        'Nothing lives in it. Something did once. It set.',
       ] },
     ],
     barks: [
-      { when: { questDone: Q_POND }, lines: ['No brand on that one.', 'White as milk.'] },
-      { lines: ['Shh. Something\'s nibbling.', 'Another candle in the pond...', 'Sprats are running.'] },
+      { when: { questDone: Q_WICK }, lines: ['No brand on that one.', 'White as milk.'] },
+      { lines: ['Another candle in the pond...', 'Stir it or it sets.', 'You didn\'t see me pouring.'] },
     ],
   },
 
@@ -210,7 +211,7 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
       ] },
     ],
     barks: [
-      { when: PRINCE, lines: ['Five bundles. Five...', 'Somebody ought to know their names.'] },
+      { when: PRINCE, lines: ['Agnes. Then the Hollins boy. Then...', 'Somebody ought to know their names.'] },
       { lines: ['Snuff, snuff...', 'Not for the King? Then out it goes.', 'My knees, my knees.'] },
     ],
   },

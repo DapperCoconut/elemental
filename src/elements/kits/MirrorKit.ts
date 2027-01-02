@@ -157,8 +157,8 @@ export const FORM_ULTS: Record<string, number> = {
   earth: 19000, oil: 14000, air: 9000, fate: 14000, sound: 17000, light: 7500, gravity: 9000, magnet: 24000, gunpowder: 8000,
   technology: 15000, justice: 12000, chalk: 10000, magma: 16000, wax: 15000, clay: 20000, conquest: 11000, myth: 16000, psychic: 16000,
   radiation: 15000, leather: 14000, romance: 40000, mute: 8000, laser: 12000, authority: 13000, lead: 9000, debt: 12000, eclipse: 11000,
-  glass: 9000, atom: 14000, code: 31000, signal: 33000, mercury: 9000, adrenaline: 10000, miracle: 13000, space: 6000,
-  spore: 8000, pressure: 18000, cloth: 7000, tempest: 6000, plasma: 20000, quantum: 6000,
+  glass: 9000, atom: 14000, code: 31000, signal: 33000, mercury: 9000, adrenaline: 10000, miracle: 13000, space: 24000,
+  spore: 8000, pressure: 18000, cloth: 7000, tempest: 6000, plasma: 20000, quantum: 6000, friction: 10000,
 };
 /**
  * Theirs is chosen in a menu, or needs something set up first (speed, a drone, evidence, hanging from the ceiling): you

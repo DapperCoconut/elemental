@@ -11,6 +11,7 @@ import {
   IRON_LIT, LIMEWASH, ROOF, SLATE, SLATE_DARK, SLATE_LIT, STATE_A, STATE_A_DARK, STATE_A_LIT, STATE_B, STATE_B_DARK,
   STATE_B_LIT, SUPERPOSITION_COLOR, TARPAPER,
 } from './palette';
+import { glassNet, liveTub, twinJars, twinRods } from '../../courtArt';
 import { SUPERPOSITION_CROWD, SUPERPOSITION_NPCS } from './npcs';
 import { inView } from './util';
 
@@ -25,9 +26,9 @@ import { inView } from './util';
  *   the pier between them — you pass by either slit, and the fringes it throws stripe the yard
  *   beyond (Experimenter Young keeps it);
  * • **Either Square** at the heart, round the fountain whose spout is a coin forever spinning, with
- *   Ottilie Eigen's kiosk on its east side;
+ *   Ottilie Eigen's kiosk on its east side, and the workbench and job board south of it in the fringes;
  * • **the Box Yard** (west): stacks of sealed boxes, DO NOT OBSERVE, where Keeper Felis holds
- *   whatever has not decided yet — and, south of it, the Quantum Well;
+ *   whatever has not decided yet — and, south of it, the Quantum Well, with two of everything on its bank;
  * • **the Watched Street** (north-west): a row of houses kept in one state by the Observatory's eye,
  *   and a lane off it that is only there while you look at it;
  * • **the Twin Squares** (east): two squares laid stone for stone the same, the Bells between them;
@@ -176,7 +177,6 @@ const STACKS: { x: number; y: number; rows: number[]; s: number; seed: number }[
   // Strays round the town.
   { x: 1470, y: 1600, rows: [2, 1], s: 28, seed: 89 },
   { x: 2300, y: 1500, rows: [3, 2, 1], s: 30, seed: 144 },
-  { x: 1000, y: 1200, rows: [2], s: 28, seed: 233 },
   { x: 2290, y: 1060, rows: [2, 1], s: 30, seed: 377 },
   { x: 140, y: 1420, rows: [2, 1], s: 30, seed: 610 },
 ];
@@ -194,6 +194,13 @@ addPiece(300, 790, 120, 80, (g) => {
   g.fillStyle(0xd8be8c, 1); g.fillRect(320, 746, 26, 8);
   stencilEye(g, 333, 750, 3, 0x1c1a20, 0.8);
 }, { kind: 'rect', x: 250, y: 770, w: 100, h: 20 });
+
+// ── The banks of the Well ────────────────────────────────────────────
+
+addPiece(440, 1152, 130, 110, (g) => glassNet(g, 440, 1152, 104, DEAL_DARK, 0x9a86c8, STATE_B_LIT), { kind: 'rect', x: 386, y: 1143, w: 108, h: 9 });
+addPiece(466, 1404, 90, 110, (g) => twinRods(g, 466, 1404, DEAL_DARK, STATE_A, STATE_B), { kind: 'rect', x: 442, y: 1394, w: 48, h: 12 });
+addPiece(642, 1408, 110, 90, (g) => twinJars(g, 642, 1408, DEAL_DARK, STATE_A_LIT, STATE_B), { kind: 'rect', x: 598, y: 1398, w: 88, h: 11 });
+addPiece(250, 1396, 90, 60, (g) => liveTub(g, 250, 1396, 0x2a1a52, [0xb890f0, 0x70f0e0]), { kind: 'rect', x: 214, y: 1384, w: 72, h: 14 });
 
 // ── The Watched Street ───────────────────────────────────────────────
 
@@ -500,6 +507,9 @@ export const SUPERPOSITION_AREA: AreaDef = {
       lockedText: 'Six sockets over the door, one for each prince\'s key. The Coil hums. It will not open for fewer.',
     },
     { kind: 'water', id: 'superposition-well', shape: WELL_RECT, fishery: 'superposition-well' },
+    { kind: 'trade', id: 'bench:superposition', at: { x: 1010, y: 1250 } },
+    { kind: 'trade', id: 'board:superposition', at: { x: 1322, y: 1326 } },
+    { kind: 'trade', id: 'trap:superposition', at: { x: 354, y: 1386 } },
     { kind: 'encounter', id: 'superposition-box' },
     { kind: 'encounter', id: 'superposition-slit' },
     { kind: 'encounter', id: 'superposition-observer' },
@@ -524,6 +534,10 @@ export const SUPERPOSITION_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1320, y: 240 },
       text: 'THE CROWN COIL. Opened by Her Radiance to none but the six keys. The earthed go up by the Galleries.',
+    },
+    {
+      kind: 'sign', at: { x: 326, y: 1146 },
+      text: 'THE QUANTUM WELL. Two of everything. One of them is a fish. Persons catching the other are billed for it.',
     },
     { kind: 'chest', id: 'superposition-chest-fences', at: { x: 2330, y: 740 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'superposition-chest-well', at: { x: 180, y: 1270 }, crate: 'treasure-common' },

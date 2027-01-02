@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { frictionMaster } from './mastery/Looks3';
 
 /**
  * Friction — a street thug on flint ice skates. A charcoal face under a backwards snapback, a
  * red bandana over the mouth, taped knuckles, and two knapped-flint blades that throw sparks on
  * every stride. Everything the kit casts is drawn here: the scratch trail, the loop blasts and
- * the hot ground they leave, the sparks, the wall grind, the Figure 8 blur and the Final Fault.
+ * the hot ground they leave, the sparks, the wall grind and the Figure 8 blur. The Final Fault, the upgrades
+ * and the mastery are in `FrictionUpgradeVisuals.ts`.
  */
 
 export type FrictionColorFn = ColorFn;
@@ -38,7 +41,7 @@ export const FRIC = {
   chain: 0xd9b440,
 };
 
-/** The Final Fault's carnival of colours, for the barrage off the fault line. */
+/** Every can in the bag: the Showstopper's barrage, the graffiti, the park's paint. */
 export const RAINBOW = [0xff3b3b, 0xff9a1e, 0xffe14a, 0x5bff6a, 0x38d6ff, 0x5a7bff, 0xc45bff, 0xff5fc8];
 
 const FRICTION_AVATAR: AvatarSpec = {
@@ -64,6 +67,14 @@ function rnd(seed: number, i: number): number {
 // ── The skater ──────────────────────────────────────────────────────────────
 
 export class FrictionAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = frictionMaster;
+  /** The mohawk and the wheels burn higher with speed, and highest in the red. */
+  protected formPower(): number { return Math.min(1, this.momentum / 1.3); }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    if (layer === 'glow') for (const side of [-1, 1]) this.drawWheels(g, side, x, y, alpha);
+    if (layer === 'extras') this.drawFlying(g, x, y, alpha);
+  }
   /** 0…1 momentum (Build-up): the blades glow hotter and the stride lengthens. */
   momentum = 0;
   /** Airborne height 0…1 (Spark Dance): the rig floats, spins, and the shadow shrinks. */
@@ -200,6 +211,28 @@ export class FrictionAvatar extends BaseAvatar {
     for (const side of [-1, 1]) this.drawSkate(g, side, x, y, a);
   }
 
+  /** The mastered skater's quads: an iron plate on four molten wheels, trailing fire once it is moving. */
+  private drawWheels(g: Phaser.GameObjects.Graphics, side: number, x: number, y: number, a: number): void {
+    const col = this.tint, p = this.footPose(side), fx = x + p.dx, fy = y + p.dy, k = this.formPower();
+    const c = Math.cos(p.ang), s = Math.sin(p.ang), at = (u: number, v: number): [number, number] => [fx + u * c - v * s, fy + u * s + v * c];
+    if (this.speed > 40) for (let i = 1; i < 5; i++) {
+      const back = Math.atan2(-this.velY, -this.velX), d = i * (5 + k * 8);
+      g.fillStyle(col(i < 3 ? FRIC.sparkOrange : FRIC.ember), (0.55 - i * 0.1) * a);
+      g.fillCircle(fx + Math.cos(back) * d, fy + Math.sin(back) * d + Math.sin(this.t * 20 + i) * 1.5, 6 - i);
+    }
+    g.fillStyle(col(FRIC.coalDeep), a); g.fillRoundedRect(fx - 7, fy - 11, 14, 11, 3);
+    g.fillStyle(col(FRIC.bandana), a); g.fillRoundedRect(fx - 5.6, fy - 10, 11.2, 7, 2);
+    g.fillStyle(col(FRIC.flintEdge), a); g.fillRect(fx - 5.6, fy - 6, 11.2, 1.6);
+    g.lineStyle(4, col(FRIC.flintLit), a); g.lineBetween(...at(-9, 0), ...at(9, 0));
+    for (const u of [-7.5, 7.5]) {
+      const [wx, wy] = at(u, 3);
+      g.fillStyle(col(FRIC.coalDeep), a); g.fillCircle(wx, wy, 5.2);
+      g.fillStyle(col(FRIC.ember), a); g.fillCircle(wx, wy, 4);
+      g.fillStyle(col(FRIC.spark), (0.6 + 0.4 * k) * a); g.fillCircle(wx, wy, 2.2);
+      g.lineStyle(1, col(FRIC.coalDeep), a); const q = this.stride * 5 + u; g.lineBetween(wx - Math.cos(q) * 3.6, wy - Math.sin(q) * 3.6, wx + Math.cos(q) * 3.6, wy + Math.sin(q) * 3.6);
+    }
+  }
+
   private drawSkate(g: Phaser.GameObjects.Graphics, side: number, x: number, y: number, a: number): void {
     const col = this.tint;
     const p = this.footPose(side);
@@ -330,7 +363,12 @@ export class FrictionAvatar extends BaseAvatar {
     g.fillStyle(col(FRIC.chain), alpha);
     g.fillCircle(x + 6, y + 23, 2.2);
 
-    // ── Sparks off the blades. ──
+    this.drawFlying(g, x, y, alpha);
+  }
+
+  /** Sparks off the blades, and the white-hot edge of a grind. */
+  private drawFlying(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const col = this.tint;
     for (const s of this.sparks) {
       const k = s.life / s.max;
       g.lineStyle(s.hot ? 1.4 : 1, col(s.hot ? FRIC.sparkHot : (k > 0.5 ? FRIC.spark : FRIC.sparkOrange)), Math.min(1, k * 2) * alpha);
@@ -474,13 +512,13 @@ export function drawSparkStreak(g: Phaser.GameObjects.Graphics, col: FrictionCol
 }
 
 /** Speed lines behind a dash. */
-export function drawDashLines(g: Phaser.GameObjects.Graphics, col: FrictionColorFn, x: number, y: number, ang: number, a: number): void {
+export function drawDashLines(g: Phaser.GameObjects.Graphics, col: FrictionColorFn, x: number, y: number, ang: number, a: number, hot: number = FRIC.sparkHot, body: number = FRIC.spark): void {
   const c = Math.cos(ang);
   const s = Math.sin(ang);
   for (let i = -2; i <= 2; i++) {
     const off = i * 7;
     const len = 26 + (2 - Math.abs(i)) * 10;
-    g.lineStyle(1.4, col(i === 0 ? FRIC.sparkHot : FRIC.spark), a * (1 - Math.abs(i) * 0.2));
+    g.lineStyle(1.4, col(i === 0 ? hot : body), a * (1 - Math.abs(i) * 0.2));
     g.lineBetween(x - c * 16 - s * off, y - s * 16 + c * off, x - c * (16 + len) - s * off, y - s * (16 + len) + c * off);
   }
 }
@@ -515,91 +553,8 @@ export function drawBlurGhost(g: Phaser.GameObjects.Graphics, col: FrictionColor
 /** The figure-8 path itself, scored into the floor as it is traced. */
 export function drawEightTrace(g: Phaser.GameObjects.Graphics, col: FrictionColorFn, pts: { x: number; y: number }[], a: number): void {
   if (pts.length < 2) return;
-  g.lineStyle(5, col(FRIC.sparkOrange), 0.25 * a);
-  g.strokePoints(pts.map((p) => new Phaser.Geom.Point(p.x, p.y)), false);
-  g.lineStyle(1.6, col(FRIC.sparkHot), 0.8 * a);
-  g.strokePoints(pts.map((p) => new Phaser.Geom.Point(p.x, p.y)), false);
-}
-
-// ── The Final Fault ─────────────────────────────────────────────────────────
-
-/**
- * The transform boundary: a jagged black crack down the arena. `k` 0…1 is the build — black,
- * then glowing redder and redder with sparks spitting off it. Once `slipped`, the two plates
- * have shifted (`shift` px along the line) and it glows a dull magma red as a riding lane.
- */
-export function drawFault(
-  g: Phaser.GameObjects.Graphics, col: FrictionColorFn, x: number, top: number, bottom: number,
-  k: number, slipped: boolean, shift: number, t: number, seed: number, fade: number,
-): void {
-  const segs = 26;
-  const pts: Phaser.Geom.Point[] = [];
-  for (let i = 0; i <= segs; i++) {
-    const y = top + ((bottom - top) * i) / segs;
-    const jag = (rnd(seed, i) - 0.5) * 16;
-    pts.push(new Phaser.Geom.Point(x + jag, y));
-  }
-  const heat = slipped ? 0.75 + 0.25 * Math.sin(t * 4) : k;
-  const glowCol = Phaser.Display.Color.GetColor(Math.round(80 + 175 * heat), Math.round(20 + 40 * heat), 10);
-  // The shoulders of the plates: shaded strips either side, offset after the slip.
-  if (slipped) {
-    g.fillStyle(col(0x000000), 0.18 * fade);
-    g.fillRect(x - 34, top, 26, bottom - top);
-    g.fillStyle(col(0xffffff), 0.05 * fade);
-    g.fillRect(x + 8, top, 26, bottom - top);
-    // Offset scratch marks across the plates show they've moved.
-    g.lineStyle(1.2, col(FRIC.scratch), 0.6 * fade);
-    for (let y = top + 20; y < bottom; y += 46) {
-      g.lineBetween(x - 34, y, x - 8, y);
-      g.lineBetween(x + 8, y + shift, x + 34, y + shift);
-    }
-  }
-  // Glow.
-  g.lineStyle(18 + heat * 10, glowCol, (0.12 + 0.25 * heat) * fade);
-  g.strokePoints(pts, false);
-  g.lineStyle(7, glowCol, (0.35 + 0.45 * heat) * fade);
-  g.strokePoints(pts, false);
-  // The black crack.
-  g.lineStyle(3.5, col(FRIC.fault), fade);
-  g.strokePoints(pts, false);
-  // A hot seam inside it.
-  if (heat > 0.3) {
-    g.lineStyle(1.2, col(FRIC.sparkHot), (heat - 0.3) * fade);
-    g.strokePoints(pts, false);
-  }
-  // Branch cracks.
-  g.lineStyle(1.5, col(FRIC.fault), 0.8 * fade);
-  for (let i = 2; i < segs; i += 4) {
-    const p = pts[i];
-    const dir = rnd(seed, i + 100) < 0.5 ? -1 : 1;
-    const l = 10 + rnd(seed, i + 200) * 18 * (0.5 + k * 0.5);
-    g.lineBetween(p.x, p.y, p.x + dir * l, p.y + (rnd(seed, i + 300) - 0.5) * 16);
-  }
-}
-
-/** The moment of the slip: a shock front racing out from the fault. */
-export function drawSlipShock(g: Phaser.GameObjects.Graphics, col: FrictionColorFn, x: number, top: number, bottom: number, k: number, w: number): void {
-  if (k >= 1) return;
-  const a = 1 - k;
-  const d = k * w * 0.5;
-  g.lineStyle(10 * a + 2, col(FRIC.ember), 0.5 * a);
-  g.lineBetween(x - d, top, x - d, bottom);
-  g.lineBetween(x + d, top, x + d, bottom);
-  g.fillStyle(col(FRIC.sparkHot), 0.25 * a * a);
-  g.fillRect(x - 20, top, 40, bottom - top);
-}
-
-/** A tossed victim: dust kicked up and little impact stars. */
-export function drawTossed(g: Phaser.GameObjects.Graphics, col: FrictionColorFn, x: number, y: number, t: number, a: number): void {
-  for (let i = 0; i < 3; i++) {
-    const ang = t * 7 + (i * TAU) / 3;
-    const px = x + Math.cos(ang) * 22;
-    const py = y - 26 + Math.sin(ang) * 6;
-    g.fillStyle(col(FRIC.spark), a);
-    g.fillTriangle(px, py - 3, px - 2.5, py + 2, px + 2.5, py + 2);
-  }
-  g.fillStyle(col(0x7a6a5a), 0.3 * a);
-  g.fillEllipse(x + Math.sin(t * 20) * 6, y + 20, 34, 9);
+  const line = pts as Phaser.Geom.Point[];
+  for (const [w, c, al] of [[24, FRIC.ember, 0.22], [13, FRIC.sparkOrange, 0.45], [6, FRIC.spark, 0.85], [2.4, FRIC.sparkHot, 1]]) { g.lineStyle(w, col(c), al * a); g.strokePoints(line, false); }
 }
 
 /** A momentum gauge under a skater's feet: a thin arc that fills and heats. */

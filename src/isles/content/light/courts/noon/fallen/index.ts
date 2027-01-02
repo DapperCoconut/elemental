@@ -96,7 +96,7 @@ export const FALLEN: FallenBundle = {
       foeElement: 'magnet',
       difficulty: 5,
       gimmick: fallenId('noon', 'loops'),
-      at: { x: 1760, y: 640 },
+      at: { x: 1655, y: 690 },
       look: { body: 0xecdcc4, accent: 0x9a3a2a, hat: 'mitre', traits: ['book', 'glasses'], size: 1.0, eye: EYE },
       challenge: [
         'The temple keeps a book of the sun\'s face. Every spot, every polarity. I read it aloud each noon.',

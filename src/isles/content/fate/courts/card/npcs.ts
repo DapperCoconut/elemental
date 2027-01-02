@@ -16,11 +16,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'ante' } as const;
 const KING = { monarch: 'lucan' } as const;
 
-export const Q_MARKED = 'card-q-marked-deck';
-export const Q_NAME = 'card-q-no-name';
-export const Q_READING = 'card-q-reading';
-export const Q_REDRAW = 'card-q-redraw';
-export const Q_LAST = 'card-q-last-hand';
+export const Q_MARKED = 'card-s-marked-deck';
+export const Q_NAME = 'card-s-no-name';
+export const Q_REDRAW = 'card-s-redraw';
+export const Q_LAST = 'card-s-last-hand';
 
 export const CARD_NPCS: NpcDef[] = [
   // ── Corvina Sleeve — the potion shop ──────────────────────────────────
@@ -98,7 +97,7 @@ export const CARD_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_LAST },
         lines: [
-          'You took him the cookie. Sixteen years in his pocket, and he opened it. Thank you for that.',
+          'You took him the cookie. Sixteen years in Mother\'s tin, and he opened it. Thank you for that.',
           'Pull up a stool. No charge, not to you. Mind the fryer. I\'ll write you a slip while you sit.',
         ],
       },
@@ -114,6 +113,49 @@ export const CARD_NPCS: NpcDef[] = [
     barks: [
       { when: PRINCE, lines: ['New slips! Honest fortunes!', 'Cookies, hot! Fortunes, true!'] },
       { lines: ['Fortune cookies, hot!', 'Mind your teeth on the slip.', 'Every slip a fortune!', 'Mind, the oil spits.'] },
+    ],
+  },
+
+  // ── Farthing Sprat — the book on the Baize Pond ──────────────────────
+  {
+    id: 'card-sprat',
+    name: 'Farthing Sprat',
+    title: 'Keeper of the Pond Book',
+    look: { body: 0xdcb892, accent: 0x2f7d4a, hat: 'cap', traits: ['rod', 'book', 'beard'], size: 1.05, eye: 0x3a5a7a },
+    at: { x: 1790, y: 1272 },
+    talks: [
+      {
+        when: KING,
+        lines: [
+          'I still keep the book. Nobody owes anything in it. It\'s mostly weather now, and who fell in.',
+          'A little girl staked a minnow this morning and got a minnow. She was over the moon. Best day\'s trade in years.',
+        ],
+      },
+      {
+        when: PRINCE,
+        lines: [
+          'The Prince came down with a rod. Staked a silver, lost it, laughed like a drain. I had to go and count something.',
+          'You\'re welcome here any hour. Two in three, in this pond. I\'ll swear to that in front of anybody.',
+        ],
+      },
+      {
+        when: { questDone: Q_MARKED },
+        lines: [
+          'So the decks are marked and my pond isn\'t. Two in three for a better fish. Only straight game in the court.',
+          'Gold\'s the sweet spot. Counts as five. Folk who go on for a diamond come back with the face of a wet dog.',
+          'Traps do well on this bank. And if a great dark thing takes your fish, don\'t cry. Reel the great dark thing.',
+        ],
+      },
+      {
+        lines: [
+          'Farthing Sprat. I keep the book on the pond. Land a fish, hold it up, and then ask yourself: is it ENOUGH?',
+          'Press F and back it goes, for a better one or nothing. Elsewhere that\'s even money. Here it\'s two in three.',
+          'Nobody set those odds. That\'s just how the pond is. The House came and measured it and went away upset.',
+        ],
+      },
+    ],
+    barks: [
+      { lines: ['Is it enough, though?', 'Two in three! Two in three!', 'Nothing. Not a bubble. Hard luck.', 'Mind the crab. He\'s dressed.', 'Stop when you\'re happy.'] },
     ],
   },
 
@@ -148,8 +190,8 @@ export const CARD_NPCS: NpcDef[] = [
       {
         when: { quest: Q_MARKED },
         lines: [
-          'One from each table on the Rail, by the mill. Look for the nick in the lattice, top left.',
-          'Then take them to Corvina. She sells the House\'s decks. If she sees it too, it\'s not just me.',
+          'Oil! Of course. Six years with a magnifying glass, and it wanted a fish. I don\'t know what to do with my face.',
+          'Take it to Corvina. She sells the House\'s decks. If she sees it too, then it\'s not just me.',
         ],
       },
       {
@@ -197,7 +239,7 @@ export const CARD_NPCS: NpcDef[] = [
       {
         when: { quest: Q_NAME },
         lines: [
-          'One half went in the Hall\'s sweepings, by the step. The other they flung in the gutter on Deuce Row.',
+          'I watched them go in. One plopped and one flashed. I think about that quite often, for a plop and a flash.',
           'Bertil the weight-maker has a glass for reading stamps. If there\'s anything on it, he\'ll find it.',
         ],
       },
@@ -238,16 +280,16 @@ export const CARD_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_READING },
+        when: { questDone: Q_REDRAW },
         lines: [
           'My Major Arcana, home in its silk. The Tower has a crease where she bent it. I\'ll keep the crease.',
           'Sit, any time. No charge to you. I\'ll tell you true, even when it\'s dull.',
         ],
       },
       {
-        when: { quest: Q_READING },
+        when: { quest: Q_REDRAW },
         lines: [
-          'Two Lotfish, from the baize pond. Four marks on every flank, like a number on a Lot. I read the marks.',
+          'Dorrit\'s boy. Yes. The cards would know, if I had my cards. Lotfish will do. They\'re damper, but they don\'t lie.',
         ],
       },
       {
@@ -281,7 +323,7 @@ export const CARD_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_REDRAW },
         lines: [
-          'The re-draw was dealt from an honest deck. Spindle swapped it in. Hal\'s number didn\'t come up.',
+          'The re-draw was dealt from an honest deck. Spindle took the cam out himself. Hal\'s number didn\'t come up.',
           'He doesn\'t go north. He doesn\'t GO. I can\'t — sit with me a minute. Just a minute.',
         ],
       },

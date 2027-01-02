@@ -1,11 +1,12 @@
 import type { QuestDef } from '../../../../IslesTypes';
+import { AIR_LONG } from './longQuest';
 
 /**
  * Windlass's five quests. The first is the isle's welcome in disguise — you are fitted with a
  * breath-meter at the Meter House and shown what a cough costs. The second sends you out on the
  * Gull Mole to fish, and to Fen's kettle to brew, for the men on the wheel. The rest are small stories about a town that lives
  * under the one free sky on Highspire and works under the taxed one: kites, gulls, and finally the
- * meters themselves.
+ * meters themselves. The isle's long quest (`longQuest.ts`) starts here too.
  *
  * Every quest ends in a fight with one of the King's servants in the port. Their elements are all
  * different: pressure, fortune, air, hunt, time.
@@ -102,7 +103,7 @@ export const WINDLASS_QUESTS: QuestDef[] = [
         objective: {
           kind: 'deliver', npc: 'windlass-foreman', item: 'potion-heal', count: 1,
           lines: [
-            'Look at the green on that. Four sips a man, if they are careful. They will drink it walking. They are good at that.',
+            'Look at the green on that. Four sips a man, if they are careful. They will drink it walking.',
             '...Oh no. Abacus on a chain, coming down the Turns. That is Tallyman Dole.',
             'He counts every sip. You gasp after a swallow, he says. Every sip a breath. Every breath a coin.',
           ],
@@ -129,7 +130,7 @@ export const WINDLASS_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'He went back up the Turns with half his beads in his pockets! The bottle went up in the cage. It came down empty.',
+      'He went back up the Turns with half his beads in his pockets! The bottle went up full. It came down empty.',
       'Fisher\'s pay, and a Speed Potion the lads clubbed together for. TAB opens your bag; drink it before a fight.',
       'Next time you ride the cage, the lads will haul you gentle.',
     ],
@@ -143,30 +144,37 @@ export const WINDLASS_QUESTS: QuestDef[] = [
     offer: [
       'The King\'s kite warden came through the market last night with a hooked knife on a pole. Snip, snip, snip.',
       'Every line cut. "Unlicensed use of the air." A kite is the air, using itself. You cannot license that.',
-      'The wind took them all up the cliff. Four of mine — Absalom\'s frames — are caught on the ledges. Please.',
+      'The wind had the lot. Nineteen kites, straight out to sea. The red one was Absalom\'s. He made the frame.',
     ],
     accept: [
-      'Four kites. One on the cliff foot each side, one by the Gull Post, one blown down onto the quay.',
-      'Mind the frames. Absalom built them. He is asleep, up the spire. He does not know they were cut.',
+      'A cut kite goes down like a duck. Wrecks, sandbars, anything that sticks up. That is where I would look.',
+      'Mind the frame. Absalom is asleep, up the spire. He does not know it was cut. I tell him most things.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'windlass', label: 'cut kite', emoji: '🪁', color: 0xe85a4a,
-          spots: [{ x: 150, y: 470 }, { x: 2460, y: 470 }, { x: 380, y: 1010 }, { x: 1600, y: 1220 }],
+          kind: 'talk', npc: 'windlass-dock',
+          lines: [
+            'Red one? Went over my head at a fair lick and came down by the old grain hull. Kite is all right. Hull is not.',
+            'Any quay will put you out from here. Come alongside her, winch up what is loose, and mind the nails.',
+          ],
         },
-        hint: 'Gather 4 cut kites blown about Windlass — cliff foot, Gull Post and quay',
+        hint: 'Ask Hob Cleat on the South Quay which way the kites went',
+      },
+      {
+        objective: { kind: 'trade', what: 'wreck@air', count: 1 },
+        hint: 'Cast off from a quay and strip a wreck off Highspire. The red kite is caught on one',
       },
       {
         objective: {
           kind: 'talk', npc: 'windlass-kite',
           lines: [
-            'All four. And the frames are sound. Look — not a spar cracked. He builds them to fall and get up.',
+            'The red one. And the frame is sound. Look, not a spar cracked. He builds them to fall and get up.',
             'New line, new bridle — there. Up she goes. Red, over the Hundred Turns. Where he might see it.',
             'And here comes Snipe with his pole. He saw it go up. Of course he did. It is the only thing in the sky.',
           ],
         },
-        hint: 'Bring the kites back to Wren Ribbonsby at the kite market',
+        hint: 'Bring the red kite back to Wren Ribbonsby at the kite market',
       },
       {
         objective: {
@@ -202,24 +210,21 @@ export const WINDLASS_QUESTS: QuestDef[] = [
     offer: [
       'The Gull Post carries letters up the spire for a herring. The lift charges breath. Gulls do not.',
       'The King has sent a falconer. Kestrel Vane. Three of my gulls came home this morning without their letters.',
-      'They drop them when the hawk stoops. The little tubes. One of them is to my mam. Please find them.',
+      'They drop them in the harbour when the hawk stoops. One of them is to my mam. Something will have eaten it.',
     ],
     accept: [
-      'Brass tubes, this long. They fall where the gulls flinch. The stair foot, the mole, the west quay.',
+      'Brass tubes, this long. Fish think they are sprats. Then they have a stomach ache and a letter.',
     ],
     stages: [
       {
-        objective: {
-          kind: 'collect', area: 'windlass', label: 'letter tube', emoji: '✉️', color: 0xd4aa4a,
-          spots: [{ x: 1150, y: 470 }, { x: 2062, y: 1390 }, { x: 330, y: 1230 }],
-        },
-        hint: 'Find 3 dropped letter-tubes — the stair foot, the Gull Mole and the west quay',
+        objective: { kind: 'trade', what: 'caught:windlass-sea', count: 6 },
+        hint: 'Catch 6 fish off Windlass and see who has swallowed the post',
       },
       {
         objective: {
           kind: 'talk', npc: 'windlass-gull',
           lines: [
-            'All three! And Mam\'s. Look, the seal\'s not even broken. Barnacle, you coward, you dropped it.',
+            'All three! And Mam\'s. It smells of herring. They all do. Barnacle, you coward, you dropped it.',
             'The nurse at the Slumber Court writes for her. "Your mother smiled in her sleep. She is counting sheep."',
             'And there — on the bollard. Hood and glove. That is Vane, and his bird is watching my roost.',
           ],
@@ -260,19 +265,16 @@ export const WINDLASS_QUESTS: QuestDef[] = [
     offer: [
       'Nineteen years I have fitted meters. And for six, the debts have grown faster every month. Every house.',
       'Last night I wore one myself up the Turns and counted my own breaths. Two hundred. The dial read two-fifty.',
-      'When the collectors cork a debtor, they throw the old meter in the harbour. I need those. Four of them.',
+      'When the collectors cork a debtor, they bury the old meter on the dig tips. I need some of those.',
     ],
     accept: [
-      'They wash up all over — the cliff foot, the waterfront, the market. Brass. They glint. Bring me four.',
+      'Brass goes green and ore does not. Knock rock about in any mine on this isle and the bad ones roll out.',
       'If they all read fast... then I have been strapping a lie on every chest in Windlass for six years.',
     ],
     stages: [
       {
-        objective: {
-          kind: 'collect', area: 'windlass', label: 'cast-off meter', emoji: '⏲️', color: 0xd4aa4a,
-          spots: [{ x: 600, y: 456 }, { x: 1460, y: 1010 }, { x: 2420, y: 900 }, { x: 1880, y: 1230 }],
-        },
-        hint: 'Find 4 cast-off breath-meters washed up around Windlass',
+        objective: { kind: 'trade', what: 'mined@air', count: 25 },
+        hint: 'Dig 25 ore in Highspire\'s mines (the Loose Moon or the Crater Works), where the old meters are buried',
       },
       {
         objective: {
@@ -283,7 +285,7 @@ export const WINDLASS_QUESTS: QuestDef[] = [
             'Every house I fitted. Every cork. — And there is Master Vent, coming across the Yard to see why I stopped.',
           ],
         },
-        hint: 'Bring the meters to Ada Bellweather at the Meter House',
+        hint: 'Bring the old meters to Ada Bellweather at the Meter House',
       },
       {
         objective: {
@@ -311,4 +313,5 @@ export const WINDLASS_QUESTS: QuestDef[] = [
     ],
     reward: { orbs: 8, coins: 130, potions: ['clock:g'] },
   },
+  AIR_LONG,
 ];

@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { clayMaster } from './mastery/Looks2';
 
 /**
  * Everything Clay draws.
@@ -567,6 +569,13 @@ const CLAY_AVATAR: AvatarSpec = {
  * kiln-white. Side by side, wet brown vs. fired black-and-orange is impossible to confuse.
  */
 export class ClayAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = clayMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'body') this.drawLost(g, x, y, alpha);
+    if (layer === 'extras') this.drawLayers(g, x, y - 6, alpha);
+  }
   private fx: ClayFx;
   private fusedOn = false;
   private layers = 8;
@@ -677,6 +686,11 @@ export class ClayAvatar extends BaseAvatar {
         g.lineBetween(x + sm[2], y + sm[3], x + sm[4], y + sm[5]);
       }
     }
+    this.drawLost(g, x, y, alpha);
+  }
+
+  private drawLost(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const m = this.mastered;
     if (!this.fusedOn) return;
     const lost = this.maxLayers - this.layers;
     g.lineStyle(1.8, this.tint(m ? CLAY.kiln : CLAY.wet), alpha * 0.9);
@@ -745,6 +759,11 @@ export class ClayAvatar extends BaseAvatar {
         g.fillCircle(ox, oy, 0.9);
       }
     }
+    this.drawLayers(g, x, y, alpha);
+  }
+
+  private drawLayers(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const bed = this.mastered, rootY = y - 18;
     // Fused: the layer stack over the head — little thrown rings on a board.
     if (this.fusedOn) {
       const py = rootY - (bed ? 34 : 30);

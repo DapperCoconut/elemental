@@ -2,7 +2,7 @@ import type { AreaDef, Solid } from '../../../../IslesTypes';
 import { ORBIT_ACCENT, SKY } from './palette';
 import {
   ANCHORS, ARCHIVE, AREA_H, AREA_W, CRADLE_R, E_BRIDGES, EDGE_N, EDGE_S, GULF_E, GULF_S, GULF_W, HOOPS, HOUSES, LAMPS,
-  MANOR, MOON, NORTH_GAP, ORRERY, PINES, POOL_CRADLE, PRINCE_AT, S_BRIDGES, SHOP, SPAWN, W_BRIDGES, WAYSTONE,
+  DIG, MANOR, MOON, NORTH_GAP, ORRERY, PEGS, PINES, POOL_CRADLE, PRINCE_AT, S_BRIDGES, SHOP, SPAWN, W_BRIDGES, WAYSTONE, YARD,
 } from './layout';
 import { ORBIT_PAINTER } from './painter';
 import { ORBIT_CROWD, ORBIT_NPCS } from './npcs';
@@ -49,6 +49,8 @@ function orbitSolids(): Solid[] {
   for (const l of LAMPS) s.push({ kind: 'circle', x: l.x, y: l.y - 2, r: 6 });
   for (const a of ANCHORS) s.push({ kind: 'circle', x: a.x, y: a.y - 6, r: 12 });
   for (const p of PINES) s.push({ kind: 'circle', x: p.x, y: p.y - 4, r: 9 });
+  for (const p of PEGS) s.push({ kind: 'circle', x: p.x, y: p.y - 3, r: 11 });
+  s.push({ kind: 'circle', x: YARD.spoil.x, y: YARD.spoil.y - 10, r: 22 }, { kind: 'rect', x: YARD.tub.x - 28, y: YARD.tub.y - 14, w: 56, h: 15 }, { kind: 'rect', x: YARD.props.x - 34, y: YARD.props.y - 14, w: 68, h: 15 });
   return s;
 }
 
@@ -74,9 +76,12 @@ export const ORBIT_AREA: AreaDef = {
     ...ORBIT_ENCOUNTERS.map((e) => ({ kind: 'encounter' as const, id: e.id })),
     { kind: 'prince', id: 'perigee', at: PRINCE_AT },
     { kind: 'waystone', at: WAYSTONE },
-    { kind: 'water', id: 'orbit-moonpool-water', shape: { x: POOL_CRADLE.x - 10, y: POOL_CRADLE.y - 70, w: POOL_CRADLE.w + 20, h: POOL_CRADLE.h + 80 }, fishery: 'orbit-moonpool' },
+    { kind: 'trade', id: 'bench:orbit', at: { x: 430, y: 738 } },
+    { kind: 'trade', id: 'board:orbit', at: { x: 105, y: 740 } },
+    { kind: 'trade', id: 'dig:orbit', at: DIG },
+    { kind: 'sign', at: { x: 995, y: 800 }, text: 'THE LOOSE MOON. Mining 32. Nothing down there is nailed down. Nor are you. Mind the chains.' },
     { kind: 'sign', at: { x: 300, y: 870 }, text: 'TETHER QUAY. Mind the gulf. It is a long way down, and then it is only clouds.' },
-    { kind: 'sign', at: { x: 445, y: 420 }, text: 'THE MOONPOOL. Cast UP. Any rod. Do not put your head in it. — F. Hobb' },
+    { kind: 'sign', at: { x: 445, y: 420 }, text: 'THE MOONPOOL. Not for fishing. The fish have nowhere else to go. Do not put your head in it.' },
     { kind: 'sign', at: { x: 930, y: 905 }, text: 'THE RING-STREET. Perigee dates on the plaques. Breathe small near the moon.' },
     { kind: 'sign', at: { x: 2060, y: 860 }, text: 'ZERO-G YARD. Feet optional past the green line. Mr Lofty is not responsible for walls.' },
     { kind: 'sign', at: { x: 1625, y: 1400 }, text: 'THE ARCHIVE OF FALLING THINGS. All that falls is filed. All that is filed is kept.' },

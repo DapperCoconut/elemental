@@ -44,6 +44,7 @@ class DoomTrailFx extends FxBase {
 }
 
 export class DoomAvatar extends MythAvatar {
+  protected readonly masterForm = null;
   constructor(scene: Phaser.Scene, _tint: ColorFn, depth = 6) {
     super(scene, (c) => c, depth, SPEC);
   }

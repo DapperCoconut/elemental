@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { Brush, type MasterLook } from './mastery/Brush';
 
 /**
  * Shared drawing engine behind every element's visual kit.
@@ -256,6 +257,14 @@ export abstract class BaseAvatar {
   private gestureAngle = 0;
   private nextPunchSide = 1;
 
+  /**
+   * The character a mastered fighter turns into (`mastery/`). It replaces all three painted layers, so the `mastered` branches left in
+   * a rig's own draw methods only run while `masterOff()` or through `drawLive`. Null keeps the rig's own (snow, flint, mute, and skins).
+   */
+  protected readonly masterForm: MasterLook | null = null;
+  /** The form the hands and eyes are dressed for. */
+  private worn: MasterLook | null = null;
+
   protected hold: ArmHold = null;
   /** Eyes held shut (a serene or sleeping character) rather than blinking. */
   protected eyesShut = false;
@@ -287,7 +296,7 @@ export abstract class BaseAvatar {
     protected scene: Phaser.Scene,
     protected tint: ColorFn,
     depth: number,
-    spec: AvatarSpec,
+    private spec: AvatarSpec,
   ) {
     this.glow = scene.add.graphics().setDepth(depth - 3);
     // Fighter sprites sit at depth 5 and the rig defaults to 6, so the half step is the only
@@ -437,6 +446,8 @@ export abstract class BaseAvatar {
   /** Eyes and the three element-owned layers, for the pose as it stands. */
   private paintRig(x: number, y: number, alpha: number, visible: boolean, rs: number): void {
     // Narrowed while casting: the cheapest read on "this character is doing something".
+    const form = this.mastered && !this.masterOff() ? this.masterForm : null;
+    if (form !== this.worn) { this.worn = form; this.wear(form); }
     const open = this.eyesShut || this.blinkUntil > 0 ? 0.12 : (this.gesture || this.hold ? 0.72 : 1);
 
     const look = this.facing;
@@ -448,8 +459,9 @@ export abstract class BaseAvatar {
       const ey = y + (-4 + Math.sin(look) * 2.0 + bob) * rs;
       e.white.setPosition(ex, ey);
       e.white.setScale(rs, open * rs);
-      e.white.setVisible(visible && !this.eyesHidden);
-      e.pupil.setVisible(visible && !this.eyesHidden);
+      const shown = visible && !this.eyesHidden && !form?.ownEyes;
+      e.white.setVisible(shown);
+      e.pupil.setVisible(shown);
       e.white.setAlpha(alpha);
       e.pupil.setPosition(ex + Math.cos(look) * 1.8 * rs, ey + Math.sin(look) * 1.6 * rs);
       e.pupil.setScale(rs, open * rs);
@@ -469,6 +481,17 @@ export abstract class BaseAvatar {
     if (visible) {
       // Slow breathing pulse shared by every layer, so glow and silhouette move together.
       const a = alpha * (0.66 + 0.12 * Math.sin(this.t * 5.5));
+      if (form) {
+        const brush = (g: Phaser.GameObjects.Graphics): Brush => new Brush(g, this.tint, x, y, alpha, this.t, look, this.formPower(), this.formAccent());
+        form.under?.(brush(this.glow));
+        this.drawLive('glow', this.glow, x, y, a, alpha);
+        form.body(brush(this.body));
+        this.drawLive('body', this.body, x, y, a, alpha);
+        // First person, from behind: no face, so nothing that is drawn over it.
+        if (!this.eyesHidden || !form.ownEyes) form.over?.(brush(this.extras));
+        this.drawLive('extras', this.extras, x, y, a, alpha);
+        return;
+      }
       this.drawGlow(this.glow, x, y, a, alpha);
       this.drawBody(this.body, x, y, a, alpha);
       this.drawExtras(this.extras, x, y, a, alpha);
@@ -511,6 +534,41 @@ export abstract class BaseAvatar {
   protected abstract drawExtras(
     g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number,
   ): void;
+
+  /** True while the character is something else altogether (a beast, an ascended soul), so `masterForm` stands aside. */
+  protected masterOff(): boolean { return false; }
+
+  /** 0…1, handed to the mastered form: whatever this element turns up as it goes. */
+  protected formPower(): number { return 0; }
+
+  /** A colour that changes in play and that the mastered form should wear, or 0. */
+  protected formAccent(): number { return 0; }
+
+  /** What a mastered fighter must still show on top of its form: a held weapon, a stance, a counter. */
+  protected drawLive(
+    _layer: 'glow' | 'body' | 'extras', _g: Phaser.GameObjects.Graphics, _x: number, _y: number, _a: number, _alpha: number,
+  ): void {}
+
+  /** Hands and eyes in the mastered form's colours, or back in the element's. */
+  private wear(form: MasterLook | null): void {
+    const eye = form?.eye ?? (form ? 0xffffff : this.spec.eyeWhite), pupil = form?.pupil ?? this.spec.eyePupil;
+    if (form) for (const e of this.eyeObjs) { e.white.setFillStyle(this.tint(eye), 0.98); e.pupil.setFillStyle(this.tint(pupil), 1); }
+    else for (const e of this.eyeObjs) e.pupil.setFillStyle(this.tint(pupil), 1);
+    if (!form) {
+      this.spec.hands.forEach((l, i) => this.forEachHandLayer(i, (arc) => { arc.setRadius(l.r); arc.setFillStyle(this.tint(l.color), l.alpha); arc.setStrokeStyle(); }));
+      for (const e of this.eyeObjs) e.white.setFillStyle(this.tint(eye), 0.95);
+      this.redress();
+    }
+    if (!form?.hands) return;
+    let solid = 1;
+    this.spec.hands.forEach((l, i) => {
+      const color = l.alpha < 0.6 ? form.hands![0] : form.hands![Math.min(2, solid++)];
+      this.forEachHandLayer(i, (arc) => { arc.setRadius(l.r); arc.setFillStyle(this.tint(color), l.alpha); arc.setStrokeStyle(); });
+    });
+  }
+
+  /** Paint the hands and eyes for the state the rig is in, once the mastered form has come off it. */
+  protected redress(): void { this.applyMastery(this.mastered); }
 
   /** Permanent, silhouette-level upgrade for a mastered fighter. A tint alone is invisible in play. */
   protected abstract applyMastery(on: boolean): void;

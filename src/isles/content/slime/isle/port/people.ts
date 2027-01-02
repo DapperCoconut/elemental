@@ -100,7 +100,7 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
       {
         when: { questDone: 'stilthaven-struck-names' },
         lines: [
-          'You emptied the ear-boxes! There was a slip in there about me. "Sells candles after dark." I do. Ha.',
+          'No more purple paper! There was a slip in that box about me. "Sells candles after dark." I do. Ha.',
           'The Ration-Scribe\'s quill was found in the mire. Split nib. Nobody is fishing it out.',
         ],
       },
@@ -128,28 +128,30 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
         when: NYXA,
         lines: [
           'Took a wraith roach out past the lighthouse at dawn. Looked straight at it and it was gone. Let it go, then.',
-          'And I fished the venom fen all night with no milker watching my creel. Every viper eel was mine. Mine.',
+          'And I fished the Gaff all night with no milker watching my creel. Every viper eel was mine. Mine.',
         ],
       },
       {
         when: { prince: 'venin' },
         lines: [
-          'Venin\'s down! The fen up at the Fang Court is quiet water now he is not milking it. Viper eels, thick as rope.',
+          'Venin\'s down! Nobody skimming the harbour for the Milking Hall any more. Viper eels off the Gaff, thick as rope.',
           'Bring me four and I will brew you a Vile Potion. My antivenin rod brings them in best, if you have one.',
         ],
       },
       {
         when: { prince: 'dusk' },
         lines: [
-          'The Umbral mere has wraith roach in it, if you wait. You reel in a shape, and it is cold, and it is hardly there.',
-          'Blackwater, they call it. One roach and six viper eels, and I will make you an antivenin rod.',
+          'The Umbral mere has things in it, if you wait. You reel in a shape, and it is cold, and it is hardly there.',
+          'Blackwater, they call it. Stand out of the light and it comes to you.',
+          'One wraith roach and six viper eels, and I will make you an antivenin rod.',
         ],
       },
       {
         lines: [
           'The Bitten Hook. Yes, I was bitten. On the hook hand. By a viper eel. I named the shop after it so I remember.',
           'I sell rods, I buy fish, I brew fish. Four viper eels make a Vile Potion: a quest asks more, and pays more.',
-          'Perch make Heal, minnows Speed, eels Clock, pike Damage. Every water on Fangmire has those, and the viper eel.',
+          'Perch make Heal, minnows Speed, eels Clock, pike Damage. The harbour has those, and the viper eel.',
+          'Two court waters worth the walk: the black mere in Umbral, and the silk pool in Web, where they fish with a net.',
           'Viper eel and herring make a Sea Potion. Pour it in the Hub\'s pool and the pool fishes like the mire.',
           'And the antivenin rod. Glass-sleeved. Venom slides off it. Six viper eels and a wraith roach. Dear. Worth it.',
         ],
@@ -179,6 +181,19 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
         lines: [
           'I put honey in a bun this morning and nothing else in it. Just honey. It felt very strange. Light.',
           'I bake with the oven door open now. With the shutters up. Anybody can look in. Anybody does.',
+        ],
+      },
+      {
+        when: { questDone: 'slime-long' },
+        lines: [
+          'Tuesday has two teeth. Her own. She bit the Markwarden on the thumb, and the Markwarden laughed until she had to hold the door.',
+          'I sent the bun. I wrote "thank you" on it. She sent back the plate, washed. And a little one of her own, with a dot of honey.',
+        ],
+      },
+      {
+        when: { quest: 'slime-long' },
+        lines: [
+          'She is asleep, for once. Look at that wrist. There is nothing on it at all. You forget they come like that.',
         ],
       },
       {
@@ -220,6 +235,13 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
         lines: [
           'The doses are on trestles on the deck and anybody may take one. No book. No board. I keep reaching for my pen.',
           'Tansy Rue says a dose is still a dose. She says there is a real cure somewhere. I would like to read that.',
+        ],
+      },
+      {
+        when: { questDone: 'slime-long' },
+        lines: [
+          'Sallow Fenn comes by the board on her rounds. She rolls her sleeve up now. She has a very ordinary wrist.',
+          'We have a new column in the book. It says "Marked", and it means nothing whatever. It is my favourite column.',
         ],
       },
       {
@@ -434,6 +456,7 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
           'Mind the floats, they roll. Nets for the herring, nets for the eels, nets for the Moult-Tithe silk.',
           'We tithe silk too, the lofts. Spider silk off the mangroves. Twenty skeins a moon. I hate spiders.',
           'Every second net has an ear in it, they say. A spy. I mend round them. I mend round everything.',
+          'The Silk Pool in the Web Court is where you learn to throw one. G, they shout, and over it goes. Show-offs.',
         ],
       },
     ],

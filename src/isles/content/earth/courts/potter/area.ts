@@ -10,6 +10,7 @@ import {
   MARL_DARK, MARL_DEEP, MARL_LIT, OXBLOOD, SAGGAR_DARK, SLIP, SLIP_DARK, SLIP_LIT, SOOT, SOOT_LIT, STRATA,
   STRATA_DARK, TERRA, TERRA_DARK, TIMBER, TIMBER_DARK, TIMBER_LIT, POTTER_COLOR,
 } from './palette';
+import { clayPlot, clayScarecrow, potCart, potFence, toolRail, waterJar } from '../../workArt';
 import { POTTER_CROWD, POTTER_NPCS } from './npcs';
 import { inView } from './util';
 
@@ -27,7 +28,7 @@ import { inView } from './util';
  * • **Kiln Row** (north-west): four bottle kilns smoking in a line along the cliff foot, saggar
  *   stacks at their wickets and the placers' lane in front;
  * • **the clay pits** (west): the benches cut down through the marl, the idle pug mill, and the
- *   slip channel running south from the sump to **the slip pond** (south-west) — the fishery;
+ *   slip channel running south from the sump to **the slip pond** and the pot garden dug out of it (south-west);
  * • **the casting shed** (south, by the pond road): Grogg's plaster moulds on the casting floor;
  * • **the Tithe Ranks** (south-east): the terracotta army, rank on rank on the muster ground,
  *   a soldier from every household every season, and the Shard Ruck where the ones that rang
@@ -46,9 +47,11 @@ export const GLOST: Pt = { x: 1200, y: 420 };
 /** The four bottle kilns of Kiln Row (foot centres) and their foot half-width. */
 export const KILNS: Pt[] = [{ x: 180, y: 470 }, { x: 380, y: 470 }, { x: 580, y: 470 }, { x: 780, y: 470 }];
 const KILN_R = 52;
-/** The clay pit and the slip pond (the court's fishing water). */
+/** The clay pit, and what is left of the slip pond since the garden was dug out of its south half. */
 export const CLAY_PIT: Rect = { x: 70, y: 640, w: 330, h: 220 };
-export const SLIP_POND: Rect = { x: 200, y: 1130, w: 460, h: 230 };
+export const SLIP_POND: Rect = { x: 200, y: 1130, w: 460, h: 118 };
+/** The pot garden. Every plant in it stands in a pot sunk to the rim, so every plant in it can be moved. */
+export const GARDEN: Rect = { x: 352, y: 1352, w: 420, h: 196 };
 /** The casting floor in front of the shed. */
 export const CASTING: Rect = { x: 840, y: 1180, w: 240, h: 120 };
 /** The pug mill whose donkey was taken. */
@@ -142,6 +145,15 @@ for (const [x, y] of [[440, 680], [610, 720]] as [number, number][]) {
 }
 solids.push({ kind: 'rect', x: SLIP_POND.x - 10, y: SLIP_POND.y - 10, w: SLIP_POND.w + 20, h: SLIP_POND.h + 20 });
 
+// ── The pot garden ───────────────────────────────────────────────────
+
+addPiece(430, 1338, 190, 50, (g, rng) => potFence(g, 346, 1338, 168, TERRA, rng), { kind: 'rect', x: 346, y: 1328, w: 168, h: 12 });
+addPiece(688, 1338, 190, 50, (g, rng) => potFence(g, 604, 1338, 168, BISQUE_DARK, rng), { kind: 'rect', x: 604, y: 1328, w: 168, h: 12 });
+addPiece(806, 1530, 100, 110, (g) => clayScarecrow(g, 806, 1530, TERRA, CELADON), { kind: 'circle', x: 806, y: 1524, r: 14 });
+addPiece(896, 1530, 100, 70, (g) => toolRail(g, 896, 1530, TIMBER), { kind: 'rect', x: 856, y: 1520, w: 80, h: 10 });
+addPiece(980, 1474, 130, 110, (g) => potCart(g, 980, 1474, TIMBER, TERRA, CELADON_LIT), { kind: 'rect', x: 942, y: 1458, w: 76, h: 16 });
+addPiece(962, 1540, 50, 70, (g) => waterJar(g, 962, 1540, BISQUE_DARK), { kind: 'circle', x: 962, y: 1534, r: 15 });
+
 // ── Casting shed ─────────────────────────────────────────────────────
 
 addPiece(960, 1150, 260, 110, (g, rng) => throwingHouse(g, 960, 1150, 240, rng, dim(SAGGAR_DARK, 0.1)),
@@ -210,7 +222,7 @@ addPiece(SHARD_RUCK.x, SHARD_RUCK.y, 130, 80, (g, rng) => shardRuck(g, SHARD_RUC
 
 /** Slip ripples on the pond — fixed spots, animated. */
 const POND_RINGS: Pt[] = [
-  { x: 300, y: 1200 }, { x: 420, y: 1290 }, { x: 540, y: 1190 }, { x: 600, y: 1300 }, { x: 360, y: 1320 },
+  { x: 300, y: 1180 }, { x: 420, y: 1210 }, { x: 540, y: 1170 }, { x: 600, y: 1212 }, { x: 360, y: 1160 },
 ];
 const CHANNEL: Pt[] = [{ x: 300, y: 830 }, { x: 330, y: 950 }, { x: 390, y: 1040 }, { x: 430, y: 1130 }];
 
@@ -306,15 +318,18 @@ const painter: AreaPainter = {
     }
     slipPond(g, SLIP_POND, rng);
     // The ware-board jetty on the east bank, and wet footprints coming off it.
-    g.fillStyle(TIMBER_DARK, 1); g.fillRect(SLIP_POND.x + SLIP_POND.w - 70, SLIP_POND.y + 96, 84, 26);
-    for (let k = 0; k < 9; k++) { g.fillStyle(k % 2 ? TIMBER : TIMBER_LIT, 1); g.fillRect(SLIP_POND.x + SLIP_POND.w - 68 + k * 9, SLIP_POND.y + 98, 8, 22); }
-    for (let k = 0; k < 8; k++) { g.fillStyle(SLIP_DARK, 0.6); g.fillEllipse(SLIP_POND.x + SLIP_POND.w + 26 + k * 12, SLIP_POND.y + 104 + (k % 2) * 10, 4, 7); }
+    g.fillStyle(TIMBER_DARK, 1); g.fillRect(SLIP_POND.x + SLIP_POND.w - 70, SLIP_POND.y + 46, 84, 26);
+    for (let k = 0; k < 9; k++) { g.fillStyle(k % 2 ? TIMBER : TIMBER_LIT, 1); g.fillRect(SLIP_POND.x + SLIP_POND.w - 68 + k * 9, SLIP_POND.y + 48, 8, 22); }
+    for (let k = 0; k < 8; k++) { g.fillStyle(SLIP_DARK, 0.6); g.fillEllipse(SLIP_POND.x + SLIP_POND.w + 26 + k * 12, SLIP_POND.y + 54 + (k % 2) * 10, 4, 7); }
+
+    // The pot garden.
+    clayPlot(g, GARDEN, mixC(MARL_DARK, 0x3a2418, 0.45), CELADON, rng);
 
     // The casting floor.
     castingFloor(g, CASTING, rng);
 
     // Slip spills and puddles about the town.
-    for (const [x, y, rx] of [[760, 900, 30], [1500, 860, 24], [1080, 1100, 26], [2000, 900, 20], [640, 640, 22]] as [number, number, number][]) {
+    for (const [x, y, rx] of [[760, 900, 30], [1500, 860, 24], [1080, 1100, 26], [640, 640, 22]] as [number, number, number][]) {
       g.fillStyle(SLIP_DARK, 0.7); g.fillEllipse(x, y, rx * 2.4, rx);
       g.fillStyle(SLIP, 0.8); g.fillEllipse(x - 2, y - 2, rx * 2, rx * 0.8);
       g.fillStyle(SLIP_LIT, 0.35); g.fillEllipse(x - rx * 0.4, y - rx * 0.2, rx * 0.6, rx * 0.2);
@@ -350,9 +365,6 @@ const painter: AreaPainter = {
           g.fillStyle(SLIP_LIT, 0.6 * (1 - k)); g.fillEllipse(p.x + 18, p.y - 8, 2 + k * 3, 1 + k * 1.5);
         }
       });
-      // A loach's back breaking the surface.
-      const lx = SLIP_POND.x + SLIP_POND.w / 2 + Math.cos(t * 0.3) * 150, ly = SLIP_POND.y + SLIP_POND.h / 2 + Math.sin(t * 0.6) * 50;
-      if (Math.sin(t * 0.9) > 0.6) { g.fillStyle(dim(SLIP, 0.35), 0.8); g.fillEllipse(lx, ly, 20, 5); }
     }
     // The slip channel creeping along.
     if (inView(360, 980, view, 200)) {
@@ -434,7 +446,16 @@ export const POTTER_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 2230, y: 880 } },
     { kind: 'prince', id: 'glaze', at: { x: GLOST.x, y: GLOST.y + 40 } },
-    { kind: 'water', id: 'potter-slip', shape: SLIP_POND, fishery: 'potter-slip' },
+    { kind: 'trade', id: 'bench:potter', at: { x: 1960, y: 940 } },
+    { kind: 'trade', id: 'board:potter', at: { x: 1780, y: 920 } },
+    { kind: 'trade', id: 'bed:potter:0', at: { x: 430, y: 1410 } },
+    { kind: 'trade', id: 'bed:potter:1', at: { x: 560, y: 1410 } },
+    { kind: 'trade', id: 'bed:potter:2', at: { x: 690, y: 1410 } },
+    { kind: 'trade', id: 'bed:potter:3', at: { x: 430, y: 1506 } },
+    { kind: 'trade', id: 'bed:potter:4', at: { x: 560, y: 1506 } },
+    { kind: 'trade', id: 'bed:potter:5', at: { x: 690, y: 1506 } },
+    { kind: 'trade', id: 'seeds:potter', at: { x: 830, y: 1420 } },
+    { kind: 'trade', id: 'worldbloom:potter', at: { x: 200, y: 1540 } },
     { kind: 'encounter', id: 'potter-wheel' },
     { kind: 'encounter', id: 'potter-kiln' },
     { kind: 'encounter', id: 'potter-army' },
@@ -454,7 +475,7 @@ export const POTTER_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 740, y: 1140 },
-      text: 'THE SLIP POND. Slip is drawn by licence of the Slip-Reeve. Fish are slip. Slip is the Prince\'s.',
+      text: 'THE POT GARDEN. Everything here is in a pot, so everything here can be moved. Put it back with its good side to the sun.',
     },
     { kind: 'chest', id: 'potter-chest-ruck', at: { x: 2310, y: 1080 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'potter-chest-glost', at: { x: 1460, y: 470 }, crate: 'treasure-common', orbs: 2, open: { prince: 'glaze' } },

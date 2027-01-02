@@ -38,9 +38,9 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'tidewater-q-left-under' },
+        when: { questDone: 'tidewater-s-left-under' },
         lines: [
-          'You got Pell\'s things up out of Number Four. She brought me her husband\'s pipe to mend. Imagine that.',
+          'You got Pell\'s kettle out of a fish. She brought me her husband\'s pipe to mend. Imagine that.',
           'Everything on my shelf came in on a tide. Most of it\'s a charm if you hold it right.',
         ],
       },
@@ -48,7 +48,7 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         lines: [
           'Wrack & Sundries. Anything the sea leaves on the flats, I dry it, price it and sell it back to you.',
           'Charms are for keeping: set them in your crest. Potions are for drinking. Do not mix the two up. People have.',
-          'Fish? I\'ll buy fish. Minnows, perch, anything with a face on it.',
+          'Fish? I\'ll buy fish. And pearls. Anyone with a crab trap in these pools ends up with pearls.',
         ],
       },
     ],
@@ -81,7 +81,7 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'tidewater-q-first-pasty' },
+        when: { questDone: 'tidewater-s-first-pasty' },
         lines: [
           'Brill Salter\'s not been back since you salted him. My pasties go to who I say now.',
           'Minnow and samphire for the low row, tonight and every night. And nobody stands at the oven door but me.',
@@ -91,7 +91,7 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         lines: [
           'The Low-Tide Larder. I bake between tides — the oven\'s up on the stilts, the flour stays dry, mostly.',
           'It all goes to the walk and the low row. If you want something to fight on, that\'s a bottle, not a pasty.',
-          'Jory Gullet brews those, on the Brinehollow pier. Bring Jory the fish. Bring me the gossip.',
+          'There\'s a bench by the walk. Four of anything off your hook makes a Heal Potion. Bring me the gossip.',
         ],
       },
     ],
@@ -124,17 +124,17 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'tidewater-q-left-under' },
+        when: { questDone: 'tidewater-s-left-under' },
         lines: [
           'Ned\'s compass. The kettle. The boy\'s first boots. The letters. Everything that mattered, dried on my lap.',
           'Cobb won\'t padlock that door again. You saw to it. I\'ll not forget your face.',
         ],
       },
       {
-        when: { quest: 'tidewater-q-left-under' },
+        when: { quest: 'tidewater-s-left-under' },
         lines: [
-          'Low water\'s the time. Go in through the windows of Number Four — mind the weed, it grabs.',
-          'Four things. You\'ll know them. They\'re the only things in there anybody would cry over.',
+          'Something\'s eating my house. It started in the kitchen. I can hear it out there, being full.',
+          'If you land it, look for the kettle first. Then the boots. Then I\'ll stop telling you what to do.',
         ],
       },
       {
@@ -146,7 +146,7 @@ export const TIDEWATER_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: PRINCE, lines: ['My step. My step, at low tide.'] },
-      { when: { questDone: 'tidewater-q-left-under' }, lines: ['Ned\'s compass still points home.'] },
+      { when: { questDone: 'tidewater-s-left-under' }, lines: ['Ned\'s compass still points home.'] },
       { lines: ['Number Four. That one. Under.', 'Is the tide turning? It always is.'] },
     ],
   },
@@ -174,7 +174,7 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'tidewater-q-gauge' },
+        when: { questDone: 'tidewater-s-slack-water' },
         lines: [
           'The escapement is whole, the pins are true, the Regulator is wading home. The Gauge keeps honest time.',
           'Now when the bell rings, people have the minutes they were promised. Minutes are coins, here.',
@@ -217,16 +217,16 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'tidewater-q-crab-pots' },
+        when: { questDone: 'tidewater-s-crown-pots' },
         lines: [
           'Da knows it was me let them go. He said "good". Then he said "don\'t tell anybody I said good".',
           'Crabs only go sideways cos they\'re shy. If you walk at one straight it panics and grabs you.',
         ],
       },
       {
-        when: { quest: 'tidewater-q-crab-pots' },
+        when: { quest: 'tidewater-s-crown-pots' },
         lines: [
-          'The crown pots are the ones with the red tags, out on the sandbars. Flip the lids. Let \'em scuttle.',
+          'Did you set the trap? On the bank, by Fen. It fills twice as fast here. Crabs like our pools. Poor things.',
         ],
       },
       {
@@ -264,17 +264,17 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'tidewater-q-first-pasty' },
+        when: { questDone: 'tidewater-s-first-pasty' },
         lines: [
-          'Heard you caught minnows for Morwenna and saw off the Taster. Hah! Brill Salter, salted.',
-          'Minnows bite at anything. Shiners flash and run. Pike bite back. Keep \'em in the bar.',
+          'Heard you got Morwenna her hermits and saw off the Taster. Hah! Brill Salter, salted.',
+          'When you\'ve the arm, set a crab trap on this bank. It fills twice as fast here. Nobody\'s told the crabs.',
         ],
       },
       {
         lines: [
           'The tide pools. Every flood fills them, every ebb leaves the fish behind. Easiest fishing on the isle.',
           'Got a rod? Cast from the rocks. When it bites, keep the fish inside the catch bar till the line\'s in.',
-          'Minnows are greedy little things. Shiners are the pretty ones. Jory brews four of those into a Sea Potion.',
+          'Pool Hermits live here and nowhere else. And a crab trap on this bank fills twice as fast as on any other.',
         ],
       },
     ],
@@ -336,7 +336,7 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'tidewater-q-slack-water' },
+        when: { questDone: 'tidewater-s-slack-water' },
         lines: [
           'You have the ledger key, the Prince is down, and I have very little left to clerk. It\'s restful.',
           'I\'ve started giving the coins back. Alphabetically. It\'s going to take a while.',
@@ -385,8 +385,8 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: 'tidewater-q-left-under' },
-        lines: ['Mrs Mudge gave me a biscuit for the locket. A WHOLE biscuit. I\'ll find her a hundred lockets.'],
+        when: { questDone: 'tidewater-s-left-under' },
+        lines: ['Mrs Mudge gave me a biscuit for telling about the Snatcher. A WHOLE one. I\'ll find her more monsters.'],
       },
       {
         lines: [

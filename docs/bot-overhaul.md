@@ -913,36 +913,39 @@ Not runtime-tested.
 Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
 - **Swap → recast** — `npcSpaceSwapWorth(target)`: the cluster has stunned the target (or dragged it within
   80px) and we are 110px+ from it — R again teleports onto them.
-- **Swap → Crumple / Slice** — `npcSpaceClusterAt(target)`: drop the cluster a third of the way toward the
+- **Swap → Slice** — `npcSpaceClusterAt(target)`: drop the cluster a third of the way toward the
   target so it hauls them into melee; Q fires once they are inside 75% of the circle.
 - **Walls → Blitz** — `npcSpaceBlitzAim(target)`: ray-marches toward (and ±0.25/0.5 rad around) the target
   for the arena edge, a live Constrict seam or a Swap square; dashes only if the wall stops us next to the
   target with ≥ 35% of the eruption's power left. Blitz holds the bot (`locksNpc`); the kit drives the body.
 - **Constrict → squeeze** — `npcSpaceCutLine(target)`: a seam 45px past the target, square to us, so they
   are cut and shoved back toward us. The bot sets `pressAt` (the drag start) itself before casting E.
-- In Crumple the bot walks the (15%-speed) circle onto the target and keeps stabbing.
+- 2027-01-01, Reformation, upgrades and mastery: **solid things → Reformation** (a small world is walls all round, so it is cast
+  with Blitz ready or under half health, and Shatter goes on for it; `SpaceWorld.bot` runs the effects and throws the outside
+  cubes at the wall the target is near); **cut space → rest** (`npcSpaceRefuge`: mastered and hurt, or with nothing to press,
+  it steps into its own cut, two deep if it can); **surfaces → Thousand Paths** (`npcSpacePathsWorth`, 3 or more); a Kugel
+  Blitz is stopped after 3, or once it carries the bot off
 
 Not runtime-tested.
 
-## Joviality — new element 2026-12-02 (registered kit, `JovialityKit.bot()`)
+## Festivity (id `joviality`) — reworked 2027-01-01 (registered kit, `JovialityKit.bot()`)
 
 Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
-- **Ornament colour** (2026-12-13 rework: no cooldown, red damages / green heals whoever it hits, RMB aims
-  at self) — `npcJovOrnamentPlan(dist)`: red → at the enemy; green → into ourselves when missing ≥7 HP;
-  never green at the enemy (a stale green is thrown away from them after 1.2s). The bot toggles the aim to
-  match, and is throttled to one throw per 190ms.
-- **Gift → Ornament** — `npcJovLureShot(target)`: a lured target walks a known line to the gift; lead the
-  throw onto where they will be when it arrives.
-- **Gift → position** — `npcJovGiftSpot(target)`: target 300px+ away and no gift out: drop one 110px in front
-  of us to walk them into ornament range.
-- **Pacify → Tree** — `npcJovPacifyWorth(target)` (hit in the last 0.3s, or target inside 130px) spins; every
-  hit turned away throws a gift, i.e. banks a present. `npcJovTreeWorth()` casts Q once 3+ gifts are banked.
-- **Tree → presents** — `npcJovPresentToFetch()`: walks the presents up (steers before the rotation).
-- **Wishlist** — `npcJovWishWorth()`: written down after 2s unhit (damage pushes wishes back); picks an
-  element whose boons include Might or Ward.
-- When the *player* is Joviality, a lured bot goes through `npcObjective()` (the gift).
+- **Ornament colour** — `npcJovOrnamentPlan(dist)`: red at the enemy; green into ourselves when missing 14+ HP; never green at
+  the enemy without a refund (a stale green is thrown away from them). One throw per 190ms.
+- **Refunds (Click+) → colour** — the same plan: a green we have no use for is thrown at the enemy at once while a slot will
+  undo it (greens already in the air count against the slots), so the next red comes sooner.
+- **Wrap → shots, and → everything** — `npcJovWrapAim(target)`: at a shot on its way in (each becomes a gift, i.e. a present),
+  else at a lead on somebody within 360px.
+- **Wrap → Space (F+)** — walks to a boxed enemy, picks them up, and throws them at the nearest wall.
+- **Gift → tree → presents** — `npcJovGiftSpot` lays gifts where they are walking; `npcJovTreeWorth()` casts Q at 3 banked
+  (1 with Q+); `npcJovPresentToFetch()` walks them up, golden first. With R+ it gives Haste, Cheer and Vigor, premium while healthy.
+- **Boosts → cane (mastery)** — `npcJovPierceWorth(target)`: worth 32+, or they hold 3+ boosts, or it finishes them.
+- **Wishlist** — `npcJovWishWorth()`: written down after 2s unhit; picks an element with a real damage or armour boost.
+- Facing a Festivity *player*, any bot strolls to a gift through `npcObjective()` in ~0.9s spells, after a delay, and hits the
+  paper when it is boxed. Never forced on a person.
 
-Not runtime-tested.
+Checked by `.verify-festivity.mjs bot,gift`; not played by hand.
 
 ## Leather — new element 2026-12-02 (registered kit, `LeatherKit.bot()`)
 

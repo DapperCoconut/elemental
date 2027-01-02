@@ -1,7 +1,7 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 import { HW } from './palette';
 import {
-  CX, GLASS_DOOR, H, HEARTROOM, MILL, POOL, PIPE_HEAD, SCALES, SHOP, SOLIDS, STAIR_FOOT, W,
+  BENCH, BOARD, CX, GLASS_DOOR, H, HEARTROOM, MILL, POOL, PIPE_HEAD, QUAY, SCALES, SHOP, SOLIDS, STAIR_FOOT, W,
 } from './layout';
 import { makeHeartwoodPainter } from './painter';
 
@@ -35,7 +35,7 @@ const burl: NpcDef = {
       'The prince is down and the knots he had grown shut are opening. You can hear them, at night. Like a sigh.',
       'Everything on the counter\'s the same price. Freedom doesn\'t make a potion any cheaper to bottle.',
     ] },
-    { when: { questDone: 'heartwood-tithe' }, lines: [
+    { when: { questDone: 'heartwood-s-short-measure' }, lines: [
       'Old Wren Larchmere\'s ring is scrubbed off. My mother sat with her every tithe-day for forty years. Thank you.',
       'Have a look at the wares. Pick something that\'ll keep you standing.',
     ] },
@@ -66,8 +66,8 @@ const ottilie: NpcDef = {
       'He kept the key to this padlock on a twig behind his ear. I saw it fall when you brought him down.',
       'I have it in my apron. I keep checking it\'s still there. It\'s a very small key for such a big fear.',
     ] },
-    { when: { questDone: 'heartwood-mill' }, lines: [
-      'Every wedge hammered home, and Kerf\'s gone back to sharpening his pencils. The mill sleeps.',
+    { when: { questDone: 'heartwood-s-mill' }, lines: [
+      'Red heartwood, hammered home, and Kerf\'s gone back to sharpening his pencils. The mill sleeps.',
       'I grease it every week like I\'m told. Funny how the grease never quite reaches the arbor.',
     ] },
     { lines: [
@@ -97,8 +97,8 @@ const larchmere: NpcDef = {
       'The prince fell and my door didn\'t heal shut. That\'s all I wanted. For my door to stay a door.',
       'I put the kettle on and it whistled and I didn\'t jump. First time in nine years.',
     ] },
-    { when: { questDone: 'heartwood-tithe' }, lines: [
-      'Whitlow\'s paint is scrubbed off and the measure\'s in. The scales took a carp for amber. Imagine.',
+    { when: { questDone: 'heartwood-s-short-measure' }, lines: [
+      'Whitlow\'s paint is scrubbed off and the measure\'s in. And no berries! I can see out of my window. Imagine.',
       'I keep touching the bark where the ring was. It\'s cold. Bark always is, where the paint\'s been.',
     ] },
     { lines: [
@@ -127,9 +127,9 @@ const pollard: NpcDef = {
     { when: PRINCE, lines: [
       'No prince, no tithe-day. I sat by the scales all morning out of habit. Nobody came. Nobody had to.',
     ] },
-    { when: { questDone: 'heartwood-tithe' }, lines: [
+    { when: { questDone: 'heartwood-s-short-measure' }, lines: [
       'The scales said amber, so it was amber. I don\'t argue with the scales. I simply... didn\'t look too closely.',
-      'Carp scales and amber weigh much alike, if the weigher squints. I have always had poor eyes, you know.',
+      'I do lean on the beam a little, at my age. Always on the one side. Nobody has ever mentioned it.',
     ] },
     { lines: [
       'Every household\'s sap, weighed at the season\'s turn. Full measure, a nod. Short, a ring. Then the pruners.',
@@ -146,29 +146,29 @@ const pollard: NpcDef = {
 const mossjaw: NpcDef = {
   id: 'heartwood-mossjaw',
   name: 'Gaffer Mossjaw',
-  title: 'Root-Pool Angler',
-  look: { body: 0x7a6a52, accent: 0x3e5523, hand: 0x5a4a36, hat: 'straw', traits: ['rod', 'pipe', 'beard'], size: 1.1 },
+  title: 'Slipmaster',
+  look: { body: 0x7a6a52, accent: 0x3e5523, hand: 0x5a4a36, hat: 'straw', traits: ['tool', 'pipe', 'beard'], size: 1.1 },
   at: { x: POOL.x + POOL.w + 40, y: POOL.y + POOL.h - 10 },
   talks: [
     { when: EMPRESS, lines: [
-      'The pipe\'s dug out and the pool\'s back up to the third root. The carp came out of hiding like old men.',
-      'There\'s a mullet in there now as long as my arm. I\'m not catching it. We have an understanding.',
+      'The pipe\'s dug out and the slips are up to the third root. I\'ve four boats afloat and a waiting list.',
+      'They all want to go out and look at islands. Nobody wanted to look at anything, before.',
     ] },
     { when: PRINCE, lines: [
       'The prince down, eh? The roots feel looser. Daft thing to say about roots. They do, though.',
     ] },
-    { when: { questDone: 'heartwood-pool' }, lines: [
-      'Mudge\'s valve is bent shut and the pool\'s rising. You can see the waterline creeping up the moss.',
-      'Bring your rod by any time. Amber carp come up at dusk, if you\'re quiet.',
+    { when: { questDone: 'heartwood-s-drinking-pipe' }, lines: [
+      'Mudge\'s valve is bent shut and the slips are rising. You can see the waterline creeping up the moss.',
+      'Ask the foresters for their mark. One a day, and it\'s always somewhere nobody\'s drawn yet.',
     ] },
     { lines: [
-      'Root pool. Spring comes up through the Heartwood\'s own roots — taste it, it\'s sweet. Little sap in it.',
-      'Perch in the shallows, carp down by the rootworms, and an amber carp if you\'re very lucky. Any rod\'ll do.',
-      'Except it\'s dropping. Look at the moss. Something\'s drinking my pool, and I know which something.',
+      'The Heartwood Slips. Cast off here and you come up off the port. The roots do the steering.',
+      'Our foresters mark you an island a day, one you\'ve not seen. And timber parts on a ship cost half, here.',
+      'Except the water\'s dropping. Look at the moss. Something\'s drinking my slips, and I know which something.',
     ] },
   ],
   barks: [
-    { lines: ['Shh. They\'re rising.', 'Pool\'s down again.', 'Sweet water, this.', 'Tch. That pipe.'] },
+    { lines: ['Mind the hawser.', 'Water\'s down again.', 'Timber\'s half price. It\'s a forest.', 'Tch. That pipe.'] },
   ],
 };
 
@@ -187,7 +187,7 @@ const bryony: NpcDef = {
     { when: PRINCE, lines: [
       'The bark\'s knitting clean round the old taps now. The tree was ill under him. It feels it, when he\'s gone.',
     ] },
-    { when: { questDone: 'heartwood-mistletoe' }, lines: [
+    { when: { questDone: 'heartwood-s-short-measure' }, lines: [
       'Not one berry left on the low terrace. The Pinewicks\' spile ran full for the first time in a year.',
       'Mab\'s basket is in my fireplace. Burns very prettily. Don\'t breathe the smoke.',
     ] },
@@ -218,10 +218,11 @@ const twig: NpcDef = {
     { when: PRINCE, lines: [
       'You beat the prince! I saw it from the east bough! He went over like a — like a tree! TIMBER!',
     ] },
-    { when: { questDone: 'heartwood-mistletoe' }, lines: [
+    { when: { questDone: 'heartwood-s-short-measure' }, lines: [
       'I told you it was the berry-lady! Nobody listens to the climber. EVERYBODY should listen to the climber.',
     ] },
     { lines: [
+      'You can see islands from the top. I tell the foresters and they do their mark on people\'s charts.',
       'I can climb anywhere on the trunk. Even the eyes. You\'re not supposed to climb the eyes. They blink.',
       'My mum went into the hedges two tithes ago. I go up to the Glasshouse and wave. I don\'t know which one she is.',
       'Don\'t tell Sister Espalier I go up there. She does a face.',
@@ -248,7 +249,7 @@ const hazel: NpcDef = {
       'All six of her children down. The Glasshouse door at the crown will open for you now.',
       'Inside: the hedges, the shears, and her. Bring every one of them home, if you can. Bring them down my stairs.',
     ] },
-    { when: { questDone: 'heartwood-birchbark' }, lines: [
+    { when: { questDone: 'heartwood-s-grown-shut' }, lines: [
       'Cinderby\'s torch is out in the root pool, hissing. The stairs are whole. The Heartroom stands empty.',
       'Every knot he grew shut is opening. Twenty-two households. I am going to sit on my stairs and weep a bit.',
     ] },
@@ -258,7 +259,7 @@ const hazel: NpcDef = {
     ] },
     { lines: [
       'Rootwarden. I keep the root stairs — who comes up, who goes down. Lately, mostly who goes up.',
-      'The pruned go up these stairs with Sister Espalier and never come down. I sweep up the leaves they shed.',
+      'The pruned go up these stairs with Sister Espalier and never come down. That\'s what I say. I sweep the leaves.',
       'Five champions hold the trunk for the prince. Beat them, and he will have to come out of his Heartroom.',
     ] },
   ],
@@ -276,12 +277,16 @@ const espalier: NpcDef = {
   at: { x: GLASS_DOOR.x - 104, y: GLASS_DOOR.y + 30 },
   talks: [
     { when: EMPRESS, lines: [
-      'I walked them in, every one. I have spent this week walking them out. It is the same door. It is a different walk.',
+      'I walked them in, every one. I have spent this week walking them out. The same door. A different walk.',
       'The Order of the Trellis is disbanded. I am going to grow beans, and let them climb where they like.',
     ] },
     { when: { princesOfIsle: 'life', count: 6 }, lines: [
       'All six iron buds on the door have opened. The Empress\'s children are fallen. The Glasshouse is unlocked.',
       'Inside is the Pruning Gallery. Then the Maze. Then the Nursery. Then her. Do not let them graft you.',
+    ] },
+    { when: { questDone: 'life-long' }, lines: [
+      'He looks at them most days. I move them a little to the left, in the evenings, so the light catches the nails.',
+      'I have started telling the others which peg is theirs. I do not know that they hear. They stand up straighter.',
     ] },
     { when: PRINCE, lines: [
       'One bud on the door has opened. His. Five are still shut — one for each of his brothers and sisters.',
@@ -364,12 +369,14 @@ export const HEARTWOOD_AREA: AreaDef = {
       open: { princesOfIsle: 'life', count: 6 },
       lockedText: 'Six iron buds bind the Glasshouse door, one for each of the Empress\'s children. It stays shut till all six open.',
     },
-    { kind: 'water', id: 'heartwood-pool', shape: { x: POOL.x, y: POOL.y, w: POOL.w, h: POOL.h }, fishery: 'heartwood-pool' },
-    { kind: 'sign', at: { x: 1270, y: 1560 }, text: 'UP: the root stairs, the Lantern Ledge and the crown. WEST: the root pool. EAST: the mill. Mind the third rung.' },
+    { kind: 'trade', id: 'quay:heartwood', at: QUAY },
+    { kind: 'trade', id: 'bench:heartwood', at: BENCH },
+    { kind: 'trade', id: 'board:heartwood', at: BOARD },
+    { kind: 'sign', at: { x: 1270, y: 1560 }, text: 'UP: the root stairs, the Lantern Ledge and the crown. WEST: the slips. EAST: the mill. Mind the third rung.' },
     { kind: 'sign', at: { x: PIPE_HEAD.x + 20, y: PIPE_HEAD.y - 70 }, text: 'PROPERTY OF THE GLASSHOUSE. This water is required for the Empress\'s hedges. Do not obstruct the pipe.' },
     { kind: 'sign', at: { x: MILL.x - 160, y: MILL.y + 30 }, text: 'THE MILL. Kept in readiness by order of the Empress, for the day the tree stops giving. Do not touch the chain.' },
     { kind: 'chest', id: 'heartwood-chest-loft', at: { x: 2130, y: 470 }, crate: 'treasure-rare', orbs: 1 },
-    { kind: 'chest', id: 'heartwood-chest-mill', at: { x: 2230, y: 1690 }, crate: 'treasure-rare', open: { questDone: 'heartwood-mill' } },
+    { kind: 'chest', id: 'heartwood-chest-mill', at: { x: 2230, y: 1690 }, crate: 'treasure-rare', open: { questDone: 'heartwood-s-mill' } },
   ],
   npcs: NPCS,
   crowd: {

@@ -1,232 +1,223 @@
-import type { QuestDef } from '../../../../IslesTypes';
+import type { EncounterDef, QuestDef } from '../../../../IslesTypes';
 import { GREAT_HEARTH } from './area';
 
 /**
- * The Hearth Court's five side quests.
- *
- * The court is the isle's front door, so between them the five quests walk a new player through
- * every objective the Isles use — gather (Sorrel), fish and hand over (Wick), fight a champion
- * (Pim), carry something across town (Varnaby), and finally go and see the Prince (Embry) —
- * each as a small story about somebody trying to get one over on the tithe.
+ * The Hearth Court's quests, all out of the ash beds: the first teaches planting, feeding and the bellows, the second lives on them, the third
+ * wants a giant, and the last goes up to the Prince.
  */
+
+// ── Who stands in the way ──────────────────────────────────────────────
+
+const TANSY: EncounterDef = {
+  id: 'hearth-q-green-duel', court: 'hearth', name: 'Weeding', foeName: 'Weed-Reeve Tansy',
+  foeElement: 'nature', difficulty: 1, gimmick: '',
+  at: { x: 1690, y: 1448 },
+  look: { body: 0x9aa86a, accent: 0x3a4a22, hand: 0xc8b088, hat: 'straw', traits: ['tool', 'satchel'], size: 1.05 },
+  challenge: [
+    'Flowers, on tithe land, without a flower licence. That makes them weeds.',
+    'And I pull weeds. Stand off the bed.',
+  ],
+  beaten: ['They\'re only flowers. ...They\'re rather nice, aren\'t they.'],
+  coins: 30,
+};
+
+const GREST: EncounterDef = {
+  id: 'hearth-q-cold-hearth-duel',
+  court: 'hearth',
+  name: 'Counted Coal',
+  foeName: 'Coal-Tally Grest',
+  foeElement: 'gunpowder',
+  difficulty: 1,
+  hpMult: 0.9,
+  gimmick: '',
+  at: { x: 560, y: 1370 },
+  look: { body: 0x8a7d74, accent: 0x231f1d, hat: 'cap', traits: ['satchel', 'book', 'brand'], size: 1.1 },
+  challenge: [
+    'Number Nine has had its last lump. I wrote it down. And here\'s smoke out of Number Nine\'s pot. Funny, that.',
+    'If it burns, it\'s the Prince\'s coal. I\'ll have it back out of her grate, lit or not.',
+    'Stand aside or go up with it. Coal dust burns lovely when you know how.',
+  ],
+  beaten: ['Beans. Mark it... "beans". There isn\'t a column for beans. There isn\'t a COLUMN for it.'],
+  coins: 30,
+};
+
+const SLUICE: EncounterDef = {
+  id: 'hearth-q-cistern-duel',
+  court: 'hearth',
+  name: 'Soaking Fee',
+  foeName: 'Water-Bailiff Sluice',
+  foeElement: 'water',
+  difficulty: 1,
+  hpMult: 0.9,
+  gimmick: '',
+  at: { x: 1330, y: 1340 },
+  look: { body: 0x7f8f96, accent: 0x2b3a44, hat: 'tricorn', traits: ['rod', 'satchel', 'brand'], size: 1.15 },
+  challenge: [
+    'You\'ve put weeds in the Prince\'s cistern. That\'s a soaking fee, and the fee is everything.',
+    'Dunmore can\'t pay it? Lovely. Then you can pay for him. Turn out your pockets.',
+  ],
+  beaten: ['Fine. Fine! Soak what you like. I\'ll say the weeds fell in on their own.'],
+  coins: 30,
+};
+
 export const HEARTH_QUESTS: QuestDef[] = [
-  // ── 1. A Hearth Gone Cold — collect + talk + duel ───────────────────────────
+  // ── 1. The ash beds, from nothing ───────────────────────────────────
   {
-    id: 'hearth-q-cold-hearth',
-    area: 'hearth',
-    name: 'A Hearth Gone Cold',
-    giver: 'hearth-sorrel',
+    id: 'hearth-s-green', area: 'hearth', name: 'Something Green', giver: 'hearth-marta',
     offer: [
-      'Oh! You\'re not a tithe-man. Thank the ash. Dear, my fire\'s down to one sulking coal.',
-      'The coal-cart spills along the lower terrace every morning. The gutters are full of lumps.',
-      'Five would do me. Five lumps, and somebody who can make a fire out of nearly nothing.',
+      'Those ash beds by the cistern were my lad\'s. He said ash grows better than mud. Nobody\'s touched them since.',
+      'Fenn snuffs lamps for the Prince now. He won\'t look at them. I can\'t stop looking at them.',
+      'Would you put something in? I\'d show you how. He showed me, and then he showed me again.',
     ],
     accept: [
-      'Bless you. Look in the gutters and round the coal bunker. They glint a bit if you squint.',
+      'Start with Flax. You\'ve two seeds in your pocket already. Everyone has. Nobody knows why.',
+      'Stand at a bed, press E, pick the seed. It wants six minutes and no conversation.',
     ],
     stages: [
+      { objective: { kind: 'trade', what: 'harvest:flax', count: 3 }, hint: 'Grow and pick 3 Flax in the ash beds (the seed stall sells more)' },
+      { objective: { kind: 'trade', what: 'harvest:cinderbean', count: 1 }, hint: 'Grow a Cinder Bean. The stall has the seed, and the plant bears feed' },
+      { objective: { kind: 'trade', what: 'fed', count: 2 }, hint: 'Plant anything, then dig the feed into it while it grows, twice' },
       {
         objective: {
-          kind: 'collect', area: 'hearth', label: 'Spilled coal', emoji: '🪨', color: 0x2b2725,
-          spots: [{ x: 300, y: 1410 }, { x: 640, y: 1430 }, { x: 760, y: 1625 }, { x: 1560, y: 1600 }, { x: 2150, y: 1420 }],
+          kind: 'talk', npc: 'hearth-pim',
+          lines: [
+            'The bellows? That\'s my other job! Captain says the beds don\'t count as a fire so nobody has to be paid.',
+            'Press when the needle\'s in the bright bit. Do it right and the whole garden hurries up at once.',
+            'Plant ALL the beds first, though. I did it for one flax once. One! I was so tired.',
+          ],
         },
-        hint: 'Pick up 5 lumps of spilled coal on the lower terrace',
+        hint: 'Ask Pim the climbing boy, by the stair, how the bellows work',
+      },
+      { objective: { kind: 'trade', what: 'stoke', count: 6 }, hint: 'Land 6 good pumps on the bellows while something is growing (Gardening 3)' },
+      { objective: { kind: 'duel', area: 'hearth', foe: TANSY }, hint: 'Send Weed-Reeve Tansy away from the ash beds' },
+    ],
+    complete: [
+      'Blue ones, and beans up the sticks. He\'d have had them all named by now.',
+      'I told Fenn. He said "good". Then he asked which beds. He never asks anything.',
+      'Keep planting, will you? Take these. A garden eats seed.',
+    ],
+    reward: { orbs: 4, coins: 40, potions: ['grow:l'], also: ['seed:cinderbean:4', 'seed:ashbloom:2'] },
+  },
+
+  // ── 2. Fuel nobody counts ───────────────────────────────────────────
+  {
+    id: 'hearth-s-cold', area: 'hearth', name: 'A Hearth Gone Cold', giver: 'hearth-sorrel',
+    offer: [
+      'Oh! You\'re not a tithe-man. Thank the ash. Dear, my fire\'s down to one sulking coal.',
+      'I can\'t buy more. Every lump on this isle is counted, and mine have all been counted out.',
+      'But nobody counts beans. Cinder Beans, dried in the pod. My mother burned them in the bad winter.',
+    ],
+    accept: [
+      'Three plants of them would see me past the tithe count. And a bit of Cinderleaf to start it off.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'harvest:cinderbean', count: 3 }, hint: 'Grow and pick 3 Cinder Beans in the ash beds' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'hearth-sorrel', item: 'good:leaf1', count: 4,
+          lines: [
+            'Oh, smell that. That\'s my mother\'s kitchen. That\'s the whole bad winter, that is.',
+            'Now I need somebody who can light it from nearly nothing. There\'s only the one boy can do that.',
+          ],
+        },
+        hint: 'Bring Sorrel 4 Cinderleaf for kindling (Cinder Beans and Ashbloom bear it)',
       },
       {
         objective: {
           kind: 'talk', npc: 'hearth-pim',
           lines: [
             'Sorrel\'s fire? Number Nine? I know that flue. It draws crooked, you have to blow from the left.',
-            'Give us the coal. Right. Only — Coal-Tally Grest counts the spill. Every lump. It\'s the Prince\'s, he says.',
-            'He\'ll be at Number Nine for it before I\'m down the chimney. Don\'t let him in the door.',
+            'BEANS? You want me to light BEANS? That\'s the best thing anyone\'s ever asked me.',
+            'Only, Coal-Tally Grest\'ll see the smoke and he\'ll want to know whose coal it is. Don\'t let him in the door.',
           ],
         },
-        hint: 'Ask Pim the climbing boy, by the stair, to light the fire',
+        hint: 'Ask Pim, by the stair, to light Sorrel\'s fire',
       },
+      { objective: { kind: 'duel', area: 'hearth', foe: GREST }, hint: 'Stop Coal-Tally Grest at Sorrel\'s door' },
+      { objective: { kind: 'trade', what: 'stoke', count: 10 }, hint: 'Cover Pim\'s shift: land 10 good pumps on the garden bellows' },
       {
         objective: {
-          kind: 'duel', area: 'hearth',
-          foe: {
-            id: 'hearth-q-cold-hearth-duel',
-            court: 'hearth',
-            name: 'Counted Coal',
-            foeName: 'Coal-Tally Grest',
-            foeElement: 'gunpowder',
-            difficulty: 1,
-            hpMult: 0.9,
-            gimmick: '',
-            at: { x: 560, y: 1370 },
-            look: { body: 0x8a7d74, accent: 0x231f1d, hat: 'cap', traits: ['satchel', 'book', 'brand'], size: 1.1 },
-            challenge: [
-              'Five lumps short on the lower gutter. Five. And here\'s smoke out of Number Nine\'s pot. Funny, that.',
-              'Spilled coal is the Prince\'s coal. I\'ll have it back out of her grate, lit or not.',
-              'Stand aside or go up with it. Coal dust burns lovely when you know how.',
-            ],
-            beaten: ['Mark it... "lost to the gutter". Five lumps. The book will believe it.'],
-            coins: 30,
-          },
+          kind: 'talk', npc: 'hearth-pim',
+          lines: [
+            'You did my shift? All of it? I was on Sorrel\'s roof. It\'s brilliant up there. You can see the SEA.',
+            'Captain Mottle saw me and docked four days. One for the lighting, three for the looking.',
+            'Could you tell him about it? With your fists?',
+          ],
         },
-        hint: 'Stop Coal-Tally Grest taking the coal back from Sorrel\'s door',
+        hint: 'Tell Pim the bellows are done',
       },
+      { objective: { kind: 'defeat', encounter: 'hearth-soot-season' }, hint: 'Beat Sweep-Captain Mottle (Soot Season) on the cross street' },
     ],
     complete: [
       'Pim came down MY chimney, the little monkey. Blew once. Look at it go.',
-      'And you saw off Grest on my own step. He\'ll not count my grate again in a hurry.',
-      'Here. It\'s not much — the tithe takes most things — but it\'s yours, with an old woman\'s thanks.',
+      'A tithe-man stopped at the window and sniffed. "Supper, madam?" he says. I said yes. I said it was beans.',
+      'Pim left you something out of his secret tin. He says it makes you run fast. And these are from me.',
     ],
-    reward: { orbs: 2, coins: 30 },
+    reward: { orbs: 5, coins: 40, potions: ['speed:l'], also: ['keep:feed:4', 'good:leaf1:5'] },
   },
 
-  // ── 2. Paid in Fins — fish + deliver + duel ────────────────────────────────
+  // ── 3. A giant, for paper ───────────────────────────────────────────
   {
-    id: 'hearth-q-cistern',
-    area: 'hearth',
-    name: 'Paid in Fins',
-    giver: 'hearth-wick',
+    id: 'hearth-s-ledger', area: 'hearth', name: 'Cooked Books', giver: 'hearth-varnaby',
+    requires: { questDone: 'hearth-s-cold' }, skill: { id: 'gardening', at: 10 },
     offer: [
-      'The Prince taxes my catch by the fin. I\'m two perch short this quarter. Two!',
-      'Varnaby the clerk takes tithe in kind if you bring it to him at the office. Up top, by the lamps.',
-      'Catch me two perch and walk them up to him on my account? My knees don\'t climb.',
+      'You know how to keep your mouth shut. Sorrel said so, at length. Listen. I have a confession and an errand.',
+      'I have been marking cold hearths as "paid". Thirty-one of them. The receipts to prove it do not exist.',
+      'The audit is soon. I can forge any hand in this town, but not paper. Crown paper is counted by the sheet.',
     ],
     accept: [
-      'Stand at the cistern\'s edge and cast. When it bites, keep it in the bar. Perch are easily fooled.',
+      'Flax makes paper. You grow flax. I have said nothing, and you have heard nothing. Twelve stems of it.',
+      'Wick has water, a flat stone and no love for the Prince. Take it to him.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-perch', count: 2 },
-        hint: 'Catch 2 Perch in the Hearth Cistern',
-      },
-      {
         objective: {
-          kind: 'deliver', npc: 'hearth-varnaby', item: 'fish-perch', count: 2,
+          kind: 'deliver', npc: 'hearth-wick', item: 'good:flax', count: 12,
           lines: [
-            'Two perch, on account of W. Dunmore. Paid. In full.',
-            'Between us, his account says he paid six. Tell him nothing. He\'ll only worry.',
-            'One thing. Bailiff Sluice watched you fish. The cistern\'s the Prince\'s water. He\'ll want a rod-fee.',
-            'He waits at the foot of the middle stair. He charges whatever you\'ve got. Don\'t pay him.',
+            'Paper, is it? I soak it, I beat it, I lay it on the stone. My gran made sails that way. Paper\'s thin sail.',
+            'Ah. Trouble. Here\'s Sluice. He\'s seen me put something in the Prince\'s water.',
           ],
         },
-        hint: 'Take 2 Perch up to Varnaby at the tithe office',
+        hint: 'Take 12 Flax to Wick at the cistern',
       },
+      { objective: { kind: 'duel', area: 'hearth', foe: SLUICE }, hint: 'Refuse Water-Bailiff Sluice his fee by the cistern' },
+      { objective: { kind: 'trade', what: 'harvest:ashbloom', count: 2 }, hint: 'Grow and pick 2 Ashblooms for ink (feed and the bellows hurry them)' },
       {
         objective: {
-          kind: 'duel', area: 'hearth',
-          foe: {
-            id: 'hearth-q-cistern-duel',
-            court: 'hearth',
-            name: 'Rod-Fee',
-            foeName: 'Water-Bailiff Sluice',
-            foeElement: 'water',
-            difficulty: 1,
-            hpMult: 0.9,
-            gimmick: '',
-            at: { x: 1200, y: 960 },
-            look: { body: 0x7f8f96, accent: 0x2b3a44, hat: 'tricorn', traits: ['rod', 'satchel', 'brand'], size: 1.15 },
-            challenge: [
-              'You dipped a line in the Prince\'s cistern. Two perch out. That\'s a rod-fee, and the fee is everything.',
-              'Dunmore\'s paid up? Lovely. Then you can pay for him. Turn out your pockets.',
-            ],
-            beaten: ['Fine. Fine! Fish where you like. I\'ll say the perch jumped out on their own.'],
-            coins: 30,
-          },
+          kind: 'talk', npc: 'hearth-varnaby',
+          lines: [
+            'Ashbloom brown. The very shade of a tithe receipt. I could weep. I shan\'t, it smudges.',
+            'One more thing. The ledger itself. Its pages are a yard wide, and no stem of flax is a yard wide.',
+            'Unless it is a big one. Put the same plant in beds side by side. Sometimes two of them become one.',
+          ],
         },
-        hint: 'Refuse Water-Bailiff Sluice his rod-fee at the middle stair',
+        hint: 'Show Varnaby the ink at the tithe office',
       },
-    ],
-    complete: [
-      '"Paid in full"? He wrote that? In the book? Varnaby never wrote "full" in his life.',
-      'And Sluice is off the stair? He\'s had a fee off me every quarter for nine years. Ha!',
-      'Here — it was my da\'s. Don\'t look at me like that, it\'s only a few orbs. Take it.',
-    ],
-    reward: { orbs: 3 },
-  },
-
-  // ── 3. Up the Flue — collect + defeat ────────────────────────────────
-  {
-    id: 'hearth-q-flue',
-    area: 'hearth',
-    name: 'Up the Flue',
-    giver: 'hearth-pim',
-    offer: [
-      'I dropped my brushes. All four. Off the roofs on the cross street when the wind got up.',
-      'Captain Mottle docks a day\'s pay per brush. That\'s four days. That\'s a month of no supper.',
-      'Find \'em? The bellows want working too, that\'s my other job. And then... could you tell the Captain? With your fists?',
-    ],
-    accept: [
-      'They\'re black and bristly and about as big as me. They\'ll be in the street or the gutters.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'collect', area: 'hearth', label: 'Flue brush', emoji: '🧹', color: 0x1d1a19,
-          spots: [{ x: 240, y: 915 }, { x: 540, y: 700 }, { x: 1320, y: 965 }, { x: 2300, y: 905 }],
-        },
-        hint: 'Find Pim\'s 4 flue brushes along the middle terrace',
-      },
-      { objective: { kind: 'trade', what: 'stoke', count: 6 }, hint: 'Land 6 good pumps on the garden bellows (something has to be growing in a bed)' },
-      {
-        objective: { kind: 'defeat', encounter: 'hearth-soot-season' },
-        hint: 'Beat Sweep-Captain Mottle (Soot Season) on the cross street',
-      },
-    ],
-    complete: [
-      'He PAID me! All four days! And he said "the boy can keep his brushes, they\'re cursed anyway".',
-      'I don\'t know what that means but I\'m keeping them. Here, this is from my secret tin. It makes you run fast.',
-    ],
-    reward: { orbs: 3, coins: 20, potions: ['speed:l'] },
-  },
-
-  // ── 4. Cooked Books — collect + talk + defeat ────────────────────────
-  {
-    id: 'hearth-q-ledger',
-    area: 'hearth',
-    name: 'Cooked Books',
-    giver: 'hearth-varnaby',
-    requires: { questDone: 'hearth-q-cistern' },
-    offer: [
-      'You know how to keep your mouth shut. Wick said so. Listen. I have a confession and an errand.',
-      'I have been marking cold hearths as "paid". Thirty-one of them. The receipts are... fictions.',
-      'The wind took them across the terrace. If a tithe-man finds one, thirty-one families go to the Kiln.',
-    ],
-    accept: [
-      'Gather them — four sheets, brand-stamped — and take them to Hessa\'s forge. She\'ll burn them.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'collect', area: 'hearth', label: 'Forged receipt', emoji: '📜', color: 0xd8ccb0,
-          spots: [{ x: 190, y: 495 }, { x: 1000, y: 505 }, { x: 1260, y: 300 }, { x: 2210, y: 470 }],
-        },
-        hint: 'Gather Varnaby\'s 4 forged receipts on the upper terrace',
-      },
+      { objective: { kind: 'trade', what: 'giant@fire', count: 1 }, hint: 'Grow a giant: fill beds side by side with one plant, and pick them when ripe' },
       {
         objective: {
           kind: 'talk', npc: 'hearth-hessa',
           lines: [
-            'Varnaby\'s handwriting. He forms his sevens like a coward. Give them here.',
-            'There. Ash. But Ostra up the street keeps a copy of every brand she\'s issued. She\'ll notice.',
+            'That\'s one page? I\'ve slept in smaller beds. Hold it flat while I stamp it.',
+            'There. A brand on every one, and I hated each of them. Only Ostra keeps a copy of every brand she\'s issued.',
+            'She counts them on a quiet evening. I\'d make sure she doesn\'t get one.',
           ],
         },
-        hint: 'Have Hessa burn the receipts in her forge',
+        hint: 'Have Hessa stamp the pages at her forge on the cross street',
       },
-      {
-        objective: { kind: 'defeat', encounter: 'hearth-three-brands' },
-        hint: 'Beat Brandwright Ostra (Three Brands) before she checks her copies',
-      },
+      { objective: { kind: 'defeat', encounter: 'hearth-three-brands' }, hint: 'Beat Brandwright Ostra (Three Brands) before she checks her copies' },
     ],
     complete: [
       'Ostra\'s copies? Burned in her own forge, during your... discussion. What a terrible accident.',
-      'Thirty-one families. You will never be thanked by any of them, because they must never know. I thank you.',
+      'Thirty-one families. None of them will ever thank you, because none of them must ever know. I thank you.',
+      'This seed was in the evidence drawer. It grows on fights. You seem to have those about you.',
     ],
-    reward: { orbs: 4, coins: 40 },
+    reward: { orbs: 6, coins: 50, also: ['seed:emberthirst:1', 'seed:emberpepper:2', 'marks:3'] },
   },
 
-  // ── 5. The Kept Flame — visit + prince ───────────────────────────────
+  // ── 4. The Prince ───────────────────────────────────────────────────
   {
-    id: 'hearth-q-kept-flame',
-    area: 'hearth',
-    name: 'The Kept Flame',
-    giver: 'hearth-embry',
+    id: 'hearth-s-flame', area: 'hearth', name: 'The Kept Flame', giver: 'hearth-embry',
     requires: { courtReady: 'hearth' },
     offer: [
       'Five champions. All of them. I\'ve been watching from the stair. So has the Prince.',
@@ -234,62 +225,38 @@ export const HEARTH_QUESTS: QuestDef[] = [
       'It\'s the first fire the King ordered kept. Every tithe in this town comes back to that one.',
     ],
     accept: [
-      'Look at it properly. Then go up to the manor and tell Kindle what you think of it.',
+      'Look at it. Then come and tell me it\'s wrong to want one thing put in it that nobody was made to give.',
     ],
     stages: [
+      { objective: { kind: 'visit', area: 'hearth', at: { x: GREAT_HEARTH.x, y: GREAT_HEARTH.y + 70 }, r: 90, label: 'The Great Hearth' }, hint: 'Stand before the Great Hearth on the upper terrace' },
+      { objective: { kind: 'trade', what: 'harvest:ashbloom', count: 1 }, hint: 'Grow one Ashbloom in the ash beds and pick it' },
       {
-        objective: { kind: 'visit', area: 'hearth', at: { x: GREAT_HEARTH.x, y: GREAT_HEARTH.y + 70 }, r: 90, label: 'The Great Hearth' },
-        hint: 'Stand before the Great Hearth on the upper terrace',
+        objective: {
+          kind: 'deliver', npc: 'hearth-embry', item: 'good:leaf1', count: 6,
+          lines: [
+            'I put it in. Six leaves. It went up green for a second. I\'ve watched that fire for nineteen years.',
+            'Never seen it do that. Never seen anybody GIVE it anything.',
+            'Marta should hear. It was her boy\'s garden. Then the manor.',
+          ],
+        },
+        hint: 'Bring Captain Embry 6 Cinderleaf for the Great Hearth',
       },
       {
-        objective: { kind: 'prince', prince: 'kindle' },
-        hint: 'Face Prince Kindle at the manor',
+        objective: {
+          kind: 'talk', npc: 'hearth-marta',
+          lines: [
+            'In the Great Hearth? One of ours? Oh, he\'ll be unbearable. He\'ll be my Fenn again.',
+            'You go up to that manor and you tell the Prince it burned better for being asked.',
+          ],
+        },
+        hint: 'Tell Marta, by the ash beds, where the flower went',
       },
+      { objective: { kind: 'prince', prince: 'kindle' }, hint: 'Face Prince Kindle at the manor' },
     ],
     complete: [
       'He yielded. I heard it through the door. "Then let them keep their own." That\'s what he said.',
       'The watch is yours if you ever want it. You won\'t. Take this instead. And my thanks. And my oath.',
     ],
-    reward: { orbs: 6, coins: 100, crate: 'treasure-rare' },
-  },
-
-  // ── 6. First Green — the ash beds ────────────────────────────────────
-  {
-    id: 'hearth-q-green', area: 'hearth', name: 'Something Green', giver: 'hearth-marta',
-    offer: [
-      'Those beds below the stair were my lad\'s. He said ash grows better than mud. Nobody\'s touched them since.',
-      'Put an Ashbloom in one for me? The board by the beds has seed, and I think you\'ve some already.',
-      'It takes an hour or so. Work the bellows if you\'re in a hurry. He always was.',
-    ],
-    accept: [
-      'Any bed will do. He never minded which.',
-    ],
-    stages: [
-      { objective: { kind: 'trade', what: 'harvest:ashbloom', count: 1 }, hint: 'Plant an Ashbloom in the ash beds, and pick it when it is grown' },
-      { objective: { kind: 'trade', what: 'harvest', count: 2 }, hint: 'Harvest 2 more plants from the ash beds' },
-      {
-        objective: {
-          kind: 'duel', area: 'hearth',
-          foe: {
-            id: 'hearth-q-green-duel', court: 'hearth', name: 'Weeding', foeName: 'Weed-Reeve Tansy',
-            foeElement: 'nature', difficulty: 1, gimmick: '',
-            at: { x: 580, y: 1180 },
-            look: { body: 0x9aa86a, accent: 0x3a4a22, hand: 0xc8b088, hat: 'straw', traits: ['tool', 'satchel'], size: 1.05 },
-            challenge: [
-              'Flowers, on tithe land, without a flower licence. That makes them weeds.',
-              'And I pull weeds. Stand off the bed.',
-            ],
-            beaten: ['They\'re only flowers. ...They\'re rather nice, aren\'t they.'],
-            coins: 30,
-          },
-        },
-        hint: 'Send Weed-Reeve Tansy away from the ash beds',
-      },
-    ],
-    complete: [
-      'Orange ones. He\'d have had them all up the stair by now.',
-      'Keep planting, will you? Take these. A garden eats seed.',
-    ],
-    reward: { orbs: 3, coins: 40, potions: ['grow:l'] },
+    reward: { orbs: 6, coins: 100, crate: 'treasure-rare', also: ['seed:brandroot:1', 'stone:luck:1'] },
   },
 ];

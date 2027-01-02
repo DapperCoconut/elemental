@@ -16,11 +16,12 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'wisp' } as const;
 const DESPOT = { monarch: 'auriel' } as const;
 
-const Q_WIRE = 'lantern-q-wire-nine';
-const Q_BOAT = 'lantern-q-empty-boat';
-const Q_SHUTTERS = 'lantern-q-nailed-open';
-const Q_ARREARS = 'lantern-q-arrears';
-const Q_NICHE = 'lantern-q-lowest-niche';
+const Q_WIRE = 'lantern-s-wire-nine';
+const Q_BOAT = 'lantern-s-empty-boat';
+const Q_SHUTTERS = 'lantern-s-nailed-open';
+const Q_NICHE = 'lantern-s-lowest-niche';
+/** Snuff has been beaten on Pellam's account. */
+const SNUFF_BEATEN = { quest: Q_NICHE, stage: 3 } as const;
 
 export const LANTERN_NPCS: NpcDef[] = [
   // ── Wenna Lamplugh — the shop ────────────────────────────────────────
@@ -96,17 +97,17 @@ export const LANTERN_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_ARREARS },
+        when: SNUFF_BEATEN,
         lines: [
-          'Pellam\'s mother burns on Wire Three, steady as you like. I trim her myself now. No charge. Don\'t tell Snuff.',
+          'Pellam\'s mother burns on Wire Three, steady as you like. Fish oil. I trim her myself now. Don\'t tell Snuff.',
           'Snuff still lets the debtors\' wicks go, mind. Just not that one. One\'s a start.',
         ],
       },
       {
         when: { quest: Q_WIRE },
         lines: [
-          'Wrong wire, is he? Happens. The tags fall off in the heat and the Registrar guesses.',
-          'I\'ll move him if the Registrar signs a transfer. He never signs anything. Bring him round, gently.',
+          'Still fishing for tags? Well away from the shadow, and let it come to you. It\'s the quietest water there is.',
+          'Drop a line on their heads and they\'re all gone for a minute. I\'ve seen a dropped thimble empty the lake.',
         ],
       },
       {
@@ -155,8 +156,8 @@ export const LANTERN_NPCS: NpcDef[] = [
       {
         when: { quest: Q_WIRE },
         lines: [
-          'His tag will have fallen. They do in the heat. Look along the south walk — brass, about so big.',
-          'Bring them to Tobias. He knows which lantern is whose by the way they flicker. Don\'t ask me how.',
+          'His tag will have fallen in the lake. They do, in the heat. And then something swallows it. It\'s brass, about so big.',
+          'Take whatever you find to Tobias. He knows whose lantern is whose by the way they flicker. Don\'t ask me how.',
         ],
       },
       {
@@ -205,8 +206,8 @@ export const LANTERN_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SHUTTERS },
         lines: [
-          'Four nails hold the shutters on the end window. Prise them out. Mind your fingers, they\'re hot.',
-          'Then come back and I\'ll close them. Just for a minute. Just long enough to say it.',
+          'A Paper Koi for what\'s written, and a Wisp Whiting for what\'s only said. That\'s how my mother told it too.',
+          'And something to keep the lane from hearing. Then I\'ll close the shutters. Just for a minute. Just to say it.',
         ],
       },
       {
@@ -255,15 +256,15 @@ export const LANTERN_NPCS: NpcDef[] = [
       {
         when: { quest: Q_BOAT },
         lines: [
-          'An eel! Just one. A long one, that knows the way down. Cast off the kerb and hang on tight.',
+          'An eel! Just one. A long one, that knows the way down. Dark bait, Wenna says. It has to smell like bedtime.',
           'They go deeper than anything else in the lake, eels. That\'s why it has to be an eel.',
         ],
       },
       {
         lines: [
           'I fold the boats. Two hundred a day. A lantern goes in each and the boat takes it across to the Columbarium.',
-          'Granny said the eels swallow the light that drips off the lanterns and carry it to the bottom, to the dark.',
-          'She said down there the drips can rest. Granny\'s on Wire Four. I kept her wick-bead. Look. It still glows.',
+          'There\'s fish in there nobody put in. Pale ones, like paper. You have to be ever so good at fishing, and ever so quiet.',
+          'Granny\'s on Wire Four. I kept her wick-bead. Look. It still glows.',
         ],
       },
     ],
@@ -296,16 +297,16 @@ export const LANTERN_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_ARREARS },
+        when: SNUFF_BEATEN,
         lines: [
           'Mother burns on Wire Three, and Tobias says she\'ll stay lit. I stood under her. She can\'t see me, of course.',
           'Nobody sees a Clear. That\'s the point of us. But I saw her. Thank you.',
         ],
       },
       {
-        when: { quest: Q_ARREARS },
+        when: { quest: Q_NICHE },
         lines: [
-          'Tobias will know her lantern. He knows them all. Then the Wire Three post — I can\'t, I\'d be seen.',
+          'Sun Oil, off a fish. Any fish on Solmara has some. Tobias will know her lantern. I can\'t take it up. I\'d be seen.',
           'Odd thing for a Clear to say. Everyone sees right through me. But they still see me standing there.',
         ],
       },

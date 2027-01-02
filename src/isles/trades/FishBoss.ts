@@ -2,6 +2,8 @@ import type Phaser from 'phaser';
 import { drawFish, WATER_TINT } from '../art/FishArt';
 import { dim, lit, mixC, mulberry } from '../art/IsleArt';
 import { FISH, FISHERIES } from '../content/stores';
+import { THIEVES } from '../../skills/fishing/Kinds';
+import { SEA_WATERS } from '../../skills/fishing/Waters';
 import type { BossBodyState, LibMoveId, MoveRef, SignatureMove, WorldBossDef, WorldBossPhase } from '../../boss/framework/BossDefs';
 import type { BossToolkit } from '../../boss/framework/BossToolkit';
 import type { Husk } from '../../invasion/Husk';
@@ -15,7 +17,7 @@ import type { FishDef } from '../IslesTypes';
 type G = Phaser.GameObjects.Graphics;
 export const fishBossId = (fish: string, water: string): string => `fish:${fish}@${water}`;
 export function parseFishBoss(id: string): { fish: FishDef; water: string } | null {
-  const m = /^fish:([^@]+)@(.*)$/.exec(id), fish = m && FISH.find((f) => f.id === m[1]);
+  const m = /^fish:([^@]+)@(.*)$/.exec(id), fish = m && (FISH.find((f) => f.id === m[1]) ?? THIEVES.find((f) => f.id === m[1]));
   return fish ? { fish, water: m![2] } : null;
 }
 
@@ -28,8 +30,10 @@ const HABITS: Record<FishDef['shape'], LibMoveId[]> = {
 export function fishBoss(id: string): WorldBossDef | undefined {
   const at = parseFishBoss(id);
   if (!at) return undefined;
-  const f = at.fish, kind = FISHERIES.find((w) => w.id === at.water)?.kind ?? 'sea', tint = WATER_TINT[kind];
+  const f = at.fish, kind = (FISHERIES.find((w) => w.id === at.water) ?? SEA_WATERS.find((w) => w.id === at.water))?.kind ?? 'sea', tint = WATER_TINT[kind];
   const legend = (f.wild ?? 0) >= 1, power = 9 + f.fight * 2, R = 26 + f.fight * 4 + (legend ? 10 : 0);
+  /** One of a kind, or a thief that has emptied a lake: the last thing a water has to show, so it takes some beating. */
+  const stout = f.id === 'fish-old-gorger' ? 2.4 : f.legend ? 1.9 : f.id === 'fish-gorger' ? 1.3 : 1;
   /** 0 on the surface, 1 right under. Shared by the moves and the drawing. */
   let under = 0;
 
@@ -139,7 +143,7 @@ export function fishBoss(id: string): WorldBossDef | undefined {
   };
 
   const habits = HABITS[f.shape], sig = (n: string): MoveRef => `sig:${n}` as MoveRef;
-  const phase = (name: string, hp: number, cycle: MoveRef[], rest: number, line?: string): WorldBossPhase => ({ name, hp, cycle, harass: ['h-snipe'], restMs: rest, harassMs: 5200, ...(line ? { line } : {}) });
+  const phase = (name: string, hp: number, cycle: MoveRef[], rest: number, line?: string): WorldBossPhase => ({ name, hp: Math.round(hp * stout), cycle, harass: ['h-snipe'], restMs: rest, harassMs: 5200, ...(line ? { line } : {}) });
   const hp = 130 + f.fight * 42;
   return {
     worldId: id, name: f.name, title: legend ? 'a legend of these waters' : 'who will not be landed',

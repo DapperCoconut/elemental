@@ -9,6 +9,7 @@ import {
   H, HEARTROOM, HOUSES, LANTERNS, LEDGE, LOFT, MILL, MILLRACE, PIPE, PIPE_HEAD, POOL, RINGED_HOUSE, RING_STUMP, ROADS, ROOTS,
   SCALES, SCAR, SHOP, TAPS, TERRACES, TRUNK_FOOT, TRUNK_TOP, W, WEST_BOUGH, WEST_BURL, trunkHalf, walkable,
 } from './layout';
+import { netRack, propStack } from '../../workArt';
 
 /**
  * The Heartwood Court, painted. The Heartwood is a birch the size of a mountain, and a city
@@ -775,7 +776,10 @@ const GREAT_GLOW = { x: GREAT_LANTERN.x + 60, y: GREAT_LANTERN.y - 220 + 44 };
 const tapSpout = (t: Pt): Pt => ({ x: t.x + 6, y: t.y - 14 });
 
 export function makeHeartwoodPainter(): AreaPainter {
-  const pieces: NonNullable<AreaPainter['pieces']> = [];
+  const pieces: NonNullable<AreaPainter['pieces']> = [
+    // The slips' yard: timber waiting to go out, and nets drying.
+    propStack(706, 1768, 0x8a5a34), netRack(556, 1786, 116, 0x6a3a20, 0xc8a878, 0xe9bc33),
+  ];
   const add = (x: number, y: number, w: number, h: number, draw: (g: G, rng: () => number) => void): void => {
     pieces.push({ x, y, w, h, draw });
   };

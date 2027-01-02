@@ -9,6 +9,7 @@ import {
   SCORCH, SEA, SEA_GLARE, SLATE_DARK, SLATE_DEEP,
 } from './palette';
 import { ARCANE_CROWD, ARCANE_NPCS } from './npcs';
+import { bowlBench, creel, lureCase, rodRack } from '../../workArt';
 
 /**
  * The Arcane Court — the mages' town on Solmara's south-east terrace, whose sigils hold the
@@ -59,6 +60,11 @@ export const PYLONS: Pt[] = [-150, -110, -70, -30, 60, 120].map((d) => {
   const a = (d * Math.PI) / 180;
   return { x: Math.round(ANCHOR.x + Math.cos(a) * (ANCHOR_R + 40)), y: Math.round(ANCHOR.y + Math.sin(a) * (ANCHOR_R + 40) * SQUASH) };
 });
+
+/** The workbench and the job board, where the Anchor road meets the market; the Font's night lines hang off its east rim. */
+const BENCH: Pt = { x: 740, y: 960 };
+const BOARD: Pt = { x: 890, y: 920 };
+const LINES: Pt = { x: 1400, y: 1290 };
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -120,6 +126,17 @@ solids.push({ kind: 'rect', x: 0, y: ROAD_Y + GAP, w: 30, h: ARCANE_H - ROAD_Y -
 solids.push({ kind: 'rect', x: ARCANE_W - 30, y: 0, w: 30, h: ARCANE_H });
 // The Font's basin keeps you to its rim.
 solids.push({ kind: 'rect', x: FONT_RECT.x - 18, y: FONT_RECT.y - 16, w: FONT_RECT.w + 36, h: FONT_RECT.h + 32 });
+
+// South of the Font: a case of enchanted lures, rods, and three bowls for telling a real guppy from a copy.
+/** Something low that stands in the yard: you walk round it, not through it. */
+function prop(p: Piece, r = 0): void {
+  pieces.push(p);
+  if (r) solids.push({ kind: 'circle', x: p.x, y: p.y - 6, r });
+}
+prop(lureCase(1085, 1448, [0xff8ad0, 0x7af0e0, 0xffe07a, 0xa88aff]), 24);
+prop(rodRack(1210, 1456, [0x7af0e0, 0xff8ad0, 0xffe07a]), 20);
+prop(creel(1268, 1462, 0x7ac8ff, 0xa88a6a), 14);
+prop(bowlBench(1360, 1444, [0xff9ac8, 0xff9ac8, 0xffd06a]), 24);
 
 // ── Painter ──────────────────────────────────────────────────────────
 
@@ -303,6 +320,9 @@ export const ARCANE_AREA: AreaDef = {
   ],
   pois: [
     { kind: 'waystone', at: { x: 200, y: 738 } },
+    { kind: 'trade', id: 'bench:arcane', at: BENCH },
+    { kind: 'trade', id: 'board:arcane', at: BOARD },
+    { kind: 'trade', id: 'trap:arcane', at: LINES },
     { kind: 'prince', id: 'sigil', at: { x: ACADEMY.x, y: ACADEMY.y + 46 } },
     { kind: 'water', id: 'arcane-font', shape: FONT_RECT, fishery: 'arcane-font' },
     { kind: 'encounter', id: 'arcane-counterspell' },

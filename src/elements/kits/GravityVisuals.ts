@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { gravityMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Gravity renders: the void-walker avatar (dark-star fists +
@@ -634,6 +636,7 @@ const GRAVITY_AVATAR: AvatarSpec = {
  * a wider, brighter primary ring, white eyes and wide photon-rimmed event horizons on the fists.
  */
 export class GravityAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = gravityMaster;
   private fx: GravityFx;
   private tones: GravityTones;
   /** Folded into the jet: the crown ring and the motes are put away. */

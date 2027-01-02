@@ -506,7 +506,7 @@ export const SABLE: WandererDef = {
         'Six courts, six Radiances, one Despot at the top under a pinned sun. Start with the Noon Court, north.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
         'TAB is your bag — potions and crates are in there. G is your gene tree; Orbs grow it. M is the isle map.',
-        'Each court has its own water, and any rod fishes it. Wren on the quay brews what you catch into potions.',
+        'Two courts have water to fish, two have gardens, and the Tribunal has the deepest hole there is. The Workshop has the ships.',
         'A sunpool is too bright to look into; you fish for dark shapes. A mana font is light you can get wet in.',
         'Waystones! Touch one in every court and the map lets you jump between them. My glass knees thank you.',
         'Clarity is the law: everything seen. No curtains, no lids, no shade but an hour a day by Dusk Ticket.',

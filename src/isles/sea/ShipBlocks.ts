@@ -1,6 +1,6 @@
 /**
  * The player's own ship, built a block at a time at the shipwright's (`ShipyardScene`). Pure data and pure functions:
- * what a block or a fitting costs and does, how big a slipway is, the blueprints, and what a finished ship is like to
+ * what a block or a fitting does (what it is made of is in `skills/Recipes.ts`; nothing here is ever sold for coins), how big a slipway is, the blueprints, and what a finished ship is like to
  * sail. `ShipDeck` turns a layout into a floor; `IslesSave` remembers it.
  *
  * A layout is a record of `"c,r"` → cell. Columns run either side of 0, rows run aft from the bow at 0, so a bigger
@@ -9,6 +9,7 @@
 
 export type Mat = 'wood' | 'scrap' | 'refined';
 export type FitKind = 'mast' | 'engine' | 'net' | 'cannon';
+export type Part = Mat | FitKind;
 export interface ShipCell { b: Mat; f?: FitKind }
 export type ShipCells = Record<string, ShipCell>;
 
@@ -18,34 +19,34 @@ export interface Boat {
   cells: ShipCells;
   /** The ship as it was when it last put to sea: what the shipwright patches a wreck back to. */
   plan: ShipCells | null;
-  /** Blocks and fittings bought but not built with. */
+  /** Blocks and fittings made or found, and not built with. */
   stock: Record<string, number>;
   upgrades: Record<string, number>;
   ubers: string[];
   uber: string | null;
 }
 
-export const MATS: Record<Mat, { name: string; price: number; strength: number; weight: number; text: string; color: number; lit: number; dark: number }> = {
-  wood: { name: 'Wood', price: 10, strength: 1, weight: 1, text: 'Cheap and light, and the first thing to break.', color: 0x8a6238, lit: 0xb08a58, dark: 0x4a3018 },
-  scrap: { name: 'Scrap Metal', price: 26, strength: 1.9, weight: 1.35, text: 'Bent plate and old doors. Nearly twice as strong as wood, and heavier.', color: 0x7a6a62, lit: 0xa08a7c, dark: 0x3c322e },
-  refined: { name: 'Refined Metal', price: 60, strength: 3.4, weight: 1.55, text: 'Clean rolled steel. The strongest there is.', color: 0x7e97ac, lit: 0xc8dcec, dark: 0x33465a },
+export const MATS: Record<Mat, { name: string; strength: number; weight: number; text: string; color: number; lit: number; dark: number }> = {
+  wood: { name: 'Wood', strength: 1, weight: 1, text: 'Cheap and light, and the first thing to break.', color: 0x8a6238, lit: 0xb08a58, dark: 0x4a3018 },
+  scrap: { name: 'Scrap Metal', strength: 1.9, weight: 1.35, text: 'Bent plate and old doors. Nearly twice as strong as wood, and heavier.', color: 0x7a6a62, lit: 0xa08a7c, dark: 0x3c322e },
+  refined: { name: 'Refined Metal', strength: 3.4, weight: 1.55, text: 'Clean rolled steel. The strongest there is.', color: 0x7e97ac, lit: 0xc8dcec, dark: 0x33465a },
 };
 export const MAT_IDS = Object.keys(MATS) as Mat[];
 
-export const FITS: Record<FitKind, { name: string; price: number; weight: number; text: string }> = {
-  mast: { name: 'Mast', price: 0, weight: 0.5, text: 'No ship moves without one. More masts pull harder, each a little less than the last.' },
-  engine: { name: 'Engine', price: 360, weight: 3, text: 'Drives the ship along whatever the wind does.' },
-  net: { name: 'Fishing Net', price: 180, weight: 0.5, text: 'Drags behind the ship and fills with fish by itself, and pulls in anything adrift.' },
-  cannon: { name: 'Cannon', price: 230, weight: 2, text: 'Fires by itself at whatever is in the ship\'s way.' },
+export const FITS: Record<FitKind, { name: string; weight: number; text: string }> = {
+  mast: { name: 'Mast', weight: 0.5, text: 'No ship moves without one. More masts pull harder, each a little less than the last.' },
+  engine: { name: 'Engine', weight: 3, text: 'Drives the ship along whatever the wind does.' },
+  net: { name: 'Fishing Net', weight: 0.5, text: 'Drags behind the ship and fills with fish by itself, and pulls in anything adrift.' },
+  cannon: { name: 'Cannon', weight: 2, text: 'Fires by itself at whatever is in the ship\'s way.' },
 };
 export const FIT_IDS = Object.keys(FITS) as FitKind[];
 
 /** Slipways: how large a ship may be. */
-export const TIERS: { name: string; w: number; h: number; price: number }[] = [
-  { name: 'Beach', w: 5, h: 7, price: 0 },
-  { name: 'Slipway', w: 7, h: 9, price: 900 },
-  { name: 'Dry Dock', w: 9, h: 12, price: 2800 },
-  { name: 'Great Yard', w: 13, h: 15, price: 7000 },
+export const TIERS: { name: string; w: number; h: number }[] = [
+  { name: 'Beach', w: 5, h: 7 },
+  { name: 'Slipway', w: 7, h: 9 },
+  { name: 'Dry Dock', w: 9, h: 12 },
+  { name: 'Great Yard', w: 13, h: 15 },
 ];
 
 export const MIN_BLOCKS = 6;
@@ -57,8 +58,12 @@ export const inYard = (tier: number, c: number, r: number): boolean => {
 };
 export const copyCells = (c: ShipCells): ShipCells => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { ...v }]));
 export const countFit = (c: ShipCells, f: FitKind): number => Object.values(c).filter((x) => x.f === f).length;
-export const priceOf = (part: string): number => MATS[part as Mat]?.price ?? FITS[part as FitKind]?.price ?? 0;
-export const worthOf = (c: ShipCells): number => Object.values(c).reduce((n, x) => n + MATS[x.b].price + (x.f ? FITS[x.f].price : 0), 0);
+/** How many of each part a layout is made of. */
+export function partsOf(c: ShipCells): Partial<Record<Part, number>> {
+  const out: Partial<Record<Part, number>> = {};
+  for (const x of Object.values(c)) for (const p of x.f ? [x.b, x.f] : [x.b]) out[p] = (out[p] ?? 0) + 1;
+  return out;
+}
 
 export function freshBoat(): Boat {
   return { tier: 0, cells: {}, plan: null, stock: {}, upgrades: {}, ubers: [], uber: null };
@@ -101,8 +106,6 @@ export function blueprintCells(b: Blueprint): ShipCells {
   }));
   return out;
 }
-/** A tenth off for taking it whole. */
-export const blueprintPrice = (b: Blueprint): number => Math.round(worthOf(blueprintCells(b)) * 0.09) * 10;
 
 // ── What a ship is like ────────────────────────────────────────────────
 
@@ -146,7 +149,7 @@ export function shipFaults(cells: ShipCells): string[] {
     }
     if (seen.size < keys.length) out.push('She is in more than one piece. Join the blocks up.');
   }
-  if (!countFit(cells, 'mast')) out.push('She has no mast. They are free.');
+  if (!countFit(cells, 'mast')) out.push('She has no mast.');
   return out;
 }
 
@@ -173,18 +176,11 @@ export function wreck(b: Boat, rng: () => number = Math.random): number {
   return n;
 }
 
-/** What it takes to put her back as she was: the parts still missing, and what they cost past what is in stock. */
-export function patchCost(b: Boat): { parts: number; coins: number } {
-  const left = { ...b.stock };
-  let parts = 0, coins = 0;
-  const need = (part: string) => { parts++; if ((left[part] ?? 0) > 0) left[part]--; else coins += priceOf(part); };
-  for (const [k, x] of Object.entries(b.plan ?? {})) {
-    const have = b.cells[k];
-    if (!have) { need(x.b); if (x.f) need(x.f); }
-  }
-  return { parts, coins };
+/** The parts a wreck is short of: what there is no longer, block by block. */
+export function missing(b: Boat): Part[] {
+  return Object.entries(b.plan ?? {}).flatMap(([k, x]) => (b.cells[k] ? [] : x.f ? [x.b, x.f] : [x.b]));
 }
-/** Do it. The coins have been paid. */
+/** Do it. The materials have been paid. */
 export function patch(b: Boat): void {
   const take = (part: string) => { if ((b.stock[part] ?? 0) > 0) b.stock[part]--; };
   for (const [k, x] of Object.entries(b.plan ?? {})) if (!b.cells[k]) { take(x.b); if (x.f) take(x.f); b.cells[k] = { ...x }; }

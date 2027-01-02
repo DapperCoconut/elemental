@@ -1531,7 +1531,7 @@ export class InkKit {
       // Flattened: the body is drawn as a pancake. Bots drop their shuffle once it wears off.
       const flat = f.inkFlatUntil > wall;
       if (flat) {
-        const sc = f.sizeMult * f.shapeSizeMult * f.oozeSizeMult * f.ruinSizeMult * f.claySizeMult * f.spaceSizeMult * f.atomSizeMult;
+        const sc = f.sizeMult * f.shapeSizeMult * f.oozeSizeMult * f.ruinSizeMult * f.claySizeMult * f.atomSizeMult;
         f.setScale(sc * 1.5, sc * 0.42);
         this.squashed.add(f);
       } else if (this.squashed.has(f)) {

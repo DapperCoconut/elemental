@@ -6,8 +6,9 @@ import {
   rationBoard, shadowLoom, shadowMere, starglass, umbralBole, umbralWaystone,
 } from './art';
 import {
-  BARK, BARK_DARK, CANDLE, CANDLE_LIT, FOXFIRE, MERE_LIT, MOON, MOULD_DARK, PATH, PATH_DARK, PATH_LIT, UMBRAL_COLOR,
+  BARK, BARK_DARK, CANDLE, CANDLE_LIT, DUSK, DUSK_LIT, FOXFIRE, MERE_LIT, MOON, MOULD_DARK, PATH, PATH_DARK, PATH_LIT, TIMBER_LIT, UMBRAL_COLOR,
 } from './palette';
+import { creel, fishRack, rodStand } from '../../workArt';
 import { UMBRAL_CROWD, UMBRAL_NPCS } from './npcs';
 
 /**
@@ -148,6 +149,9 @@ lampPost(880, 1180, true);
 // Perrin's landing and lamps on the mere's west bank.
 lampPost(1540, 1110);
 lampPost(1560, 1440);
+// What comes out of the mere: tench drying on a pole, rods with floats you can feel, a creel.
+pieces.push(fishRack(1440, 1330, TIMBER_LIT, [DUSK, 0x3a3250, DUSK_LIT]), rodStand(1428, 1226, TIMBER_LIT, [CANDLE, DUSK_LIT, MOON]), creel(1500, 1400, DUSK_LIT));
+solids.push({ kind: 'rect', x: 1400, y: 1324, w: 80, h: 8 }, { kind: 'rect', x: 1400, y: 1220, w: 56, h: 8 }, { kind: 'circle', x: 1500, y: 1396, r: 11 });
 
 // Great trunks of the canopy standing in the court.
 for (const [x, y, r, h] of [[1360, 1500, 30, 300], [140, 1520, 34, 320], [2280, 600, 32, 320], [100, 260, 30, 260]] as [number, number, number, number][]) {
@@ -371,6 +375,9 @@ export const UMBRAL_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 230, y: 730 } },
     { kind: 'prince', id: 'dusk', at: { x: BOLE.x, y: BOLE.y + 70 } },
     { kind: 'water', id: 'umbral-mere', shape: MERE, fishery: 'umbral-mere' },
+    { kind: 'trade', id: 'bench:umbral', at: { x: 590, y: 990 } },
+    { kind: 'trade', id: 'board:umbral', at: { x: 350, y: 980 } },
+    { kind: 'trade', id: 'trap:umbral', at: { x: 1720, y: 1432 } },
     { kind: 'encounter', id: 'umbral-silhouette' },
     { kind: 'encounter', id: 'umbral-shade-step' },
     { kind: 'encounter', id: 'umbral-sundown' },

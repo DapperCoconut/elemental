@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { rubberMaster } from './mastery/Looks2';
 
 /**
  * Shared drawing kit for everything Rubber renders: the gum-creature rig (glossy fists, tracking
@@ -946,6 +948,7 @@ const RUBBER_AVATAR: AvatarSpec = {
  * anything.
  */
 export class RubberAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = rubberMaster;
   private fx: RubberFx;
   /** Hot for the player, cool for the NPC, so two rubber fighters never blur together. */
   private accent: number;

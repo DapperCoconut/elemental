@@ -248,7 +248,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Bullion is down! The mint prince. He weighed every coin and clipped every one, for thirty years.',
           'The presses have stopped. The quiet up there is enormous. Tuppence cannot cope with so much gold.',
-          'Nobody guards the gilded pool now. Fish it all you like. Tuppence has been in twice, after the pennies.',
+          'The Undervault is still open, beside the big door. Stay down and it pays better. Tuppence had to be carried out.',
         ],
       },
       {
@@ -263,7 +263,7 @@ export const MARLO: WandererDef = {
         when: pre({ flag: 'marlo-treasury' }),
         lines: [
           'Every champion here plays a rule. Presses, ledgers, tolls, scales. The fight card says which.',
-          'The gilded pool under the mint is where the spill settles. Fish it when the Reeve is not looking.',
+          'There is a mine beside the vault. The longer you stay down, the more it gives. You will wake the toad.',
           'Mind the toll bridge. It costs. Everything up here costs. Even standing still costs a little.',
         ],
       },
@@ -290,7 +290,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Tock is down! The clock prince. Every hour paid into his clocks, he wound into his own spring.',
           'The great clock in the square has stopped at the moment you beat him. They are leaving it like that.',
-          'Nobody counts what you take from the oil sump now. Good for eels. Two make a Clock Potion. Mind the gears.',
+          'The garden there picks and plants itself while you are out. Nothing else in that court does you a favour.',
         ],
       },
       {
@@ -374,7 +374,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Gambit is down. The mind prince. He read every bet in Lotterhaven before it was placed. Every bluff.',
           'Nobody can read you now. I played a hand on my crate last night and bluffed, and won. I nearly fainted.',
-          'The readers fish the séance well for fun now. The pike in it think back. Think about something dull.',
+          'The garden by the Playhouse is worth a bed or two. Buyers come to the fence, two at a time, and they overpay.',
         ],
       },
       {
@@ -389,7 +389,7 @@ export const MARLO: WandererDef = {
         when: pre({ flag: 'marlo-mind' }),
         lines: [
           'Every champion here plays a rule with your head in it. Boards, spirals, swapped minds. The card says.',
-          'The séance well is good for pike. Two of them make a Damage Potion, if they do not talk you out of it.',
+          'Dame Colewort grows cabbages that know what you are thinking. Sell at her fence. They pay half over.',
           'Think of something boring while you walk through. I think of the tide tables. They hate it.',
         ],
       },
@@ -416,7 +416,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Banneret is down! The war prince. Every conscript drawn on Lotterhaven marched under his banner.',
           'The Drafting Wheel has stopped. The regiments are standing in the yard with no orders. Waiting.',
-          'The flooded sap is quiet enough to fish now. Carp, big brown ones. Bring boots.',
+          'The War Dock still pays for Gulpers, and for anything bigger. Cannon cost half the iron there. Bring boots.',
         ],
       },
       {
@@ -432,7 +432,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Every champion here plays a rule of war. Drums, trebuchets, banners, a tilt rail. The card says which.',
           'The House door is at the top of the court. It opens when all six princes are down. Not before.',
-          'Jem Scrabble is somewhere in these barracks. Nell\'s husband, from Tosswater. Drawn two winters ago.',
+          'Jem Scrabble is somewhere in these barracks. Nell\'s husband, from Tosswater. Drawn last winter.',
         ],
       },
       {
@@ -516,7 +516,7 @@ export const MARLO: WandererDef = {
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
         'TAB is your pack — drink your potions there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Fish off the piers in Tosswater. Silas sells rods, and brews what you catch into potions.',
-        'Each court has its own water — a baize pond, a gilded pool, an oil sump, the Lethe, a well, a trench.',
+        'Fish in the Card Court and the Lethe. Dig in the Treasury. Plant in Clockwork and Mind. War has a dock.',
         'Any rod will fish any water. A better one holds the fish better. Silas makes a Fortune Rod, the best for Lotterhaven.',
         'Lotfish live in every water on the isle, and Ace Anglers hide among them. Two Lotfish make a small Gamble Potion.',
         'Waystones! Touch one in every court and the map lets you jump between them. My feet thank you.',

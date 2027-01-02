@@ -49,6 +49,7 @@ export function cloneProjectile(
   c.portalUsed = src.portalUsed;
   c.ruinRusted = src.ruinRusted;
   c.hitOverride = src.hitOverride;
+  c.landed = src.landed;
   const data = src.data?.getAll?.();
   if (data) for (const [k, v] of Object.entries(data)) c.setData(k, v);
   c.setScale(src.scaleX * scale, src.scaleY * scale);

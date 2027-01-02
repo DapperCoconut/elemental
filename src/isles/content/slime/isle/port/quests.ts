@@ -1,14 +1,16 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { EAR_BOXES, SPOTS } from './stilthaven';
+import { SPOTS } from './stilthaven';
 
 /**
- * Stilthaven's five quests. The first is the isle's welcome in disguise — you land on Draught Night,
+ * Stilthaven's five quests, and the isle's long one. The first is the isle's welcome in disguise — you land on Draught Night,
  * unmarked, and the Markwarden comes down the walk to fix that. The second is a potion for
  * a passed-over grandmother, with contraband honey in it. The rest are small stories about a town that lives one dose at a time:
  * a tannery a skin short of its tithe, a child who wants a black line rubbed off a board, and a
  * lighthouse keeper who wants a lantern for the people the mire took.
  *
- * Every quest ends in a fight with one of the Matriarch's servants in the port. Their elements are all
+ * The long one (*The Second Tooth*) sends you round five courts to make a fang with nothing in it, for a baby who is six days old.
+ *
+ * Every short quest ends in a fight with one of the Matriarch's servants in the port. Their elements are all
  * different: venom, memory, oil, ink, depths.
  */
 export const STILTHAVEN_QUESTS: QuestDef[] = [
@@ -123,7 +125,7 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
       'Ottilie is pink to the second knuckle. A drop a moon does not cure her. It keeps the cold back.',
       'Tansy Rue brews it. You did not hear that from me. Take this. And mind how you go. Honey keeps. So do secrets.',
     ],
-    reward: { orbs: 9, coins: 55 },
+    reward: { orbs: 8, coins: 55 },
   },
 
   // ── 3. The Moult-Tithe ────────────────────────────────────────────
@@ -132,30 +134,24 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
     offer: [
       'The Moult-Tithe is due at the dark of the moon. Forty whole skins from this tannery, cured, for Her.',
       'Forty! The mire went cold this spring and the snakes have not shed. I have thirty-five and a patched one.',
-      'A skin short and the tannery is passed over. All eleven of us. There are sheds hung in the mangroves. Look.',
+      'They need something rough to rub on. Sea timber, all barnacles. There is none left on this shore. I have burned it.',
     ],
     accept: [
-      'Snakes shed against rough bark. Look on the mangrove roots on the bank, and along the side-walks.',
+      'The mangroves have gone smooth, from all the rubbing. They want a good scratch, poor loves. So would you.',
       'Whole skins, mind. A shed skin has the eye-caps in it. That is how the Reeve tells. He tells by lamp.',
     ],
     stages: [
+      { objective: { kind: 'trade', what: 'wreck@slime', count: 1 }, hint: 'Strip a wreck in the sea off Fangmire. The timber is all barnacles' },
       {
         objective: {
-          kind: 'collect', area: 'stilthaven', label: 'shed snakeskin', emoji: '🐍', color: 0xd8d0a0,
-          spots: [{ x: 250, y: 340 }, { x: 600, y: 270 }, { x: 1860, y: 380 }, { x: 2420, y: 380 }, { x: 420, y: 1040 }],
-        },
-        hint: 'Find 5 whole shed snakeskins on the mangroves of the bank and along the Tannery Walk',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'stilthaven-tanner',
+          kind: 'deliver', npc: 'stilthaven-tanner', item: 'good:driftwood', count: 8,
           lines: [
-            'Five! Whole, eye-caps in. Forty exactly — look at them on the frames, like washing on a line.',
-            'Now I stretch and oil them, and the Reeve comes to count. He counts with a lamp. He burns the bad ones.',
+            'Oh, that is horrible. That is like a cheese grater. They will love it. Stand it up there, in the warm.',
+            'Look. LOOK at them. They are queueing. That one has its eyes shut. Thirty-eight. Thirty-nine. Good girl. FORTY.',
             'Oh no. He is early. That is Tithe-Reeve Tallowby, and he has brought his oil can. That is not for skins.',
           ],
         },
-        hint: 'Bring the skins to Scutch Varley at the tannery',
+        hint: 'Bring Scutch Varley at the tannery 8 Driftwood for the snakes to rub on',
       },
       {
         objective: {
@@ -190,32 +186,34 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
     offer: [
       'Gran is on the board with a line through her. A black line. Clerk Vellum says she did not choose it.',
       'Somebody pays to have names struck. They get the dose for it. Gran says there is a box you post names in.',
-      'There are ear-boxes on posts all over Stilthaven. You post a slip, a name comes off the board. Help me.',
+      'I got one out of the box with a fork. It is PURPLE. Who has purple paper? I asked at the Coil and Candle. She went quiet.',
     ],
     accept: [
-      'The ear-boxes look like a brass ear on a post. Pull the slips out of the slot. Do not let anybody see you.',
+      'Ask her again. She goes quiet when it is me, because I am eight. You are big. Here is the slip. Mind the fork holes.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'stilthaven', label: 'denunciation slip', emoji: '📜', color: 0xe8e0c0,
-          spots: [
-            { x: EAR_BOXES[0].x + 10, y: EAR_BOXES[0].y + 40 }, { x: EAR_BOXES[1].x + 50, y: EAR_BOXES[1].y },
-            { x: EAR_BOXES[2].x + 10, y: EAR_BOXES[2].y + 40 }, { x: EAR_BOXES[3].x - 50, y: EAR_BOXES[3].y + 40 },
+          kind: 'talk', npc: 'stilthaven-store',
+          lines: [
+            '(low) I do not sell it. I have never sold it. It comes in on a boat, by the ream, and somebody signs for it.',
+            'Who signs is in the harbour book. Morrow will not show you. Morrow shows nobody. Except a carrier, checking a cargo.',
+            'So carry a cargo. Land it. Lick your thumb, turn to P for paper, and do not move your lips.',
           ],
         },
-        hint: 'Pull the slips out of 4 brass ear-boxes on the walks',
+        hint: 'Ask Pennywort Dace at the Coil & Candle about purple paper',
       },
+      { objective: { kind: 'trade', what: 'cargo', count: 1 }, hint: 'Carry a cargo out of any dock and land it, and read the harbour book while you sign (Seafaring 3)' },
       {
         objective: {
           kind: 'talk', npc: 'stilthaven-clerk',
           lines: [
-            'These are slips. "Ottilie Pell keeps contraband." "The Pells speak against Her." All the same hand.',
-            'The same hand as the ration book. The Ration-Scribe writes the slips, then strikes the names himself.',
+            'Purple paper, eleven reams, signed for by I. Marsh. That is the Ration-Scribe. Show me the slip. ...Show me the book.',
+            'The same hand. He writes the slips himself. Then he posts them. Then he opens the box, reads them, and strikes the name.',
             'He draws the struck doses and sells them up the roads. — And there he is, with his black quill.',
           ],
         },
-        hint: 'Show the slips to Clerk Vellum at the ration board',
+        hint: 'Tell Clerk Vellum at the ration board who signs for the paper',
       },
       {
         objective: {
@@ -226,7 +224,7 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
             gimmick: '', at: { x: 1780, y: 676 }, coins: 75,
             look: { body: 0x9a9080, accent: 0x1a1a24, hat: 'tophat', traits: ['book', 'glasses', 'scarf'], size: 1.05, eye: 0xc8d0e0 },
             challenge: [
-              'Ah. My slips. My slips in a child\'s hands, at the board. You have been reading my handwriting.',
+              'Ah. My slip, with holes in it. My signature, read by a carrier. You have been looking at my handwriting.',
               'The Matriarch reads every slip. She likes a town that tells on itself. I give her plenty to read.',
               'One stroke of this quill and you are passed over too, stranger. You do not even have a Mark. Easy.',
             ],
@@ -253,21 +251,15 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
       'My brother went off that stage. I want a lantern lit for him, and for all of them. Viper-eel oil burns clean.',
     ],
     accept: [
-      'Two viper eels — they lie in the weed off the piers. And the old lanterns were thrown in off the Mooring Walk.',
-      'They are tin. They float a while, then catch on the stilts. Fish them out and bring them to the stage.',
+      'Two viper eels, they lie in the weed off the piers. And the old lanterns were thrown in, years back. All of them.',
+      'They are tin. They sit on the bottom with their doors open. Do you know what likes a tin box with a door? Crabs.',
     ],
     stages: [
       {
         objective: { kind: 'fish', fish: 'fish-viper-eel', count: 2 },
         hint: 'Catch 2 Viper Eels off the piers (for the lantern oil)',
       },
-      {
-        objective: {
-          kind: 'collect', area: 'stilthaven', label: 'drowned lantern', emoji: '🏮', color: 0xffc870,
-          spots: [{ x: 320, y: 1272 }, { x: 860, y: 1274 }, { x: 1760, y: 1274 }, { x: 2300, y: 1272 }],
-        },
-        hint: 'Fish 4 drowned lanterns out from under the edge of the Mooring Walk',
-      },
+      { objective: { kind: 'trade', what: 'trap@slime', count: 2 }, hint: 'Empty 2 crab traps in Fangmire\'s waters. The crabs come up with their houses on' },
       {
         objective: { kind: 'visit', area: 'stilthaven', at: SPOTS.stage, r: 90, label: 'The Lowering Stage' },
         hint: 'Set the lanterns out on the Lowering Stage at the west end of the Mooring Walk',
@@ -296,6 +288,86 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
       'I lit my brother\'s first. Then I went up and lit the big lamp with honest oil. Let her see that from the nest.',
       'Take this crate. The mire gave it back to the light, years ago, and nobody ever came for it. You came.',
     ],
-    reward: { orbs: 12, coins: 120, crate: 'treasure-rare' },
+    reward: { orbs: 11, coins: 120, crate: 'treasure-rare' },
+  },
+
+  // ── The long one ──────────────────────────────────────────────────
+  {
+    id: 'slime-long', area: 'stilthaven', name: 'The Second Tooth', giver: 'stilthaven-baker', long: 'slime', requires: { questDone: 'stilthaven-new-moon' },
+    offer: [
+      'My sister\'s girl had a baby on Tuesday. She has no name yet. You do not get one until you have been bitten.',
+      'At a week old the Markwarden comes round with the fang. And you cannot hide a baby. They heard this one in the Web Court.',
+      'So the fang has to come, and it has to bite, and there have to be two little holes. I have been lying awake.',
+      'And I thought: nobody ever said there had to be anything IN it. If there were a second tooth. Just like hers. Empty.',
+    ],
+    accept: [
+      'Start with the gold cap. Everybody looks at the cap. There is a smith in the Shackle Court who can keep her mouth shut.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'mined:duskgold', count: 10 }, hint: 'Dig 10 Duskgold in the Chained Deep, in the Shackle Court' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'shackle-rivet', item: 'good:duskgold', count: 10, lines: [
+            'A cap for a fang. The Markwarden\'s got one. What\'s she want with two? ...Don\'t tell me. I\'ve gone deaf. It\'s the hammer.',
+            'There. Same rim, same little snake. I\'ve put a dent in it where hers has a dent. She dropped it at a christening.',
+            'It wants to leave a proper mark, mind. Two dots and a bruise. Old Hesp Wickerly in the Fang Court knows about bites.',
+          ],
+        },
+        hint: 'Bring Gammer Rivet in the Shackle Court 10 Duskgold for the cap',
+      },
+      { objective: { kind: 'trade', what: 'harvest:fanglily', count: 1 }, hint: 'Grow and pick a Fanglily (Gardening 60). Dusk plants are learned in the Grave Court\'s garden' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'fang-hesp', item: 'good:leaf4', count: 5, lines: [
+            'Two dots that look like they go all the way in. Lily sap does that. It\'s what we used on my sister. ...Did I say that aloud?',
+            'It stains for a year, then it fades, then you do it again. Every year. She\'s sixty. She\'s got a lovely wrist.',
+            'Now it has to hurt a bit. I\'m sorry, but it does. The Markwarden listens for the yell. You want something bitter.',
+          ],
+        },
+        hint: 'Bring Granny Hesp Wickerly in the Fang Court 5 Duskleaf, and the lily, for the sap',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'umbral-perrin', item: 'good:oil4', count: 6, lines: [
+            'For a baby? One drop, on the tongue, just as the tooth goes on. I\'ve had a grown dockman burst into tears.',
+            'It does no harm. It\'s only fish. It\'s just very, very disappointing. I\'ve put it in a thimble with a cork.',
+            'You\'ve the cap, the sap and the yell. What you haven\'t got is a tooth. You\'ll not find one lying about. Not on land.',
+          ],
+        },
+        hint: 'Bring Perrin Gloam at the Shadow Mere 6 of the oil night fish give',
+      },
+      { objective: { kind: 'trade', what: 'wreck@slime', count: 2 }, hint: 'Strip 2 wrecks in the sea off Fangmire. Ships carried whale ivory' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'grave-lathe', item: 'good:gravewood', count: 4, lines: [
+            'Ivory, a cap, and gravewood for the case. You want it hollow, and you want it blunt at the tip. I know. I know you do.',
+            'I\'ve made one before. Forty years back. A young woman came in the night with a bundle. She couldn\'t stop shaking.',
+            'I carved it by one candle. It was the best thing I ever did and I never told a soul. Fenn, she was called. Mother Fenn.',
+            '...Yes. That Fenn. It was for her little girl. Sallow. I often wonder what became of her. I make coffins. I don\'t get out.',
+          ],
+        },
+        hint: 'Bring Ossian Lathe in the Grave Court 4 Gravewood (from a Grave Willow), and the ivory',
+      },
+      { objective: { kind: 'defeat', encounter: 'cloak-informer' }, hint: 'Beat Snitch Tattle (Informer) in the Cloak Court. Tattle has seen the box, and is halfway through a sentence' },
+      {
+        objective: {
+          kind: 'talk', npc: 'stilthaven-clerk', lines: [
+            'I changed them over while she was signing the book. My hands were quite steady. I have been wanting to do something for years.',
+            'She picked it up. And she stopped. She weighed it. She turned it over, and looked at the tip, and went white as a plate.',
+            'I said a carpenter in the Grave Court does them. She said, "He always did leave it a little blunt." Then she sat down.',
+            'She has lived forty years afraid that somebody would look at her wrist. She has bitten every child in this town, so that nobody would.',
+            'She did the baby herself. One drop, two dots, a yell they heard in the Web Court. Then she put HERS in the mire. And kept yours.',
+          ],
+        },
+        hint: 'Ask Clerk Vellum at the ration board how the Marking went',
+      },
+    ],
+    complete: [
+      'She kept it? She is going to USE it? On all of them? ...Every baby from now on. Oh. Oh, I have to sit on the flour.',
+      'I have called that woman things I would not put in a pie. I am going to have to send her a bun. What do I write on it?',
+      'They have named the baby. You have to say it before the bruise goes. They have called her Tuesday. It was all anyone could think of.',
+      'This was put by for her doses, all her life\'s worth. She will not be needing it. You have it. Mind, there is honey on the lid.',
+    ],
+    reward: { orbs: 20, coins: 170, crate: 'treasure-epic', also: ['stone:luck:2', 'good:veinheart:1', 'good:bigfin:3', 'marks:24'] },
   },
 ];

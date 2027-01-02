@@ -18,7 +18,7 @@ import { polyDist } from './palette';
  *       knot-houses     LANTERN LEDGE (scales, the Burl)    knot-houses
  *                        lower terrace (Resinia's taps, Bryony)
  *                     ── root stairs ── (Hazel)
- *   root pool (Mossjaw)      waystone       the sawmill (Ottilie)
+ *   the slips (Mossjaw)      waystone       the sawmill (Ottilie)
  *                         s→bloom
  */
 
@@ -78,9 +78,13 @@ export const CATWALKS: number[] = [760, 905];
 /** The old storm-broken branch on the trunk — its stump shows its rings (Dendro reads them). */
 export const RING_STUMP = { x: 790, y: 870, r: 46 };
 
-/** The root pool among the roots (south-west) and the iron pipe sunk into it. */
+/** The root pool (south-west), which runs out to sea under the roots, and the iron pipe sunk into it. */
 export const POOL: Rect = { x: 360, y: 1500, w: 300, h: 150 };
 export const PIPE_HEAD = { x: 330, y: 1560 };
+/** The Heartwood Slips, built into the pool's south side; the workbench and the job board by the waystone. */
+export const QUAY = { x: 510, y: 1664 };
+export const BENCH = { x: 1440, y: 1572 };
+export const BOARD = { x: 1480, y: 1750 };
 /** The iron pipe runs from the pool up the trunk's west flank to the Glasshouse. */
 export const PIPE: Pt[] = [
   { x: 360, y: 1560 }, { x: 300, y: 1470 }, { x: 560, y: 1330 }, { x: 640, y: 1180 }, { x: 700, y: 980 },
@@ -147,7 +151,7 @@ export const TAPS: Pt[] = [
 /** Leaf drifts piled where the boughs catch them. */
 export const DRIFTS: { x: number; y: number; s: number }[] = [
   { x: 520, y: 470, s: 1.1 }, { x: 760, y: 515, s: 0.9 }, { x: 1700, y: 530, s: 0.9 }, { x: 1950, y: 470, s: 1.0 },
-  { x: 1000, y: 470, s: 0.8 }, { x: 1420, y: 470, s: 0.8 }, { x: 600, y: 1620, s: 0.9 }, { x: 1560, y: 1720, s: 1.0 },
+  { x: 1000, y: 470, s: 0.8 }, { x: 1420, y: 470, s: 0.8 }, { x: 420, y: 1766, s: 0.9 }, { x: 1620, y: 1740, s: 1.0 },
 ];
 
 // ── Walkability ──────────────────────────────────────────────────────

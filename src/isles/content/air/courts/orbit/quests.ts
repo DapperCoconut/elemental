@@ -1,218 +1,141 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { BRASS_LIT, ENAMEL } from './palette';
-import { RING } from './layout';
+import { FERRO, RIME, SHACKLE, VERGE } from './foes';
 
-/**
- * Five small stories in the Orbit Court. Each is about what the chains hold and who holds the
- * chains: a child's house three links from the moon, a pool of eels that know where the moon
- * really goes, clocks wound fast so every bill falls due early, a husband hung asleep on the
- * moon's flank, and the frozen ledger where every shortened link was written down.
- */
+/** Orbit is a miners' court: a piece of moon that came down, chained to the islet so that it can be dug before it leaves. */
 export const ORBIT_QUESTS: QuestDef[] = [
   {
-    id: 'orbit-short-chain',
-    area: 'orbit',
-    name: 'Three Links Short',
-    giver: 'orbit-agnes',
+    id: 'orbit-s-links', area: 'orbit', name: 'Three Links Short', giver: 'orbit-agnes',
     offer: [
       'The Orbels\' chain has lost three links this winter. Three missed payments, and the house swings in.',
-      'One more and their islet passes so near the moon that little Pim cannot breathe without the meter ticking.',
-      'The Bailiff keeps the links he cuts. They jingle in his pocket. Talk to Pim — the child sees everything.',
+      'One more, and their islet passes so near the moon that little Pim cannot breathe without the meter ticking.',
+      'The Bailiff has the links he cut. He is welcome to them. I am a chainwife. I can make a link.',
     ],
-    accept: ['Pim is on the Ring-Street, south side, throwing pebbles round the moon. Mind your head.'],
+    accept: ['Ask Pim which three they were. The child has counted that chain more often than I have.'],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'orbit-pim', lines: [
-            'Mister Shackle? He walks the Ring-Street every night jingling. And his pocket has a HOLE in it. I saw!',
-            'One fell out by the clock, and one by the steps, and one by the bollard. I didn\'t pick them up. I was scared.',
+          kind: 'talk', npc: 'orbit-pim',
+          lines: [
+            'Number nine, number ten and number thirty-one! Nine was my favourite. It had a face in it.',
+            'You need boneiron. It is the white stuff in the Loose Moon. You can hear it. It goes dink and not donk.',
           ],
         },
-        hint: 'Ask Pim Orbel about the Bailiff, on the south side of the Ring-Street',
+        hint: 'Ask Pim Orbel about the chain, on the south side of the Ring-Street',
       },
+      { objective: { kind: 'trade', what: 'mined:boneiron', count: 8 }, hint: 'Dig 8 Boneiron. The Loose Moon has it, on the west side of the Ring-Street' },
       {
         objective: {
-          kind: 'collect', area: 'orbit', label: 'Cut link', emoji: '🔗', color: BRASS_LIT,
-          spots: [
-            { x: RING.x - 282, y: RING.y - 68 },
-            { x: RING.x + 150, y: RING.y - 173 },
-            { x: RING.x + 150, y: RING.y + 173 },
+          kind: 'talk', npc: 'orbit-agnes',
+          lines: [
+            'Dink. Good. That is the right stuff. But my fire will not touch it. Boneiron sneers at coal.',
+            'Clinker burns hotter. Bring me a little of that, and keep out of the way of anything down there with a mouth.',
           ],
         },
-        hint: 'Pick up the 3 cut links Shackle dropped round the Ring-Street',
+        hint: 'Bring the boneiron to Agnes Link on Tether Quay',
       },
+      { objective: { kind: 'trade', what: 'mined:clinker', count: 4 }, hint: 'Dig 4 Clinker for the forge' },
       {
         objective: {
-          kind: 'duel', area: 'orbit',
-          foe: {
-            id: 'orbit-short-chain-duel',
-            court: 'orbit',
-            name: 'One Link Shorter',
-            foeName: 'Chain-Bailiff Garnet Shackle',
-            foeElement: 'metal',
-            difficulty: 4,
-            gimmick: '',
-            at: { x: 1010, y: 1080 },
-            look: { body: 0x3b3d47, accent: 0x7a5622, hat: 'helmet', traits: ['tool', 'satchel', 'beard'], size: 1.3, eye: 0xd8423a },
-            challenge: [
-              'Those are Crown links in your hand, stranger. Every one of them was paid for in arrears. Hand them over.',
-              'The Orbels owe a fourth. I have the cutters right here. Stand aside or I will take one off YOUR chain.',
-            ],
-            beaten: ['My cutters... in the gulf. They will hit the clouds by Thursday. Fine. FINE. Put the links back yourself.'],
-            coins: 85,
-          },
+          kind: 'talk', npc: 'orbit-agnes',
+          lines: [
+            'Nine, ten, thirty-one. I have put a face in nine. They are still hot, so hold them by the middle.',
+            'Take them to the Orbels\' bollard, south-west of the Ring-Street. And if it jingles at you, hit it.',
+          ],
         },
-        hint: 'Stop Chain-Bailiff Shackle on his way to the Orbels\' bollard (south-west of the Ring-Street)',
+        hint: 'Bring the clinker to Agnes Link',
       },
+      { objective: { kind: 'duel', area: 'orbit', foe: SHACKLE }, hint: 'Stop Chain-Bailiff Shackle at the Orbels\' bollard, south-west of the Ring-Street' },
     ],
     complete: [
-      'Three links, back on the Orbels\' chain, and riveted hot. Listen — the whole islet is creaking outward.',
+      'Three links, back on the Orbels\' chain, and riveted hot. Listen. The whole islet is creaking outward.',
       'Pim says the moon looks like a marble now. Good. That is how small a moon ought to look from a house.',
     ],
-    reward: { orbs: 6, coins: 70 },
+    reward: { orbs: 6, coins: 60, also: ['good:boneiron:4', 'keep:keg:2'] },
   },
   {
-    id: 'orbit-moonfish',
-    area: 'orbit',
-    name: 'Where the Moon Really Goes',
-    giver: 'orbit-hobb',
-    offer: [
-      'The eels always lie on the side of the pool nearest Selene\'s little moon. Always. Noses to it, like compass needles.',
-      'And they point it out in places it is not supposed to be — under the windows of houses that owe the most.',
-      'Land me two eels. Ottoline at the Almanac can chart where they point. Then we will know who steers it.',
-    ],
-    accept: ['Cast up into the middle of the ball, where the water is heaviest. Eels fight, and they tie knots. Hold on.'],
-    stages: [
-      { objective: { kind: 'fish', fish: 'fish-eel', count: 2 }, hint: 'Catch 2 Eels in the Moonpool' },
-      {
-        objective: {
-          kind: 'deliver', npc: 'orbit-ottoline', item: 'fish-eel', count: 2, lines: [
-            'In the bowl, please. Look at them — noses all turned the same way. Now let me lay the chart beside them.',
-            'There. Every perigee for a year, against the published tables. She swings it past the debtors. Every time.',
-            'Selene keeps the moon on the Ring-Street, at its foot. Someone ought to ask her about her arithmetic.',
-          ],
-        },
-        hint: 'Bring the 2 Eels to Ottoline at the Brass Almanac',
-      },
-      { objective: { kind: 'defeat', encounter: 'orbit-tidal-lock' }, hint: 'Beat Moonkeeper Selene at the moon\'s foot' },
-    ],
-    complete: [
-      'She is steering it true now? The eels say so. They point at the plain old sky, where a moon ought to be.',
-      'Come and fish whenever you like. Fish are honest. It is the people holding the chains you watch.',
-    ],
-    reward: { orbs: 5, coins: 60 },
-  },
-  {
-    id: 'orbit-fast-clocks',
-    area: 'orbit',
-    name: 'Ten Minutes Fast',
-    giver: 'orbit-wick',
+    id: 'orbit-s-clocks', area: 'orbit', name: 'Ten Minutes Fast', giver: 'orbit-wick',
     offer: [
       'Every clock in the court runs ten minutes fast a day, and the Breath Tax falls due on clock-time.',
-      'So everyone is always a little late, and late means a link. Somebody is pulling the regulator pins at night.',
-      'There are four public clocks: Tether Quay, the west road, the east islet and the south street. Find the pins.',
+      'So everyone is always a little late, and late means a link. It is the bearings. Somebody files the bearings.',
+      'You cannot file amber. Well, you can. But it screams. I have tried to tell Master Tycho about the screaming.',
     ],
-    accept: ['They are small brass pins with a moon on the head. Whoever pulls them drops them nearby. He is careless.'],
+    accept: ['Three good pieces, and I can cut four bearings. The fourth will be small. It can go in the small clock.'],
     stages: [
+      { objective: { kind: 'trade', what: 'mined:amber', count: 3 }, hint: 'Dig 3 Amber. The Loose Moon has some' },
       {
         objective: {
-          kind: 'collect', area: 'orbit', label: 'Regulator pin', emoji: '📍', color: ENAMEL,
-          spots: [{ x: 300, y: 905 }, { x: 880, y: 700 }, { x: 2090, y: 620 }, { x: 1900, y: 1400 }],
-        },
-        hint: 'Find the 4 regulator pins under the court\'s public clocks',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'orbit-wick', lines: [
-            'Four pins! And "V" scratched on every one. Verge. The Prince\'s timekeeper. He winds the clocks at night.',
-            'He will be at the Great Orrery\'s yard, by the north houses, setting the next one. Catch him at it.',
+          kind: 'talk', npc: 'orbit-wick',
+          lines: [
+            'In, in, in and in. Now they all strike together. Oh. OH. So that is what it is meant to sound like.',
+            'And that, by the north houses, is a man with a file who has just heard it as well.',
           ],
         },
-        hint: 'Bring the regulator pins to Wick Escapement',
+        hint: 'Bring the amber to Wick Escapement',
       },
+      { objective: { kind: 'duel', area: 'orbit', foe: VERGE }, hint: 'Catch Timekeeper Verge by the houses north of the Great Orrery' },
       {
         objective: {
-          kind: 'duel', area: 'orbit',
-          foe: {
-            id: 'orbit-fast-clocks-duel',
-            court: 'orbit',
-            name: 'Borrowed Time',
-            foeName: 'Timekeeper Verge',
-            foeElement: 'sand',
-            difficulty: 4,
-            gimmick: 'orbit-orrery',
-            at: { x: 880, y: 335 },
-            look: { body: 0x2b3b6a, accent: 0xf0c766, hat: 'tophat', traits: ['cane', 'glasses'], size: 1.05, eye: 0xf0c766 },
-            challenge: [
-              'Ten minutes a day is nothing. A heartbeat. A breath. You will not miss it. The Crown will not miss it either.',
-              'You have something of mine. Small, brass, a moon on the head. Shall we see whose clock runs out first?',
-            ],
-            beaten: ['Put them back, then. All four. And set the hands TRUE, mind — I could not bear to see them crooked.'],
-            coins: 85,
-          },
+          kind: 'talk', npc: 'orbit-ottoline',
+          lines: [
+            'True clocks? Then for the first time in nine years I can check my tables. Hold the other end of this chart.',
+            'Oh, that is not astronomy. Selene swings the little moon past whoever owes the most. To the minute.',
+            'She has a counterweight. It is in the Loose Moon, on the third floor. It has wings. It is called Perigee.',
+          ],
         },
-        hint: 'Catch Timekeeper Verge at the clock by the Great Orrery\'s north houses',
+        hint: 'Take the true time to Ottoline at the Brass Almanac',
       },
+      { objective: { kind: 'trade', what: 'guard:orbit:3', count: 1 }, hint: 'Beat Perigee, the guardian on floor 3 of the Loose Moon' },
+      { objective: { kind: 'defeat', encounter: 'orbit-tidal-lock' }, hint: 'Beat Moonkeeper Selene (Tidal Lock) at the moon\'s foot' },
     ],
     complete: [
-      'Every pin back in its clock. Hear that? They all strike together. I have never heard them all strike together.',
+      'The clocks are right, and the little moon goes where a moon goes. I keep checking. It keeps being there.',
       'Master Tycho says I may wind the Great Orrery on my own now. Not the Ledger Arm. Never the Ledger Arm.',
     ],
-    reward: { orbs: 6, coins: 65 },
+    reward: { orbs: 7, coins: 80, also: ['good:amber:3', 'keep:keg:3'] },
   },
   {
-    id: 'orbit-low-orbit',
-    area: 'orbit',
-    name: 'The Low Orbit',
-    giver: 'orbit-hollis',
+    id: 'orbit-s-low', area: 'orbit', name: 'The Low Orbit', giver: 'orbit-hollis', skill: { id: 'mining', at: 32 },
     offer: [
       'My Tobin is hung asleep on the moon\'s flank with the other becalmed, turning on a chain like a satellite.',
-      'Nobody can get up there. The air is too thin and the pull too strange. Except Lofty — Lofty floats.',
-      'If you can learn to float from him, you could reach the Low Orbit. Then there is only the lock.',
+      'They went up by crane, and then they took the crane away. That was four winters ago.',
+      'But that lump of moon on the chains has wanted to go home since the day it fell. Ask Hobb. He digs it.',
     ],
-    accept: ['Walk to the moon\'s flank first, under the sleepers. Look up. Tell me if you can see which one is Tobin.'],
+    accept: ['I only need to get up there. Coming down I can do. I have been practising off the wardrobe.'],
     stages: [
       {
-        objective: { kind: 'visit', area: 'orbit', at: { x: 1470, y: 960 }, r: 70, label: 'Under the Low Orbit' },
-        hint: 'Stand under the Low Orbit, on the Ring-Street below the moon\'s flank',
+        objective: {
+          kind: 'talk', npc: 'orbit-hobb',
+          lines: [
+            'Up? Easy. Moonrock wants to go up. It is only ever down here because there is so much iron sat on it.',
+            'Knock the loose pieces into each other. Two that stick are worth more than both. And pull harder than both.',
+            'I want a good bootful. Left and right. Do NOT bring me a left only. I had a cousin.',
+          ],
+        },
+        hint: 'Ask Ferrule Hobb at the Loose Moon how to get up there',
       },
-      { objective: { kind: 'defeat', encounter: 'orbit-zero-g' }, hint: 'Beat Spacer Lofty in his zero-g yard and learn to drift' },
+      { objective: { kind: 'trade', what: 'mined:moonrock', count: 12 }, hint: 'Dig 12 Moonrock out of the Loose Moon' },
+      { objective: { kind: 'trade', what: 'vein@air', count: 1 }, hint: 'Crack a vein in one of Highspire\'s mines. It is the piece that pulls hardest' },
       {
         objective: {
-          kind: 'duel', area: 'orbit',
-          foe: {
-            id: 'orbit-low-orbit-duel',
-            court: 'orbit',
-            name: 'Lodestone Lock',
-            foeName: 'Lodewarden Ferro',
-            foeElement: 'magnet',
-            difficulty: 4,
-            gimmick: 'orbit-tidal-lock',
-            at: { x: 1530, y: 1010 },
-            look: { body: 0x2a2338, accent: 0x6c707e, hat: 'helmet', traits: ['tool', 'mask'], size: 1.25, eye: 0x9d8be6 },
-            challenge: [
-              'Every sleeper on that flank is clamped with a lodestone lock, and every lock answers to me. Only me.',
-              'You learned to float? Good. Then learn what a magnet does to something that cannot hold the ground.',
-            ],
-            beaten: ['The key is the lock. It always was. Turn it toward the moon... there. Take your sleeper down. Gently.'],
-            coins: 85,
-          },
+          kind: 'talk', npc: 'orbit-agnes',
+          lines: [
+            'Soles, is it? I have shod horses. Hold on to the anvil. No, hold on to it with both hands. Look down. See?',
+            'You go up like a cork and you steer like a wardrobe. Lofty can teach you. He will want to win first.',
+          ],
         },
-        hint: 'Face Lodewarden Ferro beside the Low Orbit and open Tobin Vane\'s lock',
+        hint: 'Have Agnes Link rivet the moonrock to a pair of boots',
       },
+      { objective: { kind: 'defeat', encounter: 'orbit-zero-g' }, hint: 'Beat Spacer Lofty (Zero-G) in his yard and learn to steer' },
+      { objective: { kind: 'duel', area: 'orbit', foe: FERRO }, hint: 'Face Lodewarden Ferro under the Low Orbit, by the Ring-Street, and open Tobin\'s lock' },
     ],
     complete: [
-      'He is so light. Like carrying a coat. He is still asleep — his breath is in a bottle somewhere up in the Lung.',
+      'He is so light. Like carrying a coat. He is still asleep. His breath is in a bottle somewhere up in the Lung.',
       'But he is home, in his own bed, and I can hear him. Barely. Barely is a great deal more than nothing.',
     ],
-    reward: { orbs: 7, coins: 75 },
+    reward: { orbs: 8, coins: 90, also: ['good:moonrock:6', 'stone:yield:1', 'marks:3'] },
   },
   {
-    id: 'orbit-perigee-ledger',
-    area: 'orbit',
-    name: 'The Chain Ledger',
-    giver: 'orbit-quill',
-    requires: { encounter: 'orbit-event-horizon' },
+    id: 'orbit-s-ledger', area: 'orbit', name: 'The Chain Ledger', giver: 'orbit-quill', requires: { encounter: 'orbit-event-horizon' },
     offer: [
       'You beat Null at the edge of his own hole. Then you have seen what falls. Now see who decided it should.',
       'The Chain Ledger: every link ever shortened in this court, and on whose word. It is kept frozen, in the vault.',
@@ -222,44 +145,34 @@ export const ORBIT_QUESTS: QuestDef[] = [
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'orbit-plumbline', lines: [
-            'The ledger? Kept at aphelion — the cold end of the vault, far from the moon. Ink freezes there. Unalterable.',
+          kind: 'talk', npc: 'orbit-plumbline',
+          lines: [
+            'The ledger? Kept at aphelion, the cold end of the vault. The ink is frozen, so that nobody can correct it.',
+            'To thaw it you would want clinker, and a good deal of it. I am not telling you that. I am merely weighing it.',
             'Keeper Rime minds it. She answers to the Prince alone. While he stands, she will not open it for anybody.',
-            'I only weigh, you understand. I only ever weighed. Though I suppose I knew what the weights were for.',
           ],
         },
         hint: 'Ask Assessor Plumbline how the Chain Ledger is kept',
       },
-      { objective: { kind: 'prince', prince: 'perigee' }, hint: 'Defeat Prince Perigee at the Periapsis' },
+      { objective: { kind: 'trade', what: 'mined:clinker', count: 6 }, hint: 'Dig 6 Clinker to thaw the ledger' },
       {
         objective: {
-          kind: 'duel', area: 'orbit',
-          foe: {
-            id: 'orbit-perigee-ledger-duel',
-            court: 'orbit',
-            name: 'Aphelion',
-            foeName: 'Keeper Rime',
-            foeElement: 'ice',
-            difficulty: 5,
-            gimmick: 'orbit-event-horizon',
-            at: { x: 1760, y: 1400 },
-            look: { body: 0xcfe6f8, accent: 0x2b3b6a, hat: 'hood', traits: ['book', 'lantern', 'scarf'], eye: 0x6a96c8 },
-            challenge: [
-              'The Prince has fallen. The ledger has not. Ink frozen at aphelion cannot be changed — not by you, not by me.',
-              'Every link in this court is written here in frost. Let it thaw and the whole town reads its own debts at once.',
-            ],
-            beaten: ['Thaw it, then. Let them read. ...Half the names in it are mine to answer for. I froze them myself.'],
-            coins: 85,
-          },
+          kind: 'talk', npc: 'orbit-quill',
+          lines: [
+            'Give it here. I will file it under C, for Coming Shortly. Nobody ever looks under C.',
+            'The vault has one door and the door has one master. He is at home. The Periapsis, north of the Ring-Street.',
+          ],
         },
-        hint: 'Take the Chain Ledger from Keeper Rime at the cold end of the south street',
+        hint: 'Bring the clinker to Quill Aphelion on the south street',
       },
+      { objective: { kind: 'prince', prince: 'perigee' }, hint: 'Defeat Prince Perigee at the Periapsis' },
+      { objective: { kind: 'duel', area: 'orbit', foe: RIME }, hint: 'Take the Chain Ledger from Keeper Rime on the south street' },
     ],
     complete: [
       'The Chain Ledger, thawed and dripping. Every link, every name, every "by order of the Prince Perigee".',
       'We will read it out on the Ring-Street, and every family whose chain was shortened will forge one link back.',
       'There was a crate frozen in beside it. Nobody in the ledger has a claim on it. I checked. It is yours.',
     ],
-    reward: { orbs: 9, coins: 110, crate: 'treasure-rare' },
+    reward: { orbs: 9, coins: 130, crate: 'treasure-rare' },
   },
 ];

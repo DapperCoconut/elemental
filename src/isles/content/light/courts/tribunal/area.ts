@@ -8,6 +8,7 @@ import {
 } from './art';
 import { GOLD, MARBLE_DEEP, MARBLE_SHADE, SUN, SUN_HOT, TRIBUNAL_COLOR, WATER_LIT } from './palette';
 import { TRIBUNAL_CROWD, TRIBUNAL_NPCS } from './npcs';
+import { depthBoard, oreTub, propStack, quarryFace, spoil, starLamp, track } from '../../workArt';
 
 /**
  * The Tribunal Court — the summit terrace under the Heliostat, where shade-thieves are tried.
@@ -26,6 +27,7 @@ import { TRIBUNAL_CROWD, TRIBUNAL_NPCS } from './npcs';
  *   plaza, and you are meant to; Prince Verdict's bench is inside;
  * • **the Palace of Noon** (north-west): the Despot's white palace behind gilded railings, every
  *   window a mirror — and the **Hall of Records** (north-east), every sentence filed under glass;
+ * • **the Long Dig** (north-east): a door in the old quarry, and thirty floors under it, the deepest hole in the ten isles;
  * • **the Heliostat** (north): four iron legs come down out of the sky over everything, and between
  *   them, at the end of the Processional, the lift-house door to the mirror-crown.
  */
@@ -53,7 +55,7 @@ export const RECORDS: Pt = { x: 2010, y: 470 };
 export const LIFT: Pt = { x: 1200, y: 112 };
 /** The public gallery (its front step). */
 export const GALLERY: Pt = { x: 430, y: 1004 };
-/** The Fountain of Testimony — the court's fishing water. */
+/** The Fountain of Testimony, where witnesses wash their faces. */
 export const FOUNTAIN: Rect = { x: 1640, y: 1350, w: 420, h: 190 };
 /** The mirror cage Hesper Dimm waits in. */
 export const HESPER_CAGE: Pt = { x: 520, y: 1384 };
@@ -67,6 +69,12 @@ const LEGS: [Pt, Pt][] = [
   [{ x: 800, y: 336 }, { x: 1110, y: -520 }],
   [{ x: 1600, y: 336 }, { x: 1290, y: -520 }],
 ];
+
+/** The Long Dig: thirty floors, from a door in the old marble quarry between the Heliostat's foot and the Hall of Records. */
+const DIG: Pt = { x: 1708, y: 204 };
+const TUB_ROAD: Pt[] = [{ x: 1708, y: 212 }, { x: 1708, y: 440 }, { x: 1660, y: 500 }];
+const BENCH: Pt = { x: 1462, y: 1420 };
+const BOARD: Pt = { x: 1630, y: 1700 };
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -208,6 +216,22 @@ solids.push({ kind: 'rect', x: 0, y: 0, w: 40, h: TRIB_H });
 solids.push({ kind: 'rect', x: TRIB_W - 40, y: 0, w: 40, h: TRIB_H });
 solids.push({ kind: 'rect', x: 0, y: 0, w: TRIB_W, h: 64 });
 
+// The yard of the Long Dig.
+/** Something low that stands in the yard: you walk round it, not through it. */
+function prop(p: Piece, r = 0): void {
+  pieces.push(p);
+  if (r) solids.push({ kind: 'circle', x: p.x, y: p.y - 6, r });
+}
+pieces.push(quarryFace(1704, 146, 196, 96, 0xe6dfd0, 0xd89a3a));
+solids.push({ kind: 'rect', x: 1608, y: 60, w: 184, h: 84 });
+prop(spoil(1482, 476, 124, 0xe0d8c8, ['brasslode', 'cinderglass', 'sunsteel']), 42);
+prop(propStack(1462, 340), 34);
+prop(oreTub(1708, 372, 0x8a5a3a, 'brasslode', 0x8a7a88), 22);
+prop(oreTub(1664, 496, 0x8a5a3a, 'sunsteel'), 22);
+prop(depthBoard(1598, 462), 16);
+prop(starLamp(1634, 262), 7);
+prop(starLamp(1776, 262), 7);
+
 // ── Painter ──────────────────────────────────────────────────────────
 
 const inView = (x: number, y: number, v: Rect, m = 160): boolean =>
@@ -265,6 +289,7 @@ const painter: AreaPainter = {
       g.fillStyle(0x6a7088, 0.12);
       g.fillTriangle(a.x - 30, a.y, a.x + 30, a.y, a.x + (b.x - a.x) * 0.12, a.y + 40);
     }
+    track(g, TUB_ROAD);
   },
 
   pieces,
@@ -355,13 +380,15 @@ export const TRIBUNAL_AREA: AreaDef = {
   ],
   pois: [
     { kind: 'waystone', at: { x: 1070, y: 1672 } },
+    { kind: 'trade', id: 'dig:tribunal', at: DIG },
+    { kind: 'trade', id: 'bench:tribunal', at: BENCH },
+    { kind: 'trade', id: 'board:tribunal', at: BOARD },
     { kind: 'prince', id: 'verdict', at: { x: COURTHOUSE.x, y: COURTHOUSE.y + 40 } },
     {
       kind: 'door', at: { x: 1200, y: 150 }, to: 'heliostat', arrive: { x: 900, y: 2440 },
       open: { princesOfIsle: 'light', count: 6 }, label: 'The Heliostat',
       lockedText: 'Six keyholes in the brass lock, one for each Radiance. Bring down all six princes of Solmara.',
     },
-    { kind: 'water', id: 'tribunal-fountain', shape: FOUNTAIN, fishery: 'tribunal-fountain' },
     { kind: 'encounter', id: 'tribunal-glass-cage' },
     { kind: 'encounter', id: 'tribunal-jury-box' },
     { kind: 'encounter', id: 'tribunal-objection' },

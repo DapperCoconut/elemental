@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'venin' } as const;
 const MATRIARCH = { monarch: 'nyxa' } as const;
 
-const Q_SKIN = 'fang-q-short-a-skin';
-const Q_BREAD = 'fang-q-bread-for-the-grey';
-const Q_YOKE = 'fang-q-old-yoke';
-const Q_EAR = 'fang-q-ear-at-the-window';
-const Q_HALL = 'fang-q-milking-hall';
+const Q_SKIN = 'fang-s-short-a-skin';
+const Q_BREAD = 'fang-s-bread-for-the-grey';
+const Q_YOKE = 'fang-s-old-yoke';
+const Q_HALL = 'fang-s-milking-hall';
 
 export const FANG_NPCS: NpcDef[] = [
   // ── Ossic Scaleby — the shop ─────────────────────────────────────────
@@ -45,7 +44,7 @@ export const FANG_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_EAR },
+        when: { questDone: Q_BREAD },
         lines: [
           'You saw off the ear at Corwen\'s window? Hm. I sold that ear a new trumpet only last month.',
           'Business is business. I\'ll not sell him another. That is also business.',
@@ -91,21 +90,21 @@ export const FANG_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_BREAD },
         lines: [
-          'Nell\'s little ones ate the lot and asked for more. The Beadle came in after and I charged him double.',
+          'Nell\'s beds feed the house and half the walk. The Beadle came in after and I charged him double.',
           'There\'s a batch goes round to Nell\'s every week now. By the front door. In daylight. Let him write that down.',
         ],
       },
       {
         when: { quest: Q_BREAD },
         lines: [
-          'Three minnows off the fen, to me, and I fry them up. Then you go and tell Nell, down by the causeway.',
-          'Mind the Beadle. He counts what goes into the passed-over\'s doors.',
+          'The garden\'s over the square, this side of the Hall. The seed stall sells to anyone. Snapjaws don\'t read lists.',
+          'Mind the Beadle. He counts what goes into the passed-over\'s doors. He has never once looked at a garden.',
         ],
       },
       {
         lines: [
-          'Welcome to the Basket! Fish from the fen, meal from the mill, and my oven. That\'s how Fang gets fed.',
-          'Minnow fritters, coil-bread, herring pie with the heads looking out. The milkers live on it.',
+          'Welcome to the Basket! Gourds from the garden, meal from the mill, and my oven. That\'s how Fang gets fed.',
+          'Gourd fritters, coil-bread, herring pie with the heads looking out. The milkers live on it.',
           'It\'s all spoken for, love — every loaf\'s on somebody\'s ration. If you want a potion, that\'s Scaleby.',
         ],
       },
@@ -155,8 +154,8 @@ export const FANG_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SKIN },
         lines: [
-          'Snakes shed in the long sedge — Wick knows where. Four good skins would make our tithe whole.',
-          'Then take them up to the Hall deck. The Tithe-Reeve sits there with his book and his chain.',
+          'Shed by the household, the law says. It doesn\'t say by whom. Three good silks off our own bed would do it.',
+          'I grew roses, before. The Snapjaws had them. I respected that.',
         ],
       },
       {
@@ -200,8 +199,8 @@ export const FANG_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SKIN },
         lines: [
-          'Skins? Snakes shed in the long sedge where it\'s warm. By the old fang south of the Basket, and the fen bank.',
-          'Look in the grass west of the Basket, and on the far side of the fen. They leave them inside out, like socks.',
+          'Plant something, wait, and a grub comes to eat it. Only it can\'t. The Snapjaw\'s got it round the middle.',
+          'Then you squash it. They\'re all silk inside. Lure Leaf brings one quicker. Don\'t squash the one called Colin.',
         ],
       },
       {
@@ -243,14 +242,14 @@ export const FANG_NPCS: NpcDef[] = [
         when: { questDone: Q_YOKE },
         lines: [
           'Mab\'s in the fen, I suppose. Forty years in a yoke and she went into the water without a look back.',
-          'Hask docked my jars for it. Thirty-one short. I\'d do it again. I\'d do it every moon.',
+          'Hask milks the lily every morning. Nine jars a day! He says he always knew the old girl had it in her.',
         ],
       },
       {
         when: { quest: Q_YOKE },
         lines: [
-          'The end yoke, the old one with the brass plate. Mab\'s in it. She\'ll know you\'re a friend. She won\'t care.',
-          'Then the three pins along the rack front — pull those and the whole end comes loose. Quick, before Hask.',
+          'Two lilies side by side. If they like each other they\'ll grow into one. It\'ll grin at you. That\'s how you know.',
+          'Mab\'s in the end yoke, the old one with the brass plate. She knows something\'s up. She\'s stopped hissing.',
         ],
       },
       {
@@ -289,17 +288,17 @@ export const FANG_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_EAR },
+        when: { questDone: Q_BREAD },
         lines: [
           'No tallies, no report. No report, no passing-over. My girls get their dose this moon. All three.',
           'I talk to my wife at night again. Whispering, still. Habit. But I talk.',
         ],
       },
       {
-        when: { quest: Q_EAR },
+        when: { quest: Q_BREAD },
         lines: [
-          'His tally-sticks are hidden about the place till he hands them in — a notch for every word he\'s heard.',
-          'Find them. Under my hut, the shed\'s end, the walk by the vats. Then he\'ll come looking for them.',
+          'He keeps a stick for every house he listens at. A notch for a word. He hands them in at the new moon.',
+          'Somebody told the Beadle about that garden. Somebody under a floor. I\'m only saying. I\'m barely saying.',
         ],
       },
       {
@@ -312,7 +311,7 @@ export const FANG_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_EAR }, lines: ['Cruel. CRUEL. There, I said it.', 'No ears tonight.'] },
+      { when: { questDone: Q_BREAD }, lines: ['Cruel. CRUEL. There, I said it.', 'No ears tonight.'] },
       { lines: ['Shh.', 'Nets, good nets.', 'Did you hear something?', '…nothing. I said nothing.'] },
     ],
   },
@@ -342,7 +341,7 @@ export const FANG_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_BREAD },
         lines: [
-          'The fritters went in a breath. My youngest licked the paper. Pomfret wraps them in good paper.',
+          'Two beds by the square with our name on. My youngest waters them, and talks to the Snapjaw. It listens.',
           'The Beadle won\'t come back. You frightened him. He\'s a coward with a big stomach. Thank you.',
         ],
       },
@@ -355,44 +354,51 @@ export const FANG_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_BREAD }, lines: ['Fritters! Real fritters!', 'Mind the paper, don\'t lick it.'] },
+      { when: { questDone: Q_BREAD }, lines: ['We\'ve a GARDEN!', 'Don\'t pat the Snapjaw. All right. Once.'] },
       { lines: ['Come inside, it\'s damp.', 'Is that the Beadle?', 'Blank slate. Blank slate.'] },
     ],
   },
 
-  // ── Orrin Fenwright — the fen fisherman ──────────────────────────────
+  // ── Orrin Fenwright: fished the fen for fifty years, now keeps the garden ──
   {
     id: 'fang-orrin',
     name: 'Orrin Fenwright',
-    title: 'Fen Fisher',
-    look: { body: 0x9a8a6a, accent: 0x2f3d1c, hat: 'souwester', traits: ['rod', 'pipe', 'beard'], size: 1.1, eye: 0xb4e83c },
-    at: { x: 560, y: 1510 },
+    title: 'Keeper of the Snapjaw Garden',
+    look: { body: 0x9a8a6a, accent: 0x2f3d1c, hat: 'souwester', traits: ['tool', 'pipe', 'beard'], size: 1.1, eye: 0xb4e83c },
+    at: { x: 1826, y: 716 },
     talks: [
       {
         when: MATRIARCH,
         lines: [
-          'Fished a viper eel this morning and threw it back, just to see it go. Haven\'t done that in fifty years.',
+          'I planted roses this morning. Ordinary ones. The Snapjaws all turned round to look. They don\'t know what to do.',
           'The fen\'s the same black. Everything on it is a different colour.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'His Highness came down to the fen and asked me how to fish. Wanted to know what we eat.',
-          'I showed him. He caught a minnow and it bit him. He laughed like a boy. Never heard that from the Hall.',
+          'His Highness came down and asked me how to weed. Wanted to know which ones were the weeds. Good question, here.',
+          'A Snapjaw bit him. He laughed like a boy. I never heard that from the Hall before.',
+        ],
+      },
+      {
+        when: { quest: Q_YOKE },
+        lines: [
+          'A lily with a grin? You\'ll want two together, the same kind, and a bit of patience. Black soil helps.',
+          'Fed up, a giant goes on growing. Signs show at the halfway. Mostly the sign is that it\'s looking at you.',
         ],
       },
       {
         lines: [
-          'This is the venom fen. Every fish in it bites, and every bite carries. An antivenin rod\'s best, if you can get one.',
-          'Saul Mudgett makes them, down in Stilthaven. Glass sleeve on the line. Keeps the poison off you.',
-          'Minnows bite at anything. A viper eel\'s two yards long and doesn\'t care to come up. Hold on.',
-          'Take four of the eels to Saul and he\'ll brew you a Vile Potion. Smells like this place. Works, though.',
+          'Fifty years I fished the fen. Then something in it took the boat. So now I garden. It still bites, so I\'m at home.',
+          'See the Snapjaws? In any other garden a grub eats half your crop. Here they catch it by the belt and hold it.',
+          'So your plants lose nothing, and every grub is a fat one. Best place on ten isles for silk, this. Squash away.',
+          'The stall sells seed for whatever grows this far out. The purple ones want a visit to the Grave Court first.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bite, you devil.', 'Viper eel. Two yards if it\'s an inch.', 'Steam\'s up today.', 'Hold on — that\'s a big one.'] },
+      { lines: ['Drop it. DROP it. Good lad.', 'That one smiled at me.', 'Fat grubs! Fat as butter!', 'Mind your bootlaces.'] },
     ],
   },
 
@@ -489,7 +495,7 @@ export const FANG_CROWD: NonNullable<AreaDef['crowd']> = {
     [{ x: 140, y: 850 }, { x: 1000, y: 850 }, { x: 1400, y: 850 }, { x: 2260, y: 850 }],
     [{ x: 2260, y: 850 }, { x: 1400, y: 850 }, { x: 1000, y: 850 }, { x: 140, y: 850 }],
     // Round the Charmers' Square.
-    [{ x: 1080, y: 790 }, { x: 1320, y: 790 }, { x: 1320, y: 920 }, { x: 1080, y: 920 }],
+    [{ x: 1080, y: 790 }, { x: 1250, y: 800 }, { x: 1250, y: 920 }, { x: 1080, y: 920 }],
     // Along the Milking Shed front, jars to the trough.
     [{ x: 1560, y: 1310 }, { x: 2080, y: 1310 }, { x: 1560, y: 1310 }],
     // Down to the fen bank.

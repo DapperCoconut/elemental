@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 import {
   ArmGesture, ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut,
 } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { mythMaster } from './mastery/Looks3';
 
 /**
  * Everything Myth draws.
@@ -1126,6 +1128,13 @@ const MYTH_AVATAR: AvatarSpec = {
  * staying open.
  */
 export class MythAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = mythMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'glow') this.drawBack(g, x, y, alpha);
+    if (layer === 'extras') this.drawArms(g, x, y, alpha);
+  }
   protected bladeOut = 0;
   private bladeTarget = 0;
   protected eyeOpen = 0;
@@ -1313,6 +1322,11 @@ export class MythAvatar extends BaseAvatar {
       g.fillCircle(x, y + 2, 34);
       this.orbitRing(g, x, y, alpha, false);
     }
+    this.drawBack(g, x, y, alpha);
+  }
+
+  private drawBack(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const a = alpha;
     // Determination: a ring of star streaks orbiting low around the body.
     if (this.determined > 0.02) {
       const d = this.determined;
@@ -1357,6 +1371,11 @@ export class MythAvatar extends BaseAvatar {
       star(g, px, py, 2.6 * tw, this.tint(i === 1 ? MYTH.starBlue : MYTH.star), a * tw, { points: 4, rot: ang });
     }
     this.regalia(g, x, y, alpha);
+    this.drawArms(g, x, y, alpha);
+  }
+
+  private drawArms(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const a = alpha;
     if (this.bladeOut > 0.02) {
       const hx = x + Math.cos(this.facing) * 20, hy = y + Math.sin(this.facing) * 20;
       kingsword(g, this.tint, hx, hy, this.facing, 58 * this.bladeOut, alpha * this.bladeOut, this.bladePower, this.sparkle);

@@ -1,10 +1,10 @@
 import type { QuestDef } from '../../../../IslesTypes';
 
 /**
- * Mossgate's five quests. The first is the isle's welcome in disguise — you are weighed on the
+ * Mossgate's five quests, and the isle's long one. The first is the isle's welcome in disguise — you are weighed on the
  * tithe-scales and shown what a pound short costs. The second sends you out on the Crook to fish up a
  * bride's cup. The rest are small stories about a town that weighs everything: a shoot, two children,
- * and finally the weights themselves.
+ * and the weights themselves. The long one, A Pair of Boots, goes round five of the six courts.
  *
  * Every quest ends in a fight with one of the Empress's servants in the port. Their elements are all
  * different: metal, venom, wax, paper, justice.
@@ -73,20 +73,20 @@ export const MOSSGATE_QUESTS: QuestDef[] = [
       'That is the Bloom Tithe, then. Now you know what a pound costs. Six princes keep it up those three roads.',
       'North through the trunk to the Bloom Court is gentlest. Here — for the acorn you were weighed against.',
     ],
-    reward: { orbs: 4, coins: 50 },
+    reward: { orbs: 4, coins: 45 },
   },
 
   // ── 2. The Sweetest Tenth ─────────────────────────────────────────
   {
     id: 'mossgate-wedding', area: 'mossgate', name: 'The Sweetest Tenth', giver: 'mossgate-tackle',
     offer: [
-      'My Elspeth is to be wed under the root-arches. A Mossgate bride drinks a Heal Potion first, so what breaks will mend.',
-      'I could brew one in my sleep, if I had the perch. But I am stuck behind this counter on Weighing Day, selling hooks.',
+      'My Elspeth is to be wed under the root-arches. A Mossgate bride drinks a Heal Potion first, for luck.',
+      'I could brew one in my sleep, if I had the perch. But I am stuck at this counter on Weighing Day, selling hooks.',
       'Catch me three perch and I will brew the cup. Dorcas sets it by the pie, and the first sip goes to the bride.',
     ],
     accept: [
       'Fish off the Crook — the bent root running out under the last arch. Press E at the water and wait for the tug.',
-      'Land two mossback mullet first, to get the feel of the line. Keep those. Then the perch. They are spiny; mind your fingers.',
+      'Land two mossback mullet first, to get the feel of it. Then the perch. They are spiny; mind your fingers.',
     ],
     stages: [
       {
@@ -133,41 +133,40 @@ export const MOSSGATE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Vetch went off up the north road with no cup and no sip! The first one went to my girl. As it should.',
-      'Fisher\'s pay, a bottle from my own shelf, and a father\'s thanks. Come to the wedding. Even the scales are invited.',
+      'Fisher\'s pay, a bottle from my own shelf, and a father\'s thanks. Come to the wedding. The scales are invited.',
     ],
     reward: { orbs: 4, coins: 45, potions: ['heal:b'] },
   },
 
-  // ── 3. The Last Green Shoot ───────────────────────────────────────
   {
-    id: 'mossgate-green-shoot', area: 'mossgate', name: 'The Last Green Shoot', giver: 'mossgate-sorrel',
-    requires: { questDone: 'mossgate-short-weight' },
+    id: 'mossgate-green-shoot', area: 'mossgate', name: 'The Last Green Shoot', giver: 'mossgate-sorrel', requires: { questDone: 'mossgate-short-weight' },
     offer: [
       'The Elder has been dead a hundred years. All but this. One shoot, out of the heartwood. Still green.',
       'The Empress\'s grafter has written. He is coming to take it as a cutting for her hedges. A "rare stock".',
-      'And it is thirsty. No rain in the trunk for a month. The moss roofs hold dew. My knees do not climb.',
+      'And it is starving. It has been eating the same dead log since before my mother. My knees do not garden.',
     ],
     accept: [
-      'Five beads of moss-dew, from the moss round the town. Shake it off gently; it is the best water on Thornwild.',
+      'Compost. Good and rotten. Bloom and Spore both have a plot, and any workbench will turn flax and leaf into it.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'mossgate', label: 'moss-dew', emoji: '💧', color: 0xbfe8d0,
-          spots: [{ x: 520, y: 480 }, { x: 880, y: 420 }, { x: 1730, y: 380 }, { x: 2380, y: 880 }, { x: 1020, y: 800 }],
+          kind: 'talk', npc: 'bloom-dibble', lines: [
+            'The Shoot? In Mossgate? Is it still… Well. Flax, turned in with a bit of leaf. Nothing rich. It\'s been ill.',
+            'I sell flax seed. Six minutes to grow. I\'ve customers who\'ve waited longer than that for their change.',
+          ],
         },
-        hint: 'Shake 5 beads of moss-dew from the moss around Mossgate',
+        hint: 'Ask Hesketh Dibble in the Bloom Court what an old tree eats',
       },
       {
         objective: {
-          kind: 'talk', npc: 'mossgate-sorrel',
-          lines: [
-            'Drip it on the root — slowly — there. Look. Look at it lift its leaf. Like a child putting up its hand.',
+          kind: 'deliver', npc: 'mossgate-sorrel', item: 'good:compost', count: 4, lines: [
+            'Round the root, slowly. There. Look at it. Look at it lift its leaf. Like a child putting up its hand.',
             'A hundred years and it still wants to grow. Do you know how rare that is on this isle? Wanting to?',
-            'And here he is. Grafter Cerewick, with his wax pot warm and his little hooked knife. He has seen it lift.',
+            'And here he is. Grafter Cerewick, with his wax pot and his little hooked knife. He has seen it lift.',
           ],
         },
-        hint: 'Bring the moss-dew to Old Mother Sorrel at the Green Shoot',
+        hint: 'Bring Old Mother Sorrel 4 Compost: make it at a workbench, or grow Puffling for it',
       },
       {
         objective: {
@@ -185,21 +184,19 @@ export const MOSSGATE_QUESTS: QuestDef[] = [
             beaten: ['My wax has gone cold. ...Keep your shoot. It would not have taken. Elder-stock never does. It is too stubborn.'],
           },
         },
-        hint: 'Grafter Cerewick has come for the shoot — drive him off',
+        hint: 'Drive off Grafter Cerewick, who has come for the shoot',
       },
     ],
     complete: [
       'He went off up the north road dripping wax and muttering about stubborn stock. Stubborn! Ha! Good.',
       'While it is green, Mossgate is its own. I said it to my mother and she said it to hers. Now I say it to you.',
-      'Take this — the last of my mother\'s tithe purse. She would want it spent on the one who watered it.',
+      'Take this, the last of my mother\'s tithe purse. She would want it spent on the one who fed it.',
     ],
-    reward: { orbs: 5, coins: 40 },
+    reward: { orbs: 4, coins: 40, also: ['seed:silkbriar:2', 'seed:flax:4'] },
   },
 
-  // ── 4. Seedlings ──────────────────────────────────────────────────
   {
-    id: 'mossgate-seedlings', area: 'mossgate', name: 'Seedlings', giver: 'mossgate-linnet',
-    requires: { questDone: 'mossgate-short-weight' },
+    id: 'mossgate-seedlings', area: 'mossgate', name: 'Seedlings', giver: 'mossgate-linnet', requires: { questDone: 'mossgate-short-weight' },
     offer: [
       'My twins are seedlings in the Seed Ledger. Every season Registrar Quire measures them at the notch-post.',
       'A seedling that has not grown a finger since last season is "stunted", and a stunted child is owed for.',
@@ -211,32 +208,33 @@ export const MOSSGATE_QUESTS: QuestDef[] = [
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'mossgate-store',
-          lines: [
+          kind: 'talk', npc: 'mossgate-store', lines: [
             'Ah, the Ashby twins. Quire measures the head, never the feet. Never once looked at a child\'s feet.',
-            'Cork insoles. A finger thick. The corkbark grows on the Elder\'s outer flank, outside the trunk walls.',
-            'Bring me three slabs and I will cut them to fit. Free. Do not tell anyone it was free. It ruins me.',
+            'Insoles. A finger thick. But they have to be light, or the twins will clump, and Quire has ears like a bat.',
+            'Driftwood. When the sea has had a plank long enough there is hardly any plank left. Every wreck is full of it.',
+            'Four good pieces, and I cut them to fit. Free. Do not tell anyone it was free. It ruins me.',
           ],
         },
         hint: 'Ask Tansy Knott at the Knothole Emporium for help',
       },
       {
         objective: {
-          kind: 'collect', area: 'mossgate', label: 'corkbark slab', emoji: '🪵', color: 0xc8a070,
-          spots: [{ x: 1998, y: 360 }, { x: 588, y: 980 }, { x: 1998, y: 960 }],
+          kind: 'deliver', npc: 'mossgate-store', item: 'good:driftwood', count: 4, lines: [
+            'Feel that. Like holding a biscuit. Left foot, left foot, right… have they got three left feet between them?',
+            'There. Take them over. Tell Linnet they squeak for the first hour. Tell the twins it is them.',
+          ],
         },
-        hint: 'Peel 3 slabs of corkbark from the Elder\'s outer flank, outside the trunk walls',
+        hint: 'Bring Tansy Knott 4 Driftwood. Ships cast off from here or the Heartwood Slips, and wrecks are full of it',
       },
       {
         objective: {
-          kind: 'talk', npc: 'mossgate-linnet',
-          lines: [
-            'Tansy cut them to their feet. Look — Burdock, stand up. Bryony, stand up. They are a finger taller!',
+          kind: 'talk', npc: 'mossgate-linnet', lines: [
+            'Burdock, stand up. Bryony, stand up. Oh, look at you. You are a finger taller, the pair of you!',
             'They walk like ducks on a deck. Never mind. Ducks on a deck pass the notch.',
             'There is Quire now, at the notch-post, with his tape and his ledger. He measures everyone twice.',
           ],
         },
-        hint: 'Bring the corkbark insoles back to Linnet Ashby',
+        hint: 'Take the insoles to Linnet Ashby',
       },
       {
         objective: {
@@ -254,48 +252,56 @@ export const MOSSGATE_QUESTS: QuestDef[] = [
             beaten: ['My ledger — my pages! ...Fine. "Ashby, twins. Thriving." There. I have written it. Go away.'],
           },
         },
-        hint: 'Registrar Quire is at the notch-post by the Knot Well — keep him from re-measuring the twins',
+        hint: 'Keep Registrar Quire, at the notch-post by the Knot Well, from measuring the twins again',
       },
     ],
     complete: [
       'He wrote THRIVING. In ink. In the Empress\'s own ledger. I watched him do it. Then I stole the page.',
-      'They can take off the cork at home. They can be exactly as tall as they are. That is all I ever wanted.',
+      'They can take the insoles off at home. They can be exactly as tall as they are. That is all I ever wanted.',
       'Take this. It was put by for the stunted-fee. We will not be needing a stunted-fee.',
     ],
-    reward: { orbs: 5, coins: 45 },
+    reward: { orbs: 4, coins: 40, also: ['keep:patch:3', 'good:driftwood:6'] },
   },
 
-  // ── 5. A Thumb on the Scale ───────────────────────────────────────
   {
-    id: 'mossgate-thumb-on-the-scale', area: 'mossgate', name: 'A Thumb on the Scale', giver: 'mossgate-weigher',
-    requires: { princesOfIsle: 'life', count: 2 },
+    id: 'mossgate-thumb-on-the-scale', area: 'mossgate', name: 'A Thumb on the Scale', giver: 'mossgate-weigher', requires: { princesOfIsle: 'life', count: 2 },
     offer: [
       'Twenty years I have read the beam. And for five of them, it has tipped short for more houses every season.',
       'Last night I weighed my own bread against the Empress\'s acorns. My bread. I came up short. I baked it.',
-      'Before the acorns, Mossgate weighed with pound-stones. The old folk hid them in the Great Root. Find them.',
+      'Before the acorns, Mossgate weighed with pounds of boneiron. They were melted down. For tidiness.',
     ],
     accept: [
-      'Under the root-arches, along the quay. Pushed into the crooks where the root goes into the mud. Four stones.',
-      'If the acorns are heavier than the pound-stones... then I have been reading a lie for five years.',
+      'Abelard Knell, in the Ossuary. His grandfather cut the old town pounds. Carvers keep their patterns. Ask him.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'mossgate', label: 'pound-stone', emoji: '🪨', color: 0xb8b0a0,
-          spots: [{ x: 720, y: 1250 }, { x: 1010, y: 1254 }, { x: 1920, y: 1254 }, { x: 2470, y: 1250 }],
+          kind: 'talk', npc: 'ossuary-knell', lines: [
+            'Mossgate pounds? I\'ve the pattern on that nail. Granddad set it by a baby. Everybody knew what that weighed.',
+            'He\'d never have trusted brass. You can hide anything in brass. Boneiron\'s the same all the way through.',
+            'Dig me some. The Underbones, north side. I\'ll cut you four, and I\'ll not sign them, if it\'s all the same.',
+          ],
         },
-        hint: 'Find 4 old pound-stones hidden under the Great Root\'s arches along the quay',
+        hint: 'Ask Abelard Knell, the bone-carver in the Ossuary Court, about the old town pounds',
       },
       {
         objective: {
-          kind: 'talk', npc: 'mossgate-weigher',
-          lines: [
-            'One stone in this pan. One brass acorn in that. — Look at the beam. Look at it go.',
-            'Heavier. Every acorn is heavier than the pound it says it is. Hollow brass, full of lead. Five years.',
-            'Every house I read short. Every cart. — And there is Master Plumb, coming down the quay to see why I stopped.',
+          kind: 'deliver', npc: 'ossuary-knell', item: 'good:boneiron', count: 10, lines: [
+            '*scrape… scrape…* One. Two. *scrape* Three. There\'s a bit over on four. No there isn\'t. Four.',
+            'Put them in your pack at the bottom. If anybody asks, they\'re doorstops. They would be good doorstops.',
           ],
         },
-        hint: 'Bring the pound-stones to Agnes Tare at the scales',
+        hint: 'Bring Abelard Knell 10 Boneiron from the Underbones',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'mossgate-weigher', lines: [
+            'One pound in this pan. One brass acorn in that. Look at the beam. Look at it go.',
+            'Heavier. Every acorn is heavier than the pound it says it is. Hollow brass, full of lead. Five years.',
+            'Every house I read short. Every cart. And there is Master Plumb, coming to see why I stopped.',
+          ],
+        },
+        hint: 'Bring the four pounds to Agnes Tare at the scales',
       },
       {
         objective: {
@@ -306,21 +312,99 @@ export const MOSSGATE_QUESTS: QuestDef[] = [
             gimmick: '', at: { x: 1770, y: 1150 },
             look: { body: 0x9a8670, accent: 0xc9a44a, hat: 'mitre', traits: ['book', 'cane', 'beard'], size: 1.25, eye: 0xd8f070 },
             challenge: [
-              'Mistress Tare. Your beam has stopped. And there are stones in my pan. Old stones. Illegal stones.',
+              'Mistress Tare. Your beam has stopped. And there is iron in my pan. Honest iron. Very illegal.',
               'The Empress\'s pound is what the Empress says a pound is. The garden needs more cuttings. The acorns grew.',
               'That is not a lie, visitor. That is the law, weighed. Step off my quay, or be weighed against it.',
             ],
             beaten: ['The beam is level. ...It was never level. I know. I always knew. I only brought the weights.'],
           },
         },
-        hint: 'Master of Scales Brannock Plumb is on the quay — make him answer for the false weights',
+        hint: 'Make Master of Scales Brannock Plumb answer for the false weights, on the quay',
       },
     ],
     complete: [
-      'His acorns are at the bottom of the harbour and the pound-stones are back in the pan. I read them myself.',
+      'His acorns are at the bottom of the harbour and four honest pounds are in the pan. I read them myself.',
       'Half of Mossgate weighed true this morning. Half. I counted the carts that did not go. I will always count.',
-      'And this crate was behind the scales, under Plumb\'s seal. His thumb\'s worth, five years of it. You carry it off.',
+      'And this crate was behind the scales, under Plumb\'s seal. His thumb\'s worth, five years of it. Carry it off.',
     ],
-    reward: { orbs: 7, coins: 120, crate: 'treasure-rare' },
+    reward: { orbs: 7, coins: 110, crate: 'treasure-rare', also: ['good:amber:6', 'marks:8'] },
+  },
+
+  // ── The long one: one pair of boots, five courts ───────────────────
+  {
+    id: 'life-long', area: 'mossgate', name: 'A Pair of Boots', giver: 'mossgate-hollin', long: 'life', requires: { questDone: 'mossgate-short-weight' },
+    offer: [
+      'They took Tobias barefoot. He was asleep. He stood in that cart in his nightshirt and told me not to fuss.',
+      'He is a hedge now. They say a hedge forgets. First names, then faces, and at the end it forgets it had feet.',
+      'So I am going to make him boots. The best anybody made. You cannot look at your own boots and think "hedge".',
+      'I have a pound and a quarter less than nothing, and a boy to hide. I cannot go round the courts. You can.',
+    ],
+    accept: [
+      'Start with thread. Everything starts with thread. Tansy Knott at the Emporium will cut them out.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'harvest:silkbriar@life', count: 3 }, hint: 'Grow Silk Briar on Thornwild and harvest 3 beds (Gardening 9). The Bloom and Spore Courts have gardens' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'mossgate-store', item: 'good:briarsilk', count: 9, lines: [
+            'Briarsilk! You could tow a boat with that. What size is he? Maud says "large". Thank you, Maud.',
+            'I\'ll cut the uppers. You want nails for the soles, and heels, and something to keep the rain out.',
+            'Knell in the Ossuary for nails. Ottilie at the sawmill has the only lathe. And for rain, ask a fisherman.',
+          ],
+        },
+        hint: 'Bring Tansy Knott at the Knothole Emporium 9 Briarsilk',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'ossuary-knell', item: 'good:boneiron', count: 12, lines: [
+            'Hobnails. For a hedge. …No, I\'m not laughing. Mostly what I make is for people who won\'t be needing it.',
+            'Forty nails. I\'ve cut a letter on each. They read all round the sole. He\'ll leave his own name in the mud.',
+            'Then if he ever forgets it he\'s only to look behind him.',
+          ],
+        },
+        hint: 'Bring Abelard Knell 12 Boneiron from the Underbones, for hobnails',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'confection-jack', item: 'good:oil2', count: 8, lines: [
+            'Two coats, and work it in with your thumb. I did it for forty winters. Still got the boots. Not the knees.',
+            'I knew a Tobias Hollin. Came over for sugar. He\'d pay for two and say he\'d only had the one. Same one?',
+            'Tell his missus he still owes me an argument about turnips.',
+          ],
+        },
+        hint: 'Bring Licorice Jack at the Treacle Pool 8 Amber Oil, off Thornwild fish',
+      },
+      { objective: { kind: 'trade', what: 'wreck@life', count: 1 }, hint: 'Search a wreck in Thornwild\'s water. Ships\' boxes are full of leather' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'heartwood-ottilie', item: 'good:heartwood', count: 4, lines: [
+            'I won\'t start the mill. But I\'ve a foot-lathe, and my own foot. Heels. Two. Hear how they knock?',
+            'That\'s the last of it, then. Tansy can nail those on. And after that, who\'s going to carry them in?',
+            'There\'s only one person goes through that glass door and comes back. You won\'t like her. Nobody does.',
+          ],
+        },
+        hint: 'Bring Ottilie Spurwheel at the sawmill 4 Heartwood from an island, for the heels',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'heartwood-espalier', lines: [
+            'Boots. For the fourth hedge on the left. You had better come round here, out of the wind, where he cannot see.',
+            'I take their shoes off them at this door. The order says burn them. …That cupboard is not full of brooms.',
+            'A hundred and ninety pairs. I know whose each one is. I polish them on Sundays. I said they\'d get them back.',
+            'Hollin, T. came without. I have had an empty peg for him since last spring. I have not liked looking at it.',
+            'I can hold them up to the glass where he\'ll see. Not with Russet on the bough, though. He tells the Prince.',
+          ],
+        },
+        hint: 'Take the boots to Sister Espalier, at the Glasshouse door in the crown of the Heartwood',
+      },
+      { objective: { kind: 'defeat', encounter: 'heartwood-leaf-fall' }, hint: 'Beat Autumn-Keeper Russet on the west bough, so nobody sees the boots go in' },
+    ],
+    complete: [
+      'She held them up? And he moved? In no wind? Which way? …Down. He looked down. He looked at his feet.',
+      'And she has hung them on his peg. He had a peg. All this time there was somebody in there keeping him a peg.',
+      'I have been hating that woman for a year. I shall have to send her some honey. We\'re short. She can have it.',
+      'This is for you. It was going to be for the pruners. Fennel wants a pair now. He is nine. He says "large".',
+    ],
+    reward: { orbs: 14, coins: 160, crate: 'treasure-epic', also: ['stone:luck:2', 'good:giantsap:1', 'good:fossil:1', 'marks:20'] },
   },
 ];

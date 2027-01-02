@@ -17,7 +17,7 @@ export class HealthBar {
     this.graphics.setDepth(10);
   }
 
-  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, bloodHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0, moneyPerHp = 0, frailHp = 0, brittleHp = 0): void {
+  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, bloodHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0, moneyPerHp = 0, frailHp = 0, brittleHp = 0, scorchedHp = 0): void {
     this.graphics.clear();
     if (!this.visible) return;
     if (moneyPerHp > 0) { this.drawMoney(x, y, hp * moneyPerHp, shieldHp, chargeRatio, chargeColor); return; }
@@ -50,6 +50,16 @@ export class HealthBar {
     const color = hpFrac > 0.5 ? 0x22dd55 : hpFrac > 0.25 ? 0xffcc00 : 0xff3300;
     this.graphics.fillStyle(color, 1);
     this.graphics.fillRect(bx, by, this.barW * ratio, this.barH);
+
+    // Burned away by Flint: charred black from the right end, with a live ember edge. Nothing heals into it.
+    if (scorchedHp > 0) {
+      const cw = this.barW * Math.min(1, scorchedHp / span);
+      const cx = bx + this.barW * (this.maxHp / span) - cw;
+      this.graphics.fillStyle(0x000000, 1).fillRect(cx, by - 1, cw + 1, this.barH + 2);
+      this.graphics.lineStyle(1, 0x4a2a1c, 0.9);
+      for (let k = cx + 4; k < cx + cw - 1; k += 6) this.graphics.lineBetween(k, by, k - 2, by + this.barH);
+      this.graphics.fillStyle(0xff5a14, 0.95).fillRect(cx, by - 1, 1.2, this.barH + 2);
+    }
 
     let fillEnd = ratio;
 

@@ -5,6 +5,7 @@ import {
   blockStack, boneTrellis, carverShop, chapel, compostShed, cottage, cypress, knuckleBoard, limeKiln, lychGate,
   ossuaryThrone, prunedWall, rawStatue, reliquaryShrine, roodTop, skullLamp, tavern, wellHead, yewTopiary,
 } from './art';
+import { oreTub, propStack, spoil, track } from '../../workArt';
 import { OSSUARY_CROWD, OSSUARY_NPCS } from './npcs';
 import { O, drawBone, drawFlame, drawLily, drawMarrow, drawSkull, jit } from './util';
 
@@ -19,7 +20,7 @@ import { O, drawBone, drawFlame, drawLily, drawMarrow, drawSkull, jit } from './
  * road: the Pruned's Wall and the chapel, the old graves, and in the middle of the north side the
  * Ossuary Throne with the Rood on its roof. The Bone Garden's planted rows lie south of the road in
  * the middle of the court, either side of the Hunters' Lane that runs south to the Wildhunt. East:
- * the marrow wells and the Deep Well; north-east, the reliquary shrines; south-east, the Long Beds,
+ * the marrow wells and the Deep Well; north-east, the mouth of the Underbones and the reliquary shrines; south-east, the Long Beds,
  * where the compost lies under a sea of white lilies.
  */
 
@@ -51,21 +52,24 @@ const WELLS: { x: number; y: number; r: number; deep: boolean; seed: number }[] 
   { x: 1880, y: 1090, r: 40, deep: false, seed: 4.1 },
   { x: 2060, y: 960, r: 46, deep: true, seed: 7.7 },
 ];
-const FISHING: Rect = { x: 2018, y: 932, w: 84, h: 52 };
+/** The mouth of the Underbones, its tub road down to the reliquary path, and the bench and job board on the Lily Road. */
+const DIG: Pt = { x: 1740, y: 272 };
+const TUB_ROAD: Pt[] = [{ x: 1740, y: 290 }, { x: 1744, y: 400 }, { x: 1770, y: 520 }, { x: 1796, y: 606 }];
+const BENCH: Pt = { x: 800, y: 738 }, JOBS: Pt = { x: 1104, y: 742 };
 const SHRINES: Pt[] = [{ x: 1860, y: 450 }, { x: 2020, y: 425 }, { x: 2180, y: 450 }];
 const BEDS: Rect = { x: 1480, y: 1240, w: 820, h: 270 };
 const GARDEN: Rect[] = [{ x: 860, y: 900, w: 280, h: 270 }, { x: 1270, y: 900, w: 270, h: 270 }];
 const LAMPS: Pt[] = [
-  { x: 260, y: 760 }, { x: 560, y: 840 }, { x: 860, y: 760 }, { x: 1120, y: 760 }, { x: 1380, y: 850 },
+  { x: 260, y: 760 }, { x: 560, y: 840 }, { x: 860, y: 760 }, { x: 936, y: 764 }, { x: 1380, y: 850 },
   { x: 1640, y: 880 }, { x: 1300, y: 640 }, { x: 1160, y: 1220 }, { x: 1240, y: 1420 }, { x: 1960, y: 640 },
 ];
 const CYPRESSES: Pt[] = [
   { x: 1150, y: 1260 }, { x: 1150, y: 1360 }, { x: 1100, y: 1470 }, { x: 1268, y: 1300 }, { x: 1300, y: 1520 },
-  { x: 1180, y: 610 }, { x: 1320, y: 700 }, { x: 980, y: 400 }, { x: 1560, y: 380 }, { x: 1700, y: 600 },
+  { x: 1180, y: 610 }, { x: 1320, y: 700 }, { x: 980, y: 400 }, { x: 1560, y: 400 }, { x: 1690, y: 590 },
   { x: 2300, y: 620 }, { x: 2330, y: 1100 }, { x: 60, y: 1180 }, { x: 760, y: 980 }, { x: 1600, y: 1120 },
   { x: 2300, y: 820 }, { x: 520, y: 1530 }, { x: 60, y: 320 },
 ];
-const YEWS: Pt[] = [{ x: 1000, y: 560 }, { x: 1500, y: 560 }, { x: 1760, y: 520 }, { x: 2260, y: 540 }, { x: 980, y: 1200 }];
+const YEWS: Pt[] = [{ x: 1000, y: 560 }, { x: 1500, y: 560 }, { x: 1690, y: 500 }, { x: 2260, y: 540 }, { x: 980, y: 1200 }];
 const TRELLISES: { x: number; y: number; w: number }[] = [{ x: 1250, y: 730, w: 96 }, { x: 1200, y: 1010, w: 100 }, { x: 700, y: 640, w: 90 }];
 const HEADSTONES: Pt[] = Array.from({ length: 16 }, (_, i) => ({ x: 120 + (i % 8) * 50 + (Math.floor(i / 8) % 2) * 25, y: 400 + Math.floor(i / 8) * 90 }));
 
@@ -151,6 +155,11 @@ function paintGround(g: G, rng: () => number): void {
   boneRoad(g, [{ x: 1200, y: 1200 }, { x: 1480, y: 1240 }, { x: 1900, y: 1230 }], 46, rng);
   boneRoad(g, [{ x: 1880, y: 1000 }, { x: 1960, y: 1160 }], 36, rng);
 
+  // ── The pit yard: trodden lime round the mouth, and the tub road down from it ──
+  blob(g, DIG.x + 30, DIG.y + 44, 220, 74, O.gravelDark, 0.75, rng, 12); blob(g, DIG.x + 20, DIG.y + 40, 150, 48, O.gravel, 0.55, rng, 12);
+  for (let i = 0; i < 90; i++) { g.fillStyle(rng() < 0.5 ? O.boneLit : O.boneShade, 0.6); g.fillEllipse(DIG.x - 170 + rng() * 400, DIG.y + 4 + rng() * 84, 2 + rng() * 5, 1.5 + rng() * 2.5); }
+  track(g, TUB_ROAD, O.timber);
+
   // ── The keep's forecourt: bone-white flags in a fan before the steps ──
   for (let r = 0; r < 4; r++) {
     for (let i = 0; i < 9 + r * 2; i++) {
@@ -228,6 +237,7 @@ function pieces(): Piece[] {
   out.push({ x: BLOCKS.x, y: BLOCKS.y, w: 110, h: 70, draw: (g) => blockStack(g, BLOCKS.x, BLOCKS.y) });
   out.push({ x: SHED.x, y: SHED.y, w: 320, h: 140, draw: (g) => compostShed(g, SHED.x, SHED.y) });
   for (const w of WELLS) out.push({ x: w.x, y: w.y + Math.round(w.r * 0.6), w: w.r * 3, h: 140, draw: (g) => wellHead(g, w.x, w.y, w.r, w.deep) });
+  out.push(spoil(1892, 300, 128, 0xb8ae98, ['boneiron', 'amber', 'fossil']), propStack(1610, 262, O.timber), oreTub(1757, 446, 0x4a4450, 'boneiron', 0xa08a78), oreTub(1838, 352, 0x4a4450, 'fossil'));
   for (const s of SHRINES) out.push({ x: s.x, y: s.y, w: 100, h: 120, draw: (g, rng) => reliquaryShrine(g, s.x, s.y, rng) });
   for (const c of CYPRESSES) out.push({ x: c.x, y: c.y, w: 60, h: 150, draw: (g, rng) => cypress(g, c.x, c.y, 26 + jit(c.x, c.y) * 10, rng) });
   for (const y of YEWS) out.push({ x: y.x, y: y.y, w: 60, h: 60, draw: (g) => yewTopiary(g, y.x, y.y, 22) });
@@ -355,6 +365,8 @@ const SOLIDS: Solid[] = [
   rect(BLOCKS.x - 46, BLOCKS.y - 22, 92, 22),
   // The compost shed.
   rect(SHED.x - 90, SHED.y - 30, 180, 30),
+  // The pit yard: spoil, pit props, tubs.
+  rect(1836, 276, 112, 24), rect(1562, 246, 96, 16), rect(1736, 430, 42, 16), rect(1817, 336, 42, 16),
   // Wells (their rims), shrines, trees, trellis legs, lamps, headstones.
   ...WELLS.map((w) => circ(w.x, w.y, w.r + 10)),
   ...SHRINES.map((s) => rect(s.x - 32, s.y - 24, 64, 24)),
@@ -386,7 +398,10 @@ export const OSSUARY_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 230, y: 900 } },
     { kind: 'prince', id: 'sinew', at: { x: KEEP.x, y: KEEP.y + 70 } },
-    { kind: 'water', id: 'ossuary-well-water', shape: FISHING, fishery: 'ossuary-well' },
+    { kind: 'trade', id: 'dig:ossuary', at: DIG },
+    { kind: 'trade', id: 'bench:ossuary', at: BENCH },
+    { kind: 'trade', id: 'board:ossuary', at: JOBS },
+    { kind: 'sign', at: { x: 1660, y: 316 }, text: 'THE UNDERBONES. Old bones in the rock come out whole if you finish them by hand. Kegs make gravel.' },
     { kind: 'encounter', id: 'ossuary-bone-garden' },
     { kind: 'encounter', id: 'ossuary-calcify' },
     { kind: 'encounter', id: 'ossuary-marrow-wells' },
@@ -394,7 +409,7 @@ export const OSSUARY_AREA: AreaDef = {
     { kind: 'encounter', id: 'ossuary-reliquary' },
     { kind: 'sign', at: { x: 170, y: 870 }, text: 'THE OSSUARY COURT. All that comes down the hill is put to use. Nothing is wasted. — S.' },
     { kind: 'sign', at: { x: 1150, y: 940 }, text: 'THE BONE GARDEN. Do not pick. Do not lean. Do not knock. The rows are tended.' },
-    { kind: 'sign', at: { x: 1990, y: 1030 }, text: 'THE DEEP WELL. Half of all catch to the Glasshouse kitchens. Mind the rim.' },
+    { kind: 'sign', at: { x: 1990, y: 1030 }, text: 'THE DEEP WELL. Half of all that comes up goes to the Glasshouse. Mind the rim.' },
     { kind: 'sign', at: { x: 760, y: 470 }, text: 'Flowers on the Wall are UNTIDY and will be removed. By order of the Gardener.' },
     { kind: 'sign', at: { x: 1360, y: 590 }, text: 'THE OSSUARY THRONE. Bodies by the side door. Bones by the front. Mourners not admitted.' },
     { kind: 'chest', id: 'ossuary-chest-beds', at: { x: 2320, y: 1530 }, crate: 'treasure-common' },

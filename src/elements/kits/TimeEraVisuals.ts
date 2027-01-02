@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { BaseAvatar, TAU, type AvatarSpec, type ColorFn, mixRgb } from './ElementVisuals';
 import { timeHand, type TimeTones } from './TimeVisuals';
 import { TIME_ERAS, type TimeEraId } from '../../data/TimeEras';
+import type { MasterLook } from './mastery/Brush';
+import { timeMaster } from './mastery/Looks1';
 
 type G = Phaser.GameObjects.Graphics;
 type Pt = { x: number; y: number };
@@ -114,6 +116,11 @@ export function drawStopwatch(g: G, tint: ColorFn, x: number, y: number, r: numb
  * underfoot and the stopwatch turns gold-faced.
  */
 export class TimeEraAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = timeMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer === 'extras') this.drawExtras(g, x, y, a, alpha); // The era's headgear stays on.
+  }
   private era = -1;
   private frozen = false;
 

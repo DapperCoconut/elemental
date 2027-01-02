@@ -52,7 +52,7 @@ export const FALLEN: FallenBundle = {
       foeElement: 'light',
       difficulty: 4,
       gimmick: fallenId('stonehold', 'hag-stones'),
-      at: { x: 1600, y: 1150 },
+      at: { x: 1640, y: 1190 },
       look: { body: 0xd8c4b0, accent: 0x3e6c74, hat: 'veil', traits: ['satchel', 'lantern'], size: 0.92, eye: EYE },
       challenge: [
         'A copper a pass, three passes for a cure. I keep a little book of whose children came through, and when.',

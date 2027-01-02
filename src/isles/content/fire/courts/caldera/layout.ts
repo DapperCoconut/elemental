@@ -70,7 +70,7 @@ export const VENTS: { x: number; y: number; s: number }[] = [
 /** Basalt column clusters: centre and a size. */
 export const COLUMNS: { x: number; y: number; s: number }[] = [
   { x: 1430, y: 1300, s: 1 }, { x: 1600, y: 1600, s: 1.2 }, { x: 1990, y: 1530, s: 1.1 }, { x: 2190, y: 1370, s: 0.9 },
-  { x: 2230, y: 1640, s: 1.3 }, { x: 1810, y: 1690, s: 0.8 }, { x: 1500, y: 1720, s: 0.7 }, { x: 860, y: 1720, s: 0.8 },
+  { x: 2230, y: 1640, s: 1.3 }, { x: 1810, y: 1690, s: 0.8 }, { x: 1650, y: 1740, s: 0.7 }, { x: 860, y: 1720, s: 0.8 },
   { x: 990, y: 720, s: 0.9 }, { x: 720, y: 730, s: 0.8 }, { x: 2230, y: 560, s: 1 }, { x: 2270, y: 290, s: 0.9 },
   { x: 160, y: 1460, s: 0.9 }, { x: 260, y: 1680, s: 1.1 },
 ];

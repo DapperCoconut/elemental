@@ -6,10 +6,10 @@ import { ownerOf } from './kits/KitModule';
 const ath = (ctx: CastContext): AuthorityKit => ctx.kit<AuthorityKit>('authority');
 
 /**
- * Authority — a blue police officer in full riot gear. A riot shield held out to the right that
+ * Authority — a police officer in blue. A riot shield held out to the right that
  * stops every shot, a baton that hits harder the slower its victim is, protestors who fight
  * whoever is nearest, tear gas, a three-dart taser and Martial Law. Everything lives in
- * `AuthorityKit`.
+ * `AuthorityKit` (the mastery's police in `AuthorityPrecinct`).
  */
 
 const cripple: Ability = {

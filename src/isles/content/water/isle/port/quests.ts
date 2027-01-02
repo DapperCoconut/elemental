@@ -1,12 +1,15 @@
 import type { QuestDef } from '../../../../IslesTypes';
 
 /**
- * Brinehollow's five quests. The first is the isle's welcome in disguise — you are written into the
+ * Brinehollow's five quests, and the isle's long one. The first is the isle's welcome in disguise — you are written into the
  * Dry Tithe ledger and shown what happens to the houses that cannot pay. The second sends you off the
  * fishing pier. The rest are small stories about a town that counts its floors twice a day.
  *
  * Every quest ends in a fight with one of the Queen's servants in the port. Their elements are all
  * different: gravity, electricity, depths, memory, illusion.
+ *
+ * The long quest, A Bell for Gannet Street, is Lune Marrowby's. It starts out as a thing to be made, out of five courts'
+ * worth of metal, rope and sea, and turns into the question of who sold the old one.
  */
 export const BRINEHOLLOW_QUESTS: QuestDef[] = [
   // ── 1. A Coin a Head ──────────────────────────────────────────────
@@ -72,7 +75,7 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
       'That is the Dry Tithe, then. Now you have seen it. Six princes collect it up those three roads.',
       'North to Tidewater is the gentlest. Here — a coin back for the one I paid, and something more besides.',
     ],
-    reward: { orbs: 3, coins: 40 },
+    reward: { orbs: 2, coins: 40, also: ['keep:groundbait:4'] },
   },
 
   // ── 2. The Herring Run ────────────────────────────────────────────
@@ -140,7 +143,7 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
       'Skerritt rowed off without his cage, and the whole low quarter gets hardtack at high water? Ha!',
       'Hauler\'s pay, and a bottle Jory put up for you. Whenever the herring are running, you know where the pier is.',
     ],
-    reward: { orbs: 3, coins: 35, potions: ['speed:b'] },
+    reward: { orbs: 2, coins: 35, potions: ['speed:b'], also: ['xp:fishing:80'] },
   },
 
   // ── 3. What the Tide Kept ─────────────────────────────────────────
@@ -148,20 +151,17 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
     id: 'brinehollow-left-under', area: 'brinehollow', name: 'What the Tide Kept', giver: 'brinehollow-ferry',
     requires: { questDone: 'brinehollow-dry-tithe' },
     offer: [
-      'At low water the sea throws things up onto the bridge and the boards. Things from Gannet Street.',
-      'A pipe. A shell. A spoon with a name scratched on it. I cannot walk the boards any more; my knees.',
-      'Bring them up and take them to Brother Kelp on the crossing. He will read the names over them. Out loud.',
+      'There was a barge, the week after the flood. The Crown\'s. It took what was floating in Gannet Street.',
+      'A pipe. A shell. A spoon with a name scratched on it. It was so full of our things that it sank off the point.',
+      'Would you go out to it? Bring up what you can and take it to Brother Kelp. He will read the names. Out loud.',
     ],
     accept: [
-      'Mind the gaps in the bridge. The water underneath is deeper than it looks. It always is.',
+      'Any quay will cast you off. Sailmaker\'s is kindest to beginners. No ship? They give you a raft.',
     ],
     stages: [
       {
-        objective: {
-          kind: 'collect', area: 'brinehollow', label: 'keepsake', emoji: '🐚', color: 0xe8dcc8,
-          spots: [{ x: 200, y: 1028 }, { x: 380, y: 1028 }, { x: 700, y: 1028 }, { x: 880, y: 1028 }, { x: 520, y: 1170 }],
-        },
-        hint: 'Gather 5 keepsakes the tide left on the Gannet Street rope bridge and boardwalk',
+        objective: { kind: 'trade', what: 'wreck@water', count: 1 },
+        hint: 'Sail out and haul up a wreck in the sea off the Reach. Come alongside and work the winch',
       },
       {
         objective: {
@@ -199,7 +199,7 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
       'And the Salvor walked off along the shingle with his helmet in his hands. People saw.',
       'This is from Aldous\'s tobacco tin. He would want it spent on somebody who walks the boards.',
     ],
-    reward: { orbs: 4, coins: 30 },
+    reward: { orbs: 2, coins: 30, also: ['keep:patch:3', 'xp:seafaring:80'] },
   },
 
   // ── 4. Another Mouth ──────────────────────────────────────────────
@@ -265,7 +265,7 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
       'The little one is called Marisa. — Yes, I know. It is a family name. It was a family name first.',
       'Take this. It was for the fifth coin. We will not be needing a fifth coin.',
     ],
-    reward: { orbs: 5, coins: 40 },
+    reward: { orbs: 3, coins: 40, also: ['marks:5'] },
   },
 
   // ── 5. The Broken Light ───────────────────────────────────────────
@@ -274,19 +274,23 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
     requires: { princesOfIsle: 'water', count: 2 },
     offer: [
       'My tower showed ships the safe channel past the maelstrom. So a wave came at the wrong hour and broke it.',
-      'Two of her children are down. She is busy. If I had glass and clean oil I could put a beam on the stump.',
-      'The prisms are on the rocks where the top came down. And eel oil burns clear. They lie deep, off the pier end.',
+      'Two of her children are down. She is busy. With glass and clean oil I could put a beam on the stump.',
+      'My prisms are sand now. But there is Pearlstone under Slickharbor, and I can grind that till it throws a beam.',
+      'And eel oil burns clear. They lie deep, off the pier end.',
     ],
     accept: [
-      'Mind your footing on the headland. Half those rocks are lighthouse.',
+      'Pale, and round, and it is nearly always on the wettest floor. I am sorry about that.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'brinehollow', label: 'lens prism', emoji: '🔷', color: 0xd8f4f4,
-          spots: [{ x: 2236, y: 1262 }, { x: 2300, y: 1310 }, { x: 2384, y: 1268 }, { x: 2546, y: 1328 }],
+          kind: 'deliver', npc: 'brinehollow-keeper', item: 'good:pearlstone', count: 4,
+          lines: [
+            'Hold one up to the window. Go on. There, look at the wall behind you. That is what I do for a living.',
+            'I shall need the night to grind them. And something to burn behind them. Eels, if they will have you.',
+          ],
         },
-        hint: 'Gather 4 lens prisms from the rocks of the lighthouse headland',
+        hint: 'Mine 4 Pearlstone in the Slick, under Slickharbor, and bring it to Ambrose Tallis',
       },
       {
         objective: { kind: 'fish', fish: 'fish-eel', count: 2 },
@@ -327,6 +331,106 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
       'A brig came in on it an hour ago. Sixty souls off Brandmark, and not a scrape on her.',
       'Take this crate. It came down with the top of the tower, and I have never had the heart to open it. You do it.',
     ],
-    reward: { orbs: 6, coins: 120, crate: 'treasure-rare' },
+    reward: { orbs: 4, coins: 70, crate: 'treasure-rare', also: ['good:pearl:2'] },
+  },
+
+  // ── The long quest: A Bell for Gannet Street ──────────────────────
+  {
+    id: 'water-long', area: 'brinehollow', long: 'water', name: 'A Bell for Gannet Street', giver: 'brinehollow-ferry',
+    requires: { questDone: 'brinehollow-left-under' },
+    offer: [
+      'There was a bell, on the corner of Gannet Street. It rang a quarter of an hour before the noon flood.',
+      'A quarter of an hour is a long time. You can carry a child up a ladder, and go back for the other one.',
+      'The day the eleven houses went under, it did not ring. Cracked, the Crown said. Sent away to be mended.',
+      'It never came back. I think about that quarter of an hour every day. I would like there to be a bell.',
+    ],
+    accept: [
+      'I do not know how you make one. I pole a punt. But Kelp has the old street book, and the bell is in it.',
+      'It is a long errand, this. Take your time. I have got quite good at waiting.',
+    ],
+    stages: [
+      {
+        objective: {
+          kind: 'talk', npc: 'brinehollow-kelp',
+          lines: [
+            '"One bell. Brass, from under Slickharbor, hung on eel skin, for the voice." Whoever wrote this was proud.',
+            'The assayers\' mark is on it. Sounding. There is still a Sounding at Slickharbor. It is a family that stays put.',
+            'It does not say where the bell went. It says "see Crown barge". Somebody has pressed very hard with the pen.',
+          ],
+        },
+        hint: 'Ask Brother Kelp, on the crossing in Gannet Street, what the street book says about the bell',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'slickharbor-ilse', item: 'good:brasslode', count: 14,
+          lines: [
+            'A bell. My grandmother\'s bell. She tuned it by ear, with a hammer, and she was sick for a week after.',
+            'This is good brass. I can cast you a body. I can\'t give it a voice. Nobody wrote down what note it was.',
+            'The old one would tell me, or the paper that went with it. If a Crown barge had it, look where barges end up.',
+          ],
+        },
+        hint: 'Mine 14 Brasslode in the Slick and bring it to Ilse Sounding, the assayer at Slickharbor',
+      },
+      { objective: { kind: 'trade', what: 'wreck@water', count: 4 }, hint: 'Haul up 4 wrecks in the sea off the Reach, and find what is left of the Crown\'s barge' },
+      {
+        objective: {
+          kind: 'talk', npc: 'inkwell-vellum',
+          lines: [
+            'A Crown strongbox. Give it here. Wet paper is my whole life. ...Ah. This is a bill of sale.',
+            '"One street bell. Sold to the Crown, in payment of tithe." It was never cracked. Somebody sold it.',
+            'And it is signed. "A. Marrowby, for the street." Isn\'t that... Oh. Isn\'t that the ferrywoman\'s husband?',
+            'There is a note, in B flat. That is for your assayer. I don\'t know who the rest of it is for.',
+          ],
+        },
+        hint: 'Take the barge\'s strongbox to Archivist Vellum in the Inkwell, who can read wet paper',
+      },
+      { objective: { kind: 'trade', what: 'harvest:flax', count: 5 }, hint: 'A bell wants a rope. Grow and harvest 5 Flax in any garden (the Inkwell\'s is nearest)' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'sailmaker-oakum', item: 'good:flax', count: 12,
+          lines: [
+            'Bell rope. Four strand, left-handed, so it doesn\'t spin the ringer. And a soft end. It\'ll be old hands on it.',
+            'I knew Aldous Marrowby. He came up here that winter, trying to sell me his coat. It was a terrible coat.',
+            'Said eleven houses were a coin short and he was nearly there. He kept saying it. "I\'m nearly there."',
+          ],
+        },
+        hint: 'Bring 12 Flax to Loftmaster Oakum at the Sailmaker\'s, to be laid into rope',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'tidewater-teague', item: 'fish-eel', count: 3,
+          lines: [
+            'Eel skin. Yes. That is what a clapper hangs from. Leather goes stiff in salt. An eel never quite does.',
+            'I set my first clock by that bell. Two days before the flood, it stopped. I thought I was deaf.',
+            'And then I heard it again. Out past the flats. Rook\'s buoy. I told myself it was some other bell.',
+          ],
+        },
+        hint: 'Catch 3 Eels in any water of the Reach, and bring them to Teague Ashlock at Tidewater\'s Gauge',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'brinehollow-ferry',
+          lines: [
+            'Say it, then. You have a face like a wet step. ...Yes. I know he sold it. I held the lantern while he signed.',
+            'It was to be for three days. He had a buyer for the punt. Then he would buy it back, and nobody would know.',
+            'They called the flood on the second day. He went down there to warn them himself. Door by door. He got to nine.',
+            'I let the Crown have the blame, because they never minded it. I think I would like to stop doing that now.',
+          ],
+        },
+        hint: 'Go back to Lune Marrowby and tell her what you found. Or try to',
+      },
+      { objective: { kind: 'trade', what: 'craft:scrap', count: 1 }, hint: 'The bell needs a yoke to hang on: make iron hull blocks at a workbench, not a shipyard (6 Ship\'s Iron, 2 Driftwood)' },
+      {
+        objective: { kind: 'defeat', encounter: 'tidewater-bell-buoy' },
+        hint: 'The old bell\'s tongue is in Buoy-Keeper Rook\'s buoy, at Tidewater. Beat Rook (Bell Buoy) and bring it home',
+      },
+    ],
+    complete: [
+      'New brass and the old tongue. He rang it nine hundred times for the Queen, and it never once sounded like that.',
+      'I rang it myself. A quarter to noon. And all down Tithe Row, people picked up their children without thinking.',
+      'I told them who sold it, and why, and about the nine doors. Mrs Pollard said, "We know, Lune. We always knew."',
+      'Here. This was the punt money. He had got it, you see. It was in the coat.',
+    ],
+    reward: { orbs: 8, coins: 50, crate: 'item-rare', also: ['stone:yield:1', 'good:pearl:5', 'marks:30', 'xp:crafting:400'] },
   },
 ];

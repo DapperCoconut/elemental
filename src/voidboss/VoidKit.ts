@@ -203,7 +203,7 @@ export class VoidKit {
       f.hideHealthBar();
     }
     b.seen = true;
-    b.f.hp = b.f.maxHp = BODY_HP; b.f.shieldHp = 0;
+    b.f.hp = b.f.maxHp = BODY_HP; b.f.scorchedHp = 0; b.f.shieldHp = 0;
     // On him it is one count for his whole body, kept by the host.
     if (what === 0) b.f.heartShockStacks = 0;
     b.f.setPosition(x, y);

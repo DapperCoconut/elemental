@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { copperMaster } from './mastery/Looks3';
 
 /**
  * Copper — a steampunk robot: a riveted copper boiler of a body with a brass band round its
@@ -99,6 +101,12 @@ export function drawBolt(
 // ── The robot ────────────────────────────────────────────────────────────────
 
 export class CopperAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = copperMaster;
+  protected formPower(): number { return Math.max(this.flare, this.charging); }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer === 'extras') this.drawExtras(g, x, y, a, alpha); // The pylon that is its head.
+  }
   /** 1 on a cast, decays: the eyes and gauge flare, the stack puffs. */
   flare = 0;
   /** 1 while Chain runs: arcs crawl over the body. */

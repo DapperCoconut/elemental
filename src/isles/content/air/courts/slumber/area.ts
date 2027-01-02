@@ -10,6 +10,8 @@ import {
   fourPoster, hurdle, nightcapCottage, pastureCloud,
 } from './buildings';
 import { ENC_BAD_DREAM, ENC_LULLABY, ENC_PILLOW, ENC_SHEEP, ENC_SLEEPWALK } from './encounters';
+import { barrow, coldFrame, gardenGround, toolRail, waterButt } from '../../courtArt';
+import { dozing, dozingScarecrow } from '../../courtPieces';
 import { CROWD_BARKS, CROWD_LOOKS, SLUMBER_NPCS } from './npcs';
 import { LAMPLESS_LAMPS } from './quests';
 
@@ -25,7 +27,7 @@ import { LAMPLESS_LAMPS } from './quests';
  * Dimming Order. The Lullaby Belfry, north, hums the town to sleep through a felt jacket. West,
  * past the sheepfold where Shepherd Wooly counts dream-sheep over a stile, the cliff drops into a
  * sea of cloud with more sheep grazing on its tops. South-west lies the Lake of Nod, where the
- * dreams roll down to and the carp grow fat on them; south, Pillowmaker Down's feather mill;
+ * dreams roll down to and the carp grow fat on them; the garden of sleeping trees is behind the Belfry; south, Pillowmaker Down's feather mill;
  * south-east, Lampless Row, darker than the rest; and north-east the Prince's Four-Poster, a manor
  * built like a bed for a giant.
  *
@@ -54,6 +56,11 @@ const CLOUD_SEA: Rect = { x: 0, y: 0, w: 300, h: H };
 const FOLD: Rect = { x: 330, y: 290, w: 440, h: 350 };
 const BELFRY_SQ: Rect = { x: 960, y: 380, w: 460, h: 210 };
 const FORECOURT: Rect = { x: 1700, y: 476, w: 360, h: 110 };
+/** The garden of sleeping trees behind the Belfry, and what stands round it. */
+const GARDEN: Rect = { x: 1268, y: 205, w: 394, h: 187 };
+const BEDS_AT: Pt[] = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 1335 + (i % 3) * 130, y: i > 2 ? 346 : 250 }));
+const CROW: Pt = { x: 1702, y: 232 };
+const GARDEN_PATH: Pt[] = [{ x: 1290, y: 540 }, { x: 1360, y: 470 }, { x: 1464, y: 425 }];
 const LAKE: Rect = { x: 380, y: 1060, w: 560, h: 370 };
 const MILL_YARD: Rect = { x: 1390, y: 1240, w: 340, h: 190 };
 
@@ -163,6 +170,11 @@ const SOLIDS: Solid[] = [
   foot(CART.x, CART.y, 120, 24),
   ...BEDS.map((b) => foot(b.x, b.y, BED_W, 34)),
   { kind: 'circle', x: PUMP.x, y: PUMP.y - 4, r: 10 },
+  { kind: 'rect', x: GARDEN.x, y: 158, w: GARDEN.w, h: 14 },
+  { kind: 'circle', x: CROW.x, y: CROW.y - 2, r: 10 },
+  { kind: 'rect', x: 1690, y: 320, w: 66, h: 14 },
+  { kind: 'circle', x: 1244, y: 196, r: 16 },
+  { kind: 'rect', x: 1214, y: 270, w: 50, h: 14 },
   ...LAMPS.map((l): Solid => ({ kind: 'circle', x: l.x, y: l.y - 2, r: 7 })),
   ...LAMPLESS_LAMPS.map((l): Solid => ({ kind: 'circle', x: l.x, y: l.y - 2, r: 7 })),
 ];
@@ -228,11 +240,12 @@ function ground(g: G, rng: () => number): void {
   quiltRoad(g, LONG_WARD, 250, rng);
   const fill = 0xb8b0c8, edge = 0x6a6488, stone = 0xd0c8dc;
   for (const pts of [BELL_ROAD, MANOR_DRIVE, MILL_PATH]) road(g, pts, 86, fill, edge, stone, rng);
-  for (const pts of [FOLD_PATH, LAKE_PATH, BOOTH_PATH]) road(g, pts, 62, fill, edge, stone, rng);
+  for (const pts of [FOLD_PATH, LAKE_PATH, BOOTH_PATH, GARDEN_PATH]) road(g, pts, 62, fill, edge, stone, rng);
   // Lampless Row: the same gravel, but in the dark — soot-grey, and the ground round it shadowed.
   for (let i = 0; i < LAMPLESS_ROW.length; i++) blob(g, LAMPLESS_ROW[i].x, LAMPLESS_ROW[i].y, 200, 140, 0x2a2840, 0.35, rng, 12);
   road(g, LAMPLESS_ROW, 90, 0x5a5670, 0x2e2a40, 0x6a6680, rng);
 
+  gardenGround(g, GARDEN, { soil: 0x4a3c50, kerb: 0xb8b0c8, path: 0x8a7c9a, sprig: QUILT_SAGE }, rng);
   // Belfry Square: lilac flags, a compass of brass let into them that points nowhere.
   flagstones(g, BELFRY_SQ, 36, 0xc8c0d8, 0x8a84a2, rng);
   g.lineStyle(3, BRASS, 0.55); g.strokeCircle(BELFRY.x, BELFRY.y + 100, 70);
@@ -262,6 +275,13 @@ const PIECES: NonNullable<AreaPainter['pieces']> = [
   { x: BELFRY.x, y: BELFRY.y, w: 180, h: 520, draw: (g, rng) => { BELL_HUB = belfry(g, BELFRY.x, BELFRY.y, rng); } },
   { x: MANOR.x, y: MANOR.y, w: 460, h: 380, draw: (g, rng) => { VALANCE = fourPoster(g, MANOR.x, MANOR.y, rng); } },
   { x: MILL.x, y: MILL.y, w: 280, h: 260, draw: (g, rng) => { const m = downMill(g, MILL.x, MILL.y, rng); CHUTE = m.chute; DRUM = m.drum; } },
+  // The garden: a hurdle at the back, and a scarecrow that has fallen in with the local customs.
+  { x: GARDEN.x + GARDEN.w / 2, y: 172, w: GARDEN.w + 40, h: 60, draw: (g) => hurdle(g, { x: GARDEN.x, y: 172 }, { x: GARDEN.x + GARDEN.w, y: 172 }) },
+  { x: CROW.x, y: CROW.y, w: 130, h: 130, draw: (g) => dozingScarecrow(g, CROW.x, CROW.y, { gown: QUILT_LAV, trim: QUILT_CREAM, straw: 0xe0c070, cap: QUILT_ROSE }) },
+  { x: 1722, y: 334, w: 100, h: 80, draw: (g) => toolRail(g, 1722, 334, 0x8a7458) },
+  { x: 1244, y: 200, w: 90, h: 70, draw: (g) => waterButt(g, 1244, 200, 0x8a7458, NOD_LIT) },
+  { x: 1238, y: 284, w: 100, h: 70, draw: (g) => coldFrame(g, 1238, 284, 0x9a8468, QUILT_SAGE) },
+  { x: 1690, y: 408, w: 110, h: 60, draw: (g, rng) => barrow(g, 1690, 408, 0x8a7458, 0x5a4a60, rng) },
   { x: BOOTH.x, y: BOOTH.y, w: 160, h: 150, draw: (g) => { BOOTH_LAMP = dreamBooth(g, BOOTH.x, BOOTH.y); } },
   { x: CART.x, y: CART.y, w: 160, h: 90, draw: (g) => collectorCart(g, CART.x, CART.y) },
   { x: STILE.x, y: STILE.y, w: 100, h: 50, draw: (g) => countingStile(g, STILE.x, STILE.y) },
@@ -348,6 +368,7 @@ function animateOver(g: G, t: number, view: Rect): void {
       g.fillCircle(c.x + Math.sin(ph * 6 + i) * 8 + ph * 20, c.y - ph * 70, 5 + ph * 10);
     }
   }
+  if (inView(view, CROW.x, CROW.y, 120)) dozing(g, CROW.x, CROW.y, t, DREAM_LIT);
   // Zzz off the beds, and the breath-meter needles twitching.
   for (let i = 0; i < METERS.length; i++) {
     const m = METERS[i];
@@ -431,7 +452,8 @@ export const SLUMBER_AREA: AreaDef = {
     { kind: 'sign', at: { x: 2300, y: 870 }, text: 'THE SLUMBER COURT. Breathe low. Sleep sound. Owe nothing. — by order of His Drowsiness Prince Reverie' },
     { kind: 'sign', at: { x: 700, y: 960 }, text: 'The Long Ward. Becalmed households, by number. Collection after the evening bell. Do not wake the debtors.' },
     { kind: 'sign', at: { x: 1060, y: 600 }, text: 'The Lullaby Belfry. The bell is rung at dusk by order. Felt to be maintained by the Feltmaker.' },
-    { kind: 'sign', at: { x: 1060, y: 1130 }, text: 'The Lake of Nod. Fishing by the drowsy permitted. Do not look a pike in the eye.' },
+    { kind: 'sign', at: { x: 1060, y: 1130 }, text: 'The Lake of Nod. No fishing. Everything in it is asleep. Do not look a pike in the eye.' },
+    { kind: 'sign', at: { x: 1330, y: 440 }, text: 'The Sleeping Trees. Trees grow a third faster here. Please whisper. That means you, oak.' },
     { kind: 'sign', at: { x: 1690, y: 1000 }, text: 'Lampless Row. Dimming Order in force. Lamps to be hooded at all hours. By the Prince\'s seal.' },
     { kind: 'sign', at: { x: 700, y: 690 }, text: 'The Fold. Dream-sheep. Counted nightly. Please do not distract the shepherd.' },
     { kind: 'sign', at: { x: 1760, y: 590 }, text: 'The Four-Poster. Residence of His Drowsiness. Callers to whisper.' },
@@ -441,7 +463,12 @@ export const SLUMBER_AREA: AreaDef = {
     { kind: 'encounter', id: ENC_PILLOW },
     { kind: 'encounter', id: ENC_LULLABY },
     { kind: 'prince', id: 'reverie', at: { x: 1880, y: 540 } },
-    { kind: 'water', id: 'slumber-lake-of-nod', shape: LAKE, fishery: 'slumber-lake' },
+    { kind: 'trade', id: 'bench:slumber', at: { x: 1905, y: 935 } },
+    { kind: 'trade', id: 'board:slumber', at: { x: 2118, y: 745 } },
+    ...BEDS_AT.map((at, i): AreaDef['pois'][number] => ({ kind: 'trade', id: `bed:slumber:${i}`, at })),
+    { kind: 'trade', id: 'seeds:slumber', at: { x: 1500, y: 455 } },
+    { kind: 'trade', id: 'visitor:slumber:0', at: { x: 1600, y: 450 } },
+    { kind: 'trade', id: 'worldbloom:slumber', at: { x: 950, y: 340 } },
     { kind: 'chest', id: 'slumber-fold-chest', at: { x: 380, y: 330 }, crate: 'treasure-common', orbs: 1 },
     { kind: 'chest', id: 'slumber-cliff-chest', at: { x: 360, y: 1540 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'slumber-four-poster-chest', at: { x: 2130, y: 330 }, crate: 'treasure-rare', orbs: 1, open: { prince: 'reverie' } },

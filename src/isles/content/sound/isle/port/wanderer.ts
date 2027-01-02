@@ -154,7 +154,7 @@ export const LARK: WandererDef = {
         lines: [
           '"A blank reed, and you sang on the mark at Vespers. Semitone went up the road with his fork bent."',
           '(She signs: waystone.) "Touch it, by the landing. M opens the isle map; you can walk the roads in a blink."',
-          '"Abel at the Singing Line makes the Tuning Rod, for a Whisper Whiting and six Chimefish. Best rod for our waters."',
+          '"Every court has something to do in it besides be frightened. Dig. Grow things. It helps."',
         ],
       },
       {
@@ -195,7 +195,8 @@ export const LARK: WandererDef = {
         lines: [
           '"The Brass Court. The bands drill on every lawn so the Score is always being played somewhere."',
           '"Prince Fanfare is the herald. When he raises his trumpet, the beam comes out in a fan. Step between."',
-          '(She signs: bandlake.) "There is a floating stage on the lake. Perch under it, for the shade. A Driftwood Rod will do."',
+          '(She signs: down.) "There is an organ buried under that green. From before him. The ore grew up the pipes."',
+          '"Follow a vein to its end and there is a Heart in it. Break that by hand. You will see why they buried it."',
           '"Do not march out of step on the drill squares. They notice. They always notice the one out of step."',
         ],
       },
@@ -215,8 +216,8 @@ export const LARK: WandererDef = {
         lines: [
           '"The Echo Caves. They sang the Score into the rock years ago and it has never stopped coming back."',
           '"Reprise says everything twice. His blows too — once from him, once a beat and a half later, mirrored."',
-          '(She points at the pool.) "That pool rings when you touch it. The Chimefish ring back. Any rod will do; listen for the bite."',
-          '"A Tuning Rod hums along with it. Abel on the Quay makes them. He says it is worth the wait. He would."',
+          '(She points north, at a hole.) "The Long Echo. Dark all the way down. Break a rock and it tells you where to dig."',
+          '"I like it. It is the one place on this isle where you are supposed to shut up and then something nice happens."',
         ],
       },
     ],
@@ -236,7 +237,7 @@ export const LARK: WandererDef = {
           '"The Libretto Court writes the Score\'s words, and crosses out every other word anyone ever wrote."',
           '(She draws a long red line in the air.) "The Censor\'s pen. They struck my songbook out page by page."',
           '"Prince Folio writes in ink that stands up as blades when the line is done. Read his lines before he does."',
-          '"There are Pike in the Inkwell, black to the gills. Bring an iron-ringed rod. They bite like a deadline."',
+          '"Gall grows paper by the race. Her ground gives the seed back. It is the one thing here they let you keep."',
         ],
       },
     ],
@@ -255,7 +256,7 @@ export const LARK: WandererDef = {
         lines: [
           '"The Masquerade Court. Everyone masked, so the choir has no faces. You cannot tell who sang flat."',
           '"Prince Facade wears two masks, comedy and tragedy, and swaps. Then splits in four. Only one is him."',
-          '(She signs: canal.) "Eels in the canals, under the bridges. They fight. Mind the gondolas; they do not stop."',
+          '(She signs: stairs, ship.) "Crews sign on at the lagoon, for half. They wear the mask on the sea as well. Habit."',
         ],
       },
     ],
@@ -275,7 +276,7 @@ export const LARK: WandererDef = {
           '(She goes very quiet, even for her. She points at a long felted house with no windows.) The Quiet House.',
           '"That is where they take you. You go in with a voice and come out with a ribbon. I went in singing."',
           '"Prince Mute makes no sound at all. No footfall. Watch his shadow on the snow, not him."',
-          '"The mere here is so still it is a mirror. Fat Carp in it. Land them softly; a splash is a fine."',
+          '"The mere is so still it is a mirror. Cast well past the fish. One close splash and they have all gone home."',
         ],
       },
     ],
@@ -302,7 +303,7 @@ export const LARK: WandererDef = {
         lines: [
           '"The summit. His cathedral of the Score. The pipes on the roof are the Great Organ. Every one has a voice."',
           '"Prince Vesper keeps the Hours. A rosary of light round her; she lashes it out a bead at a time."',
-          '(She signs: pond, ice.) "The cloister pond is frozen. They fish it through holes. Chimefish, under the ice, ringing."',
+          '(She signs: cloister, leaf.) "There is a garden where the snow melts. Put different plants together and they thrive. Imagine."',
           '"The Organ door opens when all six first chairs are down. Do not hurry. He has waited; so can we."',
         ],
       },
@@ -335,7 +336,7 @@ export const LARK: WandererDef = {
       lines: [
         '"Choirholm. The fourth isle past the Breakwater. The crossing here is the worst on the Outer Sea."',
         '"You will have met the Cantor coming in. The whale with bells on. Steer through the rests in its song."',
-        '(She signs: a bottle.) "Harmony Potion. Abel on the Quay brews it from Chimefish. They are in every water here."',
+        '(She signs: a bottle.) "Harmony Potion. Abel on the Quay brews it from Chimefish. They ring when you land them."',
         '"And at the Hours, stand still. Even you. Mouth the words if you must. They notice who does not."',
       ],
     },

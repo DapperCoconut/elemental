@@ -25,7 +25,7 @@ export const LANTERN_ENCOUNTERS: EncounterDef[] = [
     foeElement: 'water',
     difficulty: 5,
     gimmick: 'lantern-lantern-lake',
-    at: { x: 1010, y: 900 },
+    at: { x: 1080, y: 870 },
     look: { body: 0xc8d8dc, accent: 0x2f4a5c, hat: 'diving', traits: ['rod', 'satchel'], size: 1, eye: 0x9fd8ff },
     challenge: [
       'Boats tip. Lanterns sink. Somebody has to go down after them, and that somebody is me.',

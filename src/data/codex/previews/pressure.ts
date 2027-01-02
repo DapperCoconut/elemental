@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import {
-  PRESSURE, PressureAvatar, PressureFx, groundedCrater, painLockMark, painOrb, pressureBar, ventJet,
+  PRESSURE, PressureAvatar, PressureFx, buildGuard, groundedCrater, painLockMark, painOrb, pressureBar, ventJet,
 } from '../../../elements/kits/PressureVisuals';
 
 /**
@@ -378,4 +378,124 @@ export const exceedUpgraded: PreviewScript = {
   scale: 0.9,
   caption: 'Q+ Overcharge — during Exceed every gauge runs on past 100, up to 125',
   run(ctx) { exceedRun(ctx, true); },
+};
+
+// ══ Mastery ════════════════════════════════════════════════════════════
+
+/** The rig alone: the showcase box puts the Iron Horse on it while the player's mastery is on. */
+function ironHorse(ctx: PreviewCtx): PressureAvatar | null {
+  const av = robot(ctx.useAvatar(() => new PressureAvatar(ctx.scene, ctx.tint)));
+  av?.setFacing(ctx.aim);
+  return av;
+}
+
+export const masteryDualCycle: PreviewScript = {
+  duration: 6400,
+  scale: 0.9,
+  caption: 'Dual-Cycle — hold two keys and both charge, each with its own bar. Let go of one and the other keeps going',
+  run(ctx) {
+    const fx = fxOf(ctx);
+    const av = ironHorse(ctx);
+    const victim = { x: ctx.cx + 120, y: ctx.cy + 4 };
+    let grounded = false;
+    dummy(ctx, victim, () => ({ grounded }));
+    const bar = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+    const readout = label(ctx, ctx.w * 0.5, 14, hex(PRESSURE.amberLit), 11);
+    const rate = CHARGE_PER_SEC * 2;
+    let slam = 0;
+    let punch = 0;
+    let slammed = false;
+    let punched = false;
+    ctx.onFrame((dt, e) => {
+      bar.clear();
+      if (e < 300) return;
+      if (!slammed) slam = Math.min(100, slam + rate * dt / 1000);
+      if (!punched && e > 900) punch = Math.min(100, punch + rate * dt / 1000);
+      const c = ctx.casterAt();
+      if (!slammed && slam >= 100) {
+        slammed = true;
+        grounded = true;
+        av?.play('slam', Math.PI / 2);
+        fx.slam(c.x, c.y + 6, SLAM_R_50, 100);
+        fx.groundImpact(victim.x, victim.y);
+        float(ctx, victim.x, victim.y - 34, '-40', PRESSURE.amberLit);
+      } else if (!punched && punch >= 100) {
+        punched = true;
+        grounded = false;
+        av?.punch(ctx.aim);
+        fx.punchHit(victim.x - 12, victim.y, ctx.aim, 100);
+        fx.groundBreak(victim.x, victim.y);
+        float(ctx, victim.x, victim.y - 34, '-50', PRESSURE.amberLit);
+      }
+      const held = [...(slammed ? [] : [slam]), ...(punched || e <= 900 ? [] : [punch])];
+      av?.setStance(held.length ? 'dual' : null);
+      av?.setHold(held.length ? 'brace' : null, ctx.aim);
+      av?.setCharge(held[0] ?? 0, held[1] ?? 0);
+      held.forEach((p, i) => pressureBar(bar, ctx.tint, c.x, c.y + 42 + i * 11, p, 100, 0, 1, e / 1000));
+      readout.setText(punched ? 'two full charges, one after the other' : slammed ? 'E let go: grounded, and the punch is nearly there' : held.length > 1 ? 'E and Click, both held' : 'E held');
+    });
+  },
+};
+
+export const masteryBuild: PreviewScript = {
+  duration: 6600,
+  scale: 0.9,
+  caption: 'C — fists out for 2s: hits do no damage and become pressure, 2 a point. The next key you hold starts with all of it',
+  run(ctx) {
+    const fx = fxOf(ctx);
+    const av = ironHorse(ctx);
+    const foe = { x: ctx.cx + 240, y: ctx.cy };
+    dummy(ctx, foe);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+    const readout = label(ctx, ctx.w * 0.5, 14, hex(PRESSURE.amberLit), 11);
+    const START = 500;
+    const END = START + 2000;
+    const shots: number[] = [];
+    let built = 0;
+    let charge = -1;
+    let done = false;
+    ctx.at(START, () => { const c = ctx.casterAt(); fx.buildUp(c.x, c.y); readout.setText('fists out'); });
+    for (const at of [700, 1200, 1700]) ctx.at(at, () => shots.push(at));
+    ctx.at(3500, () => {
+      const c = ctx.casterAt();
+      charge = built;
+      fx.buildSpent(c.x, c.y, built);
+      built = 0;
+      readout.setText('the next key held starts at 72');
+    });
+    ctx.onFrame((dt, e) => {
+      g.clear();
+      const c = ctx.casterAt();
+      const up = e >= START && e < END;
+      for (const at of [...shots]) {
+        const x = foe.x - 20 - (e - at) * 0.42;
+        if (x <= c.x + 48) {
+          shots.splice(shots.indexOf(at), 1);
+          built += 24;
+          fx.buildHit(c.x, c.y, ctx.aim, built);
+          float(ctx, c.x, c.y - 66, '0', PRESSURE.steelLit);
+          readout.setText(`12 damage taken in: ${built} pressure`);
+          continue;
+        }
+        g.fillStyle(0xff7a2e, 0.35); g.fillCircle(x, foe.y, 11);
+        g.fillStyle(0xffc04a, 1); g.fillCircle(x, foe.y, 6);
+      }
+      if (charge >= 0 && !done) {
+        charge = Math.min(100, charge + CHARGE_PER_SEC * dt / 1000);
+        if (charge >= 100) {
+          done = true;
+          av?.punch(ctx.aim);
+          fx.punchHit(c.x + 70, c.y, ctx.aim, 100);
+          readout.setText('100');
+        }
+      }
+      const holding = charge >= 0 && !done;
+      av?.setStance(up ? 'build' : holding ? 'dual' : null);
+      av?.setHold(up || holding ? 'brace' : null, ctx.aim);
+      av?.setCharge(holding ? charge : 0);
+      av?.setBuilt(built / 100);
+      if (up) buildGuard(g, ctx.tint, c.x, c.y, ctx.aim, (END - e) / 2000, built / 100, e / 1000);
+      if (holding || built > 0) pressureBar(g, ctx.tint, c.x, c.y + 42, holding ? charge : 0, 100, 0, 1, e / 1000, built);
+    });
+  },
 };

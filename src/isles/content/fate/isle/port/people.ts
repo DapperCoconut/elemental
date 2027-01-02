@@ -142,8 +142,8 @@ export const TOSSWATER_NPCS: NpcDef[] = [
       {
         when: { prince: 'bullion' },
         lines: [
-          'Bullion is down. The gilded pool under the mint is open. The Lotfish in it are fat with spill and greed.',
-          'Bring me two and I will brew you a small Gamble Potion. Nobody up there can tell you the odds on it. Nor can I.',
+          'Bullion is down. They have stopped taxing the baize pond, so the Card Court is the place for a big one.',
+          'Bring me two Lotfish and I will brew you a small Gamble Potion. Nobody can tell you the odds. Nor can I.',
         ],
       },
       {
@@ -370,8 +370,22 @@ export const TOSSWATER_NPCS: NpcDef[] = [
       {
         when: KING,
         lines: [
-          'Jem is home. Drawn for the War Court two winters ago and he walked in last night with his boots off.',
-          'He held Winnie and she screamed at him. He said it was the best thing he had heard in two years.',
+          'Jem is home. Drawn for the War Court last winter and he walked in last night with his boots off.',
+          'He held Winnie and she screamed at him. He said it was the best thing he had heard all year.',
+        ],
+      },
+      {
+        when: { questDone: 'fate-long' },
+        lines: [
+          'It went at nine, and she stopped. And then it went again, out of the window, and she looked at the window.',
+          'I have put her cot on that side. I wind the box at bath time. He does bedtime. He has no idea.',
+        ],
+      },
+      {
+        when: { quest: 'fate-long' },
+        lines: [
+          'It goes: dum, dum, di-dum, dum, UP. And then nothing. It is like a missing tooth. I keep poking it.',
+          'She cried till nine again. Then she just stops. Every night. I expect it is the lighthouse.',
         ],
       },
       {
@@ -391,7 +405,7 @@ export const TOSSWATER_NPCS: NpcDef[] = [
       {
         lines: [
           'This is Winnie. Two weeks old. Tomorrow she gets her Lot at the Hall. Every baby does. Like a christening.',
-          'Her father was drawn for the War Court two winters ago. We were not favourites. We will never be.',
+          'Her father was drawn for the War Court last winter. He has not seen her. We were not favourites.',
           'Mind the step. It is a die. Everything here is a die. Even the houses. We live in a two.',
         ],
       },
@@ -442,8 +456,16 @@ export const TOSSWATER_NPCS: NpcDef[] = [
     look: { body: 0xa8846a, accent: 0x5a5a3a, hat: 'none', traits: ['pack', 'bandage'], size: 1.2 },
     talks: [
       {
+        when: { questDone: 'fate-long' },
         lines: [
-          'Drawn two winters ago. Number Two-Two-Eight-Six. Pike drill, trench drill, and waiting. Mostly waiting.',
+          'I walked in and there was a box on the shelf whistling MY tune. I thought, who is he? I was ready to hit him.',
+          'She screamed at me till nine. So I whistled. And she stopped, and looked at me as if I had been hiding.',
+          'I have to do a new second half now. She has learnt to throw a spoon.',
+        ],
+      },
+      {
+        lines: [
+          'Drawn last winter. Number Two-Two-Eight-Six. Pike drill, trench drill, and waiting. Mostly waiting.',
           'They told us the Draw chose us. Then we heard the drum had a false bottom. Half the regiment sat down.',
           'I walked home barefoot. I wanted to feel every step of it. My daughter screams at me. It is perfect.',
         ],

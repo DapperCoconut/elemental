@@ -3,6 +3,8 @@ import {
   AvatarSpec, BaseAvatar, ColorFn, TAU,
 } from './ElementVisuals';
 import { Tip, drawCrowMask, drawHybridTail, drawTip, drawWings } from './ObsidianUpgradeVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { obsidianMaster } from './mastery/Looks3';
 
 /**
  * Obsidian — an archer of black volcanic glass with a carved bow and a woven sash, and the eagle of
@@ -52,6 +54,14 @@ const OBSIDIAN_AVATAR: AvatarSpec = {
 // ── The archer ──────────────────────────────────────────────────────────────
 
 export class ObsidianAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = obsidianMaster;
+  protected formPower(): number { return this.mask; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'glow') this.drawFlight(g, x, y, alpha);
+    if (layer === 'extras') { this.drawShot(g, x, y, alpha); this.drawRush(g, x, y, alpha); }
+  }
   /** 0…1 flare on a cast. Decays on its own. */
   flare = 0;
   /** 0…1: how far the bowstring is pulled back. */
@@ -71,7 +81,7 @@ export class ObsidianAvatar extends BaseAvatar {
 
   update(delta: number, x: number, y: number, alpha: number): void {
     this.flare = Math.max(0, this.flare - delta / 300);
-    this.eyesHidden = this.mask > 0.5;
+    this.eyesHidden = this.mask > 0.5 && !this.mastered; // The mastered face is a mask already.
     super.update(delta, x, y, alpha);
   }
 
@@ -87,6 +97,11 @@ export class ObsidianAvatar extends BaseAvatar {
       // A ruff of crow feathers, mask or no mask.
       for (let i = 0; i < 11; i++) { const a = Math.PI * (0.08 + (0.84 * i) / 10); drawShard(g, col, x + Math.cos(a) * 17, y + 1 + Math.sin(a) * 15, a, 14 - Math.abs(i - 5) * 0.5, alpha); }
     }
+    this.drawFlight(g, x, y, alpha);
+  }
+
+  private drawFlight(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const col = this.tint;
     drawHybridTail(g, col, x, y, this.wings, alpha);
     drawWings(g, col, x, y, Math.sin(this.t * 7), this.wings, alpha);
     const glow = Math.max(this.flare, this.rush * 0.6);
@@ -157,10 +172,14 @@ export class ObsidianAvatar extends BaseAvatar {
       g.fillStyle(col(i === 1 ? OB.cream : OB.glassLit), alpha);
       g.fillTriangle(fx - 1.2, qy - 2, fx + 1.2, qy - 2, fx, qy - 7 - (i === 1 ? 1.5 : 0));
     }
-    // The bow, held out along the aim.
-    drawBow(g, col, x + Math.cos(a) * 17, y + Math.sin(a) * 17, a, 1, this.pull, alpha);
-    if (this.pull > 0.02) { const d = 17 - (4 + 12 * this.pull) + 21; drawTip(g, col, this.tip, x + Math.cos(a) * d, y + Math.sin(a) * d, a, 0.85, this.t, alpha); }
+    this.drawShot(g, x, y, alpha);
+
     drawCrowMask(g, col, x, y, a, this.mask, this.t, alpha);
+    this.drawRush(g, x, y, alpha);
+  }
+
+  private drawRush(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const col = this.tint, a = this.facing;
     if (this.rush > 0.05) {
       for (let i = 0; i < 4; i++) {
         const k = (this.t * 2.2 + i / 4) % 1;
@@ -168,6 +187,13 @@ export class ObsidianAvatar extends BaseAvatar {
         drawShard(g, col, x + Math.cos(back) * (14 + k * 22), y + Math.sin(back) * (14 + k * 22), back, 6, (1 - k) * this.rush * alpha);
       }
     }
+  }
+
+  private drawShot(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const col = this.tint, a = this.facing;
+    // The bow, held out along the aim.
+    drawBow(g, col, x + Math.cos(a) * 17, y + Math.sin(a) * 17, a, 1, this.pull, alpha);
+    if (this.pull > 0.02) { const d = 17 - (4 + 12 * this.pull) + 21; drawTip(g, col, this.tip, x + Math.cos(a) * d, y + Math.sin(a) * d, a, 0.85, this.t, alpha); }
   }
 }
 

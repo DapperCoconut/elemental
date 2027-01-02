@@ -1,8 +1,10 @@
-import type { SecretRun } from '../boss/secret/SecretBoss';
+import { onMountain, type SecretRun } from '../boss/secret/SecretBoss';
+import { shutBattle } from '../mountain/Battle';
 import Phaser from 'phaser';
 import { DEPTH, addPosterButton, addScrim, leanPoints, posterText } from '../ui';
 import type { IslesFightPayload } from '../isles/IslesTypes';
 import type { HubArena } from '../hub/HubDuel';
+import type { HubArenaKit } from '../hub/HubArenaKit';
 import type { LegendsFight } from '../legends/LegendsTypes';
 import { spendPotionRound } from './arena/ArenaPotions';
 import { settleFight } from '../legends/LegendsRun';
@@ -30,6 +32,7 @@ export class PauseMenuScene extends Phaser.Scene {
     const legends = (this.scene.get(this.parentSceneKey) as unknown as { legends?: LegendsFight | null }).legends;
 
     const inHub = !!(this.scene.get(this.parentSceneKey) as unknown as { hub?: HubArena | null }).hub;
+    const inDig = (this.scene.get(this.parentSceneKey) as unknown as { hub?: HubArena | null }).hub?.mode === 'dig';
 
     const exitToMenu = () => {
       // Walking out costs the round the fight would have.
@@ -37,8 +40,11 @@ export class PauseMenuScene extends Phaser.Scene {
       // A Ten Isles fight retreats to where you stood in the world rather than the duel menu.
       const isles = (this.scene.get(this.parentSceneKey) as unknown as { isles?: IslesFightPayload | null }).isles;
       const secret = (this.scene.get(this.parentSceneKey) as unknown as { secretRun?: SecretRun | null }).secretRun;
+      const dug = (this.scene.get(this.parentSceneKey) as unknown as { hubKit?: HubArenaKit }).hubKit?.dig?.finishRun(false);
       this.scene.stop(this.parentSceneKey);
       this.scene.stop();
+      if (dug) { this.scene.start('HaulScene', dug); return; }
+      if (onMountain(secret)) { this.scene.stop('MountainBattleScene'); shutBattle(); this.scene.start('MountainScene', { at: secret!.id === 'mountain' ? 'left' : 'shrine' }); return; }
       if (secret) { this.scene.start('IsleWorldScene', { area: secret.area, pos: secret.pos }); return; }
       if (legends) {
         this.scene.start('LegendsMapScene', { slot: legends.slot, result: settleFight(legends, false) });
@@ -78,7 +84,7 @@ export class PauseMenuScene extends Phaser.Scene {
           this.scene.launch('AudioSettingsScene', { parentSceneKey: this.scene.key });
         },
       }),
-      addPosterButton(this, { x: at(458), y: 458, w: 400, h: 70, label: legends ? 'GIVE UP (−1 LIFE)' : inHub ? 'BACK TO THE HUB' : 'EXIT TO MENU', icon: 'door', size: 26, color: 0xe8213c, depth, onClick: exitToMenu }),
+      addPosterButton(this, { x: at(458), y: 458, w: 400, h: 70, label: legends ? 'GIVE UP (−1 LIFE)' : inDig ? 'GIVE UP (KEEP HALF)' : inHub ? 'BACK TO THE HUB' : 'EXIT TO MENU', icon: 'door', size: 26, color: 0xe8213c, depth, onClick: exitToMenu }),
     ];
     [title, ...buttons.map((b) => b.container)].forEach((o, i) => {
       const home = o.x;

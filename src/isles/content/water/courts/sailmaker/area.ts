@@ -1,5 +1,5 @@
 import type { AreaDef, Pt, Rect, Solid } from '../../../../IslesTypes';
-import { blob, dim, flagstones, glow, groundFill, lit, mixC, road, rock, stroke, type G } from '../../../../art/IsleArt';
+import { blob, crate, dim, flagstones, glow, groundFill, lit, mixC, road, rock, stroke, type G } from '../../../../art/IsleArt';
 import {
   CANVAS, CANVAS_OLD, CANVAS_SHADE, CLIFF, CLIFF_SHADE, FOAM, HEMP, HEM_GOLD, HEM_VELVET,
   OAK_DARK, QUEEN, RED_THREAD, SEA, SEA_DEEP, TAN_SAIL, TAR, TURF, TURF_DRY,
@@ -13,6 +13,7 @@ import {
 import { ENC_DRYING_LINES, ENC_FULL_SAIL, ENC_LOOM, ENC_PATCHWORK, ENC_ROPE_WALK } from './encounters';
 import { CROWD_BARKS, CROWD_LOOKS, SAILMAKER_NPCS } from './npcs';
 import { WARP_COTTAGE } from './quests';
+import { lineRack } from '../../courtArt';
 
 /**
  * The Sailmaker's Court — sail lofts on a cliff-top over the sea.
@@ -45,6 +46,8 @@ const QUILL_STAIR: Pt[] = [{ x: 1200, y: -20 }, { x: 1200, y: 460 }, { x: 1250, 
 const ROPE_SPUR: Pt[] = [{ x: 1200, y: 466 }, { x: 1110, y: 466 }];
 const LOFT_ROW: Pt[] = [{ x: 1140, y: 818 }, { x: 900, y: 860 }, { x: 640, y: 900 }];
 const COVE_PATH: Pt[] = [{ x: 820, y: 872 }, { x: 760, y: 1010 }, { x: 684, y: 1150 }];
+/** Off the top of the cove stair, along the cliff edge, to the quay cut into the western cliff. */
+const QUAY_PATH: Pt[] = [{ x: 706, y: 1136 }, { x: 560, y: 1149 }, { x: 330, y: 1147 }, { x: 96, y: 1142 }];
 const GREEN_WALK: Pt[] = [{ x: 1290, y: 906 }, { x: 1170, y: 980 }, { x: 1000, y: 996 }];
 const LOOM_LANE: Pt[] = [{ x: 1420, y: 724 }, { x: 1600, y: 640 }, { x: 1780, y: 590 }];
 const FLEET_ROAD: Pt[] = [{ x: 1450, y: 900 }, { x: 1560, y: 1010 }, { x: 1620, y: 1180 }, { x: 1900, y: 1230 }, { x: 2200, y: 1170 }];
@@ -57,7 +60,6 @@ const QUILT_YARD: Rect = { x: 1600, y: 900, w: 280, h: 150 };
 const RIG_YARD: Rect = { x: 1990, y: 260, w: 330, h: 190 };
 const WALK: Rect = { x: 180, y: 430, w: 950, h: 70 };
 const BEACH: Rect = { x: 64, y: 1246, w: 656, h: 94 };
-const COVE: Rect = { x: 20, y: 1345, w: 740, h: 240 };
 const BLUFF: Pt = { x: 2270, y: 1080 };
 
 /** The roofs of drowned Lowstitch, poking out of the cove. */
@@ -89,8 +91,7 @@ const COTTAGES: CottageSpec[] = [
   { x: 1560, y: 236, w: 110, h: 74, wall: 0x5e5044, roof: 0x4a3e34 },
   { x: 1770, y: 206, w: 104, h: 70, wall: 0x6e5e4c, roof: 0x5a4a3a },
   { x: 2320, y: 566, w: 100, h: 70, wall: 0x5a4c40, roof: 0x4e4238 },
-  { x: 180, y: 1110, w: 100, h: 68, wall: 0x6a5a4a, roof: 0x4a3e34 },
-  { x: 400, y: 1130, w: 104, h: 70, wall: 0x5e5044, roof: 0x5a4a3a },
+  { x: 446, y: 1126, w: 104, h: 70, wall: 0x5e5044, roof: 0x5a4a3a },
 ];
 
 /** Drying lines on the green: props at ax..bx, foot-line y. */
@@ -210,6 +211,9 @@ function ground(g: G, rng: () => number): void {
   sea(g, { x: 0, y: 0, w: 46, h: 1260 }, rng);
   sea(g, { x: 0, y: 1330, w: W, h: H - 1330 }, rng);
   cliffBand(g, 40, 64, 0, 1250, rng);
+  // The cut: a slot through the western cliff, so the quay has the sea behind it.
+  g.fillStyle(0x4a4e56, 1); g.fillRect(30, 1028, 66, 86); sea(g, { x: 0, y: 1036, w: 98, h: 70 }, rng);
+  for (const y of [1030, 1108]) { g.fillStyle(OAK_DARK, 1); g.fillRect(36, y - 3, 58, 8); g.fillStyle(0x9a6e42, 1); g.fillRect(36, y - 2, 58, 4); }
   // The southern cliff (east of the cove): strata dropping to the sea.
   cliffBand(g, 782, W, 1410, 1452, rng);
   // The cove's back wall above the beach, and its east wall.
@@ -246,6 +250,7 @@ function ground(g: G, rng: () => number): void {
   road(g, LOFT_ROW, 96, fill, edge, stone, rng);
   road(g, ROPE_SPUR, 72, fill, edge, stone, rng);
   road(g, COVE_PATH, 70, fill, edge, stone, rng);
+  road(g, QUAY_PATH, 40, fill, edge, stone, rng);
   road(g, GREEN_WALK, 70, fill, edge, stone, rng);
   road(g, LOOM_LANE, 80, fill, edge, stone, rng);
   road(g, FLEET_ROAD, 90, fill, edge, stone, rng);
@@ -327,6 +332,9 @@ function ground(g: G, rng: () => number): void {
 }
 
 const PIECES: NonNullable<AreaDef['painter']['pieces']> = [
+  // The quay's own heap: crates in, rope out, floats up to dry.
+  { x: 356, y: 1068, w: 90, h: 70, draw: (g) => { crate(g, 344, 1068, 12, 0x9a7040); crate(g, 368, 1070, 11, 0x8a6238); crate(g, 356, 1048, 10, 0xa87c4a); ropeCoil(g, 356, 1092, 11); } },
+  { x: 566, y: 1096, w: 130, h: 60, draw: (g) => lineRack(g, 566, 1096, 96, 0x8a6442, [0xc8323a, 0xece3cc, 0x2a8a88]) },
   ...LOFTS.map((l) => ({
     x: l.x, y: l.y, w: l.w + 40, h: l.h + l.w * 0.5 + 50,
     draw: (g: G, rng: () => number) => { const tip = sailLoft(g, l.x, l.y, l.w, l.h, { wood: l.wood, sail: l.sail, open: l.open, glow: 0xffd890 }, rng); if (once('h', tip)) HOISTS.push(tip); },
@@ -522,7 +530,9 @@ export const SAILMAKER_AREA: AreaDef = {
     { kind: 'encounter', id: ENC_LOOM },
     { kind: 'encounter', id: ENC_PATCHWORK },
     { kind: 'prince', id: 'hem', at: { x: 400, y: 886 } },
-    { kind: 'water', id: 'sailmaker-cove', shape: COVE, fishery: 'sailmaker-cove' },
+    { kind: 'trade', id: 'quay:sailmaker', at: { x: 200, y: 1112 } },
+    { kind: 'trade', id: 'bench:sailmaker', at: { x: 1375, y: 505 } },
+    { kind: 'trade', id: 'board:sailmaker', at: { x: 1736, y: 730 } },
     { kind: 'chest', id: 'sailmaker-wreck-chest', at: { x: 96, y: 1290 }, crate: 'treasure-common', orbs: 1 },
     { kind: 'chest', id: 'sailmaker-crowsnest-chest', at: { x: 2300, y: 300 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'sailmaker-loft-chest', at: { x: 1120, y: 196 }, crate: 'treasure-common', orbs: 1 },

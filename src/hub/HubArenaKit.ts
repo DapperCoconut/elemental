@@ -13,6 +13,7 @@ import type { KitModule } from '../elements/kits/KitModule';
 import type { SubterfugeKit } from '../elements/kits/SubterfugeKit';
 import { VoidKit } from '../voidboss/VoidKit';
 import { BallKit } from '../football/BallKit';
+import { DigKit } from '../skills/mine/DigKit';
 
 /**
  * The Hub's half of ArenaScene: the mine (`MineKit`), Perfect Void (`voidboss/VoidKit`), football (`football/BallKit`), and noticing when the other
@@ -47,6 +48,8 @@ export class HubArenaKit {
   mine: MineKit | null = null;
   boss: VoidKit | null = null;
   ball: BallKit | null = null;
+  /** A court's mine in the isles. */
+  dig: DigKit | null = null;
   /** Last sign of life from the other duellist, over either connection. */
   private heardAt = 0;
   private hear = (): void => { this.heardAt = Date.now(); };
@@ -55,7 +58,7 @@ export class HubArenaKit {
 
   get mining(): boolean { return this.hub?.mode === 'mine'; }
   /** A gem other than the one in the npc seat: hits on it are its own. */
-  owns(f: Fighter): boolean { return !!this.mine?.owns(f) || !!this.boss?.owns(f); }
+  owns(f: Fighter): boolean { return !!this.mine?.owns(f) || !!this.boss?.owns(f) || !!this.dig?.owns(f); }
   holdsPlayer(): boolean { return !!this.boss?.holdsPlayer() || !!this.ball?.holdsPlayer(); }
   noPause(): boolean { return !!this.boss?.noPause() || !!this.ball?.noPause(); }
 
@@ -67,14 +70,17 @@ export class HubArenaKit {
     this.boss = null;
     this.ball?.close();
     this.ball = null;
+    this.dig?.close();
+    this.dig = null;
     this.hub = hub;
     Net.offMessage(this.hear);
     if (!hub) return;
     if (hub.mode === 'duel' && hub.who) { this.hear(); Net.onMessage(this.hear); }
-    this.api.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.mine?.close(); this.mine = null; this.boss?.close(); this.boss = null; this.ball?.close(); this.ball = null; Net.offMessage(this.hear); this.hub = null; });
+    this.api.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.mine?.close(); this.mine = null; this.boss?.close(); this.boss = null; this.ball?.close(); this.ball = null; this.dig?.close(); this.dig = null; Net.offMessage(this.hear); this.hub = null; });
     if (hub.mode === 'mine') this.mine = new MineKit(this.api);
     if (hub.mode === 'void') this.boss = new VoidKit(this.api, hub);
     if (hub.mode === 'ball') this.ball = new BallKit(this.api, hub);
+    if (hub.mode === 'dig') this.dig = new DigKit(this.api, hub);
   }
 
   update(time: number, delta: number): void {
@@ -92,12 +98,14 @@ export class HubArenaKit {
     this.mine?.update(time, delta);
     this.boss?.update(time, delta);
     this.ball?.update(time, delta);
+    this.dig?.update(time, delta);
   }
 
   /** The fight is over: settle up, and say what the Hub should be told. */
   finish(won: boolean): HubReturn {
     const hub = this.hub;
     if (hub?.mode === 'void') return this.boss?.finish() ?? { from: 'void' };
+    if (hub?.mode === 'dig') return this.dig?.finishRun(won) ?? { from: 'dig' };
     if (hub?.mode === 'ball') return this.ball?.finish() ?? { from: 'ball' };
     if (!hub || hub.mode === 'mine') return this.mine?.finish() ?? { from: 'mine' };
     // Another player's shards are not at stake, and beating a friend on purpose should not mint any.

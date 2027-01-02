@@ -98,7 +98,7 @@ if (PART === 'lobby') {
 if (PART === 'menus') {
   // Does the strip in the corner sit on anything? Look at the pictures.
   await ev(() => { for (const k of ['damage:x', 'heal:b', 'speed:g']) { P.givePotion(k); P.drink(k); } PD.addShards(5000); IS.createSlot(0, 'Tester', 'fire'); });
-  for (const [key, data] of [['TitleScene', {}], ['MenuScene', {}], ['QuestScene', {}], ['ShopScene', {}], ['CrestScene', { element: 'fire', place: 'other' }], ['AchievementsScene', {}], ['IslesSlotScene', {}], ['LegendsScene', {}], ['MenuScene', { mode: 'invasion' }], ['RealityPickScene', { kind: 'boss' }], ['DisgracedLabScene', {}], ['QuantumLabScene', {}]]) { if (!(await ev((k) => !!window.game.scene.keys[k], key))) { console.log('   no', key); continue; } await go(key, data, 70); await shot(`menu-${key}${data.mode ?? ''}`); }
+  for (const [key, data] of [['TitleScene', {}], ['MenuScene', {}], ['QuestScene', {}], ['ShopScene', {}], ['CrestScene', { element: 'fire', place: 'other' }], ['AchievementsScene', {}], ['IslesSlotScene', {}], ['LegendsScene', {}], ['MenuScene', { mode: 'invasion' }], ['MountainPickScene', {}], ['DisgracedLabScene', {}], ['QuantumLabScene', {}]]) { if (!(await ev((k) => !!window.game.scene.keys[k], key))) { console.log('   no', key); continue; } await go(key, data, 70); await shot(`menu-${key}${data.mode ?? ''}`); }
 }
 if (PART === 'save') {
   // A campaign from before potions: worn items, an artifact, a meal, old fish, a rod, two crowns, and quests at steps that no longer exist.

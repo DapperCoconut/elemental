@@ -1,13 +1,14 @@
 import type { AreaPainter, Pt, Rect } from '../../../../IslesTypes';
 import {
-  banner, barrel, blob, brandSigil, crate, dim, glow, groundFill, house, lamp, pool, road, rock,
+  banner, barrel, blob, brandSigil, crate, dim, glow, groundFill, house, lamp, road, rock,
   shadow, type G,
 } from '../../../../art/IsleArt';
 import {
   BRASS, BRASS_DARK, CINDER, COPPER, COPPER_DARK, COPPER_LIT, HAZARD_YELLOW, HOT, HOT_LIT, IRON, IRON_DARK,
-  IRON_LIT, REDLINE, RIVET, SOOT, VERDIGRIS, copperPipe, dial, hazardStripes, inView, noise, pipeElbow,
+  IRON_LIT, REDLINE, RIVET, SOOT, copperPipe, dial, hazardStripes, inView, noise, pipeElbow,
   plate, rivets, steamPuff, valveWheel,
 } from './util';
+import { animateHarbour, animateHarbourOver, harbourGround, harbourPieces } from './harbour';
 
 /**
  * The Boilerworks yard, painted. Everything here is placed from the layout constants below, which
@@ -16,7 +17,7 @@ import {
  * Reading order of the yard: the factory wall and its chimneys along the north edge; Gauge's
  * control tower and the Great Boiler at north-centre; copper mains snaking out of the boiler
  * across the cinder ground; two overhead gantry mains you walk *under*; the coal conveyor and
- * hopper to the west; the cooling pond and scalding-house south-west; the drop-hammer shed
+ * hopper to the west; the steam harbour (`harbour.ts`) and scalding-house south-west; the drop-hammer shed
  * south-centre; bunkhouses and the Company Store south-east; Pinter's valve manifold and
  * Kessel's boiler-heart on the east side by the gate.
  */
@@ -32,10 +33,8 @@ export const GROUND_PIPES: { a: Pt; b: Pt; r: number }[] = [
   { a: { x: 420, y: 380 }, b: { x: 420, y: 600 }, r: 16 },
   { a: { x: 1450, y: 360 }, b: { x: 2150, y: 360 }, r: 16 },
   { a: { x: 2150, y: 360 }, b: { x: 2150, y: 580 }, r: 16 },
-  { a: { x: 660, y: 1440 }, b: { x: 1060, y: 1440 }, r: 14 },
-  { a: { x: 1060, y: 1345 }, b: { x: 1060, y: 1440 }, r: 14 },
 ];
-export const PIPE_ELBOWS: Pt[] = [{ x: 420, y: 380 }, { x: 2150, y: 360 }, { x: 1060, y: 1440 }];
+export const PIPE_ELBOWS: Pt[] = [{ x: 420, y: 380 }, { x: 2150, y: 360 }];
 
 /** Overhead gantry mains, drawn above actors at `LIFT` px up; only their legs are solid. */
 export const GANTRIES: { a: Pt; b: Pt; legs: Pt[] }[] = [
@@ -44,7 +43,6 @@ export const GANTRIES: { a: Pt; b: Pt; legs: Pt[] }[] = [
 ];
 export const LIFT = 118;
 
-export const POND: Rect = { x: 200, y: 1100, w: 460, h: 280 };
 export const BELT: Rect = { x: 260, y: 640, w: 500, h: 56 };
 export const HOPPER: Pt = { x: 215, y: 700 };
 
@@ -62,7 +60,7 @@ export const HAMMERS: Pt[] = [{ x: 1380, y: 990 }, { x: 1520, y: 990 }];
 export const GAUGE_POSTS: Pt[] = [{ x: 1000, y: 560 }, { x: 1420, y: 580 }, { x: 1960, y: 700 }, { x: 520, y: 560 }, { x: 1100, y: 1120 }];
 export const VENTS: Pt[] = [
   { x: 1100, y: 880 }, { x: 1330, y: 860 }, { x: 900, y: 800 }, { x: 1450, y: 660 }, { x: 640, y: 880 },
-  { x: 1850, y: 1080 }, { x: 1320, y: 1460 }, { x: 560, y: 520 }, { x: 2000, y: 580 }, { x: 1600, y: 900 },
+  { x: 1850, y: 1080 }, { x: 1320, y: 1460 }, { x: 560, y: 520 }, { x: 2000, y: 580 }, { x: 1400, y: 1090 },
 ];
 export const LAMPS: Pt[] = [
   { x: 2150, y: 745 }, { x: 1850, y: 735 }, { x: 1480, y: 690 }, { x: 1290, y: 640 }, { x: 1265, y: 960 },
@@ -72,7 +70,7 @@ export const CHIMNEYS: number[] = [180, 560, 1500, 1980, 2280];
 export const BANNERS: Pt[] = [{ x: 955, y: 470 }, { x: 1445, y: 470 }, { x: 2230, y: 740 }];
 export const CRATES: Pt[] = [{ x: 1940, y: 1020 }, { x: 2175, y: 1010 }, { x: 160, y: 760 }, { x: 760, y: 1250 }, { x: 1290, y: 1080 }];
 export const BARRELS: Pt[] = [{ x: 1965, y: 1030 }, { x: 2200, y: 1020 }, { x: 990, y: 1365 }, { x: 1700, y: 1220 }, { x: 330, y: 760 }];
-export const ROCKS: Pt[] = [{ x: 90, y: 1300 }, { x: 2320, y: 1480 }, { x: 2330, y: 300 }, { x: 70, y: 420 }];
+export const ROCKS: Pt[] = [{ x: 2320, y: 1480 }, { x: 2330, y: 300 }, { x: 70, y: 420 }];
 
 /** The walkway network — also where the crowd walks. */
 export const ROADS: Pt[][] = [
@@ -84,6 +82,7 @@ export const ROADS: Pt[][] = [
   [{ x: 1220, y: 1150 }, { x: 1600, y: 1250 }, { x: 2200, y: 1250 }],
   [{ x: 2050, y: 800 }, { x: 2050, y: 1010 }],
   [{ x: 1220, y: 1300 }, { x: 880, y: 1300 }],
+  [{ x: 1210, y: 1380 }, { x: 1130, y: 1520 }, { x: 720, y: 1530 }],
 ];
 
 // ── Ground ──────────────────────────────────────────────────────────
@@ -112,14 +111,7 @@ function paintGround(g: G, rng: () => number): void {
   for (let x = 380; x < 1140; x += 22) { g.fillStyle(0x3a2a1e, 1); g.fillRect(x, 1528, 10, 28); }
   g.fillStyle(IRON_LIT, 1); g.fillRect(380, 1532, 760, 3); g.fillRect(380, 1550, 760, 3);
 
-  // The cooling pond: green-grey water steaming in a riveted iron basin.
-  g.fillStyle(IRON_DARK, 1); g.fillRoundedRect(POND.x - 22, POND.y - 22, POND.w + 44, POND.h + 44, 30);
-  pool(g, POND, 0x2f5c62, 0x4f8a88, IRON, rng);
-  rivets(g, { x: POND.x - 10, y: POND.y - 14 }, { x: POND.x + POND.w + 10, y: POND.y - 14 }, 22, 2);
-  rivets(g, { x: POND.x - 10, y: POND.y + POND.h + 14 }, { x: POND.x + POND.w + 10, y: POND.y + POND.h + 14 }, 22, 2);
-  // Outflow spout feeding the pond.
-  pipeElbow(g, POND.x + POND.w, 1440, 14);
-  for (let i = 0; i < 8; i++) { g.fillStyle(VERDIGRIS, 0.3); g.fillEllipse(POND.x + 30 + rng() * (POND.w - 60), POND.y + 16, 30, 6); }
+  harbourGround(g, rng);
 
   // The coal conveyor's frame (slats are animated).
   g.fillStyle(0x000000, 0.35); g.fillRect(BELT.x, BELT.y + BELT.h, BELT.w, 10);
@@ -144,7 +136,7 @@ function paintGround(g: G, rng: () => number): void {
   }
 
   // Coal heaps in the west yard and spilled coal along the belt.
-  for (const c of [{ x: 150, y: 820 }, { x: 330, y: 1500 }, { x: 520, y: 1520 }, { x: 130, y: 560 }]) {
+  for (const c of [{ x: 150, y: 820 }, { x: 80, y: 1010 }, { x: 1120, y: 1580 }, { x: 130, y: 560 }]) {
     blob(g, c.x, c.y, 70, 34, 0x111010, 0.95, rng, 11);
     for (let i = 0; i < 40; i++) { g.fillStyle(rng() < 0.3 ? 0x3a3632 : 0x1c1a18, 1); g.fillCircle(c.x + (rng() - 0.5) * 120, c.y + (rng() - 0.5) * 50, 2 + rng() * 4); }
   }
@@ -423,12 +415,13 @@ export function makePieces(): AreaPainter['pieces'] {
   for (const c of CRATES) pieces.push({ x: c.x, y: c.y, w: 40, h: 40, draw: (g) => crate(g, c.x, c.y, 14, 0x5a4030) });
   for (const b of BARRELS) pieces.push({ x: b.x, y: b.y, w: 30, h: 40, draw: (g) => barrel(g, b.x, b.y, 11, 0x4a3426, IRON_DARK) });
   for (const r of ROCKS) pieces.push({ x: r.x, y: r.y, w: 60, h: 40, draw: (g, rng) => rock(g, r.x, r.y, 22, 0x3a3430, rng) });
+  pieces.push(...harbourPieces());
   return pieces;
 }
 
 // ── Animation ───────────────────────────────────────────────────────
 
-/** Ground-level motion: belt slats, pond surface, vent glow. */
+/** Ground-level motion: belt slats, the harbour's water, vent glow. */
 function animate(g: G, t: number, view: Rect): void {
   const ts = t; // the world passes seconds
   // Coal belt slats running west into the hopper.
@@ -444,19 +437,7 @@ function animate(g: G, t: number, view: Rect): void {
       g.fillStyle(0x0e0d0c, 1); g.fillCircle(x, BELT.y + 18 + (i % 3) * 10, 5 + (i % 2) * 2);
     }
   }
-  // Pond: slow ripples and rising bubbles.
-  if (inView(POND.x + POND.w / 2, POND.y + POND.h / 2, view, 300)) {
-    for (let i = 0; i < 7; i++) {
-      const ph = ((ts * 0.35) + i / 7) % 1;
-      const x = POND.x + 50 + noise(i * 3.1) * (POND.w - 100), y = POND.y + 40 + noise(i * 7.7) * (POND.h - 80);
-      g.lineStyle(1.5, 0xbfe0dc, 0.4 * (1 - ph)); g.strokeEllipse(x, y, 12 + ph * 50, 5 + ph * 18);
-    }
-    for (let i = 0; i < 10; i++) {
-      const ph = ((ts * 0.8) + i * 0.13) % 1;
-      const x = POND.x + 40 + noise(i * 11.3) * (POND.w - 80), y = POND.y + 40 + noise(i * 5.9) * (POND.h - 80);
-      g.fillStyle(0xdff4f0, 0.6 * (1 - ph)); g.fillCircle(x, y - ph * 4, 2 + ph * 2);
-    }
-  }
+  animateHarbour(g, ts, view);
   // Vent glow breathing.
   for (const v of VENTS) {
     if (!inView(v.x, v.y, view)) continue;
@@ -516,13 +497,7 @@ function animateOver(g: G, t: number, view: Rect): void {
     const burst = Math.sin(ts * 0.9 + vi * 1.7) > 0.2 ? 1 : 0.35;
     for (let i = 0; i < 4; i++) steamPuff(g, v.x + (i - 1.5) * 6, v.y - 4, ((ts * 0.55) + i / 4 + vi * 0.21) % 1, 14 + burst * 8, 0.45 * burst);
   }
-  // Pond steam.
-  if (inView(POND.x + POND.w / 2, POND.y + POND.h / 2, view, 320)) {
-    for (let i = 0; i < 9; i++) {
-      const x = POND.x + 40 + noise(i * 2.3) * (POND.w - 80), y = POND.y + 50 + noise(i * 4.1) * (POND.h - 100);
-      steamPuff(g, x, y, ((ts * 0.3) + i / 9) % 1, 22, 0.32);
-    }
-  }
+  animateHarbourOver(g, ts, view);
   // Chimney smoke rolling east.
   for (const cx of CHIMNEYS) {
     if (!(cx > view.x - 300 && cx < view.x + view.w + 300 && view.y < 300)) continue;

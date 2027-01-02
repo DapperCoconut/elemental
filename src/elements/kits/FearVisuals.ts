@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
 import { drawDreadBack, drawDreadFront, drawScream, drawWail } from './FearDreadVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { fearMaster } from './mastery/Looks2';
 
 /**
  * Fear's drawing kit (element id `silence`): a black shadow that drips goo, hidden behind a cracked
@@ -621,6 +623,12 @@ const FEAR_AVATAR: AvatarSpec = {
  * winds up its eye holes and mouth light purple.
  */
 export class FearAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = fearMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer === 'glow') this.drawGlow(g, x, y, a, alpha);
+    if (layer === 'body') this.drawBody(g, x, y, a, alpha);
+  }
   readonly owner: 'player' | 'npc';
   private glowK = 0;
   private glowTarget = 0;
@@ -656,7 +664,9 @@ export class FearAvatar extends BaseAvatar {
   /** The mastery's passive: 0 beside the enemy, 1 far away from them. */
   setDread(k: number): void { this.dreadTarget = k; }
 
-  protected applyMastery(_on: boolean): void { /* Drawn every frame, from `mastered` and `dreadK`. */ }
+  /** The rest is drawn every frame, from `mastered` and `dreadK`. Unmastered, the mask has no eyes. */
+  protected applyMastery(on: boolean): void { this.eyesHidden = !on; }
+  protected formPower(): number { return Math.min(1, Math.max(this.glowK, this.openK)); }
 
   protected drawGlow(g: G, x: number, y: number, a: number, alpha: number): void {
     if (this.mastered) drawDreadBack(g, this.tint, x, y, this.dreadK, this.t, this.seed, alpha);

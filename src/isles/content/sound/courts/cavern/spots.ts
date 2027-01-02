@@ -10,7 +10,8 @@ import type { Pt, Rect } from '../../../../IslesTypes';
  * • **the Chime Hall** (centre-east): the roof hangs low here and is strung with banded
  *   stalactites; the Tuners' listening post stands south of it, its horn turned to the mouth;
  * • **the Echo Wall** (north centre): the sheer flowstone face where the Score was sung in, with
- *   the choir niches at its foot and the cave-choir's stalls beside it;
+ *   the choir niches at its foot and the cave-choir's stalls beside it, and then the mouth of the
+ *   **Long Echo**, the mine, where Agnes Lowe sits and listens;
  * • **the ringing pool** (centre-south) in its terraced gours, and the market corner by the
  *   crossing where Mabyn keeps her stall; the road down to Libretto leaves south from here;
  * • **the chasm** splits the cave north to south, crossed by two rope bridges (or round its
@@ -43,8 +44,10 @@ export const ECHO_WALL: Pt = { x: 1280, y: 330 };
 export const ECHO_WALL_W = 520;
 /** The cave-choir's stalls. */
 export const CHOIR: Pt = { x: 1640, y: 340 };
-/** The ringing pool — the court's fishing water. */
+/** The ringing pool: only for looking at, since the fish left. */
 export const POOL_RECT: Rect = { x: 1300, y: 960, w: 440, h: 200 };
+/** The way down into the Long Echo, in the north cliff between the choir and the first grotto door. */
+export const PIT: Pt = { x: 1794, y: 290 };
 /** The Tuners' listening post. */
 export const POST: Pt = { x: 2000, y: 1150 };
 /** Mabyn's stall at the crossing. */
@@ -68,9 +71,9 @@ export const BRIDGE_HALF = 24;
 
 /** The grotto houses: base points, and which have a muted household (the white ribbon). */
 export const HOUSES: { x: number; y: number; w: number; h: number; muted?: boolean }[] = [
-  { x: 1890, y: 400, w: 150, h: 120 },
-  { x: 2080, y: 410, w: 140, h: 116, muted: true },
-  { x: 2260, y: 400, w: 130, h: 110 },
+  { x: 1966, y: 400, w: 140, h: 116 },
+  { x: 2114, y: 410, w: 130, h: 112, muted: true },
+  { x: 2262, y: 400, w: 130, h: 110 },
   { x: 1560, y: 1500, w: 140, h: 110, muted: true },
   { x: 1780, y: 1505, w: 150, h: 116 },
   { x: 2010, y: 1500, w: 140, h: 110 },

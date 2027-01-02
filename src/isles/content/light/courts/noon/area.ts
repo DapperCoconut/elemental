@@ -10,6 +10,7 @@ import {
   MARBLE_LIT, NOON_COLOR, POOL_GLINT, SPECTRUM, SUN,
 } from './palette';
 import { NOON_CROWD, NOON_NPCS } from './npcs';
+import { barrow, clocheTable, lowRail, parasolScare, plot, toolStand, waterJar } from '../../workArt';
 
 /**
  * The Noon Court — the sun-plaza on Solmara's central terrace, straight up the Sun Road from
@@ -27,6 +28,7 @@ import { NOON_CROWD, NOON_NPCS } from './npcs';
  * • **the Burning Glass** (west of the plaza): the lens on its gantry over the scorched bleaching
  *   ring, the accused waiting along the rope, two Clears stood by it as a warning;
  * • **the reflecting pool** (south-east): too bright to look into;
+ * • **the sun garden** (east): six beds let into the terrace, where a sun crop takes half the time;
  * • **the signal terrace** (east): Flash's mirror-posts on the Workshop road;
  * • **the north terrace**: the gilded sun-temple (north-west), Prince Lumen's glass Solarium
  *   (north-east), and between them the Sun Road climbing on to the Tribunal.
@@ -54,7 +56,7 @@ export const SOLARIUM: Pt = { x: 1820, y: 380 };
 /** The Dusk-house and its ticket hatch. */
 export const DUSK_HOUSE: Pt = { x: 430, y: 1180 };
 export const DUSK_HATCH: Pt = { x: 475, y: 1210 };
-/** The reflecting pool — the court's fishing water. */
+/** The reflecting pool, too bright to look into. */
 export const POOL_RECT: Rect = { x: 1480, y: 1180, w: 380, h: 150 };
 /** The noon belfry, the optician's, the bakery. */
 export const BELFRY: Pt = { x: 1420, y: 1520 };
@@ -62,6 +64,14 @@ export const SHOP_AT: Pt = { x: 820, y: 1560 };
 export const BAKERY_AT: Pt = { x: 2080, y: 1560 };
 /** The Clarity notice boards where confiscated things are pinned up. */
 export const NOTICES: Pt[] = [{ x: 1080, y: 1180 }, { x: 1560, y: 610 }, { x: 290, y: 1000 }, { x: 1990, y: 1250 }];
+
+/** The sun garden on the east terrace: six beds in the full glare, where a sun crop takes half the time. */
+const BEDS: Pt[] = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 1800 + (i % 3) * 130, y: i < 3 ? 640 : 736 }));
+const PLOT: Rect = { x: 1728, y: 592, w: 404, h: 188 };
+const SEEDS: Pt = { x: 2212, y: 772 };
+/** The workbench and the job board, at the top of the quay road. */
+const BENCH: Pt = { x: 935, y: 1340 };
+const BOARD: Pt = { x: 1625, y: 1560 };
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -164,7 +174,7 @@ addPiece(BAKERY_AT.x, BAKERY_AT.y, 280, 220, (g, rng) => sunriseBunBakery(g, BAK
 addPiece(1860, 1600, 140, 80, (g) => flourCart(g, 1860, 1600), { kind: 'rect', x: 1818, y: 1586, w: 84, h: 14 });
 
 // The signal terrace: Flash's spare mirror-posts.
-const SIGNAL_POSTS: Pt[] = [{ x: 2140, y: 700 }, { x: 2250, y: 1010 }, { x: 1960, y: 1080 }];
+const SIGNAL_POSTS: Pt[] = [{ x: 2346, y: 688 }, { x: 2250, y: 1010 }, { x: 1960, y: 1080 }];
 SIGNAL_POSTS.forEach((p, i) => {
   const q = SIGNAL_POSTS[(i + 1) % SIGNAL_POSTS.length];
   addPiece(p.x, p.y, 60, 90, (g) => mirrorPost(g, p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x)), { kind: 'circle', x: p.x, y: p.y - 4, r: 10 });
@@ -190,6 +200,19 @@ solids.push({ kind: 'rect', x: NOON_W - 30, y: 0, w: 30, h: LINE_Y - GAP });
 solids.push({ kind: 'rect', x: NOON_W - 30, y: LINE_Y + GAP, w: 30, h: NOON_H - LINE_Y - GAP });
 // The pool.
 solids.push({ kind: 'rect', x: POOL_RECT.x - 14, y: POOL_RECT.y - 14, w: POOL_RECT.w + 28, h: POOL_RECT.h + 26 });
+
+// The sun garden's furniture.
+/** Something low that stands in the yard: you walk round it, not through it. */
+function prop(p: Piece, r = 0): void {
+  pieces.push(p);
+  if (r) solids.push({ kind: 'circle', x: p.x, y: p.y - 6, r });
+}
+prop(lowRail(1728, 572, 404));
+prop(parasolScare(2190, 652), 8);
+prop(toolStand(1664, 574), 20);
+prop(clocheTable(1636, 782, [0xffe07a, 0xff9a4a, 0xffe07a]), 22);
+prop(waterJar(2292, 748), 16);
+prop(barrow(2292, 634, 0xf1ede2, 0x6a4a34, [0xffd23a, 0xff9a3a, 0xffe07a]), 20);
 
 // ── Painter ──────────────────────────────────────────────────────────
 
@@ -247,6 +270,7 @@ const painter: AreaPainter = {
     for (let i = 0; i < 30; i++) { g.fillStyle(0xffffff, 0.5); g.fillCircle(BAKERY_AT.x + 40 + (rng() - 0.5) * 80, BAKERY_AT.y + 6 + rng() * 30, 1.5 + rng() * 2); }
     // Grout lines darker near the edges — the terrace's age.
     g.lineStyle(2, GROUT, 0.6); g.strokeRect(36, 40, W - 72, H - 80);
+    plot(g, PLOT, { soil: 0x6a4a34, kerb: MARBLE, inlay: GOLD, slab: MARBLE_LIT, sprig: 0xb8c04a }, rng);
   },
 
   pieces,
@@ -346,8 +370,12 @@ export const NOON_AREA: AreaDef = {
   ],
   pois: [
     { kind: 'waystone', at: { x: 1060, y: 1640 } },
+    { kind: 'trade', id: 'bench:noon', at: BENCH },
+    { kind: 'trade', id: 'board:noon', at: BOARD },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:noon:${i}`, at })),
+    { kind: 'trade', id: 'seeds:noon', at: SEEDS },
+    { kind: 'trade', id: 'worldbloom:noon', at: { x: 505, y: 1640 } },
     { kind: 'prince', id: 'lumen', at: { x: SOLARIUM.x, y: SOLARIUM.y + 50 } },
-    { kind: 'water', id: 'noon-pool', shape: POOL_RECT, fishery: 'noon-pool' },
     { kind: 'encounter', id: 'noon-burning-glass' },
     { kind: 'encounter', id: 'noon-high-noon' },
     { kind: 'encounter', id: 'noon-awnings' },

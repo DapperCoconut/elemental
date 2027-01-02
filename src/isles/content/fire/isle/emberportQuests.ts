@@ -60,7 +60,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
       'That court is Prince Kindle\'s. Five champions stand between his door and the road. Break them.',
       'Here — coin for the road, and something for whatever those strange Orbs of yours are for.',
     ],
-    reward: { orbs: 3, coins: 40 },
+    reward: { orbs: 2, coins: 40 },
   },
 
   // ── 2. Something for the Pot ──────────────────────────────────────
@@ -111,31 +111,28 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
     id: 'emberport-lens', area: 'emberport', name: "The Lamp That Won't Brand", giver: 'emberport-keeper',
     offer: [
       'Forty years that lamp burned gold. Then a decree: the beam shall be the King\'s red. Red! At sea!',
-      'They smashed my old lens to fit their glass. The shards went off the gallery onto the black sand.',
-      'Five big pieces, glinting. Bring them back and I can make it whole. Then we see what colour it burns.',
+      'They smashed my old lens to fit their glass. I picked the pieces out of the black sand, by hand, at night.',
+      'Five big ones, in this bucket. What I have not got is glue. Hobb boils it from eel skins, and Hobb has no eel.',
     ],
     accept: [
-      'Walk the waterline. Look for the glint — the sand is black, the glass is not.',
+      'Off the pier, and give it time. An eel fights like wet rope with opinions. Keep it in the band.',
     ],
     stages: [
       {
-        objective: {
-          kind: 'collect', area: 'emberport', label: 'lens shard', emoji: '🔷', color: 0xbfe6ff,
-          spots: [{ x: 420, y: 1200 }, { x: 830, y: 1236 }, { x: 1120, y: 1214 }, { x: 1480, y: 1232 }, { x: 1760, y: 1150 }],
-        },
-        hint: 'Find 5 lens shards along the black-sand beach',
+        objective: { kind: 'fish', fish: 'fish-eel', count: 1 },
+        hint: 'Catch 1 Eel off the piers in Emberport. Its skin makes the glue',
       },
       {
         objective: {
-          kind: 'talk', npc: 'emberport-boatwright',
+          kind: 'deliver', npc: 'emberport-boatwright', item: 'fish-eel', count: 1,
           lines: [
-            'Glass? You want to glue glass? Iven sent you. Of course he did.',
-            'Fish-glue. Boiled from eel skins. Holds a hull together in a gale; it will hold a lens.',
+            'Glass? You want to glue glass? Iven sent you. Of course he did. Give me the eel.',
+            'Skin in the pot, a knob of pitch, and do not breathe in. It holds a hull in a gale. It will hold a lens.',
             'Tell him he owes me a lamp-lit night on the gallery and a bottle of something brown.',
-            'And mind the beach on your way back. The Crown\'s glazier has been asking who is picking up glass.',
+            'And mind the beach on your way back. The Crown\'s glazier has been asking who is mending glass.',
           ],
         },
-        hint: 'Get fish-glue from Hobb Tarrow, the boatwright on the east beach',
+        hint: 'Take the Eel to Hobb Tarrow, the boatwright on the east beach',
       },
       {
         objective: {
@@ -146,21 +143,21 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
             gimmick: '', at: { x: 1180, y: 1170 }, coins: 30,
             look: { body: 0xc0a48c, accent: 0x8a1e1e, hat: 'goggles', traits: ['apron', 'tool', 'brand'], eye: 0xbfe6ff },
             challenge: [
-              'Those shards are Crown refuse. I broke that lens by decree, and I swept it off the gallery myself.',
-              'A gold beam at sea is treason with a wick. Hand over the glass and I will grind it to sand.',
+              'Fish-glue, for a lens? Those shards are Crown refuse. I broke that glass myself, by decree.',
+              'A gold beam at sea is treason with a wick. Hand over the pot, and then you can tell me where the glass is.',
             ],
-            beaten: ['Keep it. Glue it. I only ever cut what they told me to cut. ...It was a beautiful lens.'],
+            beaten: ['Keep it. Glue it. ...I only ever cut what they told me to cut. ...It was a beautiful lens.'],
           },
         },
-        hint: 'Glazier Pane wants the shards back — get past him on the beach by the main pier',
+        hint: 'Get Hobb\'s glue past Glazier Pane, on the beach by the main pier',
       },
     ],
     complete: [
-      'All five, Hobb\'s glue, and the Crown\'s glazier sent packing. Hand me those — gently — there. Look at that.',
+      'Hobb\'s glue, and the Crown\'s glazier sent packing. Hand me the big piece. Gently. There. Look at that.',
       'Tonight it burns red, because they are watching. But one night soon, it will burn gold.',
       'Take these. I have kept them forty years for a night like this.',
     ],
-    reward: { orbs: 4, coins: 30 },
+    reward: { orbs: 3, coins: 30 },
   },
 
   // ── 4. A Cold Hearth ──────────────────────────────────────────────
@@ -230,7 +227,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
       'Corrow let you by, and Hask is limping home with his book shut? Nineteen years and I never thought... well.',
       'I have nothing worth much. Take this. My husband said it was for "the day somebody helps".',
     ],
-    reward: { orbs: 4, coins: 25, potions: ['heal:b'] },
+    reward: { orbs: 3, coins: 25, potions: ['heal:b'] },
   },
 
   // ── 5. The One That Got Away ──────────────────────────────────────
@@ -251,15 +248,15 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
           kind: 'talk', npc: 'emberport-tackle',
           lines: [
             'Pell sent you after the Kingscale. Of course he did. He has been sending people after it for years.',
-            'Iron-ringed rod at least. It swims in every water on Brandmark, and it bites perhaps one time in forty.',
-            'So: patience. Or an Angler Potion, if you ever find one. It brings the rare ones up twice as often.',
+            'It swims right off this pier, where the water goes dark. It bites one time in forty, and never when you look.',
+            'So: a better reel, some ground bait, and patience. An Angler Potion brings the rare ones up more often.',
           ],
         },
         hint: 'Ask Sal Gudgeon on the harbour front how to catch a Kingscale',
       },
       {
         objective: { kind: 'fish', fish: 'fish-kingscale', count: 1 },
-        hint: 'Catch 1 Kingscale off the pier, or in any water on Brandmark (rare; use a strong rod)',
+        hint: 'Catch 1 Kingscale off the piers in Emberport (rare; ground bait and an Angler Potion help)',
       },
       {
         objective: {
@@ -295,6 +292,75 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
       'There. Back it goes. Did you see? Did you see it turn gold under the water? That was worth a life.',
       'Here. Coin from a jar I was saving for a new hat. I do not need a hat. I have a story.',
     ],
-    reward: { orbs: 6, coins: 200, crate: 'treasure-rare' },
+    reward: { orbs: 3, coins: 120, crate: 'treasure-rare' },
+  },
+
+  // ── The isle's own story: the ship that left ──────────────────────
+  {
+    id: 'fire-long', long: 'fire', area: 'emberport', name: 'The King\'s Road Out', giver: 'emberport-harbourmaster',
+    requires: { questDone: 'emberport-unbranded' }, skill: { id: 'fishing', at: 18 },
+    offer: [
+      'Close the door. One ship ever left Brandmark without leave. The Second Candle. Forty aboard, and no brands.',
+      'Nineteen years ago. My sister Maren had the wheel. The King\'s report says sunk, all hands, by nightfall.',
+      'But the sea gives things back, and it never gave me one plank. Eleven years in this office, watching for it.',
+      'She had a chart of the way out. I want it found, and then I want to know where my sister is.',
+    ],
+    accept: [
+      'Start with Hobb. He built her. He will say he does not remember, and then he will not stop talking.',
+      'It will take you all over the isle. If anybody asks, you are a stranger with a fishing rod.',
+    ],
+    stages: [
+      {
+        objective: {
+          kind: 'talk', npc: 'emberport-boatwright',
+          lines: [
+            'The Second Candle? No. Never heard of her. ...Sixty foot, oak on larch, and I carved her bow lamp myself.',
+            'Maren tore the chart in three the night before. Catch one of them, and you only have a third of a road.',
+            'The powder-man took his down the Lode, under the sixth floor. He said nothing down there can read.',
+            'The lamplighter dropped his in the Glass Pool, in a corked bottle. And the third they gave to the bees.',
+          ],
+        },
+        hint: 'Ask Hobb Tarrow, on the east beach, about the Second Candle',
+      },
+      { objective: { kind: 'trade', what: 'guard:powder:6', count: 1 }, hint: 'Beat Old Touchhole on floor 6 of the Powder Lode. The first piece is behind it' },
+      { objective: { kind: 'trade', what: 'caught:corona-glasspool', count: 4 }, hint: 'Catch 4 fish in the Glass Pool at the Corona Court, until the bottle comes up' },
+      { objective: { kind: 'trade', what: 'comb@fire', count: 6 }, hint: 'Cut 6 combs from the hives at Candlewick. The third piece is in the wax' },
+      { objective: { kind: 'defeat', encounter: 'powder-cannon-ridge' }, hint: 'The road out runs under the guns. Beat Gunnery-Sergeant Hask on Cannon Ridge' },
+      { objective: { kind: 'trade', what: 'wreck@fire', count: 1 }, hint: 'Cast off from the Boilerworks quay and winch up the wreck off Brandmark' },
+      {
+        objective: {
+          kind: 'talk', npc: 'emberport-corrow',
+          lines: [
+            'Where did you get that? ...That is a ship\'s book. Put it under your coat. Under your coat!',
+            'Forty names, every one struck through. "Drowned." My hand. I was the clerk they sent to count the bodies.',
+            'There were no bodies. She sat on the sand, empty, and up the far shore went footprints. Forty pairs.',
+            'So I wrote "drowned", forty times. Nobody hunts the drowned. Then I came here and fed a fire.',
+            'Tell Odile. I never could. And tell her she did not sink. Somebody took the water out from under her.',
+          ],
+        },
+        hint: 'The wreck\'s book has a clerk\'s writing in it. Ask Brand-Sergeant Corrow, at the Tithe Fire',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'emberport-harbourmaster', item: 'potion-mead', count: 1,
+          lines: [
+            'Maren laid down a bottle of Candle Mead for the day she came back. I drank it the night of the report. Pour.',
+            'Forty pairs of feet. She walked. She WALKED. And all this time, right outside my window...',
+            'Corrow could not tell me. I would have gone after her, and been followed. I hate that it is right.',
+            'So. Somebody took the water out. There is one person on this isle who can call a tide off a beach. Lavra.',
+          ],
+        },
+        hint: 'Bring Odile a Candle Mead (any workbench, Crafting 15: 4 Brand Comb) and tell them',
+      },
+      { objective: { kind: 'defeat', encounter: 'caldera-magma-tide' }, hint: 'Beat Tidecaller Lavra by the Caldera Lake, so the next ship has water under it' },
+    ],
+    complete: [
+      'The tide came in on time tonight. To the minute. Do you know how long it has been since it came in on time?',
+      'I have pinned the chart up in the office, behind the tide tables. Three pieces, and a little honey.',
+      'Corrow came in to look at it. We did not say much. Then a thumb on Maren\'s name, and the line rubbed out.',
+      'It is a road out, and it is open. I will not take it. Somebody must be here when she comes home.',
+      'You take it. Take all of this. Go and see where it goes.',
+    ],
+    reward: { orbs: 9, coins: 80, crate: 'treasure-epic', also: ['marks:8', 'part:refined:4', 'stone:xp:2'] },
   },
 ];

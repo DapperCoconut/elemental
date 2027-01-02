@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, mixRgb } from './ElementVisuals';
 import type { Loot, Slab, Wall } from './SandCourse';
+import type { MasterLook } from './mastery/Brush';
+import { sandMaster } from './mastery/Looks3';
 
 /**
  * What Sand stands on, wears and fires: the blocks and walls of a course, the flintlock, and Sand. The magic
@@ -654,6 +656,13 @@ const TAIL_N = 9, TAIL_SEG = 6.2;
  * the dash is there and grey once it is spent. Mastered, it is two white tails of soul sand.
  */
 export class SandAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = sandMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer === 'glow') { this.drawGlow(g, x, y, a, alpha); this.drawPack(g, x, y, alpha); }
+    if (layer === 'body') { this.springLayer(g, x, y); this.drawBoots(g, x, y, 22, alpha); }
+    if (layer === 'extras') { this.springLayer(g, x, y); this.drawGun(g, alpha); }
+  }
   private drop = 0;
   private height = 0;
   /** 1 leaving the ground (tall), -1 landing (flat), easing back to 0. */
@@ -785,22 +794,14 @@ export class SandAvatar extends BaseAvatar {
       g.fillStyle(this.tint(SND.sand), alpha * 0.35);
       for (let yy = 24; yy < this.drop + 8; yy += 9) g.fillRect(x - 1, y + yy, 2, 4);
     }
-    if (this.mastered) {
-      g.fillStyle(this.tint(SND.soulMid), a * 0.14 * this.intensity); g.fillCircle(x, y, 31 * this.intensity);
-      const rr = 33 * this.intensity, spin = this.t * 0.6;
-      g.lineStyle(1.4, this.tint(SND.gold), alpha * 0.4); g.strokeCircle(x, y, rr);
-      g.lineStyle(2, this.tint(SND.goldHot), alpha * 0.55);
-      for (let i = 0; i < 12; i++) { const q = spin + (i / 12) * TAU, l = i % 2 ? 3.5 : 6; g.lineBetween(x + Math.cos(q) * (rr + 1), y + Math.sin(q) * (rr + 1), x + Math.cos(q) * (rr + 1 + l), y + Math.sin(q) * (rr + 1 + l)); }
-    }
+    void a;
     if (this.wingK > 0.02) phoenixWings(g, this.tint, x, y, this.wingK, this.t, alpha, this.drop > 4);
   }
 
   protected drawBody(g: G, x: number, y: number, a: number, alpha: number): void {
     void a;
-    this.stepTails(x, y);
-    this.drawTails(g, alpha);
-    const bag = this.bagAt(x, y);
-    if (bag.r > 0) goldBag(g, this.tint, bag.x, bag.y, bag.r, this.t, alpha);
+    this.drawPack(g, x, y, alpha);
+
     this.springLayer(g, x, y);
     const s = 1 + Math.min(0.14, this.height / 1800), r = 22 * s;
     const c = [0x6e5028, SND.dark, SND.deep, 0xd9b46c, SND.sand];
@@ -822,6 +823,10 @@ export class SandAvatar extends BaseAvatar {
     g.fillStyle(this.tint(w.lit), alpha * 0.85); g.fillEllipse(x - 1.6, by - 1.8, r * 0.92, r * 0.13);
     g.lineStyle(1, this.tint(w.deep), alpha * 0.6);
     for (const q of [-0.32, 0, 0.3]) g.lineBetween(x + r * q, by - r * 0.13, x + r * (q + 0.06), by + r * 0.15);
+    this.drawBoots(g, x, y, r, alpha);
+  }
+
+  private drawBoots(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, alpha: number): void {
     if (this.boots) for (const q of [-1, 1]) {
       const fx = x + q * 9, fy = y + r * 0.95, f = Math.sin(this.t * 16) * 3;
       g.fillStyle(this.tint(SND.wood), alpha); g.fillRoundedRect(fx - 5, fy - 4, 10, 8, 3);
@@ -831,13 +836,24 @@ export class SandAvatar extends BaseAvatar {
     }
   }
 
-  protected drawExtras(g: G, x: number, y: number, a: number, alpha: number): void {
-    void a;
+  private drawPack(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    this.stepTails(x, y);
+    this.drawTails(g, alpha);
+    const bag = this.bagAt(x, y);
+    if (bag.r > 0) goldBag(g, this.tint, bag.x, bag.y, bag.r, this.t, alpha);
+  }
+
+  private drawGun(g: Phaser.GameObjects.Graphics, alpha: number): void {
     // The gun sits in the hand, so it is not squashed with the body.
     const lev = Math.min(1, this.aiming / 220), rest = Math.cos(this.facing) >= 0 ? 0.95 : Math.PI - 0.95;
     const ang = rest + Phaser.Math.Angle.Wrap(this.facing - rest) * lev;
     flintlock(g, this.tint, this.armX[1] + Math.cos(ang) * 9, this.armY[1] + Math.sin(ang) * 9, ang, alpha, { golden: this.soulShot ? 1 : 0, recoil: this.recoil, t: this.t });
     if (this.clingSide) { g.fillStyle(this.tint(SND.sand), alpha * 0.8); for (let i = 0; i < 4; i++) { const u = (this.t * 1.8 + i / 4) % 1; g.fillRect(this.armX[0] + (i - 1.5) * 3, this.armY[0] + u * 16, 2, 4); } }
+  }
+
+  protected drawExtras(g: G, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    this.drawGun(g, alpha);
     this.springLayer(g, x, y);
     const m = this.mastered, s = m ? 1.12 : 1, kick = this.recoil * 2.5;
     const cx = x + Math.cos(this.facing) * (2.6 - kick), cy = y - 18 - Math.sin(this.facing) * kick * 0.4;

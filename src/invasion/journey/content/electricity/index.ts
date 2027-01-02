@@ -76,7 +76,7 @@ const wheels: ScreenDef = {
 
 const clock: ScreenDef = {
   id: 'volt-keys', area: 'circuit', at: { x: 600, y: 560 }, title: 'AFTER YOU. NO, AFTER YOU',
-  enter: { x: 460, y: 170 }, exit: { x: 600, y: 712, dir: 's' }, den: { x: 1060, y: 660 },
+  enter: { x: 460, y: 170 }, exit: { x: 600, y: 712, dir: 's' }, den: { x: 980, y: 700 },
   walls: [{ kind: 'rect', x: 580, y: 60, w: 40, h: 360 }], clear: [{ x: 1100, y: 415 }],
   data: power({
     board: [{ id: 'keys', name: 'KEYS', x: 330, y: 330, color: 0x8affe0, secs: 25, wire: [{ x: 330, y: 306 }, { x: 330, y: 400 }, { x: 560, y: 420 }] }, { id: 'lamps', name: 'LAMPS', x: 394, y: 330, color: LAMP, secs: 26, wire: [{ x: 394, y: 306 }, { x: 430, y: 380 }, { x: 440, y: 540 }] }],

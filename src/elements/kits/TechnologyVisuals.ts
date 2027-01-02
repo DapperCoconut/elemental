@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { technologyMaster } from './mastery/Looks2';
 
 /**
  * Shared drawing kit for everything Technology renders in the *arena*: the terminal rig (screen
@@ -1223,6 +1225,8 @@ const TECH_AVATAR: AvatarSpec = {
  * mast, and a tilted ring of amber bit tiles orbiting the body.
  */
 export class TechnologyAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = technologyMaster;
+  protected formPower(): number { return this.vpn; }
   private fx: TechnologyFx;
   /** Phosphor green for the player, cyan for the NPC, so two Tech fighters never blur together. */
   private accent: number;

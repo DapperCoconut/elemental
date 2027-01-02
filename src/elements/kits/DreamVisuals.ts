@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut } from './ElementVisuals';
 import { BackroomsView } from './skins/AnomalyFx';
+import type { MasterLook } from './mastery/Brush';
+import { dreamMaster } from './mastery/Looks2';
 
 /**
  * Everything Dream draws: the sleepwalker rig and its two little Sandmen guns, the overhead
@@ -2061,6 +2063,13 @@ const DREAM_AVATAR: AvatarSpec = {
  * hold them. "Asleep on its feet" is colour and silhouette (the rig dims, the cap droops).
  */
 export class DreamAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = dreamMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'glow') this.drawCatcher(g, x, y, alpha);
+    if (layer === 'extras') { this.drawDrowse(g, x, y, alpha); this.drawHeld(g, alpha); }
+  }
   protected guns: 'sandmen' | 'pistols' | null = 'sandmen';
   protected gunKick = [0, 0];
   protected drowsy = 0;
@@ -2292,17 +2301,7 @@ export class DreamAvatar extends BaseAvatar {
       g.fillCircle(tipX - 1.2, tipY - 1.2, 1.6);
     }
 
-    // ── Drowsy tell ──
-    // Heavy lids drawn straight over the eyes, plus Zs once the character is far gone.
-    if (this.drowsy > 0.15) {
-      g.fillStyle(this.tint(DRM.deep), alpha * this.drowsy * 0.85);
-      for (const side of [-1, 1]) {
-        g.fillEllipse(x + side * 7.2, y - 5.6 + bob * 0.4, 10, 5 * this.drowsy);
-      }
-    }
-    if (this.drowsy > 0.55) {
-      zzz(g, this.tint, x + 14, y - 26, 5.5, alpha * (this.drowsy - 0.55) * 2.2, this.t);
-    }
+    this.drawDrowse(g, x, y, alpha);
 
     this.drawHeld(g, alpha);
 
@@ -2317,6 +2316,21 @@ export class DreamAvatar extends BaseAvatar {
         g.fillStyle(this.tint(DRM.night), alpha * 0.85);
         g.fillCircle(cx + 1.5, cy - 0.5, 2.9);
       }
+    }
+  }
+
+  private drawDrowse(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const bob = Math.sin(this.t * 2.6) * 1.1;
+    // ── Drowsy tell ──
+    // Heavy lids drawn straight over the eyes, plus Zs once the character is far gone.
+    if (this.drowsy > 0.15) {
+      g.fillStyle(this.tint(DRM.deep), alpha * this.drowsy * 0.85);
+      for (const side of [-1, 1]) {
+        g.fillEllipse(x + side * 7.2, y - 5.6 + bob * 0.4, 10, 5 * this.drowsy);
+      }
+    }
+    if (this.drowsy > 0.55) {
+      zzz(g, this.tint, x + 14, y - 26, 5.5, alpha * (this.drowsy - 0.55) * 2.2, this.t);
     }
   }
 

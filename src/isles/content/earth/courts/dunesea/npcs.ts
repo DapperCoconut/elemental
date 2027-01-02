@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'sirocco' } as const;
 const REGENT = { monarch: 'gravane' } as const;
 
-const Q_PIT = 'dunesea-q-before-the-dune';
-const Q_SOUP = 'dunesea-q-skipper-soup';
-const Q_LIBRARY = 'dunesea-q-drowned-library';
-const Q_SAIL = 'dunesea-q-last-sail';
-const Q_WIND = 'dunesea-q-where-the-wind-goes';
+const Q_PIT = 'dunesea-s-pit-nine';
+const Q_SOUP = 'dunesea-s-soup';
+const Q_LIBRARY = 'dunesea-s-library';
+const Q_WIND = 'dunesea-s-kite';
 
 export const DUNESEA_NPCS: NpcDef[] = [
   // ── Halima Saddlebag — the shop ──────────────────────────────────────
@@ -46,10 +45,11 @@ export const DUNESEA_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_SAIL },
+        when: { questDone: Q_WIND },
         lines: [
-          'Ezra sailed her! Down the Strand and back, sail full, and the Anchor-Master shaking his fist at the stern.',
-          'I hid that tiller under the date sacks for a month. Worth every itch.',
+          'Ezra sailed the Sabra!',
+          'Down the Strand and back, sail full, and the Anchor-Master shaking his fist at the stern.',
+          'And now there\'s a kite over the Palace the same red as her sail. I\'m saying nothing. I\'m selling string.',
         ],
       },
       {
@@ -91,14 +91,14 @@ export const DUNESEA_NPCS: NpcDef[] = [
         when: { questDone: Q_PIT },
         lines: [
           'The stone\'s on Ezra\'s deck and the pit\'s still open. Petra went home empty-handed. EMPTY.',
-          'My brother can stop sleeping in his boots. Thank you. That\'s too small a word. It\'s the one I have.',
+          'Everybody\'s greasing their dune now. The whole of Old Hamra smells like a cat. It\'s wonderful.',
         ],
       },
       {
         when: { quest: Q_PIT },
         lines: [
-          'The blocks are cut — they\'re just lying round the lip where I couldn\'t haul them. Four of them.',
-          'Bring them down to the pile by the shaduf, and then to Ezra on the Strand. Before the dune does.',
+          'Storm Oil. All along the foot of it, where the sand\'s creeping. Then we stand back and hope Gran wasn\'t mad.',
+          'Harbour fish have it in them. They\'re easy enough. Be quick. I can hear it ticking.',
         ],
       },
       {
@@ -137,16 +137,17 @@ export const DUNESEA_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_SAIL },
+        when: { questDone: Q_WIND },
         lines: [
-          'The Sabra sailed. Old girl. Down the Strand with her sail full and a stranger at the broadside.',
-          'They\'ll chain her again. Let them. She\'s been out. You can\'t chain that back in.',
+          'The Sabra sailed. Old girl. Down the Strand one last time, with her sail full. And now she\'s a kite.',
+          'I always said she\'d fly, if you let her. I didn\'t mean it like that. But I did say it.',
         ],
       },
       {
-        when: { quest: Q_SAIL },
+        when: { quest: Q_WIND },
         lines: [
-          'Halima has the tiller. Then the mooring post on the Strand — that\'s where he chains her.',
+          'Cloth first, and that means the key. Then oil to proof it. Then I\'ll cut you a kite that\'d lift a camel.',
+          'Don\'t lift a camel. Hamid would never forgive me.',
         ],
       },
       {
@@ -186,14 +187,15 @@ export const DUNESEA_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_LIBRARY },
         lines: [
-          'Four books, out of the sand, dried, read and hidden somewhere Hollin will never think to look.',
-          'In the camp. Under the children\'s pillows. Sefa reads them the stories. They are mostly about camels.',
+          'Nine thousand cards, in order. People come and ask me where a book is, and I tell them, and they DIG.',
+          'It has become the busiest library on the isle, and nobody has yet been inside it.',
         ],
       },
       {
         when: { quest: Q_LIBRARY },
         lines: [
-          'The books the sand spat out — the wind turns them up round the old city. Look for a corner of binding.',
+          'Any fish might have one. I had "Recipes, disputed" out of a perch. The big old ones have whole drawers.',
+          'If something takes the fish off your line, do not be cross. Be curious. What else has it read?',
         ],
       },
       {
@@ -209,7 +211,7 @@ export const DUNESEA_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Yusuf — a boy fishing the sand sea ───────────────────────────────
+  // ── Yusuf — a boy who would fish the sand sea ───────────────────────────────
   {
     id: 'dunesea-yusuf',
     name: 'Yusuf',
@@ -226,7 +228,7 @@ export const DUNESEA_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'There\'s no wind! The sand sea\'s gone flat and you can see the eels coming up all the way across!',
+          'There\'s no wind! The sand sea\'s gone flat, and you can see the ripples coming from MILES away!',
         ],
       },
       {
@@ -239,20 +241,21 @@ export const DUNESEA_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SOUP },
         lines: [
-          'Cast it into the sand like it\'s water. Any proper rod does. They sell them at the harbour in Quarrymouth.',
-          'Two eels. The dune wriggles when you\'re close. Gran\'s at the fire in the camp.',
+          'Look for a ring. Not a wind ring. The other sort. You\'ll know it when you\'ve missed four.',
+          'Then two Sandswimmers to Gran. They wriggle. Hold them by the end that isn\'t the mouth.',
         ],
       },
       {
         lines: [
-          'I fish the sand. You can, you know — the sand sea flows like water, and things live in it.',
-          'Eels, mostly. Gran makes soup with them. Only I haven\'t caught one in a week, and the camp\'s hungry.',
+          'You can fish the sand here. Really! There\'s no shadows, so you have to watch for ripples. It\'s much harder.',
+          'But the fish are long, and they sell for loads, and they\'re full of oil.',
+          'And there\'s a crab trap, if you can\'t be bothered.',
           'Our house is under that dune by the camp. The wind put it there. That\'s what you say. "The wind."',
         ],
       },
     ],
     barks: [
-      { lines: ['Come on, eel.', 'Bite, bite, bite.', 'I nearly had one!', 'Gran says patience. Gran says lots.'] },
+      { lines: ['That\'s a ripple! No. That\'s my foot.', 'Bite, bite, bite.', 'I nearly had one!', 'Gran says patience. Gran says lots.'] },
     ],
   },
 
@@ -280,13 +283,13 @@ export const DUNESEA_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_WIND },
         lines: [
-          'You went to the kite dune. Then you went to him. And he sat down on his own stair and let the wind go.',
+          'You made a boy a kite. Nobody had made him anything since he was seven. Then he sat down and let the wind go.',
         ],
       },
       {
         when: { questDone: Q_SOUP },
         lines: [
-          'Eel soup for the whole camp, and a Glass-Timer\'s hourglass to boil it on. Best fuel I ever burned.',
+          'Sandswimmer soup for the whole camp, and a Glass-Timer\'s hourglass to boil it on. Best fuel I ever burned.',
         ],
       },
       {

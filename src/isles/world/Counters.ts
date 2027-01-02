@@ -1,3 +1,7 @@
+import { fitGear, gearLevels, gearReady, gearText } from '../../skills/seafaring/DockGear';
+import { powerAt } from '../../skills/seafaring/Powers';
+import { cargoRows, crewRows, powerRows, trawlRows } from '../../skills/seafaring/TradeRows';
+import { crewAt } from '../../skills/seafaring/TradeRules';
 import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI, FONT_MONO } from '../../ui';
 import { Sfx } from '../../audio';
@@ -400,15 +404,15 @@ export function openDock(p: LedgerPanel, accent: number, here: string, setSail: 
   };
   const upRows = (): Row[] => dockUpgrades().map((u) => {
     const lvl = s().boat.upgrades[u.id] ?? 0;
-    const next = u.prices[lvl];
+    const max = lvl >= gearLevels(u.id), ok = gearReady(u.id, lvl);
     return {
-      icon: '🔧', name: `${u.name}  ${'◆'.repeat(lvl)}${'◇'.repeat(u.prices.length - lvl)}`,
-      right: next === undefined ? 'MAX' : `${next} 🪙`,
-      rightColor: next === undefined ? '#9dffb0' : s().coins >= next ? '#ffd27a' : '#c86a5a',
-      detail: [u.text, '', 'Upgrades stay with you whatever you build.'],
-      verb: next === undefined ? null : 'UPGRADE',
+      icon: '🔧', name: `${u.name}  ${'◆'.repeat(lvl)}${'◇'.repeat(gearLevels(u.id) - lvl)}`,
+      right: max ? 'MAX' : ok ? 'READY' : 'SHORT',
+      rightColor: max || ok ? '#9dffb0' : '#c86a5a',
+      detail: [u.text, '', ...(max ? [] : ['The next level takes:', ...gearText(u.id, lvl), '']), 'Upgrades stay with you whatever you build.'],
+      verb: max ? null : 'UPGRADE',
       act: () => {
-        if (next === undefined || !Save.spendCoins(next)) return 'Not enough coins.';
+        if (!fitGear(u.id, lvl)) return 'You are short of something.';
         s().boat.upgrades[u.id] = lvl + 1;
         Save.persist();
         Sfx.play('hammer-forge');
@@ -510,6 +514,7 @@ export function openDock(p: LedgerPanel, accent: number, here: string, setSail: 
   };
   p.open('THE DOCKS', [
     { label: 'SAIL', rows: sailRows },
+    { label: 'CARGO', rows: () => [...cargoRows(here, undefined, () => setSail('oblivion')), ...trawlRows(here), ...(crewAt() ? crewRows() : []), ...(powerAt() ? powerRows() : [])] },
     { label: 'SHIPYARD', rows: yardRows },
     { label: 'UPGRADES', rows: upRows },
     { label: 'UBER', rows: uberRows },

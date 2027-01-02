@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { leadMaster, leadMasterPlagued } from './mastery/Looks3';
 
 /**
  * Lead — a shady gunman in a charcoal trench coat and a low fedora, who bends lead with magic.
@@ -46,13 +48,20 @@ const LEAD_AVATAR: AvatarSpec = {
   squash: { div: 15, x: 0.32, y: 0.2 },
 };
 
-export type GunType = 'pistol' | 'ar' | 'rifle' | 'shotgun' | 'mg';
+export type GunType = 'pistol' | 'ar' | 'rifle' | 'shotgun' | 'mg' | 'flamer' | 'bazooka' | 'minigun' | 'sniper' | 'launcher';
 
 // ── The gunman ──────────────────────────────────────────────────────────────
 
 export class LeadAvatar extends BaseAvatar {
   /** 0…1 flare on a shot. Decays on its own. */
   flare = 0;
+  /** 0…1: a cast being held (Lead Guide's aim, the needle going in). */
+  charge = 0;
+  /** Lead plagued: the lead has come through. */
+  plagued = false;
+
+  /** The Six-Shooter, and what is left of him once he is full of lead. A skin sets it to null. */
+  protected masterForm: MasterLook | null = leadMaster;
 
   constructor(scene: Phaser.Scene, tint: LeadColorFn, depth = 6) {
     super(scene, tint, depth, LEAD_AVATAR);
@@ -60,12 +69,13 @@ export class LeadAvatar extends BaseAvatar {
 
   update(delta: number, x: number, y: number, alpha: number): void {
     this.flare = Math.max(0, this.flare - delta / 260);
+    if (this.masterForm) this.masterForm = this.plagued ? leadMasterPlagued : leadMaster;
     super.update(delta, x, y, alpha);
   }
 
-  protected applyMastery(on: boolean): void {
-    this.forEachHandLayer(0, (arc) => arc.setFillStyle(this.tint(on ? LD.magicLit : LD.magic), on ? 0.4 : 0.18));
-  }
+  protected applyMastery(): void { /* The mastered gunman is another man: `masterForm`. */ }
+
+  protected formPower(): number { return Math.max(this.flare, this.charge); }
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
     const col = this.tint;
@@ -146,6 +156,9 @@ export class LeadAvatar extends BaseAvatar {
 
 // ── Shared drawing ──────────────────────────────────────────────────────────
 
+/** For Lead's other art files. */
+export { frame as gunFrame, poly as gunPoly };
+
 /** A point `u` along `ang` and `v` across it (flipped so the grip always hangs down). */
 function frame(x: number, y: number, ang: number): (u: number, v: number) => Phaser.Types.Math.Vector2Like {
   const c = Math.cos(ang);
@@ -222,10 +235,10 @@ export function drawFlyingSlug(
   drawSlug(g, col, x, y, ang, 1.3, 1);
 }
 
-/** One of the five guns (or Bullet Builder's tactical shotgun), muzzle along `ang`. */
+/** One of the guns (or Bullet Builder's tactical shotgun), muzzle along `ang`. `t` turns a minigun's barrels. */
 export function drawGun(
   g: Phaser.GameObjects.Graphics, col: LeadColorFn, type: GunType | 'tactical', x: number, y: number, ang: number,
-  s: number, alpha: number, glow = 0,
+  s: number, alpha: number, glow = 0, t = 0,
 ): void {
   const P = frame(x, y, ang);
   const S = (pts: number[]): number[] => pts.map((v) => v * s);
@@ -276,6 +289,66 @@ export function drawGun(
       { const p = P(-1 * s, 6.5 * s); g.fillStyle(col(LD.brass), alpha); g.fillCircle(p.x, p.y, 1.6 * s); }
       poly(g, P, S([16, 1, 17, 1, 15, 6, 14, 6]), metal, alpha);               // bipod leg
       break;
+    case 'flamer':
+      for (const [u, c] of [[-13, LD.band], [-7.4, 0xb3372a]] as const) {
+        poly(g, P, S([u - 2.6, 1, u + 2.6, 1, u + 2.6, 12, u - 2.6, 12]), metal, alpha);          // fuel bottles
+        poly(g, P, S([u - 1.8, 2, u + 1.8, 2, u + 1.8, 11, u - 1.8, 11]), col(c), alpha);
+        poly(g, P, S([u - 1.8, 5, u + 1.8, 5, u + 1.8, 6.4, u - 1.8, 6.4]), col(LD.brass), alpha);
+      }
+      poly(g, P, S([-16, -3, 5, -3, 5, 2, -16, 2]), lit, alpha);                // body
+      poly(g, P, S([5, -2, 17, -2, 17, 0.4, 5, 0.4]), metal, alpha);            // pipe
+      poly(g, P, S([17, -3.4, 21, -4, 21, 2.4, 17, 1.8]), col(LD.brass), alpha); // nozzle
+      poly(g, P, S([-2, 2, 1, 2, 0, 7, -3.4, 7]), metal, alpha);                // grip
+      { const p = P(22.5 * s, -0.8 * s), w = Math.sin(t * 30) * 0.5;             // pilot light
+        g.fillStyle(col(LD.fire), 0.9 * alpha); g.fillCircle(p.x, p.y, (2 + w) * s);
+        g.fillStyle(0xffffff, 0.8 * alpha); g.fillCircle(p.x, p.y, 0.9 * s); }
+      break;
+    case 'bazooka':
+      poly(g, P, S([-22, -5.4, -17, -4, -17, 3, -22, 4.4]), metal, alpha);      // venturi
+      poly(g, P, S([-17, -4, 17, -4, 17, 3, -17, 3]), col(0x4a5a3a), alpha);    // tube
+      poly(g, P, S([-17, -4, 17, -4, 17, -2.2, -17, -2.2]), col(0x6f8256), alpha);
+      poly(g, P, S([-8, -4, -5, -4, -5, 3, -8, 3]), col(LD.brass), alpha);      // bands
+      poly(g, P, S([8, -4, 11, -4, 11, 3, 8, 3]), col(LD.brass), alpha);
+      poly(g, P, S([17, -5, 20, -5, 20, 4, 17, 4]), metal, alpha);              // lip
+      poly(g, P, S([20, -3.4, 24, -2.4, 27, -0.5, 24, 1.4, 20, 2.4]), col(LD.band), alpha); // the rocket's nose
+      poly(g, P, S([-1, -8.6, 5, -8.6, 5, -4, 3, -4, 3, -6.6, -1, -6.6]), metal, alpha);    // sight
+      poly(g, P, S([-3, 3, 0, 3, -1, 9, -4.4, 9]), metal, alpha);
+      break;
+    case 'minigun': {
+      poly(g, P, S([-15, -5.4, -2, -5.4, -2, 4.4, -15, 4.4]), lit, alpha);      // motor
+      poly(g, P, S([-15, -5.4, -2, -5.4, -2, -3.2, -15, -3.2]), metal, alpha);
+      poly(g, P, S([-12, 4.4, -4, 4.4, -3, 11, -13, 11]), col(0x4a5a3a), alpha); // ammo box
+      for (let i = 0; i < 3; i++) poly(g, P, S([-11 + i * 2.4, 6, -9.8 + i * 2.4, 6, -9.8 + i * 2.4, 9.6, -11 + i * 2.4, 9.6]), col(LD.brass), alpha);
+      poly(g, P, S([-2, -4, 2, -4, 2, 3, -2, 3]), metal, alpha);
+      for (let i = 0; i < 6; i++) {                                             // barrels, going round
+        const a = t * 26 + i * TAU / 6, v = -0.5 + Math.sin(a) * 3.2, near = Math.cos(a) > 0;
+        poly(g, P, S([2, v - 0.9, 22, v - 0.9, 22, v + 0.9, 2, v + 0.9]), near ? col(LD.lead) : col(LD.leadDark), alpha);
+      }
+      poly(g, P, S([13, -4.6, 15, -4.6, 15, 3.6, 13, 3.6]), metal, alpha);      // clamp
+      poly(g, P, S([-9, -9, 0, -9, 0, -7.4, -9, -7.4]), metal, alpha);          // carry handle
+      break;
+    }
+    case 'sniper':
+      poly(g, P, S([-22, -1.6, -8, -3, -8, 2.4, -20, 5, -22, 4.4]), metal, alpha);   // stock
+      poly(g, P, S([-18, 0.6, -12, -0.6, -12, 1.4, -18, 3]), col(LD.coatLit), alpha);
+      poly(g, P, S([-8, -3, 7, -3, 7, 2.2, -8, 2.2]), lit, alpha);                   // receiver
+      poly(g, P, S([7, -1.8, 30, -1.5, 30, 0.1, 7, 0.4]), metal, alpha);             // a very long barrel
+      poly(g, P, S([30, -3, 35, -3, 35, 1.6, 30, 1.6]), lit, alpha);                 // brake
+      poly(g, P, S([-8, -8.4, 7, -7.4, 7, -4.6, -8, -4]), metal, alpha);             // scope
+      { const p = P(7.4 * s, -6 * s); g.fillStyle(col(LD.magic), alpha); g.fillCircle(p.x, p.y, 1.9 * s); g.fillStyle(0xffffff, 0.9 * alpha); g.fillCircle(p.x, p.y, 0.8 * s); }
+      poly(g, P, S([-2, 2.2, 2, 2.2, 2.6, 7, -1.4, 7]), metal, alpha);               // mag
+      poly(g, P, S([19, 0.2, 20.4, 0.2, 17.4, 7.6, 16, 7.6]), lit, alpha);           // bipod
+      break;
+    case 'launcher':
+      poly(g, P, S([-16, -1, -8, -2.5, -8, 2.5, -15, 5]), wood, alpha);
+      { const p = P(-2 * s, 0.4 * s); g.fillStyle(metal, alpha); g.fillCircle(p.x, p.y, 7.4 * s);                    // drum
+        g.fillStyle(lit, alpha); g.fillCircle(p.x, p.y, 6 * s);
+        for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + ang, q = { x: p.x + Math.cos(a) * 3.7 * s, y: p.y + Math.sin(a) * 3.7 * s }; g.fillStyle(col(i % 2 ? 0x6f8256 : LD.brass), alpha); g.fillCircle(q.x, q.y, 1.5 * s); } }
+      poly(g, P, S([5, -3.6, 17, -3.6, 17, 3.2, 5, 3.2]), metal, alpha);        // fat barrel
+      poly(g, P, S([5, -3.6, 17, -3.6, 17, -1.6, 5, -1.6]), lit, alpha);
+      poly(g, P, S([17, -4.4, 19, -4.4, 19, 4, 17, 4]), col(LD.brass), alpha);
+      poly(g, P, S([-8, 6, -5, 6, -6, 11, -9, 11]), metal, alpha);
+      break;
     case 'tactical':
       poly(g, P, S([-17, -2, -8, -3, -8, 3, -12, 3, -17, 6]), metal, alpha);   // folding stock
       poly(g, P, S([-8, -3.4, 9, -3.4, 9, 2.4, -8, 2.4]), lit, alpha);          // receiver
@@ -296,7 +369,7 @@ export function drawGun(
 
 /** Where a gun's muzzle is, for flashes and shots. */
 export function gunMuzzle(type: GunType | 'tactical', x: number, y: number, ang: number, s: number): { x: number; y: number } {
-  const len = { pistol: 8, ar: 17, rifle: 22, shotgun: 16, mg: 20, tactical: 24 }[type] * s;
+  const len = { pistol: 8, ar: 17, rifle: 22, shotgun: 16, mg: 20, flamer: 22, bazooka: 24, minigun: 22, sniper: 35, launcher: 19, tactical: 24 }[type] * s;
   return { x: x + Math.cos(ang) * len, y: y + Math.sin(ang) * len };
 }
 

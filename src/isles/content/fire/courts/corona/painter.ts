@@ -12,6 +12,7 @@ import {
   AREA_H, AREA_W, BOTTLE, CONDUITS, COTTAGES, FULGURITES, LAMPS, LONE_STONES, OBS_NE, OBS_S, OBS_W, PALACE,
   PLAZA, POOL, PYLON_CHAINS, PYLON_H, RIM_E, RIM_N, ROADS, SHOP, STONE_RING,
 } from './layout';
+import { POOLSIDE_PIECES, animatePoolside, poolsideGround } from './poolside';
 
 /**
  * The Corona Court's plateau. Nothing here is drawn twice in the isle:
@@ -775,6 +776,7 @@ export const CORONA_PAINTER: AreaPainter = {
       lichtenberg(g, p.x, p.y + 4, 46, rng);
     }
     poolBasin(g, rng);
+    poolsideGround(g);
     rims(g, rng);
   },
 
@@ -801,6 +803,7 @@ export const CORONA_PAINTER: AreaPainter = {
       return out;
     })(),
     ...COTTAGES.map((c) => ({ x: c.x, y: c.y, w: c.w + 80, h: 120, draw: (g: G, rng: () => number) => drawCottage(g, c.x, c.y, c.w, !!c.cold, rng) })),
+    ...POOLSIDE_PIECES,
     ...FULGURITES.map((p) => ({ x: p.x, y: p.y, w: 50, h: 50, draw: (g: G, rng: () => number) => drawFulgurite(g, p.x, p.y, rng) })),
     ...LAMPS.map((p) => ({ x: p.x, y: p.y, w: 26, h: 76, draw: (g: G) => drawLamp(g, p.x, p.y) })),
     // A few glass boulders, half-melted, along the rim.
@@ -880,9 +883,10 @@ export const CORONA_PAINTER: AreaPainter = {
   },
 
   animateOver(g, t, view) {
-    const s = t / 1000;
+    const s = t;
     const { x: cx, y: cy, r } = SUN_CAGE;
     if (inView(view, cx, cy, r + 300)) drawSunAndCage(g, t);
+    animatePoolside(g, t, view);
     // Arcs between pylon tops: a jagged bolt that re-rolls ten times a second, plus a corona glow.
     PYLON_CHAINS.forEach((chain, ci) => {
       for (let i = 0; i < chain.length - 1; i++) {

@@ -1,48 +1,45 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { DIAL } from './area';
-import { Q_CANDLE, Q_GREY, Q_LANTERN, Q_SHADOW, Q_TITHE } from './npcs';
+import { Q_CANDLE, Q_GREY, Q_LANTERN, Q_SHADOW } from './npcs';
 
 /**
- * The Umbral Court's five side quests.
+ * Four stories about what the dark costs, and the black water that turns out to be full of light.
  *
- * Between them they show what the dark costs: a child who has never seen a flame (Ember's candle),
- * what a shadow is in a town that weaves them (Wick's runaway shadow), what going grey is and the
- * folk-cures people risk the Draught House for (the Gloams), how the cloth Tithe grinds the grey
- * down further (Sable's yard), and finally the Prince's own fear of the dark (the lantern).
+ * Ember dips candles out of fish fat, a small boy's shadow goes for a swim and comes back thicker, Hesper Gloam is kept from going grey by
+ * the bitterest liver on the isle, and the last light is made of oil from a mere where nothing casts a shadow.
  */
 export const UMBRAL_QUESTS: QuestDef[] = [
-  // ── 1. A Light Under a Bushel — collect + talk + duel ────────────────
   {
-    id: Q_CANDLE,
-    area: 'umbral',
-    name: 'A Light Under a Bushel',
-    giver: 'umbral-ember',
+    id: Q_CANDLE, area: 'umbral', name: 'A Light Under a Bushel', giver: 'umbral-ember',
     offer: [
       'The Tarrow boy by the dial. Wick. Six years old and he has never once seen a flame that wasn\'t black.',
       'His mother came to my shutter and asked for a candle. You don\'t ask. They put you on the grey cart for asking.',
-      'I\'ve the wicks. The tallow I hid round town, four stubs, where the snuffers don\'t look. Fetch them?',
+      'I\'ve the wick. I\'ve no tallow. They count the sheep here. They count the GEESE. Nobody counts what\'s in a fish.',
     ],
     accept: [
-      'By the grey houses. The ones with the rag on the door. Nobody searches a house that\'s already lost.',
+      'Perrin Gloam, up at the mere. Say you want something greasy. Don\'t say what for. He\'ll know what for.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'umbral', label: 'A hidden tallow stub', emoji: '🕯️', color: 0xffd27a,
-          spots: [{ x: 1000, y: 440 }, { x: 2160, y: 960 }, { x: 2140, y: 1540 }, { x: 300, y: 1100 }],
+          kind: 'talk', npc: 'umbral-perrin', lines: [
+            'Greasy. Right. And it\'s for frying. Of course it\'s for frying. I never asked, and you never said.',
+            'Leave a pot on the south bank and the mere fills it. Crabs, mostly. All fat and bad temper.',
+            'If you\'re rowing in and out of Stilthaven anyway, the oily ones in the harbour do as well. Anything that shines.',
+          ],
         },
-        hint: 'Find the 4 tallow stubs Ember hid by the grey-ragged houses',
+        hint: 'Ask Perrin Gloam on the mere for something greasy',
       },
+      { objective: { kind: 'trade', what: 'trap', count: 2 }, hint: 'Empty 2 crab traps. There is a good place for one on the south bank of the Shadow Mere' },
+      { objective: { kind: 'trade', what: 'fish@slime', count: 8 }, hint: 'Catch 8 fish in Fangmire, in the harbour or the mere, for their fat' },
       {
         objective: {
-          kind: 'talk', npc: 'umbral-wick',
-          lines: [
-            '(you cup the little candle and strike it) Oh. Oh. It\'s… it\'s YELLOW. It\'s warm. It\'s warm on my face.',
-            'Look, my hand\'s got a colour. Mum! MUM! Come and see my hand!',
+          kind: 'talk', npc: 'umbral-wick', lines: [
+            '(you cup the little candle and strike it) Oh. Oh. It\'s... it\'s YELLOW. It\'s warm. It\'s warm on my face.',
+            'Look, my hand\'s got a colour. Mum! MUM! Come and see my hand! It smells of crabs! I love it!',
             'Someone\'s coming down the road with a snuffer. A big one. He\'s sniffing. He smelt it.',
           ],
         },
-        hint: 'Take the candle to Wick Tarrow by the night-dial',
+        hint: 'Take Ember\'s candle to Wick Tarrow by the night-dial',
       },
       {
         objective: {
@@ -59,11 +56,11 @@ export const UMBRAL_QUESTS: QuestDef[] = [
             at: { x: 1400, y: 1080 },
             look: { body: 0xa8988c, accent: 0x14081c, hat: 'plague', traits: ['tool', 'lantern'], size: 1.25, eye: 0x6a3a9a },
             challenge: [
-              'Tallow. I can smell tallow from the Bole steps. Yellow light, on the Prince\'s road, in front of a child.',
+              'Tallow. CRAB tallow. I can smell it from the Bole steps. Yellow light, on the Prince\'s road, in front of a child.',
               'Hand it here. One pinch and it\'s out. Then we\'ll talk about the household that asked for it.',
               'I\'ve a whole cask of black oil for people who argue.',
             ],
-            beaten: ['…Fine. I smelt nothing. I\'ll smell nothing for a week. Keep it shaded, for pity\'s sake.'],
+            beaten: ['...Fine. I smelt supper. I\'ll smell supper for a week. Keep it shaded, for pity\'s sake.'],
             coins: 115,
           },
         },
@@ -72,44 +69,43 @@ export const UMBRAL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He slept. Wick slept the whole night with the candle on the sill. His mother says he smiled in his sleep.',
-      'Take this. It\'s what the Tarrows had. They insisted. I couldn\'t stop them pressing it on me, so — you.',
+      'Take this. It\'s what the Tarrows had. They insisted. I couldn\'t stop them pressing it on me, so. You.',
     ],
-    reward: { orbs: 9, coins: 90 },
+    reward: { orbs: 11, coins: 100, also: ['keep:nightbait:6', 'good:oil3:6', 'xp:fishing:1000'] },
   },
 
-  // ── 2. The Boy Whose Shadow Walked Off — collect + talk + duel ───────
   {
-    id: Q_SHADOW,
-    area: 'umbral',
-    name: 'The Boy Whose Shadow Walked Off',
-    giver: 'umbral-wick',
-    requires: { questDone: Q_CANDLE },
+    id: Q_SHADOW, area: 'umbral', name: 'The Boy Whose Shadow Walked Off', giver: 'umbral-wick',
+    requires: { questDone: Q_CANDLE }, skill: { id: 'fishing', at: 62 },
     offer: [
       'When the candle was lit, my shadow saw it. Shadows here have never seen proper light.',
-      'It got up off the floor. It looked at me. And then it RAN. It\'s out there in the dark on its own.',
-      'Bits of it snagged on things as it went. Can you get them? Sable at the looms can sew a shadow back on.',
+      'It got up off the floor. It looked at me. And then it RAN. It ran down to the mere and it jumped IN.',
+      'I shouted for it. It can\'t swim! I can\'t swim. So it can\'t either. That\'s how it works.',
     ],
     accept: [
-      'It went past the Bole and round the mere and out by the big trees. Bring the bits to Sable.',
+      'It\'s got a hat on. My hat. The shadow of it. Please find it before the cart comes round.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'umbral', label: 'A snagged scrap of shadow', emoji: '🌑', color: 0x2a2048,
-          spots: [{ x: 2200, y: 740 }, { x: 1480, y: 1500 }, { x: 140, y: 1300 }],
+          kind: 'talk', npc: 'umbral-perrin', lines: [
+            'A shadow went in? Ah. That\'d be why the tench are all over on this side, looking smug.',
+            'Nothing in that water has a shadow of its own. So if one drops in, they squabble over it. They take turns.',
+            'You want the tench with a hat on. I\'m not being funny. Look down the side of it, before you put it in the basket.',
+          ],
         },
-        hint: 'Gather the 3 scraps of Wick\'s shadow, snagged round the court',
+        hint: 'Ask Perrin Gloam what lives in the mere',
       },
+      { objective: { kind: 'trade', what: 'caught:umbral-mere', count: 8 }, hint: 'Land 8 fish from the Shadow Mere. Stay out of the light (Fishing 58)' },
       {
         objective: {
-          kind: 'talk', npc: 'umbral-sable',
-          lines: [
-            'A child\'s shadow. Look at it — it\'s barely a thread. He\'s been eating, at least.',
-            'I can sew these to the rest of it. But the rest of it has to be HERE. It\'s in my yard. I can feel it.',
+          kind: 'deliver', npc: 'umbral-sable', item: 'fish-umbra-tench', count: 2, lines: [
+            'This tench has a bobble hat. ...So that\'s where his edge went. Hold still, fish. Snip. There. Thank you, fish.',
+            'I can sew this to the rest of it. But the rest of it has to be HERE. And it is. It\'s dripping on my warp.',
             'It\'s hiding in the looms. It\'s frightened. Frightened things bite. Catch it for me.',
           ],
         },
-        hint: 'Take the scraps to Sable Thrum at the looms',
+        hint: 'Bring Sable Thrum at the looms 2 Umbra Tench, one of them wearing a hat',
       },
       {
         objective: {
@@ -126,7 +122,7 @@ export const UMBRAL_QUESTS: QuestDef[] = [
             at: { x: 760, y: 1330 },
             look: { body: 0x1a1420, accent: 0x05030a, hat: 'beanie', traits: ['scarf'], size: 0.78, eye: 0xc8d8ff },
             challenge: [
-              '(it is the shape of a small boy, flat and black, and it is shaking)',
+              '(it is the shape of a small boy, flat and black and wet, and it is shaking)',
               '(it points at the light on your face, and backs into the shade under the loom)',
             ],
             beaten: ['(it sits down on the floor in a heap, and lets Sable thread a needle through its heel)'],
@@ -135,43 +131,48 @@ export const UMBRAL_QUESTS: QuestDef[] = [
         },
         hint: 'Catch Wick\'s shadow in the weavers\' yard',
       },
-    ],
-    complete: [
-      'IT\'S ON! It does what I do! Look — (he waves; a beat later, it waves) — it\'s a bit slow on the left foot.',
-      'Sable says it\'ll catch up. Here. It\'s my best thing. A crate, from the mere. I never opened it. It\'s yours.',
-    ],
-    reward: { orbs: 10, coins: 60, crate: 'treasure-common' },
-  },
-
-  // ── 3. Bitter Liver — fish + deliver + duel ──────────────────────────
-  {
-    id: Q_GREY,
-    area: 'umbral',
-    name: 'Bitter Liver',
-    giver: 'umbral-perrin',
-    offer: [
-      'My Hesper\'s going grey. Fingertips first, then the knuckles. Late with the cloth, so they passed us over.',
-      'Old wives say the liver of a pike slows it. Bitter as sin. The Draught House calls that contraband too.',
-      'I can\'t hold a line steady any more, not with my hands shaking. Will you catch me one? Then take it to her.',
-    ],
-    accept: [
-      'Out past the perch, in the deep of it. It\'ll fight. You won\'t see it coming; feel for the pull.',
-    ],
-    stages: [
-      {
-        objective: { kind: 'fish', fish: 'fish-pike', count: 1 },
-        hint: 'Catch 1 Pike in the Shadow Mere',
-      },
       {
         objective: {
-          kind: 'deliver', npc: 'umbral-hesper', item: 'fish-pike', count: 1,
-          lines: [
-            'A pike! Oh, he sent you. He shouldn\'t have. Give it here, I\'ll have the liver out before it stops twitching.',
-            '(she eats it raw, and makes a face) Bitter. Bitter. Good. Bitter means it works, my mother said.',
+          kind: 'talk', npc: 'umbral-sable', lines: [
+            'Feel that. Go on. That\'s a shadow that has seen a candle. I\'ve never had one so thick. It\'s like good felt.',
+            'We\'re three bolts short of the Tithe, and it won\'t come off my loom. It\'s put its foot on the treadle. Look at it go.',
+            'Three bolts. FOUR. Oh, that\'s done it. The shade\'s gone cold behind the door. That\'s Grim. He comes for the cloth himself.',
+          ],
+        },
+        hint: 'Talk to Sable Thrum while she sews',
+      },
+      { objective: { kind: 'defeat', encounter: 'umbral-shade-step' }, hint: 'Face Stalker Grim (Shade Step) when he comes up out of the shade for the cloth, and the shadow' },
+    ],
+    complete: [
+      'IT\'S ON! It does what I do! Look! (he waves; a beat later, it waves) It\'s a bit slow on the left foot.',
+      'Sable says it made the whole yard\'s cloth. MY shadow. It\'s got a job. It\'s had a job before me.',
+      'Here. It\'s my best thing. A crate, from the mere. I never opened it. I was scared it was dark inside.',
+    ],
+    reward: { orbs: 13, coins: 140, crate: 'treasure-common', also: ['good:oil4:6', 'keep:nightbait:6', 'xp:fishing:1900'] },
+  },
+
+  {
+    id: Q_GREY, area: 'umbral', name: 'Bitter Liver', giver: 'umbral-perrin', skill: { id: 'fishing', at: 70 },
+    offer: [
+      'My Hesper\'s going grey. Fingertips first, then the knuckles. Late with the cloth, so they passed us over.',
+      'Old wives say a tench\'s liver slows it. Bitter as sin. It has to be a great one, mind. An old one, black right through.',
+      'I\'ve had three on the line this month. Three. And each time something comes up from under and takes it. Off the HOOK.',
+    ],
+    accept: [
+      'Something down there is eating my wife\'s medicine. I\'d have words with it, if I could hold a rod steady.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'snatcher', count: 2 }, hint: 'Land 2 Snatchers. Let one take your fish, then reel it in' },
+      { objective: { kind: 'trade', what: 'grade:gold', count: 3 }, hint: 'Catch 3 gold grade fish. The best livers are in the finest fish' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'umbral-hesper', item: 'fish-umbra-tench', count: 4, lines: [
+            'Four! Oh, he sent you. He shouldn\'t have. Give them here, I\'ll have the livers out while you look at the wall.',
+            '(she eats one raw, and makes a face) Bitter. Bitter. Good. Bitter means it works, my mother said. Oh, that\'s vile.',
             'Oh no. That\'s the Dosemaster at the gate. They count the fish that come out of the mere. Someone told.',
           ],
         },
-        hint: 'Take the Pike to Hesper Gloam, south of the mere',
+        hint: 'Take 4 Umbra Tench to Hesper Gloam, south of the mere',
       },
       {
         objective: {
@@ -192,104 +193,80 @@ export const UMBRAL_QUESTS: QuestDef[] = [
               'I knew what you\'d caught before you landed it. Someone here tells me everything, for doses.',
               'The household goes in the book. The stranger goes in the mere.',
             ],
-            beaten: ['…The book can say it was a perch. Perches are not remedies. I shall be very sure it was a perch.'],
+            beaten: ['...The book can say it was a perch. Perches are not remedies. I shall be very sure it was a perch.'],
             coins: 115,
           },
         },
         hint: 'Face Dosemaster Pall outside the Gloams\' door',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'umbral-hesper', lines: [
+            'Press my thumb. Go on, press it. It went white, and then it went PINK. It hasn\'t done that since the spring.',
+            'I\'ve put the other three in a jar. I offered one next door. She smelled it and said she\'d rather go grey.',
+            'She came back an hour later with a spoon. Tell Perrin to come in. Tell him to bring bread. A great deal of bread.',
+          ],
+        },
+        hint: 'See how Hesper Gloam is doing',
       },
     ],
     complete: [
       'She\'s asleep. First time in a week. Her fingertips are no greyer than this morning. That\'s a good day now.',
       'Take my second-best rod money. No, take it. A man with shaking hands has no use for a second-best rod.',
     ],
-    reward: { orbs: 10, coins: 80 },
+    reward: { orbs: 11, coins: 90, also: ['good:bigfin:2', 'keep:bloodbait:4', 'marks:10', 'xp:fishing:2800'] },
   },
 
-  // ── 4. Short of Cloth — talk + collect + defeat ──────────────────────
   {
-    id: Q_TITHE,
-    area: 'umbral',
-    name: 'Short of Cloth',
-    giver: 'umbral-sable',
-    offer: [
-      'Collection\'s at the new moon. Grim comes for it himself — up out of the shade behind your door.',
-      'We\'re three bolts short. Three households going grey; thin shadows, thin cloth. Short is passed over.',
-      'But I\'ve three bolts the yard wove in secret, a thread off everybody, hidden where the shade is. Help me?',
-    ],
-    accept: [
-      'Ask Oriel first which lamps the shade-stalker never comes near. Then fetch the bolts out to the light.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'talk', npc: 'umbral-oriel',
-          lines: [
-            'Grim? He goes through shade the way a pike goes through water. But he won\'t come up in lamplight. Any lamp.',
-            'He says black lamps throw shade. They do. Right under them, though, there\'s a little ring where there isn\'t.',
-            'Put the bolts there, under my lamps on the road. When he comes for them, you\'re on your own.',
-          ],
-        },
-        hint: 'Ask Lampwarden Oriel where Grim cannot reach',
-      },
-      {
-        objective: {
-          kind: 'collect', area: 'umbral', label: 'A bolt of secret shadow-cloth', emoji: '🧶', color: 0x4a3a6a,
-          spots: [{ x: 260, y: 1180 }, { x: 900, y: 1380 }, { x: 980, y: 1200 }],
-        },
-        hint: 'Carry the 3 hidden bolts of shadow-cloth out of the weavers\' yard',
-      },
-      {
-        objective: { kind: 'defeat', encounter: 'umbral-shade-step' },
-        hint: 'Face Stalker Grim (Shade Step) when he comes up out of the shade for the cloth',
-      },
-    ],
-    complete: [
-      'The yard\'s full weight. FULL. And Grim went off into the shade with his hands empty and frost on his collar.',
-      'Here — a scrap of the secret bolt, and the yard\'s purse. Every weaver put a coin in. Even the grey ones.',
-    ],
-    reward: { orbs: 9, coins: 100 },
-  },
-
-  // ── 5. The Lantern in the Bole — talk + visit + prince ───────────────
-  {
-    id: Q_LANTERN,
-    area: 'umbral',
-    name: 'The Lantern in the Bole',
-    giver: 'umbral-vesper',
+    id: Q_LANTERN, area: 'umbral', name: 'The Lantern in the Bole', giver: 'umbral-vesper',
     requires: { courtReady: 'umbral' },
     offer: [
-      'His Highness will see you. Ask Oriel why the dark is his. He lit the nursery lamp.',
-      'Then go and stand on the dial. At the full moon, at the top. As a boy he waited there for morning.',
+      'His Highness will see you. He asked me whether you carry a light. I said no. He seemed disappointed.',
+      'I have served him twenty years and I have never known him want one. Ask Oriel. Oriel lit the nursery lamp.',
     ],
     accept: [
-      'Oriel, then the dial. I will tell him you are coming. He will put the lantern out.',
+      'I will tell him you are coming. I will not tell him what you bring. I shall be looking the other way.',
     ],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'umbral-oriel',
-          lines: [
+          kind: 'talk', npc: 'umbral-oriel', lines: [
             'Little Dusk. He screamed in the dark. Every night. I sat with a yellow lamp by his bed till he slept.',
             'Then his mother came to see why the nursery was lit. She said if he feared the dark he should own it.',
             'She gave him all of it. Closed the canopy. Made me trim every lamp black. He never cried again. Never.',
+            'I\'ve still got the lamp. I\'ve never had the oil. It wants night oil, off black water. It burns the brightest of any.',
           ],
         },
         hint: 'Ask Lampwarden Oriel about the Prince as a boy',
       },
+      { objective: { kind: 'trade', what: 'caught:umbral-mere', count: 5 }, hint: 'Land 5 fish from the Shadow Mere, and press the oil from them' },
       {
-        objective: { kind: 'visit', area: 'umbral', at: { x: DIAL.x, y: DIAL.y - 110 }, r: 60, label: 'The full-moon mark on the dial' },
-        hint: 'Stand on the full-moon mark at the top of the night-dial',
+        objective: {
+          kind: 'deliver', npc: 'umbral-ember', item: 'good:oil4', count: 6, lines: [
+            'Night oil! Look how black it is. Now watch. (she touches a match to one drop, and the whole room is there)',
+            'Forty years they\'ve burned mould-oil to keep this town dark, and THIS was in the pond. It was in the pond the whole time.',
+            'I\'ve filled Oriel\'s lamp. I\'ve trimmed it low. He\'ll want it low, at first. Put it where he can reach it.',
+          ],
+        },
+        hint: 'Bring Ember Hush 6 of the oil that night fish give, for the nursery lamp',
       },
       {
-        objective: { kind: 'prince', prince: 'dusk' },
-        hint: 'Face Prince Dusk at the Umbral Bole',
+        objective: {
+          kind: 'talk', npc: 'umbral-wick', lines: [
+            'Is that for the Prince? Is he scared of the dark too? But he\'s OLD.',
+            'Tell him you look at the corner first. Then you look at it with the light on. And it\'s the same corner. That\'s the trick.',
+            'And tell him his shadow might run off. It\'s all right. They come back. They get hungry.',
+          ],
+        },
+        hint: 'Ask Wick Tarrow, who knows about this, what to say',
       },
+      { objective: { kind: 'prince', prince: 'dusk' }, hint: 'Carry the lamp to Prince Dusk at the Umbral Bole' },
     ],
     complete: [
-      'He has asked for a yellow lamp in the door. I have never been asked to fetch a light.',
-      'Three people came with lamps. They had kept them hidden for years. Take the Bole\'s purse; it is yours.',
+      'The lamp is in the door. He put it there himself. He stood back, and he looked at the corner for some time.',
+      'Three people came with lamps of their own. They had kept them hidden for years. I have never seen the ceiling before.',
+      'Take the Bole\'s purse. It is yours.',
     ],
-    reward: { orbs: 12, coins: 160 },
+    reward: { orbs: 12, coins: 160, also: ['good:oil4:10', 'stone:luck:1', 'keep:nightbait:8', 'xp:fishing:2000'] },
   },
 ];

@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { devotionMaster } from './mastery/Looks3';
 
 /**
  * Everything Devotion draws. (The element id is still `passion`, so the file keeps the name.)
@@ -1311,6 +1313,8 @@ const PASSION_AVATAR: AvatarSpec = {
  * taller with gold trim, gold eyes, wider coronas and a stronger under-glow.
  */
 export class PassionAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = devotionMaster;
+  protected formPower(): number { return this.preach; }
   /** 0–1 — how charged the current sermon is; 0 when not preaching. */
   private preach = 0;
 

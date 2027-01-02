@@ -79,7 +79,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
           // Solo / co-op host: full on-hit pipeline, same as hitting the 1v1 npc.
           arena.applyProjectileToEnemy(proj, target);
         }
-      } else if (arena.bossKit?.ownsEnemy(target) || arena.realityBossKit?.ownsEnemy(target)) {
+      } else if (arena.bossKit?.ownsEnemy(target)) {
         // Boss-owned hitboxes (the King's destructible dark orbs, Chaos in
         // Reality's split phase). Without this the fall-through below would
         // send the shot into the boss instead.
@@ -139,6 +139,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
       }
       // Ruin Click+: see the twin check in applyProjectileToEnemy.
       if (proj.ruinRusted && arena.ruinKit.applyRustedHit(proj, arena.player)) return;
+      proj.landed?.(arena.player);
       // Apply attacker's crit context before damage
       arena.player.setIncomingCritContext(arena.npc.critChance, arena.npc.critMult);
       let _playerDmg = Math.round(proj.damage * arena.npc.outgoingDamageMult * partMult);
@@ -195,28 +196,12 @@ export function wireCombatEvents(arena: ArenaScene): void {
   const fallen = (): void => {
     // 2V2: down, not out, while the ally can still pick you up.
     if (arena.pairKit.holdsDeath()) { arena.player.once('defeated', fallen); return; }
-    // Reality's mirror: every real loss is filed under the element that dealt
-    // it. Only roster elements count — husk waves, kings and dungeon hazards
-    // have no one element to blame (`findElementDef` is the roster test).
-    if (!arena.isInvasion && !arena.isBossFight && !arena.secretRun && !arena.reality
-        && findElementDef(arena.npcSelectedElementId)) {
-      PlayerData.recordDeathToElement(arena.npcSelectedElementId);
-    }
+    // A boss may have its own answer: the mountain sends in the next of the five.
+    if (arena.secretBoss?.playerFell?.()) return;
     // Invasion co-op: dying doesn't end the run — InvasionCoopKit handles downed/revive.
     if (arena.isInvasion && arena.isOnline) return;
     // City invasion: the bots (or the plinth) pick you back up; only the All-Element can lose the run.
     if (arena.isInvasion && (arena.invasionKit.isCity || arena.invasionKit.isJourney)) return;
-    // Reality: trials restart at the first room; the chapel burns an element
-    // and re-picks — unless the kit owns this death (the scripted opening).
-    if (arena.reality) {
-      if (arena.reality.kind === 'trials') {
-        arena.realityTrialsFailed();
-      } else {
-        if (arena.realityBossKit?.interceptPlayerDeath()) return;
-        arena.realityTagSwapOut(true);
-      }
-      return;
-    }
     // The King is a tag team too, but it is not a campaign fight — it is
     // loaded out at the door, so it goes back there rather than to the
     // campaign's element picker.
@@ -265,21 +250,10 @@ export function wireCombatEvents(arena: ArenaScene): void {
     arena.subterfugeKit.onDamageReceived('npc', amount);
   });
 
-  // Reality decides for itself what an npc death means: the trials' fifth
-  // room opens its door, and a chapel body down is a phase, not the fight.
-  // `.on`, not `.once` — `defeated` fires on every hit at 0 HP and the boss
-  // body dies once per phase; the kit is idempotent about both.
-  if (arena.reality) {
-    arena.npc.on('defeated', () => {
-      if (arena.reality!.kind === 'trials') arena.realityDungeonKit?.onDuelWon();
-      else arena.realityBossKit?.onBodyDefeated();
-    });
-  }
-
   // Invasion husks manage their own defeat handlers in the InvasionKit; skip here.
   // Bosses also skip it — their first "death" is only the end of a phase, so
   // the boss kit decides when the fight is actually over (bossVictory()).
-  if (!arena.isInvasion && !arena.isBossFight && !arena.secretRun && !arena.worldBossId && !arena.reality) {
+  if (!arena.isInvasion && !arena.isBossFight && !arena.secretRun && !arena.worldBossId) {
     arena.npc.once('defeated', () => {
       // Secret Tag Team: same idea, its own chain — see `secretTagNextEnemy`.
       if (arena.secretTag && arena.secretTag.enemyIndex + 1 < arena.secretTag.enemies.length) {

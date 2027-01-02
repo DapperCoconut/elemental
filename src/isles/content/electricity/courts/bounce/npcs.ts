@@ -1,4 +1,5 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
+import { Q_BALL, Q_CHAIR, Q_POST, Q_SKEIN } from './quests';
 
 /**
  * The people of the Bounce Court.
@@ -17,12 +18,6 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 
 const PRINCE = { prince: 'sprocket' } as const;
 const EMPRESS = { monarch: 'ohmrine' } as const;
-
-const Q_SKEIN = 'bounce-q-skein';
-const Q_POST = 'bounce-q-balloon-post';
-const Q_SUPPER = 'bounce-q-warm-supper';
-const Q_BALLS = 'bounce-q-confiscated';
-const Q_WOUND = 'bounce-q-wound-down';
 
 export const BOUNCE_NPCS: NpcDef[] = [
   // ── Gutta Percival — the shop ────────────────────────────────────────
@@ -107,7 +102,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SKEIN },
         lines: [
-          'Fresh latex off the plantation trees — four cups, from the tapped ones by the pool. Hevea will splice.',
+          'Three lengths of Rubbercloth, love. Hevea\'s got a vine that\'ll do it before the kettle boils.',
           'Quick as you can, dear. My grandson\'s up there winding a snapped rope round and round for nothing.',
         ],
       },
@@ -124,7 +119,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Hevea Coombs — the tapper (quest 1, splices the skein) ───────────
+  // ── Hevea Coombs — the tapper, who keeps the grove ───────────
   {
     id: 'bounce-hevea',
     name: 'Hevea Coombs',
@@ -151,14 +146,15 @@ export const BOUNCE_NPCS: NpcDef[] = [
         when: { questDone: Q_SKEIN },
         lines: [
           'That splice I did for the Lattimers will outlast the house. Fresh milk, hot-cured, wrapped twelve turns.',
-          'Take some minnows from the pool if you\'re fishing. They squeak, in latex. Children love them.',
+          'Plant a tree, while you\'re here. Tap it halfway, then again when it\'s done. It\'s back in no time at all.',
         ],
       },
       {
         lines: [
-          'Score the bark, half a spiral, never too deep. Milk runs down the cut into the cup. That\'s tapping.',
+          'Score the bark, half a spiral, never too deep. In this grove you can tap a tree at half grown. Half the milk.',
+          'Then take the rest when it\'s ripe, and it grows back in a third of the time. Only here. It\'s the soil.',
           'All of it goes to the works. Cured, it\'s the Grid\'s insulation — every cable on the isle wears our milk.',
-          'Fish the pool if you\'ve the patience. Any rod will do it, but the latex holds the line like glue.',
+          'So bring your trees to me and plant your flowers elsewhere. Flowers just bounce about.',
         ],
       },
     ],
@@ -192,8 +188,8 @@ export const BOUNCE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_POST },
         lines: [
-          'Mr Loft says my balloon went right up past the third ring of the Coil. Right up to the Galleries.',
-          'Mum will see it. She\'ll know it\'s mine. I drew a cat on it. She knows my cats.',
+          'The big balloon went right up past the third ring of the Coil. Right up to the Galleries!',
+          'And there was a light, and it went off and on. Three times. That\'s goodnight. That\'s what Mum does.',
         ],
       },
       {
@@ -206,7 +202,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
       {
         lines: [
           'Mum got put away. Three strikes. The Box first, then up the Coil. That was in the autumn.',
-          'The wind goes up the Coil some nights. If a balloon went with it, with a letter on, she might see.',
+          'The wind goes up the Coil some nights. If a balloon went with it, a really big one, she might see.',
         ],
       },
     ],
@@ -280,16 +276,16 @@ export const BOUNCE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_SUPPER },
+        when: { questDone: Q_BALL },
         lines: [
-          'Gussie\'s pot fed Crank Row two nights. Warm food in cold houses. My patients slept for the first time.',
+          'Gussie\'s pot fed Crank Row two nights. Warm food in cold houses. Then they all got up and played ball.',
           'The Flame-Finder hasn\'t come back. I think you frightened him. I find I don\'t mind that at all.',
         ],
       },
       {
-        when: { quest: Q_SUPPER },
+        when: { quest: Q_BALL },
         lines: [
-          'Two pike out of the latex pool, for Gussie at the works\' back door. She has the only warm stove.',
+          'A giant will feed the lot of them. Leaves for Gussie, at the works\' back door. She has the only warm stove.',
           'Licensed fire, you understand. For the Grid. Not for soup. She uses it for soup.',
         ],
       },
@@ -302,7 +298,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_SUPPER }, lines: ['Warm food. Doctor\'s orders.', 'They slept! They slept.'] },
+      { when: { questDone: Q_BALL }, lines: ['Warm food. Doctor\'s orders.', 'They slept! They slept.'] },
       { lines: ['Keep moving, keep warm.', 'Cold is the sickness.', 'Another house off tonight.'] },
     ],
   },
@@ -330,9 +326,9 @@ export const BOUNCE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_SUPPER },
+        when: { questDone: Q_BALL },
         lines: [
-          'Pike and potato, simmered on the curing fire. Licensed for the Grid. The Grid never asked for soup.',
+          'Berry and potato, simmered on the curing fire. Licensed for the Grid. The Grid never asked for soup.',
           'You come round the back any time, you hear? There\'s always a bowl on Ma Gussie\'s stove.',
         ],
       },
@@ -373,17 +369,17 @@ export const BOUNCE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_BALLS },
+        when: { questDone: Q_BALL },
         lines: [
-          'We\'ve got our balls back AND Ricochet got told. By you! By a stranger! Best day of my life.',
+          'We\'ve got our OWN ball and Ricochet got told. By you! By a stranger! Best day of my life.',
           'You can be on our team. You\'d have to learn the rules. There aren\'t many. Don\'t get hit.',
         ],
       },
       {
-        when: { quest: Q_BALLS },
+        when: { quest: Q_BALL },
         lines: [
-          'Ricochet threw them where we can\'t reach. Up on the cables, in the gutters. Four of them.',
-          'Get them down, and then — then somebody\'s got to tell him. Somebody big.',
+          'Supper, then sap, then ball. I\'ve made a list. It\'s got three things on it and I\'ve drawn a ball.',
+          'And then somebody\'s got to tell Ricochet. Somebody big.',
         ],
       },
       {
@@ -394,8 +390,8 @@ export const BOUNCE_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_BALLS }, lines: ['Three walls, one shot!', 'Don\'t get hit — that\'s the rule!'] },
-      { lines: ['No licence, no ball.', 'He threw them on the WIRES.', 'Bet I could hit that.'] },
+      { when: { questDone: Q_BALL }, lines: ['Three walls, one shot!', 'Don\'t get hit — that\'s the rule!'] },
+      { lines: ['No licence, no ball.', 'You could grow a ball. Hevea says.', 'Bet I could hit that.'] },
     ],
   },
 
@@ -458,16 +454,16 @@ export const BOUNCE_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: Q_CHAIR },
+        lines: [
+          'A key that winds nothing. Twelve years. And a whole town wound to the bone to keep him company.',
+        ],
+      },
+      {
         when: PRINCE,
         lines: [
           'You told him. Good. Somebody had to, and I was too old and too frightened. He took it well?',
           'He came to my workshop and asked me to take the key out of his back. I did. It took a minute.',
-        ],
-      },
-      {
-        when: { questDone: Q_WOUND },
-        lines: [
-          'A key that winds nothing. Twelve years. And a whole town wound to the bone to keep him company.',
         ],
       },
       {
@@ -552,7 +548,7 @@ export const BOUNCE_CROWD: NonNullable<AreaDef['crowd']> = {
     // Along Key Street past the Toy Works.
     [{ x: 1260, y: 520 }, { x: 1700, y: 540 }, { x: 2250, y: 520 }, { x: 1700, y: 540 }],
     // The West Lane and the plantation walk.
-    [{ x: 960, y: 822 }, { x: 560, y: 822 }, { x: 920, y: 1112 }, { x: 300, y: 1112 }, { x: 920, y: 1112 }],
+    [{ x: 960, y: 822 }, { x: 920, y: 830 }, { x: 920, y: 1112 }, { x: 420, y: 1112 }, { x: 920, y: 1112 }],
     // The works yard.
     [{ x: 560, y: 540 }, { x: 1100, y: 540 }, { x: 560, y: 540 }, { x: 560, y: 760 }],
   ],

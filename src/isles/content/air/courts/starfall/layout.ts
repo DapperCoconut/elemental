@@ -73,6 +73,10 @@ export const POOL: Rect = { x: 1500, y: 1290, w: 270, h: 140 };
 /** The copper siphon the King's lampwrights have sunk into it. */
 export const SIPHON = { x: 1790, y: 1350 };
 
+/** The Crater Works: a shaft sunk where the big one came down, and what stands about it. */
+export const DIG: Pt = { x: 560, y: 1165 };
+export const YARD = { spoil: { x: 735, y: 1146 }, tub: { x: 452, y: 1128 }, props: { x: 846, y: 1268 }, rack: { x: 838, y: 1194 } };
+
 /** Fallen-star craters, south-west. The first is the freshest. */
 export const CRATERS: { x: number; y: number; r: number }[] = [
   { x: 640, y: 1260, r: 52 }, { x: 500, y: 1400, r: 40 }, { x: 790, y: 1440, r: 34 },
@@ -98,7 +102,7 @@ export const LANTERNS: Pt[] = [
 
 /** Telescopes on tripods, set up where the stargazers like to stand. */
 export const SCOPES: { x: number; y: number; s: number; a: number }[] = [
-  { x: 1000, y: 1460, s: 42, a: -2.1 }, { x: 1400, y: 1460, s: 38, a: -1.0 }, { x: 760, y: 700, s: 40, a: -2.4 },
+  { x: 920, y: 1450, s: 42, a: -2.1 }, { x: 1400, y: 1460, s: 38, a: -1.0 }, { x: 760, y: 700, s: 40, a: -2.4 },
   { x: 2080, y: 900, s: 44, a: -0.7 }, { x: 370, y: 800, s: 36, a: -2.5 }, { x: 1560, y: 420, s: 40, a: -1.3 },
 ];
 
@@ -122,6 +126,8 @@ export const ROADS: { pts: Pt[]; w: number }[] = [
   { pts: [{ x: CX, y: 660 }, { x: 1420, y: 620 }, { x: 1640, y: 610 }], w: 50 },
   // South-west to the craters.
   { pts: [{ x: CX, y: 1380 }, { x: 960, y: 1360 }, { x: 760, y: 1330 }], w: 46 },
+  // On from the craters to the Works.
+  { pts: [{ x: 760, y: 1330 }, { x: 736, y: 1240 }, { x: 660, y: 1200 }, { x: 580, y: 1196 }], w: 38 },
   // South-east to the Starpool.
   { pts: [{ x: CX, y: 1330 }, { x: 1360, y: 1340 }, { x: 1480, y: 1370 }], w: 46 },
 ];
@@ -173,6 +179,11 @@ export const SOLIDS: Solid[] = [
   // The Starpool (its rim is for standing on) and the siphon.
   { kind: 'rect', x: POOL.x + 18, y: POOL.y + 16, w: POOL.w - 36, h: POOL.h - 32 },
   { kind: 'circle', x: SIPHON.x, y: SIPHON.y - 10, r: 18 },
+  // The Crater Works' yard.
+  { kind: 'circle', x: YARD.spoil.x, y: YARD.spoil.y - 10, r: 22 },
+  { kind: 'rect', x: YARD.tub.x - 28, y: YARD.tub.y - 14, w: 56, h: 15 },
+  { kind: 'rect', x: YARD.props.x - 34, y: YARD.props.y - 14, w: 68, h: 15 },
+  { kind: 'rect', x: YARD.rack.x - 46, y: YARD.rack.y - 15, w: 92, h: 17 },
   // Craters: the glass bowls are slick and steep; their rims are walkable.
   ...CRATERS.map((c): Solid => ({ kind: 'circle', x: c.x, y: c.y, r: c.r * 0.72 })),
   ...HOUSES.map((h): Solid => ({ kind: 'circle', x: h.x, y: h.y - 22 * h.s, r: 46 * h.s })),

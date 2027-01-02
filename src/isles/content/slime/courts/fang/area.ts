@@ -6,9 +6,10 @@ import {
   stiltHut, venomVat, wickerWall, type HutOpts,
 } from './art';
 import {
-  FANG_COLOR, FEN, FEN_LIT, GAS, LAMP, LAMP_HOT, MOSS, MUD, MUD_DARK, MUD_LIT, SEDGE_DARK, TIMBER, TIMBER_DARK,
-  VENOM, VENOM_LIT, VIPER,
+  BRASS, BRUISE, FANG, FANG_COLOR, FEN, FEN_LIT, GAS, LAMP, LAMP_HOT, MOSS, MUD, MUD_DARK, MUD_LIT, SEDGE_DARK, TIMBER, TIMBER_DARK,
+  TIMBER_LIT, VENIN_LIT, VENOM, VENOM_LIT, VIPER, WICKER_DARK, WICKER_LIT,
 } from './palette';
+import { barrow, compostBin, gateMaw, plot, rainButt, scarecrow, toolRail } from '../../workArt';
 import { FANG_CROWD, FANG_NPCS } from './npcs';
 
 /**
@@ -17,8 +18,8 @@ import { FANG_CROWD, FANG_NPCS } from './npcs';
  * Read it from the Stilthaven causeway up:
  * • **the causeway** (south): the boardwalk comes in over black water past the waystone, two
  *   carved serpent posts and the Draught ration board — the list of who gets a dose this moon;
- * • **the venom fen** (south-west): the court's deep pool, where the adders swim and the
- *   viper eels are fished — Granny Hesp's stilt-hut on its north bank;
+ * • **the venom fen** (south-west): the court's deep pool, where the adders swim, with Granny Hesp's stilt-hut on its north bank;
+ * • **the Snapjaw Garden** (east of the square, under the Hall): six beds with a maw at each gate, for anything that bites;
  * • **the Charmers' Square** at the crossing of the causeway and the Long Walk (Web Court west,
  *   Cloak Court east): a round plank deck where the charmers play, with *The Charmer's Basket*
  *   bakery on its south-west corner and Scaleby's phial stall to the south-east;
@@ -43,7 +44,7 @@ const ROAD_Y = 850;
 /** The Charmers' Square, at the crossing. */
 export const SQUARE: Pt = { x: ROAD_X, y: ROAD_Y };
 const SQUARE_R = 150;
-/** The venom fen — the court's fishing water. */
+/** The venom fen. */
 export const FEN_POOL: Rect = { x: 220, y: 1170, w: 560, h: 280 };
 /** Prince Venin's Milking Hall: the middle of its front step. */
 export const HALL: Pt = { x: 1640, y: 420 };
@@ -64,6 +65,10 @@ export const STALL: Pt = { x: 1500, y: 1020 };
 export const WEEPING_FANG: Pt = { x: 960, y: 280 };
 /** The venom vats. */
 export const VATS: { x: number; y: number; s: number }[] = [{ x: 2030, y: 610, s: 1 }, { x: 2200, y: 700, s: 0.85 }, { x: 2180, y: 520, s: 0.7 }];
+
+/** The Snapjaw Garden. */
+const BEDS: Pt[] = [668, 764].flatMap((y) => [1380, 1510, 1640].map((x) => ({ x, y })));
+const MAWS: Pt[] = [{ x: 1296, y: 792 }, { x: 1738, y: 806 }];
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -158,9 +163,15 @@ addPiece(STALL.x, STALL.y, 180, 120, (g, rng) => phialStall(g, STALL.x, STALL.y,
   { kind: 'rect', x: STALL.x - 68, y: STALL.y - 30, w: 136, h: 30 });
 
 // The charmers' baskets round the square.
-for (const [x, y, s] of [[1390, 925, 1], [1010, 760, 0.8], [1400, 770, 0.7]] as [number, number, number][]) {
+for (const [x, y, s] of [[1390, 925, 1], [1010, 760, 0.8]] as [number, number, number][]) {
   addPiece(x, y, 60 * s, 50 * s, (g) => charmerBasket(g, x, y, s), { kind: 'circle', x, y: y - 6, r: 18 * s });
 }
+
+// The Snapjaw Garden's tools.
+pieces.push(compostBin(1290, 626, WICKER_DARK, 0x4a3a26), rainButt(1286, 706, TIMBER_LIT, 0xa8d87a), scarecrow(1746, 716, { coat: BRUISE, trim: BRASS, hat: 'straw', hatC: WICKER_LIT }),
+  toolRail(1900, 668, TIMBER_LIT), barrow(1716, 590, VENIN_LIT, 0x4a3a26, VENOM));
+solids.push({ kind: 'rect', x: 1256, y: 606, w: 68, h: 20 }, { kind: 'rect', x: 1264, y: 692, w: 62, h: 14 }, { kind: 'circle', x: 1746, y: 710, r: 10 }, { kind: 'rect', x: 1862, y: 660, w: 76, h: 8 },
+  { kind: 'rect', x: 1686, y: 578, w: 58, h: 12 }, ...MAWS.map((m) => ({ kind: 'circle' as const, x: m.x, y: m.y - 4, r: 14 })));
 
 // The ration board at the causeway, and the serpent posts at the gates in and out.
 addPiece(1340, 1560, 80, 80, (g, rng) => rationBoard(g, 1340, 1560, rng), { kind: 'rect', x: 1304, y: 1550, w: 72, h: 10 });
@@ -184,8 +195,8 @@ const inView = (x: number, y: number, v: Rect, m = 160): boolean =>
 
 /** Small black pools scattered across the mud (ground only — ankle-deep, walkable). */
 const PUDDLES: [number, number, number, number][] = [
-  [700, 1080, 90, 40], [1500, 1220, 70, 28], [1800, 1440, 110, 36], [2150, 1260, 80, 30], [1400, 640, 90, 34],
-  [860, 560, 60, 24], [1700, 760, 80, 26], [300, 1380 + 120, 60, 22], [2000, 380, 70, 26], [1020, 1560, 70, 24],
+  [700, 1080, 90, 40], [1500, 1220, 70, 28], [1800, 1440, 110, 36], [2150, 1260, 80, 30],
+  [860, 560, 60, 24], [300, 1380 + 120, 60, 22], [2000, 380, 70, 26], [1020, 1560, 70, 24],
 ];
 /** Where the slow fen bubbles rise and pop in the big pool. */
 const BUBBLE_SPOTS: Pt[] = Array.from({ length: 7 }, (_, i) => ({
@@ -223,6 +234,9 @@ const painter: AreaPainter = {
     g.fillStyle(MUD_DARK, 0.7); g.fillRect(PIT_YARD.x, PIT_YARD.y, PIT_YARD.w, PIT_YARD.h);
     for (let i = 0; i < 90; i++) { g.fillStyle(MUD_LIT, 0.25); g.fillEllipse(PIT_YARD.x + rng() * PIT_YARD.w, PIT_YARD.y + rng() * PIT_YARD.h, 16, 5); }
     for (const p of PITS) snakePitFloor(g, p.x, p.y, 46, rng);
+    // The Snapjaw Garden: black turned peat, milk teeth along the edge.
+    plot(g, { x: 1312, y: 624, w: 396, h: 172 }, 0x2c2418, MUD_LIT, VENOM, rng);
+    for (let i = 0; i < 46; i++) { const side = i % 2, x = 1318 + rng() * 384, y = side ? 622 : 798; g.fillStyle(0x16100c, 1); g.fillTriangle(x - 5, y + 2, x + 5, y + 2, x, y - 12); g.fillStyle(FANG, 1); g.fillTriangle(x - 3.4, y + 1, x + 3.4, y + 1, x, y - 9); }
     // A trampled path from the yard gate down to the Long Walk.
     boardwalk(g, [{ x: (PIT_GATE.x0 + PIT_GATE.x1) / 2, y: PIT_YARD.y + PIT_YARD.h - 4 }, { x: (PIT_GATE.x0 + PIT_GATE.x1) / 2, y: ROAD_Y }], 46, rng);
     // The venom fen.
@@ -291,6 +305,7 @@ const painter: AreaPainter = {
         g.fillStyle(0x6a5a30, 0.6 * Math.sin(k * Math.PI)); g.fillTriangle(cx + k * 30 - 4, cy - 2, cx + k * 30 + 6, cy - 2, cx + k * 30, cy - 10);
       }
     }
+    for (const m of MAWS) if (inView(m.x, m.y, view)) gateMaw(g, m.x, m.y, t, VENIN_LIT, 0xd0507a);
     // Small puddles: a slow ring each.
     for (const [x, y, w, h] of PUDDLES) {
       if (!inView(x, y, view)) continue;
@@ -446,7 +461,11 @@ export const FANG_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 1060, y: 1600 } },
     { kind: 'prince', id: 'venin', at: { x: HALL.x, y: HALL.y + 50 } },
-    { kind: 'water', id: 'fang-fen', shape: FEN_POOL, fishery: 'fang-fen' },
+    { kind: 'trade', id: 'bench:fang', at: { x: 1010, y: 1154 } },
+    { kind: 'trade', id: 'board:fang', at: { x: 1336, y: 1100 } },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:fang:${i}`, at })),
+    { kind: 'trade', id: 'seeds:fang', at: { x: 1812, y: 640 } },
+    { kind: 'trade', id: 'visitor:fang:0', at: { x: 1268, y: 560 } },
     { kind: 'encounter', id: 'fang-snake-pit' },
     { kind: 'encounter', id: 'fang-the-mark' },
     { kind: 'encounter', id: 'fang-fen-gas' },
@@ -466,7 +485,11 @@ export const FANG_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 640, y: 1500 },
-      text: 'THE VENOM FEN. Viper eels. They bite. A bitten hand is your own business.',
+      text: 'THE VENOM FEN. No fishing. What is left in it eats the hooks, and then the rod, and has started looking at the jetty.',
+    },
+    {
+      kind: 'sign', at: { x: 1470, y: 606 },
+      text: 'THE SNAPJAW GARDEN. The Snapjaws hold your grubs for you. They would like one. Do not let them have a finger instead.',
     },
     { kind: 'chest', id: 'fang-chest-fen', at: { x: 2330, y: 1640 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'fang-chest-hall', at: { x: 2240, y: 330 }, crate: 'treasure-common', orbs: 2, open: { prince: 'venin' } },

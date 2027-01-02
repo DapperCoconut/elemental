@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { radiationMaster } from './mastery/Looks3';
 
 /**
  * Everything Radiation draws.
@@ -1327,6 +1329,8 @@ const RADIATION_AVATAR: AvatarSpec = {
  * white-hot and the hand coronas widen.
  */
 export class RadiationAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = radiationMaster;
+  protected formPower(): number { return Math.min(1, this.dose + this.alert * 0.4); }
   /** 0–1: how hot the suit is running. Drives the trefoil and the glow. */
   private dose = 1;
   private doseTarget = 1;

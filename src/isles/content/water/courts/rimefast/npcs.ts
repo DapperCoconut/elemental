@@ -23,8 +23,8 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN, lines: ['The Queen\'s gone under her own tide, they say. Fitting. I\'m selling oars again. OARS.', 'Rope, tar, sailcloth — everything a ship needs to leave. First time in three winters anyone\'s asked.'] },
       { when: PRINCE, lines: ['The ice is groaning out there. You hear it? That\'s a harbour remembering it\'s water.', 'I\'ve put the good stock out. Lamp oil without a licence. Feels like smuggling. Lovely.'] },
-      { when: { questDone: 'rimefast-iced-shut' }, lines: ['Tallis\'s door\'s open and the collector\'s blowlamp is in my back room. Not that I\'ve seen it.', 'What\'ll it be? Charms are under the counter. Everything\'s under the counter, these days.'] },
-      { when: { quest: 'rimefast-iced-shut' }, lines: ['Salt for Tallis\'s door? There\'s sacks iced to the warehouse ramps on the south quay. I never sold you any.'] },
+      { when: { questDone: 'rimefast-s-iced-shut' }, lines: ['Tallis\'s door\'s open and the collector\'s blowlamp is in my back room. Not that I\'ve seen it.', 'What\'ll it be? Charms are under the counter. Everything\'s under the counter, these days.'] },
+      { when: { quest: 'rimefast-s-iced-shut' }, lines: ['Shiner oil for Tallis\'s door? I can\'t sell you any. I can look out of this window while you carry it past.'] },
       { lines: ['Gimlet\'s Chandlery. Rope, lamps, charms, and the last honest scales on the quay.', 'I chandle for ships that can\'t sail. Some days I sell a rope just to watch somebody coil it.'] },
     ],
     barks: [
@@ -42,13 +42,13 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN, lines: ['They\'re bringing the sleepers up out of the Undertow. Arn\'s among them. He\'s asking for his boots.', 'Three winters, and the first thing he wants is his boots. That\'s my Arn.'] },
       { when: PRINCE, lines: ['The Prince is down, and the Tithe Hole\'s just a hole again. A hole in the ice. That\'s all it ever was.', 'I go and stand by it, mornings. I tell Arn the news. I think the water carries it.'] },
-      { when: { questDone: 'rimefast-iced-shut' }, lines: ['My own front door! I\'ve opened and shut it nineteen times this morning just to hear the latch.', 'Come in and get warm. I\'ve no fire. But come in anyway — it\'s the coming in that counts.'] },
-      { when: { quest: 'rimefast-iced-shut' }, lines: ['Salt from the warehouses, hot water from Burgoo. Then the ice comes off and I come in.'] },
+      { when: { questDone: 'rimefast-s-iced-shut' }, lines: ['My own front door! I\'ve opened and shut it nineteen times this morning just to hear the latch.', 'Come in and get warm. I\'ve no fire. But come in anyway — it\'s the coming in that counts.'] },
+      { when: { quest: 'rimefast-s-iced-shut' }, lines: ['Shiners, then their oil, then Burgoo\'s second best pan. Then the ice comes off and I come in.'] },
       { lines: ['That\'s my door. Under the ice. I was a week behind on the Thaw Tithe, so they sealed it.', 'I sleep in the net-loft over the chandlery. Gimlet says I\'m no trouble. I\'m a great deal of trouble.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Morning, Arn.', 'Just a hole. Just ice.'] },
-      { when: { questDone: 'rimefast-iced-shut' }, lines: ['*click* …*click*. Lovely.', 'My door. My latch.'] },
+      { when: { questDone: 'rimefast-s-iced-shut' }, lines: ['*click* …*click*. Lovely.', 'My door. My latch.'] },
       { lines: ['Nineteen knots to a fathom of net…', 'Arn would have paid. Arn always paid.', 'Cold hands, steady needle.'] },
     ],
   },
@@ -61,9 +61,9 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN, lines: ['Cut my last hole this morning. Tomorrow the ice goes out and I fish off a boat like a Christian.', 'Forty years cutting holes. I\'ll miss it. No I won\'t. My shoulders won\'t.'] },
       { when: PRINCE, lines: ['No licence on the holes now. I cut nine this morning out of pure spite.', 'Shiners are biting like they\'ve heard the news.'] },
-      { when: { questDone: 'rimefast-short-weight' }, lines: ['Honest weight on the quay again. Tare\'s scales are at the bottom of hole number three.', 'Take a line. Shiners by the shanty, carp deep under the middle hole.'] },
-      { when: { quest: 'rimefast-short-weight' }, lines: ['Shiners first — they\'re easy, they practically climb up the line. Carp\'s the hard one. Big lad.'] },
-      { lines: ['These are the Rimefast holes. I cut \'em, the Prince licenses \'em, the fish don\'t care either way.', 'Perch for the pot, shiners for the market, and carp if your arms are good.'] },
+      { when: { questDone: 'rimefast-s-short-weight' }, lines: ['Honest weight on the quay again. Tare\'s scales are at the bottom of hole number three.', 'Take a line. There\'s char under the middle hole today. Remember: the ice shuts on the gauge, so be quick.'] },
+      { when: { quest: 'rimefast-s-short-weight' }, lines: ['Char like the middle hole. Pink belly, blue back, bad temper. Don\'t let the ice pinch the gauge on you.'] },
+      { lines: ['These are the Rimefast holes. I cut \'em, the Prince licenses \'em, the fish don\'t care either way.', 'The ice closes in while you reel, so they want a good arm. But Frost Char live here and nowhere warmer.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Hole nine! Ha!', 'Biting, biting.'] },
@@ -79,8 +79,8 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN, lines: ['The ice is going out. I can feel the Promise lift under my feet. Three winters, and she still floats.', 'First cargo out of Rimefast in three years: Widow Firth\'s mended nets, for anyone who wants to fish.'] },
       { when: PRINCE, lines: ['The ice round her hull is soft as cheese. One more thaw and she\'s free.', 'I sleep aboard now. I want to be on deck the hour she moves.'] },
-      { when: { questDone: 'rimefast-promise' }, lines: ['Hackle\'s sawn her collar clean round, and Floe\'s breaker is tied up sulking.', 'When the Prince falls, she sails. I\'ve promised her. A ship holds you to a promise.'] },
-      { when: { quest: 'rimefast-promise' }, lines: ['Hackle first, then the saw blades. Then Floe — he\'ll never let a hull out of his lanes.'] },
+      { when: { questDone: 'rimefast-s-tithe-hole' }, lines: ['Hackle\'s sawn her collar clean round, and Floe\'s breaker is tied up sulking.', 'She sails after the people who went down that hole. Flurry\'s list is pinned up in the cabin. It\'s a long list.'] },
+      { when: { quest: 'rimefast-s-tithe-hole' }, lines: ['Floe first. He\'ll never let a hull out of his lanes. Then Hackle\'s saw, and oil, as much as you can carry.'] },
       { lines: ['The Merrow\'s Promise. Brig, twelve guns, no powder. We were running for the open sea when the harbour froze.', 'Three winters I\'ve kept her painted. You don\'t let a ship think you\'ve given up on her.'] },
     ],
     barks: [
@@ -97,8 +97,8 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN, lines: ['Nothing left to saw. I\'m going to sleep for a month. Then I\'m going to sleep for another month.'] },
       { when: PRINCE, lines: ['I sawed the licence board off the Thaw House and floated it into the Tithe Hole. Felt good.'] },
-      { when: { questDone: 'rimefast-promise' }, lines: ['Cut her collar right round. She\'s sitting in a moat of slush now, waiting.', 'If the Rimebiter comes for her again, I\'ll saw that too.'] },
-      { when: { quest: 'rimefast-promise' }, lines: ['My blades are scattered all over the ice round the Promise. Floe\'s men kick them about for sport.'] },
+      { when: { questDone: 'rimefast-s-tithe-hole' }, lines: ['Cut her collar right round. She\'s sitting in a moat of slush now, waiting.', 'If the Rimebiter comes for her again, I\'ll saw that too.'] },
+      { when: { quest: 'rimefast-s-tithe-hole' }, lines: ['Cold ice grabs a dry blade. Oil on it, and I\'ll go round her like a knife round a cake.'] },
       { lines: ['I saw ice. Blocks for the palace, holes for the licensed, channels for the breaker. All of it for him.', 'Arms like hawsers, back like a broken spar. Ask me anything except to lift something.'] },
     ],
     barks: [
@@ -116,8 +116,8 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN, lines: ['The ice is going! We\'re going to have SUMMER. What do you do in summer? Brisa says you swim. In WATER.', 'I\'m going to swim in all of it.'] },
       { when: PRINCE, lines: ['The Prince is down! We had a snowball fight about it. Everyone won.'] },
-      { when: { questDone: 'rimefast-forts' }, lines: ['Our forts! With our flag! And Slush is just a puddle now, which is what he always was.', 'You can be on our side. Everyone\'s on our side. That\'s the rule.'] },
-      { when: { quest: 'rimefast-forts' }, lines: ['Did you get the forts back? Did you? Did you find the mittens? Don\'t tell Mum about the mittens.'] },
+      { when: { questDone: 'rimefast-s-fort-rimeling' }, lines: ['Our forts! With our flag! And Slush is just a puddle now, which is what he always was.', 'You can be on our side. Everyone\'s on our side. That\'s the rule.'] },
+      { when: { quest: 'rimefast-s-fort-rimeling' }, lines: ['Did you get the forts back? Did you get the fish? Did you run round and round him till he fell over?'] },
       { lines: ['Brisa\'s my big sister. She can skate backwards AND forwards. I can do forwards.', 'The Quartermaster took our snow forts. He says he\'s "training". He\'s just bigger than us.'] },
     ],
     barks: [
@@ -134,7 +134,7 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN, lines: ['I don\'t work at the palace any more. Nobody does. It\'s melting, slowly, like a candle someone forgot.', 'I\'ve kept one icicle from the arch in a bucket. I don\'t know why. To watch it go, I think.'] },
       { when: PRINCE, lines: ['He\'s gone quiet, up there. He sits by a window and watches the ice crack. He hasn\'t sent for anyone.', 'I took him tea. Hot. He didn\'t send it back.'] },
-      { when: { quest: 'rimefast-tithe-hole' }, lines: ['The names. Bring me the names. I\'ll read them to him. Someone should have to hear them.'] },
+      { when: { quest: 'rimefast-s-tithe-hole' }, lines: ['The names. Bring me the names. I\'ll read them to him. Someone should have to hear them.'] },
       { lines: ['I sweep frost off the Prince\'s floors. It grows back while I watch. That\'s the job.', 'He isn\'t cruel, you know. He\'s worse. He\'s tidy.'] },
     ],
     barks: [
@@ -151,8 +151,8 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN, lines: ['Free soup today. Free soup tomorrow. I\'ll charge again when I stop crying into it.'] },
       { when: PRINCE, lines: ['No more stove licence! I lit all four burners. Nothing to cook on three of them, but they\'re LIT.'] },
-      { when: { questDone: 'rimefast-iced-shut' }, lines: ['Tallis brought me a bowl back. Of MY soup. Said it tasted better eaten indoors.', 'She\'s right. Everything does. Bowl? Coin\'s optional today.'] },
-      { when: { quest: 'rimefast-iced-shut' }, lines: ['A kettle for Tallis\'s door? Bring the salt and you\'ll have the hottest water on the quay.'] },
+      { when: { questDone: 'rimefast-s-iced-shut' }, lines: ['Tallis brought me a bowl back. Of MY soup. Said it tasted better eaten indoors.', 'She\'s right. Everything does. Bowl? Coin\'s optional today.'] },
+      { when: { quest: 'rimefast-s-iced-shut' }, lines: ['Six Sweet Oil for Tallis\'s door. Any fish gives it. I\'ve got the pan on. It\'s been on since Tuesday.'] },
       { lines: ['Chowder! The only licensed stove on the quay, and I paid for it in fish heads and dignity.', 'One coin a bowl. The warmth\'s extra. Joke! The warmth\'s free. Don\'t tell the Collector.'] },
     ],
     barks: [

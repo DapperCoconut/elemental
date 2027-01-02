@@ -3,6 +3,10 @@ import { allQuests, getQuest, getFish, getEncounter } from '../IslesRegistry';
 import { bottleName } from '../../potions/PotionDefs';
 import { CRATES } from '../../potions/Crates';
 import { earned, giveCrate, givePotion, takePotion } from '../../potions/PotionSave';
+import { hearDeeds } from '../../skills/Deeds';
+import { FOCUS_QUESTS } from '../../skills/FocusHomes';
+import { listOf, pay } from '../../skills/Pay';
+import { level, skillDef } from '../../skills/Skills';
 import type { EncounterDef, QuestDef, QuestObjective } from '../IslesTypes';
 
 /**
@@ -21,7 +25,7 @@ export type QuestEvent =
   | { kind: 'brew'; potion: string }
   | { kind: 'visit'; area: string; x: number; y: number }
   | { kind: 'collect'; quest: string; spot: number }
-  /** A court's trade (`trades/Deeds.ts`). */
+  /** Something a skill did (`skills/Deeds.ts`). */
   | { kind: 'trade'; what: string; n: number };
 
 export function state(id: string): Save.QuestState | undefined {
@@ -32,8 +36,12 @@ export function isDone(id: string): boolean { return !!state(id)?.done; }
 export function isActive(id: string): boolean { const s = state(id); return !!s && !s.done; }
 
 export function offerable(q: QuestDef): boolean {
-  return !state(q.id) && Save.test(q.requires);
+  return !state(q.id) && Save.test(q.requires) && able(q);
 }
+const able = (q: QuestDef): boolean => !q.skill || level(q.skill.id) >= q.skill.at;
+/** A quest this person is keeping until you are better at something. */
+export function keptBy(npc: string): QuestDef | undefined { return allQuests().find((q) => q.giver === npc && !state(q.id) && !able(q) && Save.test(q.requires)); }
+export const needOf = (q: QuestDef): string => (q.skill ? `${skillDef(q.skill.id).name} ${q.skill.at}` : '');
 
 export function isReady(q: QuestDef): boolean {
   const s = state(q.id);
@@ -111,6 +119,8 @@ export function complete(q: QuestDef): string[] {
   if (coins) { Save.addCoins(coins); out.push(`+${coins} 🪙`); }
   for (const p of r.potions ?? []) { givePotion(p); out.push(bottleName(p)); }
   if (r.crate) { const n = 1 + Math.floor((k - 1) + 0.01); giveCrate(r.crate, n); out.push(`${CRATES[r.crate].name}${n > 1 ? ` ×${n}` : ''}`); }
+  const more = [...(r.also ?? []), ...(q.long && FOCUS_QUESTS[q.long] ? [`focus:${FOCUS_QUESTS[q.long]}`] : [])];
+  if (more.length) out.push(`${listOf(pay(more))}`);
   Save.persist();
   return out;
 }
@@ -265,3 +275,5 @@ export { getQuest };
 
 /** How much tougher Vile Potions have made the quest a duel belongs to. */
 export const vileOf = (quest: string | undefined): number => (quest ? state(quest)?.vile ?? 0 : 0);
+
+hearDeeds((what, n) => notify({ kind: 'trade', what, n }));

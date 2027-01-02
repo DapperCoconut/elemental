@@ -199,13 +199,14 @@ export const astraToSpace: FocusSet = {
       showcase: 'space-blitz',
       gains: [
         'Blitz bounces off the wall it hits and goes again, up to twice, erupting each time',
+        'With Kugel Blitz, those first two are worth as much as the first dash',
         'It comes back 25% sooner',
       ],
       costs: [
         'An eruption deals up to 40 instead of 70',
-        'Crumple costs 30% more to charge',
+        'Reformation costs 30% more to charge',
       ],
-      stats: { cooldowns: { 'space-blitz': 0.75, 'space-crumple': 1.3 } },
+      stats: { cooldowns: { 'space-blitz': 0.75, 'space-reform': 1.3 } },
     },
     {
       id: 'space-tesseract', elementId: 'space', name: 'Tesseract', emoji: '🟦', tint: 0x4088f8,
@@ -215,6 +216,7 @@ export const astraToSpace: FocusSet = {
         'Teleporting onto the cluster scatters six squares instead of four',
         'Each square bursts for 9 damage within 85px when its time is up',
         'The cluster pulls from 330px instead of 250, and rests for 2.5 seconds instead of 5',
+        'Cubical Curse lasts 7 seconds instead of 5, and Shatter drops 14 cubes instead of 9',
       ],
       costs: [
         'Spatial Slice deals 25% less',
@@ -229,7 +231,7 @@ export const astraToSpace: FocusSet = {
       gains: [
         'Constrict\'s seam keeps sliding toward your side, squeezing the room',
         'Anyone pressed against it is cut for 6 every half second',
-        'It lasts 7 seconds instead of 5',
+        'It lasts 7 seconds instead of 5 (14 with World Eater, and both cuts close in)',
       ],
       costs: [
         'Blitz\'s eruption deals up to 45 instead of 70',

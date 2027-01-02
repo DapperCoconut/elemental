@@ -15,11 +15,9 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'fanfare' } as const;
 const MAESTRO = { monarch: 'cadenza' } as const;
 
-const Q_REED = 'brass-q-wrong-reed';
-const Q_WIND = 'brass-q-wind-for-wheezy';
-const Q_TUNE = 'brass-q-own-tune';
-const Q_DRUM = 'brass-q-drummed-out';
-const Q_HALL = 'brass-q-bandhall';
+const Q_REED = 'brass-s-reed';
+const Q_ROW = 'brass-s-back-row';
+const Q_TUNE = 'brass-s-own-tune';
 
 export const BRASS_NPCS: NpcDef[] = [
   // ── Cornelius Slide — the shop ───────────────────────────────────────
@@ -90,17 +88,17 @@ export const BRASS_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_WIND },
+        when: { questDone: Q_ROW },
         lines: [
-          'Wheezy played the whole of Vespers on that potion and never once ran out of puff. He wept after.',
-          'I sent Abel Fathom a tray of buns for the brewing. He sent back the tray. Polished. In silence. Sweet man.',
+          'That tuba breathes by itself now. You can see the bell going in and out when he puts it down. I give it a bun.',
+          'And the little one\'s drum! It makes the trays jump. I\'ve had to start stacking the meringues somewhere else.',
         ],
       },
       {
-        when: { quest: Q_WIND },
+        when: { quest: Q_ROW },
         lines: [
-          'Three perch out of the Bandlake, then down to Abel Fathom on the Quay for a Heal Potion.',
-          'Then up to Wheezy at the little east bandstand, before Vespers. Quick as you can, love.',
+          'Tam\'s by the drill square and Wheezy\'s at the little east bandstand. The Buried Organ\'s up by the gate.',
+          'Two in the back row, love, and neither of them will tell you what they need unless you ask twice.',
         ],
       },
       {
@@ -201,6 +199,7 @@ export const BRASS_NPCS: NpcDef[] = [
           'Reeds. I stamp the Parts. Every newborn on this terrace gets one from my die. Pinned on at the font.',
           'Note\'s chosen by the Tuners from the Organ\'s gaps — whatever the Score\'s short of that year.',
           'The voice grows into the reed, they say. Mostly it does. When it doesn\'t... well. The Organ fills up.',
+          'The brass comes from the Buried Organ now, up by the gate. Good brass. It hums at you while you cut it.',
         ],
       },
     ],
@@ -232,28 +231,29 @@ export const BRASS_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_WIND },
+        when: { questDone: Q_ROW },
         lines: [
-          'I got through Vespers! Every oom and every pah. Never once ran out. Bertha\'s cure, that was.',
-          'They\'ve let me off the list. Sit down, young one. Sit by an old tuba for a minute.',
+          'I got through Vespers! Every oom and every pah. And when I stopped, the tuba finished the bar for me.',
+          'They\'ve let me off the list. Sit down, young one. Sit by an old tuba for a minute. Hear it breathe?',
         ],
       },
       {
-        when: { quest: Q_WIND },
+        when: { quest: Q_ROW },
         lines: [
-          '(wheeze) A Heal Potion... Bertha knows. Three perch, and Abel on the Quay. I\'ll have wind for a week.',
+          '(wheeze) A second wind... that\'s what I want. The old miners got them out of the low pipes. By hand, mind.',
+          '(wheeze) Break the Heart with a keg and it only sighs at you.',
         ],
       },
       {
         lines: [
           '(wheezing) Fifty-one years on the tuba. I\'ve no wind left, friend. I ran short at Compline.',
           'Ran short. That\'s faltering, that is. The Lung-Warden marked it. One more and they\'ll take my voice.',
-          'Bertha says she knows a cure. Ask her, would you? I can\'t walk to the lake and back. Not now.',
+          'Bertha\'s got a plan. She\'s always got a plan, and it usually starts with a bun. Ask her, would you?',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_WIND }, lines: ['Oom! Pah!', 'Wind for a week!'] },
+      { when: { questDone: Q_ROW }, lines: ['Oom! Pah!', '(the tuba breathes out)'] },
       { lines: ['(wheeze)', '(wheeze) One more bar...', '(wheeze) Not yet, not yet.'] },
     ],
   },
@@ -283,22 +283,23 @@ export const BRASS_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_TUNE },
         lines: [
-          '(She signs: Hazel played it. Ned\'s tune. On the Great Bandstand, at dusk, very soft.)',
+          '(She signs: Hazel played it on the five bars. Ned\'s tune. At the Great Bandstand, at dusk, very soft.)',
           '(She signs: people stopped. Nobody sang. Nobody fined anyone. She touches her ribbon and smiles.)',
         ],
       },
       {
         when: { quest: Q_TUNE },
         lines: [
-          '(She signs: the pages — blown all along the shore. Four. Please. Then Hazel, at the bandstand.)',
+          '(She signs: Hazel, at the bandstand. Then down the old pipes, to the place where two of them cross.)',
+          '(She rubs her two thumbs together until you cannot tell which is which, and looks pleased with herself.)',
         ],
       },
       {
         lines: [
           '(A white silk ribbon at her throat. She can\'t speak. She signs, carefully, so you can follow.)',
           '(She signs: her husband — Ned — a cornet — he played his OWN tune, once, at Vespers. Muted. Both.)',
-          '(She signs: she wrote his tune down. The Hush tore it up. The pages blew along the lakeshore.)',
-          '(She signs: find them? And give them to Hazel. Hazel plays the cornet. Hazel was his pupil.)',
+          '(She signs: she wrote his tune down. The Hush tore it up. She has done that eleven times now.)',
+          '(She signs: she wants it in something that does not tear. She taps the brass of the nearest lamp-post.)',
         ],
       },
     ],
@@ -333,7 +334,7 @@ export const BRASS_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_TUNE },
         lines: [
-          'I played it soft enough that the Hush couldn\'t prove it was a tune. Just a cornet warming up.',
+          'I played it in felt beaters, so soft the Hush couldn\'t prove it was a tune. Just a cornet warming up.',
           'Four bars of warming up. Ned would have laughed. Tilly did. Without a sound. I saw her.',
         ],
       },
@@ -373,29 +374,29 @@ export const BRASS_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_DRUM },
+        when: { questDone: Q_ROW },
         lines: [
           'You beat Strut! In front of the whole square! The band went round you like you were a lamp-post.',
-          'My drum\'s back together. The head\'s got a patch. I\'m going to play it at the back of the queue.',
+          'My drum\'s got a whole Eater on it. I rushed at Vespers again and it was so loud everyone else was late.',
         ],
       },
       {
-        when: { quest: Q_DRUM },
+        when: { quest: Q_ROW },
         lines: [
-          'The hoop, the head and my sticks — he threw them right across the square. Look along the edges.',
-          'Then — then show him. Somebody should march out of step in front of him and not get drummed out.',
+          'The Eaters follow the pipes to the Hearts. Put a bit of ore down with B and one will come and look at you.',
+          'And then somebody should march out of step in front of Strut. And not get drummed out. I\'d like to see that.',
         ],
       },
       {
         lines: [
           'I rushed. At Vespers. Half a beat ahead, on the roll. Drum-Major Strut stopped the whole band.',
-          'He took my drum and slit the head with his mace and threw the bits across the square. Drummed out.',
+          'He took my drum and slit the head with his mace, in front of everybody. Drummed out.',
           'If you\'re drummed out three times, the Tuners come. That was two. I\'m nine.',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_DRUM }, lines: ['Rat-a-tat!', 'Too fast? GOOD.'] },
+      { when: { questDone: Q_ROW }, lines: ['Rat-a-tat!', 'Too fast? GOOD.'] },
       { lines: ['(tapping his knee)', '(whisper) Left, right...', '(whisper) I didn\'t mean to rush.'] },
     ],
   },
@@ -434,6 +435,47 @@ export const BRASS_NPCS: NpcDef[] = [
       { when: PRINCE, lines: ['Shh. He\'s listening.', 'The doors are open.'] },
       { lines: ['(whisper) Not receiving.', '(whisper) He\'s practising.', 'Mind the drums on the step.'] },
     ],
+  },
+
+  // ── Orville Stopes — who keeps the Buried Organ ──────────────────────
+  {
+    id: 'brass-stopes',
+    name: 'Orville Stopes',
+    title: 'Pit Organist to the Buried Organ',
+    look: { body: 0xcaa888, accent: 0xd8a83a, hat: 'miner', traits: ['tool', 'glasses', 'beard'], size: 1.05 },
+    at: { x: 1544, y: 326 },
+    talks: [
+      {
+        when: MAESTRO,
+        lines: [
+          'They emptied the big Organ. Nobody has to empty this one. There was never anybody in it. It just likes music.',
+          'I played a whole floor this morning, low pipes first. People came out of their houses. They thought it was weather.',
+        ],
+      },
+      {
+        when: PRINCE,
+        lines: [
+          'The Prince went down with a lamp. By himself. He stopped at the sixth floor and sat on a tub for an hour.',
+          'He asked what he owed. I said it\'s a mine, you get paid. He laughed. I didn\'t know he had one of those.',
+        ],
+      },
+      {
+        when: { questDone: Q_TUNE },
+        lines: [
+          'Crossed Ore. Forty years down there and I\'ve seen it nine times. Look for where two glints go the same way.',
+          'And the Mother Vein\'s real. She moves about. One mine a day, the fourth floor or under. You\'d need to be very good.',
+        ],
+      },
+      {
+        lines: [
+          'The Buried Organ! Nobody built it. The ore came up in pipes, and every one of them has got a note in it.',
+          'Break a bit of a vein and the next bit glints. Keep with it. What\'s at the end is its Heart. Take that by hand.',
+          'There\'s twice as many veins here as anywhere. Clear every one on a floor and a chamber opens, all Hearts.',
+          'In a hurry? Vein Charge. The bang goes along the whole pipe and stops, very politely, short of the Heart.',
+        ],
+      },
+    ],
+    barks: [{ lines: ['Hear that? G sharp.', 'Follow the glint.', 'Hearts by hand, please!', 'Mind the low pipes. They burp.'] }],
   },
 
   // ── Herald Tantara — the gate herald ─────────────────────────────────

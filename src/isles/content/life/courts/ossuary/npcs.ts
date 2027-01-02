@@ -23,7 +23,7 @@ export const OSSUARY_NPCS: NpcDef[] = [
     talks: [
       { when: EMPRESS, lines: ['The Glasshouse is open, and they\'re walking home out of the hedges. Walking. Thin as rakes, but walking.', 'I\'m carving cradles now. Bone cradles. Somebody laughed at me for it. Then they ordered two.'] },
       { when: PRINCE, lines: ['No more bones coming down the hill. The Rood\'s cut. First week in nineteen years I\'ve had nothing to carve.', 'I made a whistle out of the last one. Wren plays it badly. It\'s the best sound in the court.'] },
-      { when: { questDone: 'ossuary-ewan' }, lines: ['Nell Ashby came in with Ewan\'s ring on a string round her neck. Asked me to carve him a little bone bird.', 'I did it for nothing. Don\'t tell Wren, she does the accounts. Potions are on the bench.'] },
+      { when: { questDone: 'ossuary-s-ewan' }, lines: ['Nell Ashby came in with Ewan\'s ring on a string round her neck. Asked me to carve him a little bone bird.', 'I did it for nothing. Don\'t tell Wren, she does the accounts. Potions are on the bench.'] },
       { lines: ['Knell & Daughter. I carve bones nobody came to claim. Wren sells potions and crates, or we wouldn\'t eat.', 'Every piece is somebody, so I make every piece well. That\'s the only rule my father taught me.'] },
     ],
     barks: [
@@ -41,12 +41,12 @@ export const OSSUARY_NPCS: NpcDef[] = [
     talks: [
       { when: EMPRESS, lines: ['They say the hedges are giving back the living. Ewan wasn\'t living, by the end. But they are, some.', 'I\'m going up the hill to meet them. Someone should be there who knows what it\'s like to wait.'] },
       { when: PRINCE, lines: ['The Prince sits in his chapel now and won\'t stand. Hollin says he cried. I\'d like to think so.'] },
-      { when: { questDone: 'ossuary-ewan' }, lines: ['Ewan\'s ring. His pipe. That silly horn button off his coat.', 'They put him in bed nine and wrote "rendered". I\'ve written his name over it. In ink. It won\'t wash.'] },
-      { when: { quest: 'ossuary-ewan' }, lines: ['The Registrar keeps the Book of the Rendered. He\'ll know which bed. Ask him gently — he isn\'t cruel, only careful.'] },
+      { when: { questDone: 'ossuary-s-ewan' }, lines: ['Ewan\'s ring. With a bee in it. I hold it up to the window and it looks as if it\'s about to go somewhere.', 'They put him in bed nine and wrote "rendered". I\'ve written his name over it. In ink. It won\'t wash.'] },
+      { when: { quest: 'ossuary-s-ewan' }, lines: ['The Registrar keeps the Book of the Rendered. He\'ll know which bed. Ask gently. He isn\'t cruel, only careful.'] },
       { lines: ['My Ewan was pruned at the spring weighing. Three pounds short on the honey. Three pounds.', 'He died in the hedges in the summer, and they brought him down here, and put him in the beds without his name.'] },
     ],
     barks: [
-      { when: { questDone: 'ossuary-ewan' }, lines: ['Ewan Ashby. In ink.', 'Bed nine. My bed now.'] },
+      { when: { questDone: 'ossuary-s-ewan' }, lines: ['Ewan Ashby. In ink.', 'Bed nine. My bed now.'] },
       { lines: ['Three pounds. Three.', 'Spring weighing, always the spring.', 'Without his name.'] },
     ],
   },
@@ -57,12 +57,12 @@ export const OSSUARY_NPCS: NpcDef[] = [
     look: { body: 0xe8e0d4, accent: 0x3f9a80, hat: 'tophat', traits: ['book', 'glasses'], size: 1.0 },
     at: { x: 1000, y: 700 },
     talks: [
-      { when: EMPRESS, lines: ['I am writing a new book. "The Book of the Returned." It has eleven names already and I have run out of ink twice.'] },
+      { when: EMPRESS, lines: ['I am writing a new book. "The Book of the Returned." Eleven names already. I have run out of ink twice.'] },
       { when: PRINCE, lines: ['The Book of the Rendered is closed. I have tied it shut with a ribbon. Black, for now.'] },
-      { when: { questDone: 'ossuary-ewan' }, lines: ['I have entered Ewan Ashby in the Book. In the column, not the margin. My hand shook. It is very legible all the same.'] },
-      { when: { quest: 'ossuary-ewan', stage: 1 }, lines: ['Bed nine, the Long Beds. Grubb turns that row. He doesn\'t care for visitors in his rows.'] },
-      { when: { quest: 'ossuary-hymnbook' }, lines: ['The hymnbook? The Choirmaster signed it out of the chapel "for revision". I do not sign things out for revision.'] },
-      { lines: ['Every body that comes down the hill is entered: date, weight, bed. Not the name. The Empress says names are untidy.', 'I keep the names anyway, in the margins, very small. Don\'t tell anyone. Please.'] },
+      { when: { questDone: 'ossuary-s-ewan' }, lines: ['I have entered Ewan Ashby in the Book. In the column, not the margin. My hand shook. It is very legible.'] },
+      { when: { quest: 'ossuary-s-ewan', stage: 1 }, lines: ['The third floor of the Underbones. It glitters, I am told. I have a form for lost property. Unused.'] },
+      { when: { quest: 'ossuary-s-book-of-lights' }, lines: ['The Choirmaster signed the hymnbook out "for revision". I have entered it among the rendered. By name.'] },
+      { lines: ['Every body that comes down the hill is entered: date, weight, bed. Not the name. Names are untidy, she says.', 'I keep the names anyway, in the margins, very small. Don\'t tell anyone. Please.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Closed. Ribboned.', 'Not another entry.'] },
@@ -79,9 +79,9 @@ export const OSSUARY_NPCS: NpcDef[] = [
     talks: [
       { when: EMPRESS, lines: ['My brother Tam is coming home! He was a hedge for two years and he\'s coming HOME.', 'I\'m going to give him all the lilies. Every one. He can have the beds.'] },
       { when: PRINCE, lines: ['Nobody\'s cutting my lilies any more. They\'re going to grow so tall.'] },
-      { when: { questDone: 'ossuary-white-lilies' }, lines: ['The lilies are on the Wall under Tam\'s name, and Sternum said sorry. Sort of. He grunted.', 'Tam\'s not dead, you know. He\'s just a hedge. Hedges can stop being hedges. Can\'t they?'] },
-      { when: { quest: 'ossuary-white-lilies' }, lines: ['Five lilies! The tallest ones. Not the ones by the shed, they\'re for the Prince.'] },
-      { lines: ['I weed the Long Beds. The lilies grow best here because of… because of the beds.', 'My brother Tam is in the Glasshouse. Pruned. I put flowers on the Wall for him, and the Gardener cuts them. For tidiness.'] },
+      { when: { questDone: 'ossuary-s-book-of-lights' }, lines: ['Tam\'s got a stone fish next to him with everybody\'s names on! And Sternum brought a vase. A VASE.', 'Tam\'s not dead, you know. He\'s just a hedge. Hedges can stop being hedges. Can\'t they?'] },
+      { when: { quest: 'ossuary-s-book-of-lights' }, lines: ['Put it next to Tam. High up, where the Gardener has to stretch.'] },
+      { lines: ['I weed the Long Beds. The lilies grow best here because of… because of the beds.', 'My brother Tam is in the Glasshouse. Pruned. I put flowers on the Wall for him. The Gardener cuts them.'] },
     ],
     barks: [
       { when: EMPRESS, lines: ['Tam! TAM!', 'All the lilies!'] },
@@ -91,19 +91,19 @@ export const OSSUARY_NPCS: NpcDef[] = [
   {
     id: 'ossuary-brandt',
     name: 'Old Brandt Sallowell',
-    title: 'Wellman of the Deep Well',
-    look: { body: 0xb89a80, accent: 0x6a2228, hat: 'souwester', traits: ['beard', 'rod', 'pipe'], size: 1.15 },
+    title: 'Winder of the Deep Well',
+    look: { body: 0xb89a80, accent: 0x6a2228, hat: 'souwester', traits: ['beard', 'tool', 'pipe'], size: 1.15 },
     at: { x: 2060, y: 1060 },
     talks: [
       { when: EMPRESS, lines: ['The marrow\'s going clear. Like broth. I can see down six fathoms for the first time in my life.', 'There\'s a stair down there. Somebody built a stair. I\'m not going to look.'] },
-      { when: PRINCE, lines: ['No warden on the well. I fish when I like. I fish at NIGHT. Nobody\'s ever fished at night.'] },
-      { when: { questDone: 'ossuary-deep-well' }, lines: ['Sallow\'s leeches are off the windlass and the carp\'s back in the deep. Drop a line, if your arms can take it.', 'Two eels make a Clock Potion, down in Mossgate. Honest weight, honest brew.'] },
-      { when: { quest: 'ossuary-deep-well' }, lines: ['Eels first — they come up easy, they want the light. The carp\'s deep. Mind your arms.'] },
-      { lines: ['The Deep Well. Marrow down to forever. Things live in it that have no business living.', 'Eels, mostly, and carp older than the chapel. Any rod\'ll reach. It\'s holding on that\'s hard.'] },
+      { when: PRINCE, lines: ['No warden on the well. I wind when I like. I wound at NIGHT. It squeaks at night. It\'s lovely.'] },
+      { when: { questDone: 'ossuary-s-deep-well' }, lines: ['Sallow\'s leeches are off the windlass, and the iron rings when you hit it. I hit it quite often.', 'Deep down there\'s old bones in the rock. Chip those out by hand. A keg makes gravel of them.'] },
+      { when: { quest: 'ossuary-s-deep-well' }, lines: ['North side, past the keep. White seam. Strike in the bright part and mind your thumbs.'] },
+      { lines: ['The Deep Well. Marrow on top, and the Underbones under that. I wind the ore up. It never runs out. I\'ve asked.', 'It\'s the best hill there is for old bones in the rock. Fossils. Bring one up whole and I\'ll take my hat off.'] },
     ],
     barks: [
-      { when: PRINCE, lines: ['Night fishing! Ha!', 'Clear as broth.'] },
-      { lines: ['Steady… steady…', 'Mind the rim, it leans.', 'Eel. Always eel.'] },
+      { when: PRINCE, lines: ['Winding at night! Ha!', 'Clear as broth.'] },
+      { lines: ['Steady… steady…', 'Mind the rim, it leans.', 'Bucket coming up!'] },
     ],
   },
   {
@@ -113,11 +113,11 @@ export const OSSUARY_NPCS: NpcDef[] = [
     look: { body: 0xe0c4b0, accent: 0x8a7aa8, hat: 'candle', traits: ['book'], size: 1.1 },
     at: { x: 800, y: 470 },
     talks: [
-      { when: EMPRESS, lines: ['I\'m teaching the hymns to the ones coming home from the hedges. They hum. They\'ve forgotten words, but they hum.'] },
-      { when: PRINCE, lines: ['We sang the whole book through last night. All of it, for every name. It took until dawn. My throat is gone. Worth it.'] },
-      { when: { questDone: 'ossuary-hymnbook' }, lines: ['The Book of Lights, back on its lectern. Every name in its margins still there. Hushwell only tore three pages.', 'Come and hear us at vespers. We sing loud now. Loud is a kind of defiance.'] },
-      { when: { quest: 'ossuary-hymnbook' }, lines: ['Tobiah at the Rattling Jaw sees everything that happens on the Lily Road. Ask him which way the Choirmaster went.'] },
-      { lines: ['Every evening we sing the names of the rendered. The Empress forbids the names, so we sing them in the hymns, hidden.', 'Or we did. The Choirmaster has taken our hymnbook. He wants a court that sings nothing at all.'] },
+      { when: EMPRESS, lines: ['I\'m teaching the hymns to the ones coming home from the hedges. They\'ve forgotten words, but they hum.'] },
+      { when: PRINCE, lines: ['We sang the whole book through last night. All of it, for every name. Until dawn. My throat is gone. Worth it.'] },
+      { when: { questDone: 'ossuary-s-book-of-lights' }, lines: ['The Book of Lights, in stone. Every name on it. Let him revise that. He\'d want a chisel and a fortnight.', 'Come and hear us at vespers. We sing loud now. Loud is a kind of defiance.'] },
+      { when: { quest: 'ossuary-s-book-of-lights' }, lines: ['The old things come out of the Underbones whole if you go slowly. Abelard Knell carves anything that holds still.'] },
+      { lines: ['Every evening we sing the names of the rendered. The Empress forbids it, so we hide them in the hymns.', 'Or we did. The Choirmaster has taken our hymnbook. He wants a court that sings nothing at all.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['*hoarse humming*', 'Every name, till dawn.'] },
@@ -134,9 +134,9 @@ export const OSSUARY_NPCS: NpcDef[] = [
     talks: [
       { when: EMPRESS, lines: ['Coccyx says the bones always knew the Empress would fall. He says that about everything AFTER.'] },
       { when: PRINCE, lines: ['Coccyx threw the bones for the Prince\'s fall and they came up "DEAD MAN\'S HAND". He\'s been unbearable.'] },
-      { when: { questDone: 'ossuary-hymnbook' }, lines: ['The Choirmaster came in and ordered a drink and SANG. Badly. Coccyx gave him a free one to stop.'] },
-      { when: { quest: 'ossuary-hymnbook', stage: 1 }, lines: ['Did you find the pages? They were blowing all down the road like moths.'] },
-      { when: { quest: 'ossuary-hymnbook' }, lines: ['The Choirmaster? He went past with a book under his arm, tearing pages out and letting them blow. Toward the chapel, back up the road.'] },
+      { when: { questDone: 'ossuary-s-book-of-lights' }, lines: ['The Choirmaster came in and ordered a drink and SANG. Badly. Coccyx gave him a free one to stop.'] },
+      { when: { quest: 'ossuary-s-book-of-lights', stage: 1 }, lines: ['The names are still behind the barrels. Coccyx keeps correcting the spelling.'] },
+      { when: { quest: 'ossuary-s-book-of-lights' }, lines: ['The Choirmaster? He was in here. Sat by the grate. Ordered water. You remember the ones who order water.'] },
       { lines: ['I collect the tankards and Coccyx collects the coin. He says that\'s fair because he\'s older.', 'Don\'t play knucklebones with him. Or do, I like watching people lose.'] },
     ],
     barks: [
@@ -151,10 +151,10 @@ export const OSSUARY_NPCS: NpcDef[] = [
     at: { x: 900, y: 660 },
     talks: [
       { when: EMPRESS, lines: ['I\'ve dug my last bed for the Glasshouse dead. Next hole I dig, I\'m planting an apple tree in it.'] },
-      { when: PRINCE, lines: ['He\'s sitting on the chapel steps with his strings in his lap. Asked me how you sit properly. Nineteen years and he doesn\'t know how to sit.', 'I showed him. He did all right.'] },
-      { when: { questDone: 'ossuary-unstrung' }, lines: ['Cut strings. Every one of the puppets has fallen down in the nave, all in a heap. Peaceful.', 'I\'ll bury them proper. With their names, if Pallid has them.'] },
-      { when: { quest: 'ossuary-unstrung' }, lines: ['The strings come down off the Rood like ivy. Find where they\'re tied off, and cut them. Then him.'] },
-      { lines: ['Dig, fill, plant. The beds take the bodies and the Prince takes the best bones.', 'He strings them, you know. Up in the nave. Makes them dance for his mother\'s festivals. I hear them at night, clicking.'] },
+      { when: PRINCE, lines: ['He\'s sitting on the chapel steps with his strings in his lap. Asked me how you sit properly. Nineteen years old.', 'I showed him. He did all right.'] },
+      { when: { questDone: 'ossuary-s-unstrung' }, lines: ['Cut strings. Every one of the puppets has fallen down in the nave, all in a heap. Peaceful.', 'I\'ll bury them proper. With their names, if Pallid has them.'] },
+      { when: { quest: 'ossuary-s-unstrung' }, lines: ['Sixth floor, round the big rock. Kegs in a ring, and stand well back. Then him.'] },
+      { lines: ['Dig, fill, plant. And the mine, north side, past the keep. Good for old bones in the rock. Nobody\'s. Lovely.', 'He strings them, you know. Up in the nave. Makes them dance for his mother. I hear them at night, clicking.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Apple trees next.', 'Sit down, lad. Like that.'] },
@@ -179,7 +179,7 @@ export const OSSUARY_CROWD: NonNullable<AreaDef['crowd']> = {
     // Mourners to the Pruned's Wall and back.
     [{ x: 600, y: 790 }, { x: 640, y: 470 }, { x: 720, y: 470 }, { x: 620, y: 760 }],
     // Gardeners along the Long Beds.
-    [{ x: 1560, y: 1220 }, { x: 2200, y: 1220 }, { x: 2200, y: 1480 }, { x: 1560, y: 1480 }],
+    [{ x: 1560, y: 1220 }, { x: 2140, y: 1236 }, { x: 2200, y: 1480 }, { x: 1560, y: 1480 }],
     // Acolytes from the chapel to the keep.
     [{ x: 800, y: 520 }, { x: 1250, y: 560 }, { x: 1250, y: 820 }, { x: 900, y: 800 }],
     // Wellmen to the wells.

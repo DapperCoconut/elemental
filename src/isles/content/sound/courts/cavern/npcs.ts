@@ -1,5 +1,5 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
-import { POOL_RECT, SHELL, STALL } from './spots';
+import { PIT, SHELL, STALL } from './spots';
 
 /**
  * The people of the Cavern Court.
@@ -16,11 +16,9 @@ import { POOL_RECT, SHELL, STALL } from './spots';
 const PRINCE = { prince: 'reprise' } as const;
 const MAESTRO = { monarch: 'cadenza' } as const;
 
-const Q_VOICE = 'cavern-q-fading-voice';
-const Q_REST = 'cavern-q-a-rest';
-const Q_LESSON = 'cavern-q-under-the-part';
-const Q_BRIDGE = 'cavern-q-handropes';
-const Q_ONCE = 'cavern-q-once';
+const Q_VOICE = 'cavern-s-fading-voice';
+const Q_BRIDGE = 'cavern-s-handropes';
+const Q_REST = 'cavern-s-a-rest';
 
 export const CAVERN_NPCS: NpcDef[] = [
   // ── Mabyn Ringwell — the shop ────────────────────────────────────────
@@ -48,7 +46,7 @@ export const CAVERN_NPCS: NpcDef[] = [
       },
       {
         when: { questDone: Q_BRIDGE },
-        lines: ['Hamish says the Lower Bridge has handropes again. I sold him my last good lantern for the far post.'],
+        lines: ['Hamish\'s chain hums an A when the wind\'s up. I\'ve had to retune the whole stall. I\'m not complaining. I am a bit.'],
       },
       {
         lines: [
@@ -87,22 +85,22 @@ export const CAVERN_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_VOICE },
         lines: [
-          'The reeds are out of the walls. I sat at the plate an hour this morning and heard him three times.',
+          'The dish is by the far plate. I sat with it an hour this morning and heard him three times. He breathes first.',
           'It\'s only the end of the second verse, mind. The bit he always got wrong. That\'s the bit that stayed.',
         ],
       },
       {
         when: { quest: Q_VOICE },
         lines: [
-          'Into the gallery. Find where they\'ve pinned the tuning-reeds into the rim — four, I counted. Pull them.',
-          'And mind Murmur. He hears you pulling them. He hears everything there.',
+          'Agnes is by the way down, past the choir stalls. She\'ll tell you about the metal. She\'ll take her time over it.',
+          'And mind the Tuner. He\'s in the gallery till Vespers, going over my Tam with the third verse.',
         ],
       },
       {
         lines: [
           '(whispering) My husband Tam sang his own tune at Vespers. Just once. Just a few bars of it.',
           'The Tuners took his voice for the Organ. But the gallery had already caught those few bars.',
-          'They\'re still in there. If I sit on the far plate I can hear him. They\'re trying to drown him out.',
+          'They\'re still in there. If I sit on the far plate I can hear him. The Tuners are trying to drown him out.',
         ],
       },
     ],
@@ -134,13 +132,13 @@ export const CAVERN_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_REST },
         lines: [
-          'I go to the dead spot every day after Matins. I sing whatever I like and nothing comes back.',
+          'I go to the dead spot every day after Matins. It\'s all black round the edge and nothing comes back. Only me.',
           'Glimmer says that\'s what a rest is. A place in the music where it\'s your turn.',
         ],
       },
       {
         when: { quest: Q_REST },
-        lines: ['Glimmer knows every crack in the roof. Ask her where the echo can\'t reach. She won\'t tell ME.'],
+        lines: ['Did you go down? Right down? Did it know any SONGS? …It didn\'t know any. Oh, that\'s perfect. I\'ll bring it some.'],
       },
       {
         lines: [
@@ -187,35 +185,45 @@ export const CAVERN_NPCS: NpcDef[] = [
     barks: [{ lines: ['Mind the threads.', 'Sixty-one… sixty-two…', 'Midges for the roof.', 'Bright tonight.'] }],
   },
 
-  // ── Agnes Lowe — the pool angler ─────────────────────────────────────
+  // ── Agnes Lowe: listens at the mouth of the Long Echo ────────────────
   {
     id: 'cavern-agnes',
     name: 'Agnes Lowe',
-    title: 'Angler of the Ringing Pool',
-    look: { body: 0xd0b494, accent: 0x274f58, hat: 'souwester', traits: ['rod', 'satchel', 'pipe'], size: 1.05 },
-    at: { x: POOL_RECT.x + POOL_RECT.w / 2 + 60, y: POOL_RECT.y + POOL_RECT.h + 60 },
+    title: 'Who Listens for Ore',
+    look: { body: 0xd0b494, accent: 0x274f58, hat: 'miner', traits: ['satchel', 'pipe', 'lantern'], size: 1.05 },
+    at: { x: PIT.x + 2, y: PIT.y + 250 },
     talks: [
       {
         when: MAESTRO,
-        lines: ['Pool rang for an hour after the Maestro fell. A different note every ripple. I caught nothing. Worth it.'],
+        lines: [
+          'The rock rang for an hour after the Maestro fell. A different note off every wall. I dug nothing. Worth it.',
+          'They\'re saying you can hear the sea at the bottom now. You always could. Nobody\'d shut up long enough.',
+        ],
       },
       {
         when: PRINCE,
-        lines: ['The whole shoal rang this morning like they meant it. First time I\'ve heard those fish sound happy.'],
+        lines: [
+          'His Highness came by and asked me what I was listening for. I said, "Whatever\'s there." He sat down. Stayed an hour.',
+          'He\'s got the patience for it. He\'s just never been anywhere worth being patient at.',
+        ],
       },
       {
-        when: { questDone: Q_LESSON },
-        lines: ['Cantle\'s bucket of chimefish is going like a chandelier in a gale. Whatever he\'s teaching, nobody can hear it.'],
+        when: { questDone: Q_REST },
+        lines: [
+          'You\'ve been past the ninth. I can tell. Folk come up and say "good morning" as if they\'d just invented it.',
+          'A Star Lantern, if you go again. The black ore comes away double in a good light. It\'s only shy.',
+        ],
       },
       {
         lines: [
-          'This pool rings. Drop a pebble in and it sings like struck glass, and the cave sings it back.',
-          'The ringing shakes a line slack, so keep it taut. Abel on the Quay makes a Tuning Rod that hums along with it.',
-          'Chimefish bite at anything. An eel clicks before it takes. And the Whisper Whiting… patience.',
+          'The Long Echo. Dark from the first step, so your eyes are no use. Break a rock, and stand still. It rings.',
+          'And whatever\'s hid in the walls rings back. Ore, mostly. A door, now and then, if somebody\'s buried a room.',
+          'I used to fish that pool. Then the fish left, all in one night, politely. This is the same job with dry feet.',
+          'Get the knack of it here and you\'ll hear it in every mine there is. Most folk never stop talking long enough.',
         ],
       },
     ],
-    barks: [{ lines: ['(whisper) Ringing well today.', 'Shh. Eel.', 'Keep it taut.', 'There\'s a Whiting in there. Somewhere.'] }],
+    barks: [{ lines: ['(whisper) Ringing well today.', 'Shh. Onyx.', 'Wait for it. …There.', 'Hit it once. Once!'] }],
   },
 
   // ── Brother Cantle — the cave-choir master ───────────────────────────
@@ -238,12 +246,12 @@ export const CAVERN_NPCS: NpcDef[] = [
         lines: ['I taught the lesson in the open this morning. The bats stayed in the Hollow. Nobody came.'],
       },
       {
-        when: { questDone: Q_LESSON },
-        lines: ['Chirrup\'s bats stay in now. The children sing under their Parts every evening. A second note. Theirs.'],
+        when: { questDone: Q_BRIDGE },
+        lines: ['Chirrup\'s bats stay in now. The children sing under their Parts at night, and the bridge takes the alto.'],
       },
       {
-        when: { quest: Q_LESSON, stage: 1 },
-        lines: ['Bring the chimefish in the bucket — I\'ll set it by the stalls. Every flip is a peal. Wonderful.'],
+        when: { quest: Q_BRIDGE, stage: 5 },
+        lines: ['(very low) The Hollow\'s in the south-west corner, in the dark. They go out at Vespers. Please be quick.'],
       },
       {
         lines: [
@@ -273,19 +281,19 @@ export const CAVERN_NPCS: NpcDef[] = [
       },
       {
         when: PRINCE,
-        lines: ['Both bridges up, both handropes tarred. Folk crossing to the gallery whenever they like. As it should be.'],
+        lines: ['Both bridges up, both handrails sound. Folk crossing to the gallery whenever they like. As it should be.'],
       },
       {
         when: { questDone: Q_BRIDGE },
-        lines: ['Look at them. Handropes, both sides, tarred to a shine. Shale won\'t be cutting them again soon.'],
+        lines: ['Chain. Both sides. I oil it on Sundays. I\'ve told my father it\'s a very stiff rope. He\'s ninety. He likes it.'],
       },
       {
         when: { quest: Q_BRIDGE },
-        lines: ['Four coils. I stashed them round the court before the Tuners came asking. Fetch them back here.'],
+        lines: ['Sunsteel for links, onyx for pins. The Long Echo\'s got both. It\'s past the choir stalls, by the first grotto door.'],
       },
       {
         lines: [
-          'Ropewright. I keep both bridges over the chasm. Upper one here, the Lower down by the pool road.',
+          'Ropewright. I keep both bridges over the chasm. Upper one here, the Lower down by the pool.',
           'Last week somebody cut the Lower Bridge\'s handropes. Clean through. Right after the choir crossed for Vespers.',
           'The Prince says nobody needs to cross to the gallery but the keepers. You know who listens at the gallery.',
         ],
@@ -424,7 +432,7 @@ export const CAVERN_CROWD: NonNullable<AreaDef['crowd']> = {
     // Round the pool's gours.
     [{ x: 1250, y: 1220 }, { x: 1800, y: 1220 }, { x: 1800, y: 900 }, { x: 1250, y: 900 }],
     // Along the grotto doors on the north side.
-    [{ x: 1800, y: 480 }, { x: 2260, y: 480 }, { x: 2260, y: 620 }, { x: 1800, y: 620 }],
+    [{ x: 1956, y: 480 }, { x: 2260, y: 480 }, { x: 2260, y: 620 }, { x: 1956, y: 620 }],
     // Along the south houses.
     [{ x: 1500, y: 1400 }, { x: 2250, y: 1400 }],
   ],

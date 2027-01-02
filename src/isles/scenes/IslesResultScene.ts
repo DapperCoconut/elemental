@@ -15,9 +15,10 @@ import { CrateId, earned, giveCrate, givePotion } from '../../potions/PotionSave
 import * as Quests from '../systems/Quests';
 import * as Unrest from '../systems/Unrest';
 import { beatFish } from '../trades/Catch';
-import { LAST_FLOOR } from '../trades/TradeFights';
-import { deed, HOARD, settleHaul, T, pay, tokenName } from '../trades/Works';
-import { getFish } from '../IslesRegistry';
+import { settleGarden } from '../../skills/gardening/Nature';
+import { deed } from '../../skills/Deeds';
+import { pay, tokenName } from '../../skills/Pay';
+import { getFish, isleOf } from '../IslesRegistry';
 import { rewardCrest } from '../../data/charms/CharmSave';
 import { Coop } from '../net/IslesCoop';
 import type { IslesFightPayload } from '../IslesTypes';
@@ -222,6 +223,7 @@ export class IslesResultScene extends Phaser.Scene {
       }
     } else if (king) {
       const first = !s.monarchs.includes(p.id);
+      for (const l of deed('monarch', 1, isleOf(p.area) ?? undefined)) push(l, '#9dd8ff');
       const coins = earned(Math.round((first ? 3000 : 600) * hardMult), true);
       Save.markMonarch(p.id);
       Save.addCoins(coins);
@@ -237,9 +239,10 @@ export class IslesResultScene extends Phaser.Scene {
         if (!p.hard) {
           givePotion('cure:b'); push('The Cure', '#f4f4ff', true);
         }
-        // Astra is his; Splice, the element that carries the others, takes beating him again inside the Fall.
-        const [el, named] = p.hard ? ['quantum', 'SPLICE'] : ['astra', 'ASTRA'];
+        // Astra is his; Immortality, and the shard Justice's mastery asks for, take beating him again inside the Fall.
+        const [el, named] = p.hard ? ['immortality', 'IMMORTALITY'] : ['astra', 'ASTRA'];
         if (!PlayerData.isElementUnlocked(el)) { PlayerData.unlockElement(el); push(`${named}, a new element`, '#7df9ff', true); }
+        if (p.hard) PlayerData.recordMasteryBest('justice', 'realityShard', 1);
         Save.setFlag('king-fallen');
         if (p.hard) {
           // The Fallen King, beaten inside the Fall: the retrial is lost for good.
@@ -272,7 +275,7 @@ export class IslesResultScene extends Phaser.Scene {
           push(`${court.name}: ${n}/${all.length} champions beaten`, '#e8c8a0');
         }
       }
-      for (const l of Quests.notify({ kind: 'defeat', encounter: p.id })) push(l, '#9dd8ff');
+      for (const l of [...Quests.notify({ kind: 'defeat', encounter: p.id }), ...deed('slain', 1, isleOf(p.area) ?? undefined)]) push(l, '#9dd8ff');
     } else if (p.kind === 'prince') {
       const court = courtOfPrince(p.id);
       const first = !s.princes.includes(p.id);
@@ -291,11 +294,13 @@ export class IslesResultScene extends Phaser.Scene {
         if (court) {
           Save.setFlag(`freed-${court.id}`);
           push(`${court.name} is free.`, '#9dffb0');
+          for (const l of deed('freecourt', 1, isleOf(p.area) ?? undefined)) push(l, '#9dd8ff');
         }
       }
-      for (const l of Quests.notify({ kind: 'prince', prince: p.id })) push(l, '#9dd8ff');
+      for (const l of [...Quests.notify({ kind: 'prince', prince: p.id }), ...deed('prince', 1, isleOf(p.area) ?? undefined), ...deed('slain', 1, isleOf(p.area) ?? undefined)]) push(l, '#9dd8ff');
     } else if (p.kind === 'monarch') {
       const first = !s.monarchs.includes(p.id);
+      for (const l of deed('monarch', 1, isleOf(p.area) ?? undefined)) push(l, '#9dd8ff');
       const coins = earned(Math.round((first ? 900 : 200) * hardMult), true);
       Save.markMonarch(p.id);
       Save.addCoins(coins);
@@ -331,10 +336,10 @@ export class IslesResultScene extends Phaser.Scene {
 
   private tradeTitle(): string {
     const t = this.payload.trade!;
-    return t.what === 'fish' ? (this.won ? 'LANDED' : 'IT GOT AWAY') : t.what === 'hive' ? (this.won ? 'THE QUEEN YIELDS' : 'STUNG') : this.won ? 'THE WAY IS CLEAR' : 'CARRIED OUT';
+    return t.what === 'fish' ? (this.won ? 'LANDED' : 'IT GOT AWAY') : t.what === 'hive' ? (this.won ? 'THE QUEEN YIELDS' : 'STUNG') : t.what === 'leaf' ? (this.won ? 'UP YOU GO' : 'DOWN YOU GO') : this.won ? 'SQUASHED' : 'SHE GOT AWAY';
   }
 
-  /** A fish, a mine's guardian or a hive's queen. They cost no days and stir up no revolts. */
+  /** A fish or a hive's queen. They cost no days and stir up no revolts. */
   private settleTrade(t: NonNullable<IslesFightPayload['trade']>, push: (text: string, color?: string, big?: boolean) => void): void {
     const s = Save.S(), news = (m: string[]): void => { for (const l of m) { const i = l.length > 46 ? l.indexOf(': ') : -1; push(i < 0 ? l : l.slice(0, i), '#9dd8ff'); if (i > 0) push(l.slice(i + 2, i + 3).toUpperCase() + l.slice(i + 3), '#ffd27a'); } };
     if (this.won) s.stats.wins += 1; else s.stats.losses += 1;
@@ -348,15 +353,7 @@ export class IslesResultScene extends Phaser.Scene {
       if (n) { pay([`good:comb:${n}`]); push(tokenName(`good:comb:${n}`), '#ffc43a', true); }
       if (!this.won) push('She took the rest back.', '#d8c8b0');
       news([...deed('comb', n), ...(this.won ? deed('queen') : [])]);
-    } else {
-      const run = T().dig, last = t.floor >= LAST_FLOOR;
-      if (this.won) news(deed(`guard:${t.site}:${t.floor}`));
-      if (this.won && !last) { if (run) run.floor = t.floor + 1; push('The ladder goes on down.', '#ffd27a', true); return; }
-      const got = settleHaul([...(run?.haul ?? []), ...(this.won ? HOARD : [])], this.won);
-      T().dig = null;
-      push(this.won ? 'That was the bottom. All of it is yours:' : 'You were carried out with half of it:', '#e8c8a0');
-      for (const l of got.tokens.slice(0, 9)) push(tokenName(l), '#ffd27a');
-    }
+    } else news(settleGarden(t, this.won));
   }
 
   /** What a win costs and teaches, in your own world or a friend's: set charms learn. */
@@ -377,8 +374,6 @@ export class IslesResultScene extends Phaser.Scene {
 
   private leave(): void {
     this.input.removeAllListeners();
-    // A mine goes on from where its guardian stood.
-    if (this.won && this.payload.trade?.what === 'dig' && T().dig) { this.scene.start('DigScene', { site: this.payload.trade.site, floor: 0 }); return; }
     const next = { key: 'IsleWorldScene', data: { area: this.payload.area, pos: this.payload.pos, after: this.won ? this.payload : undefined } };
     if (this.cine) this.scene.start('IslesCutsceneScene', { id: this.cine, next });
     else this.scene.start(next.key, next.data);

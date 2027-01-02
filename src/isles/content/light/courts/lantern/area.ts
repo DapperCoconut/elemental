@@ -9,6 +9,7 @@ import {
   BRASS, CREPE, ECTO, FLAG, FLAG_GROUT, LAKE_LIT, LANTERN_COLOR, LIME, LIME_DARK, LIME_LIT, SOUL, SOUL_LIT, WAX,
 } from './palette';
 import { LANTERN_CROWD, LANTERN_NPCS } from './npcs';
+import { boatLine, bowlBench, creel, netRack, rodRack } from '../../workArt';
 
 /**
  * The Lantern Court — the town of caught souls, down in a white limestone gorge west of the Noon.
@@ -64,6 +65,11 @@ export const WIRE_X: number[] = Array.from({ length: 14 }, (_, i) => 200 + i * 1
 export const WIRE_POST_Y = 1494;
 /** Where you stand to read a wire's plate. */
 export const wireFoot = (n: number): Pt => ({ x: WIRE_X[n - 1], y: 1440 });
+
+/** The workbench and the job board, by the way down from Wick Square; the night lines are tied up on the lake's south bank. */
+const BENCH: Pt = { x: 1195, y: 1050 };
+const BOARD: Pt = { x: 1215, y: 730 };
+const LINES: Pt = { x: 830, y: 1024 };
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -140,6 +146,18 @@ for (let i = 0; i < WIRE_X.length; i++) {
 
 // The lake: keep to the kerb.
 solids.push({ kind: 'rect', x: LAKE.x - 12, y: LAKE.y - 12, w: LAKE.w + 24, h: LAKE.h + 24 });
+
+// The lake's banks: rods with their own little lights, a net on lantern poles, and Nell's boats pegged up to dry.
+/** Something low that stands in the yard: you walk round it, not through it. */
+function prop(p: Piece, r = 0): void {
+  pieces.push(p);
+  if (r) solids.push({ kind: 'circle', x: p.x, y: p.y - 6, r });
+}
+prop(boatLine(545, 1046, 156, [0xffffff, 0xf7d8a0, 0xbfe0ff, 0xffffff]), 0);
+prop(rodRack(690, 1040, [0x9fd8ff, 0xfff0a0, 0xc8a8ff, 0x9fd8ff]), 20);
+prop(creel(752, 1046, 0xf7c86a), 14);
+prop(netRack(480, 590, 120, 0x6ab8f0), 0);
+prop(bowlBench(330, 590, [0xf7c86a, 0xd8f0ff, 0xb8a8e8]), 24);
 
 // ── Painter ──────────────────────────────────────────────────────────
 
@@ -311,6 +329,9 @@ export const LANTERN_AREA: AreaDef = {
   ],
   pois: [
     { kind: 'waystone', at: { x: 2200, y: 920 } },
+    { kind: 'trade', id: 'bench:lantern', at: BENCH },
+    { kind: 'trade', id: 'board:lantern', at: BOARD },
+    { kind: 'trade', id: 'trap:lantern', at: LINES },
     { kind: 'prince', id: 'wisp', at: { x: COLUMBARIUM.x, y: COLUMBARIUM.y + 56 } },
     { kind: 'water', id: 'lantern-lake', shape: LAKE, fishery: 'lantern-lake' },
     { kind: 'encounter', id: 'lantern-lantern-lake' },

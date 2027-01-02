@@ -1,5 +1,5 @@
 import type { NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
-import { NPC, Q_CAVITY, Q_GLASS, Q_LULLABY, Q_SALT, Q_SCALE } from './quests';
+import { NPC, Q_CAVITY, Q_GLASS, Q_LULLABY, Q_SCALE } from './quests';
 
 /**
  * The people of the Confection Court. Every one of them owes the Sweet-Tax — a sugar loaf a head
@@ -55,13 +55,13 @@ export const CONFECTION_NPCS: NpcDef[] = [
         'Two hundred and six cupboards with their own sugar back in them. I counted them on my fingers twice.',
         'My ovens are free now, and so am I. I bake what I like, and I like bread.',
       ] },
-      { when: { quest: Q_CAVITY }, lines: ['The vault\'s on the west side of the Sweet-Tax House. Tallies first, then whatever\'s eating the sugar.'] },
+      { when: { quest: Q_CAVITY }, lines: ['The vault\'s on the west side of the Sweet-Tax House. I can hear it chewing from here. It chews politely.'] },
       { when: PRINCE, lines: [
         'Saccharo used to send down for a cake every morning and eat the icing off it. Just the icing.',
         'The rest came back to me. I fed it to the Saltcellar children. He never knew, and they never thanked him.',
       ] },
-      { when: { quest: Q_LULLABY, stage: 1 }, lines: ['A Clock Potion for the Cane girl? That\'s angler\'s work, not baker\'s. Ezra in Mossgate, two eels. Be quick, love.'] },
-      { when: { quest: Q_SCALE, stage: 1 }, lines: ['Lozenges? Bring one here. My kitchen scale was my mother\'s. It has never once lied to me.'] },
+      { when: { quest: Q_LULLABY, stage: 4 }, lines: ['A Clock Potion for the Cane girl? There\'s a workbench on the square. Put the lid on. They tick.'] },
+      { when: { quest: Q_SCALE, stage: 1 }, lines: ['Fish with lead in them? Bring me two. My kitchen scale was my mother\'s. It has never once lied to me.'] },
       { lines: [
         'The Sugar Loaf. Sugar from the mill, salt from under the floor, and every loaf of it promised to the scales.',
         'Everything sweet in this town is made by somebody who\'s never allowed to eat it. Me included.',
@@ -89,9 +89,9 @@ export const CONFECTION_NPCS: NpcDef[] = [
       { when: { questDone: Q_SCALE }, lines: [
         'Thirty-one families! Troy re-weighed every one with Mam\'s scale next to his. His hand shook. Mine didn\'t.',
       ] },
-      { when: { quest: Q_SCALE, stage: 2 }, lines: ['Troy\'s at the scales. He knows. He always knows. Please — please be quick.'] },
-      { when: { quest: Q_SCALE, stage: 1 }, lines: ['Take them to Dame Demerara. Her mother\'s scale is the only honest one in the court.'] },
-      { when: { quest: Q_SCALE }, lines: ['Round the square. Lead lozenges, iced white with a pink stripe. Don\'t let him see you.'] },
+      { when: { quest: Q_SCALE, stage: 4 }, lines: ['Troy\'s at the scales. He knows. He always knows. Please be quick.'] },
+      { when: { quest: Q_SCALE, stage: 2 }, lines: ['Take them to Dame Demerara. Her mother\'s scale is the only honest one in the court.'] },
+      { when: { quest: Q_SCALE }, lines: ['The Treacle Pool, down past the kettles. He tips them off the east bank. I\'ve counted the splashes.'] },
       { lines: [
         'Sweet-Tax House. I record the weights. A loaf a head a season, and the Gardener\'s rose on the receipt.',
         'If you\'re short, you go up the hill. I write that down as well. I don\'t sleep very much.',
@@ -109,7 +109,7 @@ export const CONFECTION_NPCS: NpcDef[] = [
     at: { x: 620, y: 470 },
     talks: [
       { when: EMPRESS, lines: [
-        'They came down from the Glasshouse yesterday. Not all of them. Not Barley. But some of the glass children\'s mams.',
+        'They came down from the Glasshouse yesterday. Not all of them. Not Barley. But some of the mams.',
         'I\'ve stopped the mill for a day so we can all hear each other. First time in forty years she\'s been quiet.',
       ] },
       { when: { questDone: Q_GLASS }, lines: [
@@ -119,8 +119,8 @@ export const CONFECTION_NPCS: NpcDef[] = [
         'The Prince is down. The Glass Walk\'s still up there, two hundred children shining in the rain.',
         'Somebody ought to bring them home. Every family wants theirs. Every family\'s afraid to go and look.',
       ] },
-      { when: { quest: Q_GLASS, stage: 1 }, lines: ['Florentine works the palace kitchens. She\'s the only one up there who says good morning to us.'] },
-      { when: { quest: Q_GLASS }, lines: ['Up the drive and round the back of the palace. Third from the fountain, if he\'s there. Sleeves rolled up.'] },
+      { when: { quest: Q_GLASS, stage: 1 }, lines: ['Cracked? His arm? He broke that arm falling off this mill. Of course it\'s that arm. Mend him, would you.'] },
+      { when: { quest: Q_GLASS }, lines: ['Florentine, up the drive. She\'s the only one in that palace who says good morning to us.'] },
       { lines: [
         'Forty years I\'ve kept this mill turning. Cane in, syrup out, cubes off the press. The wheel never stops.',
         'The wheel doesn\'t care who feeds it. I used to think that was a mercy.',
@@ -148,7 +148,7 @@ export const CONFECTION_NPCS: NpcDef[] = [
         'Everything tastes funny now. Sour. Da says that\'s what real things taste like and I\'ll get used to it.',
         'I don\'t like the press any more. I used to love it. I didn\'t know I didn\'t.',
       ] },
-      { when: { quest: Q_LULLABY, stage: 2 }, lines: ['Da says you\'re bringing me something nasty. Is it nasty? Will it make me sad? I\'m never sad.'] },
+      { when: { quest: Q_LULLABY, stage: 4 }, lines: ['Da says you\'re bringing me something nasty. Is it nasty? Will it make me sad? I\'m never sad.'] },
       { lines: [
         'Hello! I press cubes! Six hundred an hour! Nanny Sugarplum gives us a spoonful at the gate so we\'re happy!',
         'I\'m always happy. I don\'t remember being anything else. Isn\'t that lovely?',
@@ -171,19 +171,21 @@ export const CONFECTION_NPCS: NpcDef[] = [
       ] },
       { when: { questDone: Q_LULLABY }, lines: [
         'Mae slept a whole night through. Cried half of it. That\'s all right. Crying\'s awake.',
-        'There\'s eels deep in the Pool if you want more. Every mill parent wants a Clock Potion in the cupboard now.',
+        'Every mill parent wants a Clock Potion in the cupboard now. And an eel. I\'ve never been so popular.',
       ] },
-      { when: { quest: Q_LULLABY, stage: 3 }, lines: ['Sugarplum\'s gone up the mill yard. She never lets a child stop smiling for long. Go!'] },
-      { when: { quest: Q_LULLABY, stage: 2 }, lines: ['Take it to Mae at the press. Hold her nose if you have to. I always did.'] },
-      { when: { quest: Q_LULLABY }, lines: ['Two eels first. Deep and dark, they pull like a cart-horse. Then Ezra in Mossgate, for the brewing.'] },
+      { when: { quest: Q_LULLABY, stage: 5 }, lines: ['Sugarplum\'s gone up the mill yard. She never lets a child stop smiling for long. Go!'] },
+      { when: { quest: Q_LULLABY, stage: 4 }, lines: ['Take it to Mae at the press. Hold her nose if you have to. I always did.'] },
+      { when: { quest: Q_LULLABY, stage: 3 }, lines: ['Silver ring on the water. Stay inside it and don\'t miss. Five running, and there\'s supper for twenty.'] },
+      { when: { quest: Q_LULLABY }, lines: ['Two eels. Deep and dark, and they pull like a cart-horse. Sweet bait, mind. They\'re particular.'] },
       { when: PRINCE, lines: ['The Prince is gone and the palace bins are full of cake. The carp are fat as pigs.'] },
       { lines: [
-        'Syrup fishing\'s not like water. You don\'t reel, you haul. Any rod\'ll do it, if your arms will.',
-        'Minnows near the top, carp on the bottom, and the eels where it\'s darkest. Mind your fingers.',
+        'This is the place for bait. Throw a handful and syrup holds it still. One handful does you three casts.',
+        'Groundbait calls the lot of them. Sweet bait calls the good ones. I\'ve met people who use neither. Briefly.',
+        'So make it here, use it here, and carry the good fish home. The bench is up on the square.',
       ] },
     ],
     barks: [
-      { lines: ['Sticky line, sticky line...', 'Haul, don\'t reel.', 'Something big down there.'] },
+      { lines: ['Sticky line, sticky line...', 'One handful, three casts.', 'Something big down there.'] },
     ],
   },
 
@@ -196,11 +198,9 @@ export const CONFECTION_NPCS: NpcDef[] = [
         'The Empress is down, so they tell me. Up there it\'s parties. Down here we\'re digging salt, same as always.',
         'Only now we\'re selling it. For money. Real coin. I bit one. It tasted of nothing. Lovely.',
       ] },
-      { when: { questDone: Q_SALT }, lines: [
+      { when: { questDone: Q_GLASS }, lines: [
         'Frappé\'s ices won\'t set. The Prince had sorbet soup. I\'ve never heard a better story in my life.',
       ] },
-      { when: { quest: Q_SALT, stage: 1 }, lines: ['Five sacks, love? Down the Steps with them. Quick, before the cold comes.'] },
-      { when: { quest: Q_SALT }, lines: ['The carts are up Palace Drive. Grey sacks, green string. Cut the string.'] },
       { when: PRINCE, lines: [
         'Saccharo used to call us the seasoning. As if we were something you sprinkled on.',
         'Every sugar loaf in that town stood on our backs. Salt holds up sugar. Always has.',
@@ -211,7 +211,7 @@ export const CONFECTION_NPCS: NpcDef[] = [
       ] },
     ],
     barks: [
-      { when: { questDone: Q_SALT }, lines: ['Sorbet soup! Ha!', 'Damp, he said. Damp!'] },
+      { when: { questDone: Q_GLASS }, lines: ['Sorbet soup! Ha!', 'Damp, he said. Damp!'] },
       { lines: ['Salt holds up sugar.', 'Mind the weep-stones.', 'Dig, child, dig.'] },
     ],
   },
@@ -222,14 +222,15 @@ export const CONFECTION_NPCS: NpcDef[] = [
     at: { x: 2160, y: 566 },
     talks: [
       { when: EMPRESS, lines: [
-        'I\'m opening a shop in the square. Florentines. The biscuit. I\'ve never been allowed to bake my own name before.',
+        'I\'m opening a shop in the square. Florentines. The biscuit. I was never allowed to bake my own name.',
       ] },
       { when: PRINCE, lines: [
-        'The palace kitchens are mine now, I suppose. Nobody else wants them. I\'ve been giving the cake away at the back door.',
+        'The palace kitchens are mine now, I suppose. Nobody else wants them. I give the cake away at the back door.',
         'We\'re carrying the glass children down, one family at a time. Gently. Glass remembers fingers.',
       ] },
       { when: { questDone: Q_GLASS }, lines: ['I carried Barley down in my apron. Glacé\'s gone to ground. Candy Mae\'s figure has no nose. Good.'] },
-      { when: { quest: Q_GLASS, stage: 2 }, lines: ['Glacé\'s at his bench on the Glass Walk. His pipe\'s still warm. Hurry.'] },
+      { when: { quest: Q_GLASS, stage: 5 }, lines: ['Glacé\'s at his bench on the Glass Walk. His pipe\'s still warm. Hurry.'] },
+      { when: { quest: Q_GLASS, stage: 1 }, lines: ['Silver fish, for the clear glue. Bait the pool and keep at it. Every cast has a chance of one.'] },
       { lines: [
         'I bake for the Prince. Spun sugar, violets, swans of choux. He eats the icing and sends the rest down.',
         'I say good morning to the mill hands at the gate. It\'s not much. It\'s what I\'ve got.',

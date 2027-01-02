@@ -7,7 +7,7 @@ const stl = (ctx: CastContext): SteelKit => ctx.kit<SteelKit>('steel');
 
 /**
  * Steel — a military mechanic in camo and grease with a giant wrench. Spider-legged turrets that
- * merge when they touch (single → double → minigun → destroyer), a wrench that knocks enemies
+ * merge when they touch (single → double → minigun → twin minigun), a wrench that knocks enemies
  * back and launches turrets, rocket boosters strapped to turrets, a joystick that takes every
  * turret's aim, and a cargo plane that drops elite turrets. Everything lives in `SteelKit`.
  */
@@ -24,7 +24,7 @@ const monkey: Ability = {
 const construct: Ability = {
   id: 'steel-construct',
   name: 'Construct',
-  description: 'Build a small turret near your cursor: a mounted gun on a platform with four spider legs. It takes 2 seconds to build, has very limited range and fires slow shots that hit hard. Turrets that touch merge — two singles make a double, two doubles a minigun, two miniguns a destroyer.',
+  description: 'Build a small turret near your cursor: a mounted gun on a platform with four spider legs. It takes 2 seconds to build, has very limited range and fires slow shots that hit hard. Turrets that touch merge — two singles make a double, two doubles a minigun, two miniguns a twin minigun.',
   displayKey: 'E',
   cooldown: 3500,
   cast(ctx: CastContext) { stl(ctx).doConstruct(ownerOf(ctx), ctx.targetX, ctx.targetY); },
@@ -42,7 +42,7 @@ const strapOn: Ability = {
 const wrangle: Ability = {
   id: 'steel-wrangle',
   name: 'Wrangle',
-  description: 'Pull out a joystick for 8 seconds. Your cursor becomes a red crosshair: hold click and every turret fires at that spot, at any range. Right-click launches every loaded missile at it.',
+  description: 'Pull out a joystick for 8 seconds. Your cursor becomes a red crosshair: hold click and every turret fires at that spot, at any range.',
   displayKey: 'F',
   cooldown: 16000,
   cast(ctx: CastContext) { stl(ctx).doWrangle(ownerOf(ctx)); },

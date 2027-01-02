@@ -5,6 +5,7 @@ import {
   PRINCE_AT, PYLON_CHAINS, RIM_E, RIM_N, SHOP, STONE_RING, WAYSTONE,
 } from './layout';
 import { CORONA_PAINTER } from './painter';
+import { POOLSIDE_SOLIDS } from './poolside';
 import { CORONA_CROWD, CORONA_NPCS } from './npcs';
 import { CORONA_ENCOUNTERS } from './encounters';
 
@@ -44,6 +45,7 @@ function coronaSolids(): Solid[] {
   for (const b of [{ x: 140, y: 220 }, { x: 2210, y: 260 }, { x: 2230, y: 1500 }, { x: 1020, y: 220 }]) {
     s.push({ kind: 'circle', x: b.x, y: b.y - 6, r: 20 });
   }
+  s.push(...POOLSIDE_SOLIDS);
   return s;
 }
 
@@ -70,6 +72,9 @@ export const CORONA_AREA: AreaDef = {
     { kind: 'prince', id: 'flux', at: PRINCE_AT },
     { kind: 'waystone', at: WAYSTONE },
     { kind: 'water', id: 'corona-glasspool', shape: { x: POOL.x, y: POOL.y, w: POOL.w, h: POOL.h }, fishery: 'corona-glasspool' },
+    { kind: 'trade', id: 'bench:corona', at: { x: 540, y: 736 } },
+    { kind: 'trade', id: 'board:corona', at: { x: 640, y: 922 } },
+    { kind: 'trade', id: 'trap:corona', at: { x: 344, y: 1132 } },
     { kind: 'sign', at: { x: 1120, y: 880 }, text: 'THE LIGHT IS METERED. KEEP YOUR TITHE FIRE LIT. — by order of the Prince' },
     { kind: 'sign', at: { x: 1800, y: 900 }, text: 'Stone Circle. In flare weather, share the shade.' },
     { kind: 'sign', at: { x: 1570, y: 610 }, text: 'PYLON FIELD — arcs fire on schedule. Count the pips.' },

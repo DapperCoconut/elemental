@@ -1,5 +1,5 @@
 import type { NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
-import { NPC, Q_BELL, Q_BREATHS, Q_DREAM, Q_LAMPS, Q_PIKE } from './quests';
+import { NPC, Q_BELL, Q_BREATHS, Q_LAMPS, Q_PIKE } from './quests';
 
 /**
  * The people of the Slumber Court — the ones still awake. Everyone here is either asleep in a bed
@@ -29,7 +29,7 @@ export const SLUMBER_NPCS: NpcDef[] = [
         'I\'ve sent the last six to the Long Ward. Nine years of pillows, back to the people they were taxed from.',
       ] },
       { when: { questDone: Q_BREATHS }, lines: [
-        'Pip Dozey came in with her slate — fourteen a minute! I gave her a pillow with her mam\'s name on it.',
+        'Pip Dozey came in with her slate — fourteen a minute! On MY pillow. I\'ve told everybody who\'ll listen.',
         'Now then. Something for the road? A Heal Potion\'s as good as a night\'s sleep. Better, in this town.',
       ] },
       { lines: [
@@ -57,9 +57,9 @@ export const SLUMBER_NPCS: NpcDef[] = [
         'Fourteen a minute, every night now. Sometimes fifteen. I underline the fifteens.',
         'She talks in her sleep. Mostly about turnips. I don\'t mind. It\'s her voice.',
       ] },
-      { when: { quest: Q_BREATHS, stage: 2 }, lines: ['He\'s on Hushing Way with the cart. Brass coat. You\'ll hear the bottles clink.'] },
-      { when: { quest: Q_BREATHS, stage: 1 }, lines: ['The cart goes east along Hushing Way. Things fall off it on the cobbles. Bottles do.'] },
-      { when: { quest: Q_BREATHS }, lines: ['Bed nine. Rose quilt. The meter on her chest — look where the needle is.'] },
+      { when: { quest: Q_BREATHS, stage: 6 }, lines: ['He\'s on Hushing Way with the cart. Brass coat. You\'ll hear the bottles clink.'] },
+      { when: { quest: Q_BREATHS, stage: 3 }, lines: ['The briar spins? By itself? Nobody told me plants could have a job.'] },
+      { when: { quest: Q_BREATHS }, lines: ['Bed nine. Rose quilt. Look where the needle is. It\'s lower than yesterday. I drew a line on the glass.'] },
       { when: PRINCE, lines: [
         'Is the Prince really gone? Then why is Mam still asleep? They say her breath is up the top of the mountain.',
         'In a bottle. With the King. I\'m going to go up there when I\'m bigger.',
@@ -86,12 +86,12 @@ export const SLUMBER_NPCS: NpcDef[] = [
         'Every lamp in the court is up full tonight. People stand under them just to look at each other\'s faces.',
       ] },
       { when: { questDone: Q_LAMPS }, lines: [
-        'Lampless Row\'s lit, four lamps bright as you like. I\'m to be reprimanded. I\'ve framed the reprimand.',
+        'Lampless Row\'s lit from end to end, and not one lamp on it. I\'m to be reprimanded. I\'ve framed the reprimand.',
         'Mother sleeps with her hand out toward the light. Like a cat in a sunbeam.',
       ] },
       { when: { quest: Q_LAMPS, stage: 2 }, lines: ['He\'s at the bottom of the row with his pole. Grimsby. Don\'t let him reach the lamps.'] },
-      { when: { quest: Q_LAMPS, stage: 1 }, lines: ['Tell Sister Coverlet. She\'ll have seen the needles move. She sees everything on the ward.'] },
-      { when: { quest: Q_LAMPS }, lines: ['Four lamps down Lampless Row. Cowl off, wick up. Quick and quiet.'] },
+      { when: { quest: Q_LAMPS, stage: 1 }, lines: ['Ask Sister Coverlet. She\'ll have seen the needles move. She sees everything on the ward.'] },
+      { when: { quest: Q_LAMPS }, lines: ['Ten minutes a bean. I hang them up as you grow them. It\'s like being paid to put up stars.'] },
       { when: PRINCE, lines: [
         'The Dimming Order had the Prince\'s seal on it. Does it still count, now he\'s down? Nobody will tell me.',
         'So I\'m doing it halfway. Half a hair of flame. It\'s the most rebellious thing I\'ve ever done.',
@@ -108,32 +108,32 @@ export const SLUMBER_NPCS: NpcDef[] = [
   },
 
   {
-    id: NPC.fennick, name: 'Old Fennick', title: 'Angler on the Lake of Nod',
+    id: NPC.fennick, name: 'Old Fennick', title: 'Keeps the Sleeping Trees',
     look: { body: 0xd0c0a8, accent: 0x2e3268, hat: 'souwester', traits: ['rod', 'beard', 'pipe'], size: 1.1 },
-    at: { x: 1000, y: 1230 },
+    at: { x: 1400, y: 452 },
     talks: [
       { when: KING, lines: [
         'The lake\'s gone clear as a window since the King fell. You can see right to the bottom. Not a bad dream in it.',
-        'Carp are getting thin. Serves them right. Here — try a cast. Everything bites easy now.',
+        'The trees are drinking it like tea. I measured the poplar on Monday and on Tuesday. It was rude about it.',
       ] },
       { when: { questDone: Q_PIKE }, lines: [
-        'Still fizzing! Dreams going home all night long, uphill to their beds. The carp can\'t believe their luck.',
-        'The pike are still in there, mind. Sulking. Two of them make a Damage Potion, down at Fen\'s. Serves them right.',
+        'Still fizzing! Dreams going home all night long, uphill to their beds. And the little oak sleeps like a log.',
+        'I know what I said. It is a tree. It is allowed to sleep like one.',
       ] },
-      { when: { quest: Q_PIKE, stage: 2 }, lines: ['Glumm? A collector? On the bottom of MY lake? South shore, you say. Mind the mist.'] },
-      { when: { quest: Q_PIKE, stage: 1 }, lines: ['Got one! Lord, look at the teeth. Take it to Lull\'s booth, up by the ward. Quick, it\'s glaring.'] },
-      { when: { quest: Q_PIKE }, lines: ['Deep water, dark bait. The pike lie under where the mist is thickest. Any one will do.'] },
+      { when: { quest: Q_PIKE, stage: 5 }, lines: ['Glumm? A collector? On the bottom of MY lake? South shore. Mind the mist.'] },
+      { when: { quest: Q_PIKE, stage: 3 }, lines: ['Drowsebell one side, silk briar the other, an empty bed between. Then you wait. I find humming helps.'] },
+      { when: { quest: Q_PIKE }, lines: ['Shh. It has only just dropped off. It was the pike again. It always starts with the pike.'] },
       { when: PRINCE, lines: [
-        'The Prince fished here once. Caught a dozing carp, said "how restful," and threw it back. Odd lad.',
+        'The Prince used to nap under the poplar. Left the shape of himself in the grass. Odd lad. Good taste in trees.',
       ] },
       { lines: [
-        'Lake of Nod. The sweetest fishing on the spire, if you can keep your eyes open. I mostly can.',
-        'Carp, perch, and the pike. Don\'t look a pike in the eye. Driftwood rod does fine here.',
+        'This is tree ground. Nothing gets up early here, so a tree grows a third faster than anywhere else. Plant oak.',
+        'Gardening 16, for trees. Cut one down and it starts again. Forty years I fished, and no fish ever did that.',
       ] },
     ],
     barks: [
-      { when: { questDone: Q_PIKE }, lines: ['Fizzing! Still fizzing!', 'Go home, little dreams.'] },
-      { lines: ['...hm? Wasn\'t asleep. Wasn\'t.', 'Bite, you dozy beggar.', 'Mist\'s up. Pike weather.'] },
+      { when: { questDone: Q_PIKE }, lines: ['Fizzing! Still fizzing!', 'Shh. The oak\'s down.'] },
+      { lines: ['...hm? Wasn\'t asleep. Wasn\'t.', 'Grow, you dozy beggar.', 'There\'s a good poplar.'] },
     ],
   },
 
@@ -146,13 +146,13 @@ export const SLUMBER_NPCS: NpcDef[] = [
         'Nobody needs their dreams read any more. They wake up and tell each other at breakfast. Badly. It\'s wonderful.',
         'I\'ve taken up listening to the bell instead. It has a great deal to say for itself, now.',
       ] },
-      { when: { questDone: Q_DREAM }, lines: [
+      { when: { questDone: Q_LAMPS }, lines: [
         'The ward dreams of ordinary things again. Cheese. A dog called Biscuit. Being late for a wedding.',
         'I put my trumpet to bed thirty-one last night and she was dreaming of the sea. She\'s never seen the sea.',
       ] },
-      { when: { quest: Q_DREAM, stage: 1 }, lines: ['Mara. On Lampless Row. A black lantern is still only a lantern. Break it.'] },
-      { when: { quest: Q_DREAM }, lines: ['Sister Coverlet, by the pump on the Long Ward. Softly.'] },
-      { when: { quest: Q_PIKE, stage: 1 }, lines: ['A pike full of nightmares? Bring it. I have never read a fish. I\'ve always wanted to.'] },
+      { when: { quest: Q_LAMPS, stage: 5 }, lines: ['Mara. On Lampless Row. A black lantern is still only a lantern. Break it.'] },
+      { when: { quest: Q_LAMPS, stage: 4 }, lines: ['A pillow poplar. It catches bad dreams in the pods. Shake them out before you sew them up.'] },
+      { when: { quest: Q_PIKE }, lines: ['That oak has the widest vocabulary of any sleeper in this court. Bring me that dreamrose.'] },
       { when: PRINCE, lines: [
         'I read the Prince once, asleep in his great bed. He dreams of being woken up. Nobody ever does.',
       ] },
@@ -175,13 +175,13 @@ export const SLUMBER_NPCS: NpcDef[] = [
         'They\'re waking, row by row from the east end, as the air comes down. I\'ve run out of shawls and tea.',
         'Six hundred people asking me what day it is. I don\'t know! I haven\'t known for nine years! It\'s glorious.',
       ] },
-      { when: { questDone: Q_DREAM }, lines: [
+      { when: { questDone: Q_LAMPS }, lines: [
         'No lantern last night. The needles held steady from bell to dawn. I slept an hour in my chair. An HOUR!',
       ] },
       { when: { questDone: Q_LAMPS }, lines: [
         'The Lampless Row needles are still up off the red. A little light is a little breath. Who\'d have thought.',
       ] },
-      { when: { quest: Q_DREAM }, lines: ['The black lantern walks after the bell. Under the last lamps on Lampless Row, she stands.'] },
+      { when: { quest: Q_LAMPS, stage: 5 }, lines: ['The black lantern walks after the bell. Under the last lamps on Lampless Row, she stands.'] },
       { when: PRINCE, lines: [
         'The Prince is down, but the ward still sleeps. Their breath is still bottled up in the Lung.',
         'I turn them every four hours so they don\'t get sore. I\'ll keep turning them till someone fetches it back.',
@@ -209,8 +209,8 @@ export const SLUMBER_NPCS: NpcDef[] = [
         'DONNNG. Did you hear it from the lake? They heard it in Galeward. Six hundred sleepers turned over at once.',
         'Not awake yet. But dreaming of getting up. And when the King\'s down — I\'ll ring it till my arms come off.',
       ] },
-      { when: { quest: Q_BELL, stage: 1 }, lines: ['That\'s the clapper — all three bits. Mumm\'s on the Belfry steps. He knows. He always knows.'] },
-      { when: { quest: Q_BELL }, lines: ['Sheepfold, Down Mill yard, lake shore. The Feltmaker isn\'t clever. Just thorough.'] },
+      { when: { quest: Q_BELL, stage: 4 }, lines: ['Mumm\'s on the Belfry steps. He knows. He always knows.'] },
+      { when: { quest: Q_BELL }, lines: ['Heart oak. Fourteen hours, and a third off that up here. I\'ve waited nine years. I can do a night.'] },
       { when: PRINCE, lines: [
         'The Prince is down. And still I go up those steps every evening and still the bell hums them down. Habit.',
         'I keep thinking. A bell rung true... no. Not yet. Ask me tomorrow.',

@@ -30,7 +30,7 @@ const NPC_MASTERY_ELEMENTS = new Set([
   'plasma', 'hunt', 'illusion', 'bind', 'death', 'chalk', 'psychic', 'clay',
   'marrow', 'tempest', 'dream', 'myth', 'fortune', 'magnet', 'sound', 'passion',
   'radiation', 'sugar', 'gunpowder', 'magic', 'silence', 'justice', 'magma',
-  'gluttony', 'obsidian', 'mute', 'copper', 'snow', 'dune',
+  'gluttony', 'obsidian', 'mute', 'copper', 'snow', 'dune', 'flint', 'friction', 'authority', 'steel', 'pressure', 'lead', 'space', 'joviality',
 ]);
 
 /** Upgrade slots granted per difficulty level. Below Hard a bot fights bare. */

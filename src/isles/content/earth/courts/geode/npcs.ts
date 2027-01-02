@@ -16,11 +16,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'facet' } as const;
 const REGENT = { monarch: 'gravane' } as const;
 
-const Q_LOUPE = 'geode-q-scratched-loupe';
-const Q_LAMP = 'geode-q-lamplight';
-const Q_SONG = 'geode-q-buried-song';
-const Q_SIGNAL = 'geode-q-signal';
-const Q_BACK = 'geode-q-back-of-the-stone';
+const Q_LOUPE = 'geode-s-loupe';
+const Q_LAMP = 'geode-s-lamplight';
+const Q_SONG = 'geode-s-song';
+const Q_BACK = 'geode-s-back';
 
 export const GEODE_NPCS: NpcDef[] = [
   // ── Opaline Grist — the shop ─────────────────────────────────────────
@@ -54,6 +53,14 @@ export const GEODE_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { quest: Q_BACK },
+        lines: [
+          'A mirror that shows a man his own back. Four of geode, split flat. I\'ve had the brass ready for eleven years.',
+          'You\'d be amazed how many people in this court have thought of it,',
+          'and not one has wanted to carry it up the steps.',
+        ],
+      },
+      {
         lines: [
           'Settings, sundries, and potions. Mind the tray — the bottles are cut crystal, and so are you if you grab.',
           'The Tithe here is a weight of cut stone, graded at the Loupe Table. Only flawless counts.',
@@ -79,7 +86,7 @@ export const GEODE_NPCS: NpcDef[] = [
       {
         when: REGENT,
         lines: [
-          'They took the great loupe down off the table this morning. Took it down and laid it in the pool.',
+          'They took the great loupe down off the table this morning and laid it in the crystal pool, scratch and all.',
           'I sat here and graded nothing all day. I graded the light on the water. It was flawless.',
         ],
       },
@@ -101,7 +108,16 @@ export const GEODE_NPCS: NpcDef[] = [
         when: { questDone: Q_LOUPE },
         lines: [
           'I have graded through a scratch for nineteen years. Every stone I failed, I failed for a scratch.',
-          'I am going to have to live with that. Thank you for making me. I mean it, mostly.',
+          'I grade with your amber now. It makes everything look like a summer evening.',
+          'I have failed nothing since Tuesday.',
+        ],
+      },
+      {
+        when: { quest: Q_LOUPE },
+        lines: [
+          'I have not graded a stone since you stood here.',
+          'I tell them the table is being dusted. It is the longest dusting in history.',
+          'Amber, if you please. Three pieces, and some daylight that hasn\'t been through Prism first.',
         ],
       },
       {
@@ -150,8 +166,8 @@ export const GEODE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_LOUPE },
         lines: [
-          'Ask Beryl to let you look through the great loupe. Then go round the Row. Every bench keeps a glass.',
-          'Honest glasses, three of them, side by side with hers. That\'s the only argument a grader hears.',
+          'An honest glass to set beside hers. Amber, cut true. That\'s the only argument a grader hears.',
+          'My bench is your bench. Mind the vice. It bites, and then it lets go, and then it bites.',
         ],
       },
       {
@@ -168,26 +184,26 @@ export const GEODE_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Corwen Drusy — keeper of the pool ────────────────────────────────
+  // ── Corwen Drusy — listens at the Chiming Caves ────────────────────────────────
   {
     id: 'geode-corwen',
     name: 'Corwen Drusy',
-    title: 'Keeper of the Crystal Pool',
-    look: { body: 0xc8b8a8, accent: 0x5a7ab8, hat: 'beanie', traits: ['rod', 'beard', 'pipe'], size: 1.1 },
+    title: 'Rings for the Chiming Caves',
+    look: { body: 0xc8b8a8, accent: 0x5a7ab8, hat: 'miner', traits: ['tool', 'beard', 'pipe'], size: 1.1 },
     at: { x: 950, y: 1300 },
     talks: [
       {
         when: REGENT,
         lines: [
-          'They put the great loupe in my pool. It\'s down there now, on the points. The pike are using it.',
-          'Strange times, when a fish looks through a grader\'s glass and doesn\'t much care for what it sees.',
+          'They put the great loupe in the pool. It\'s lying on the points down there, looking up at people.',
+          'You lean over and it makes your face enormous. The children queue. It\'s the most use it\'s ever been.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'Oil came back down from the Cutting-House this morning. Barrels of it. Every lamp in the Row is lit.',
-          'The minnows are sulking in their jars. Nobody needs them. I\'ll let them back in the pool tonight.',
+          'Nobody wants the violet ones back in the caves, though. They\'ve named them. The twins\' one is called Gerald.',
         ],
       },
       {
@@ -200,21 +216,25 @@ export const GEODE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_LAMP },
         lines: [
-          'Cast off the lip. Minnows run small and quick — hold the line in the bar, they tire fast.',
-          'Three minnows, then take them to Ilse at the lamp-house. She has the jars.',
+          'Look at the colours before you swing.',
+          'One violet, and all the violets near it crack halfway. Then you go round and collect.',
+          'If it curls up and it\'s got spines, that isn\'t a crystal. That\'s Facet. Hit him when he uncurls.',
         ],
       },
       {
         lines: [
-          'The pool\'s the only thing in this court nobody grades. Clear right down to the points.',
-          'Minnows, and the pike that eat them. You can see both before they bite. Doesn\'t help.',
-          'Fish are the Prince\'s, they say. Everything here is the Prince\'s. But he\'s never come for a minnow.',
+          'The pool\'s the only thing in this court nobody grades.',
+          'Clear right down to the points, and not a thing alive in it.',
+          'I keep the Chiming Caves, up by the north road.',
+          'Strike one and its own colour answers. It\'s like a very sharp choir.',
+          'Best place on the isle for geode, and a bit of amber. Don\'t sell it raw.',
+          'Take it to a bench, and cut it, and put it in your pick.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Back you go, little lamps.', 'Oil in every window.'] },
-      { lines: ['Clear to the points.', 'Pike\'s under the big one.', 'Minnows bite at dusk.'] },
+      { when: PRINCE, lines: ['Gerald\'s still going.', 'Oil in every window.'] },
+      { lines: ['Violet answers violet.', 'Don\'t hum down there.', 'Cut it. Don\'t sell it raw.'] },
     ],
   },
 
@@ -245,6 +265,13 @@ export const GEODE_NPCS: NpcDef[] = [
         lines: [
           'Every jar went to a house with a child in it. Little violet lights in every window on the Row.',
           'The Light-Warden came by and stood in the street and looked at them, and went home. Imagine.',
+        ],
+      },
+      {
+        when: { quest: Q_LAMP },
+        lines: [
+          'Three jars, three windows. One of them\'s a teapot. It\'ll still glow. It\'ll glow out of the spout.',
+          'It has to be geode that\'s been rung, not hit. You\'ll see. The rung ones hum when you carry them.',
         ],
       },
       {
@@ -286,27 +313,28 @@ export const GEODE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SONG },
         lines: [
-          'I know all of it now. Every word. The rod sang it twice and I sang it back the second time.',
-          'I\'m not allowed to sing it. I sing it in my head. My head\'s mine.',
+          'I know all of it now. Every word. It\'s about a goat called Liberty, who won\'t stay in.',
+          'I\'m not allowed to sing it out loud.',
+          'So I hum it, and everybody else does the words. It\'s not singing if you share it out.',
         ],
       },
       {
         when: { quest: Q_SONG },
         lines: [
-          'Brother Ostrum knows which rod. He was Grandad\'s friend. He\'s by the big chimes, being quiet.',
+          '"Unless." That\'s what he said. UNLESS. You can\'t just say unless to a person and then go and polish something.',
         ],
       },
       {
         lines: [
           'Grandad was a chimer. When they buried the songs he sang his into a rod first. Crystal keeps things.',
-          'He said one rod in the garden still has it. If you strike it right, it sings the whole song back.',
-          'I never heard it. He went down to the Sepulchre before he showed me. I want to know the words.',
+          'Then she came and ground it. It only goes "ting" now. I\'ve hit it four hundred times, in case.',
+          'I want to know the words. He went down to the Sepulchre before he showed me.',
         ],
       },
     ],
     barks: [
       { when: { questDone: Q_SONG }, lines: ['(humming)', 'Second verse, second verse…'] },
-      { lines: ['Which rod, which rod.', 'Crystal keeps things.', 'Grandad knew.'] },
+      { lines: ['Ting. Ting. Ting.', 'Crystal keeps things.', 'Grandad knew.'] },
     ],
   },
 
@@ -328,8 +356,10 @@ export const GEODE_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'The Prince came to the garden. He asked which rod was mine. I told him. He did not strike it.',
-          'He stood beside it a long time. I think he wanted to know if there was one with his mother\'s song.',
+          'The Prince came to the garden. He asked if there was one with his mother in it.',
+          'I showed him the one with the chip.',
+          'He struck it, and he stood with his back to all of us, and he listened to the end.',
+          'I have never been so proud of a rod.',
         ],
       },
       {
@@ -340,10 +370,20 @@ export const GEODE_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { quest: Q_SONG },
+        lines: [
+          'Violet, going to blue. Under the ninth floor.',
+          'If you strike one and you feel it in your back teeth, that is a good one.',
+          'Take your time. It has waited forty years, and it is a stone.',
+        ],
+      },
+      {
         lines: [
           'When the Regent buried the songs we were chimers. We sang every one into the rods before they came.',
           'Crystal remembers a note, if you hold it steady. The rods remember whole songs, if you ask right.',
           'The Cutting-House sends a man to grind the ones it suspects. We moved them. He has not found them all.',
+          'It is the same under the ground. Strike one, and its own colour answers.',
+          'The miners use it for digging. We used it for company.',
         ],
       },
     ],
@@ -376,17 +416,18 @@ export const GEODE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_SIGNAL },
+        when: { questDone: Q_LOUPE },
         lines: [
           'He flashed back! Three short and a long — it means "alive". He\'s alive up in the iron hills.',
           'Prism will set his beams to block the crack again. Let him. We know how to talk around him now.',
         ],
       },
       {
-        when: { quest: Q_SIGNAL },
+        when: { quest: Q_LOUPE },
         lines: [
-          'Three mirror shards — I hid them where the Light-Warden doesn\'t look. Then up to the ledge under the crack.',
-          'At noon the crack lets in the sun. A mirror up there throws it all the way to the Forge.',
+          'You cut the glass, I\'ll bring the noon.',
+          'But Prism\'s beams are across the crack, and I can\'t throw light through light.',
+          'He\'s in the square, admiring it. He does that. Tell him it\'s for science. Then hit him.',
         ],
       },
       {
@@ -398,7 +439,7 @@ export const GEODE_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_SIGNAL }, lines: ['Three short, one long!', 'Alive!'] },
+      { when: { questDone: Q_LOUPE }, lines: ['Three short, one long!', 'Alive!'] },
       { lines: ['Long, short, short…', 'Noon is the only hour.', 'He\'ll be looking.'] },
     ],
   },
@@ -494,6 +535,8 @@ const barks: Talk[] = [
       'Hold it to the crack.',
       'Three carats short.',
       'The Wheel\'s turning again.',
+      'They sing back, down there. The crystals.',
+      'Somebody\'s got a violet window.',
     ],
   },
 ];

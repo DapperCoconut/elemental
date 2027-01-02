@@ -114,7 +114,7 @@ export const slimeToSteel: FocusSet = {
       description: 'You are on fire. This is the plan.',
       showcase: 'flint-refine',
       gains: [
-        'While you are on fire, your shards hit 60% harder',
+        'While you are on fire, your shards and Firestriker hit 60% harder',
         'Enemies who hurt you while you burn get 4 seconds on their own burn instead of 2',
       ],
       costs: [
@@ -134,9 +134,9 @@ export const slimeToSteel: FocusSet = {
       ],
       costs: [
         'Flaming Hands lasts 4 seconds instead of 6',
-        'Flint Fractile takes 40% longer to come back',
+        'Firestriker takes 40% longer to come back',
       ],
-      stats: { cooldowns: { 'flint-shock': 0.75, 'flint-fractile': 1.4 } },
+      stats: { cooldowns: { 'flint-shock': 0.75, 'flint-striker': 1.4 } },
     },
 
     // ── Laser ─────────────────────────────────────────────────────────

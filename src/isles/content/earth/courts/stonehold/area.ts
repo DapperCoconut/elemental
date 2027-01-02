@@ -9,6 +9,7 @@ import {
   CHALK, DUST, DUST_LIT, EARTH, EARTH_DARK, GRANITE, GRANITE_DARK, GRANITE_DEEP, GRANITE_LIT, LEY, POOL_LIT,
   SANDSTONE, STONEHOLD_COLOR, STRATA,
 } from './palette';
+import { propStack, spoil, standingProp, track, tub, yardGround } from '../../workArt';
 import { STONEHOLD_CROWD, STONEHOLD_NPCS } from './npcs';
 
 /**
@@ -53,6 +54,8 @@ export const QUARRY_POOL: Rect = { x: 1700, y: 1180, w: 380, h: 200 };
 export const BAKERY: Pt = { x: 1640, y: 760 };
 /** The runnel's bend where tithe boulders jump. */
 export const RUNNEL_BEND: Pt = { x: 1290, y: 1200 };
+/** The way down to the Great Halls, in the mesa's face. */
+export const PIT_HEAD: Pt = { x: 920, y: 186 };
 /** The Old King's fallen menhir by the avenue. */
 export const FALLEN: Pt = { x: 1420, y: 300 };
 /** The Hollins' house, being walled up. */
@@ -161,6 +164,9 @@ addPiece(390, 1470, 120, 90, (g, rng) => blockStack(g, 390, 1470, 4, 3, rng), { 
 addPiece(860, 1470, 120, 90, (g, rng) => blockStack(g, 860, 1470, 3, 4, rng, true), { kind: 'rect', x: 816, y: 1444, w: 88, h: 26 });
 addPiece(980, 1290, 130, 80, (g, rng) => stoneCart(g, 980, 1290, rng, 1), { kind: 'rect', x: 934, y: 1266, w: 92, h: 24 });
 
+// The flooded quarry keeps you to its lip.
+solids.push({ kind: 'rect', x: QUARRY_POOL.x + 8, y: QUARRY_POOL.y + 8, w: QUARRY_POOL.w - 16, h: QUARRY_POOL.h - 16 });
+
 // Cobb's yard of boulders that jumped the runnel.
 for (const [x, y, r, sand] of [[1450, 1190, 30, false], [1540, 1270, 36, true], [1470, 1410, 28, false], [1590, 1450, 32, true], [1420, 1540, 24, false]] as [number, number, number, boolean][]) {
   addPiece(x, y, r * 3, r * 2.4, (g, rng) => boulder(g, x, y, r, rng, { sand, moss: !sand }), { kind: 'circle', x, y: y - r * 0.5, r: r * 0.85 });
@@ -174,6 +180,13 @@ addHouse(900, 1630, 110, 150, { glow: 0.7, windows: 1 });
 addHouse(1880, 1600, 120, 170, { glow: 0.6, windows: 2 });
 addHouse(2250, 1520, 110, 160, { sand: true, glow: 0.4, lean: -2 });
 addPiece(1060, 1580, 70, 90, (g, rng) => holedStone(g, 1060, 1580, 26, rng, 0.8), { kind: 'circle', x: 1060, y: 1574, r: 18 });
+
+// The pit head of the Great Halls: the spoil nobody has been paid to move, the timber yard, and a prop to practise standing beside.
+addPiece(PIT_HEAD.x - 190, PIT_HEAD.y + 24, 190, 120, (g, rng) => spoil(g, PIT_HEAD.x - 190, PIT_HEAD.y + 24, 150, GRANITE, ['brandsteel', 'boneiron', 'clinker'], rng),
+  { kind: 'rect', x: PIT_HEAD.x - 260, y: PIT_HEAD.y - 4, w: 140, h: 28 });
+addPiece(1030, 322, 130, 80, (g) => propStack(g, 1030, 322, 0x8a6240), { kind: 'rect', x: 973, y: 300, w: 114, h: 22 });
+addPiece(800, 268, 70, 110, (g) => standingProp(g, 800, 268, 78, 0x8a6240), { kind: 'circle', x: 800, y: 264, r: 10 });
+addPiece(1036, 242, 80, 70, (g) => tub(g, 1036, 242, 0x5a6068, 'brandsteel', 0x8a8078), { kind: 'circle', x: 1036, y: 236, r: 24 });
 
 // The scree slopes under the east face: cairns where the runners mark their routes.
 for (const [x, y, s] of [[2220, 300, 1], [2320, 470, 0.8], [2260, 700, 0.9]] as [number, number, number][]) {
@@ -208,6 +221,10 @@ const painter: AreaPainter = {
     road(g, [{ x: 1290, y: ROAD_Y }, { x: 1520, y: 560 }, { x: KEEP.x, y: KEEP.y + 60 }], 60, DUST, EARTH_DARK, GRANITE, rng);
     road(g, [{ x: ROAD_X, y: 1060 }, { x: 900, y: 1160 }, { x: PIT.x + 40, y: PIT.y - PIT_RY - 30 }], 54, DUST, EARTH_DARK, GRANITE, rng);
     road(g, [{ x: ROAD_X, y: 1300 }, { x: 1500, y: 1360 }, { x: QUARRY_POOL.x - 70, y: QUARRY_POOL.y + 120 }], 50, DUST, EARTH_DARK, GRANITE, rng);
+
+    // The pit head's yard, and the tub line out to the Sepulchre road.
+    yardGround(g, PIT_HEAD.x - 20, PIT_HEAD.y + 50, 300, 90, EARTH_DARK, GRANITE, rng);
+    track(g, [{ x: PIT_HEAD.x, y: PIT_HEAD.y + 6 }, { x: PIT_HEAD.x + 40, y: PIT_HEAD.y + 44 }, { x: ROAD_X - 20, y: PIT_HEAD.y + 48 }], 0x6a4a30);
 
     // The Moot Ring's flagged yard.
     for (let i = 0; i < 70; i++) {
@@ -280,7 +297,7 @@ const painter: AreaPainter = {
       const ph = (t * 0.07) % 1;
       if (ph < 0.6) runnelBoulder(g, RUNNEL_PTS, ph / 0.6, 18);
     }
-    // The pool: rings and a carp's back.
+    // The pool: rings, and a slow shadow under them.
     if (inView(QUARRY_POOL.x + 190, QUARRY_POOL.y + 100, view, 300)) {
       for (let i = 0; i < 4; i++) {
         const ph = (t * 0.3 + i / 4) % 1;
@@ -349,7 +366,9 @@ export const STONEHOLD_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 1060, y: 1622 } },
     { kind: 'prince', id: 'bould', at: { x: KEEP.x, y: KEEP.y + 50 } },
-    { kind: 'water', id: 'stonehold-pool', shape: QUARRY_POOL, fishery: 'stonehold-pool' },
+    { kind: 'trade', id: 'bench:stonehold', at: { x: 1400, y: 1085 } },
+    { kind: 'trade', id: 'board:stonehold', at: { x: 1580, y: 1085 } },
+    { kind: 'trade', id: 'dig:stonehold', at: PIT_HEAD },
     { kind: 'encounter', id: 'stonehold-rolling-stone' },
     { kind: 'encounter', id: 'stonehold-ley-lines' },
     { kind: 'encounter', id: 'stonehold-causeway' },
@@ -362,6 +381,10 @@ export const STONEHOLD_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 470, y: 1110 },
       text: 'THE TITHE PIT. Lower your stone by the wheel. The Tallyman marks it. Unmarked stone is no stone at all.',
+    },
+    {
+      kind: 'sign', at: { x: 952, y: 378 },
+      text: 'THE GREAT HALLS. When the roof groans, stand by a prop. When the prop groans, stand by a different prop. Management.',
     },
     {
       kind: 'sign', at: { x: 1290, y: 700 },

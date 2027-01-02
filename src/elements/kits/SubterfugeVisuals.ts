@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { TOMMY_FORE, TOMMY_GRIP, drawTommyGun } from './SubterfugeHeistVisuals';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { subterfugeMaster } from './mastery/Looks2';
 
 /**
  * Shared drawing kit for everything Subterfuge renders: the made-man rig (gloved hands, a fedora
@@ -987,6 +989,12 @@ const SUB_AVATAR: AvatarSpec = {
  * ever did, and it leaves the body clear so the colour alone says which element this is.
  */
 export class SubterfugeAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = subterfugeMaster;
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'extras') { this.drawTommy(g, x, y, alpha); this.drawCig(g, x, y, alpha); }
+  }
   private fx: SubterfugeFx;
   /** Crimson for the player, wine for the NPC, so two Subterfuge fighters never blur together. */
   private accent: number;
@@ -1157,12 +1165,9 @@ export class SubterfugeAvatar extends BaseAvatar {
       }
     }
 
-    // The Tommy gun, over the body and under the hat's shadow.
-    if (this.tommy && this.tommyOut > 0) {
-      drawTommyGun(g, tint, x, y, this.holdAngle, this.t, alpha, { out: this.tommyOut, mastered: m, ...this.tommy });
-    }
+    this.drawTommy(g, x, y, alpha);
 
-    // Gold signet ring on each hand.
+// Gold signet ring on each hand.
     for (let i = 0; i < 2; i++) {
       const hx = this.armX[i], hy = this.armY[i];
       if (hx === 0 && hy === 0) continue;
@@ -1190,6 +1195,11 @@ export class SubterfugeAvatar extends BaseAvatar {
       }
     }
 
+    this.drawCig(g, x, y, alpha);
+  }
+
+  private drawCig(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const tint = this.tint;
     // ── The cigarette, only while Smoke Break has one lit ──
     if (this.cig >= 0) {
       const side = Math.cos(this.facing) < 0 ? -1 : 1;
@@ -1202,6 +1212,13 @@ export class SubterfugeAvatar extends BaseAvatar {
           2.4 + p * 5, i * 1.9, this.t, tint(SUB.ash), alpha * 0.4 * (1 - p), 4);
       }
     }
-    void a;
+  }
+
+  private drawTommy(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const tint = this.tint, m = this.mastered;
+    // The Tommy gun, over the body and under the hat's shadow.
+    if (this.tommy && this.tommyOut > 0) {
+      drawTommyGun(g, tint, x, y, this.holdAngle, this.t, alpha, { out: this.tommyOut, mastered: m, ...this.tommy });
+    }
   }
 }

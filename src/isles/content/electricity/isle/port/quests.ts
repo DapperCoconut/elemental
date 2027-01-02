@@ -1,5 +1,6 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { PLACES } from './layout';
+import { VOLTREACH_LONG } from './longQuest';
 
 /**
  * Terminus's five quests. The first is the isle's welcome in disguise: you are chalked in at the
@@ -9,7 +10,7 @@ import { PLACES } from './layout';
  * Bell itself.
  *
  * Every quest ends in a fight with one of the Empress's servants in the port. Their elements are
- * all different: metal, technology, ice, fortune, time.
+ * all different: metal, technology, ice, fortune, time. The isle's long quest (`longQuest.ts`) starts here too.
  */
 export const TERMINUS_QUESTS: QuestDef[] = [
   // ── 1. Short Current ──────────────────────────────────────────────
@@ -140,30 +141,27 @@ export const TERMINUS_QUESTS: QuestDef[] = [
     offer: [
       'Tonight is twelve years since they earthed my Tam. The lamplighters went first. All five, one night.',
       'He trimmed his whole round the evening before. New wicks in every head. Nobody ever lit them.',
-      'They are still up there, in the cold lamps. If I had his wicks, I could make one candle. Just the one.',
+      'The Flame Watch came back for the wicks. And the drawers they were in. I want to make one candle. Just the one.',
     ],
     accept: [
-      'His round: the Row\'s west end, the lamp by the shops, one up the Cableway, one behind the Meter House.',
-      'Reach up under the hood and the wick is in the burner. Pinch it out gently. He cut them very straight.',
+      'Flax. He always grew his own. It is up in six minutes, he used to say, so there is no excuse for a dark street.',
+      'The Halflife has a garden and nobody there will ask. Everything they grow looks suspicious anyway.',
     ],
     stages: [
       {
-        objective: {
-          kind: 'collect', area: 'terminus', label: 'Tam\'s wick', emoji: '🕯️', color: 0xffc062,
-          spots: [{ x: 470, y: 722 }, { x: 1650, y: 722 }, { x: 1254, y: 300 }, { x: 860, y: 326 }],
-        },
-        hint: 'Take 4 wicks from Tam\'s cold street lamps along the Row and up the Cableway',
+        objective: { kind: 'trade', what: 'harvest:flax', count: 2 },
+        hint: 'Grow and harvest 2 Flax in any garden (ripe in 6 minutes). The Halflife Court has the nearest',
       },
       {
         objective: {
-          kind: 'talk', npc: 'terminus-nan',
+          kind: 'deliver', npc: 'terminus-nan', item: 'good:flax', count: 4,
           lines: [
             'Four. Twisted together, they make a good fat wick. A stub of tallow round it. — There. A candle.',
             'And a match. I have had this match in my sleeve for twelve years. — Look. Look at it go, Tam.',
             'And there is the smoke going up past the Grid\'s wires, and there is the Flame Watch. Of course.',
           ],
         },
-        hint: 'Bring the wicks to Nan Wickersley by the Lamplighters\' Hall',
+        hint: 'Bring 4 Flax to Nan Wickersley by the Lamplighters\' Hall',
       },
       {
         objective: {
@@ -314,4 +312,5 @@ export const TERMINUS_QUESTS: QuestDef[] = [
     ],
     reward: { orbs: 11, coins: 160 },
   },
+  VOLTREACH_LONG,
 ];

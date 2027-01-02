@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'anvil' } as const;
 const REGENT = { monarch: 'gravane' } as const;
 
-const Q_WEIGHT = 'forge-q-short-weight';
-const Q_PERCH = 'forge-q-night-shift';
-const Q_SONG = 'forge-q-song-in-the-bell';
-const Q_COLLARS = 'forge-q-collar-blanks';
-const Q_HEAT = 'forge-q-last-heat';
+const Q_WEIGHT = 'forge-s-weight';
+const Q_NIGHT = 'forge-s-night';
+const Q_SONG = 'forge-s-bell';
+const Q_HEAT = 'forge-s-hinge';
 
 export const FORGE_NPCS: NpcDef[] = [
   // ── Mags Clinker — the shop ──────────────────────────────────────────
@@ -49,7 +48,7 @@ export const FORGE_NPCS: NpcDef[] = [
         when: { quest: Q_HEAT },
         lines: [
           'He was a gentle boy, you know. Liked hinges. Liked things that swung and chimed.',
-          'Ezra taught him for a year. Then the Regent came to watch a lesson, and Ezra was interred for "softness".',
+          'If you\'re off out past the wharf, there\'s driftwood in the near sea. Bring me the smooth stuff.',
         ],
       },
       {
@@ -93,13 +92,13 @@ export const FORGE_NPCS: NpcDef[] = [
         when: { questDone: Q_WEIGHT },
         lines: [
           'Full weight. FULL. Ma cried, then she shouted at the Hookwarden, then she cried again.',
-          'I\'m still bringing slag home, though. You never know. You never ever know.',
+          'When I\'m nine I\'m getting a boat. There\'s a whole shop on the quay that\'s just for bolting bits on.',
         ],
       },
       {
         when: { quest: Q_WEIGHT },
         lines: [
-          'Round the slag heaps, in the scrapyard. Little nuggets with a shine. Iron the furnace missed.',
+          'It\'s at the bottom of the SEA. Nan told me after you went. Real ships! With real iron in them!',
           'Then to Prudence at the Hook. She weighs straight. Mostly. She weighs straight for us.',
         ],
       },
@@ -143,7 +142,7 @@ export const FORGE_NPCS: NpcDef[] = [
         when: { questDone: Q_WEIGHT },
         lines: [
           'Ferrous, Ada\'s household: full weight. Written in ink. Ink does not come off.',
-          'The Hookwarden says I weighed slag. I weighed iron. Whose furnace it came out of is not a weight.',
+          'The Hookwarden says I weighed a porthole. I weighed iron. What it used to look out of is not a weight.',
         ],
       },
       {
@@ -160,19 +159,19 @@ export const FORGE_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Nan Haskell — the slag-picker who feeds the night shift ──────────
+  // ── Nan Haskell — picks slag, feeds the night shift, tells you about the quay ──────────
   {
     id: 'forge-nan',
     name: 'Nan Haskell',
     title: 'Slag-Picker',
     look: { body: 0xb89070, accent: 0x5a3a24, hat: 'hood', traits: ['pack', 'cane'], size: 0.88, eye: 0xd8e2e8 },
-    at: { x: 360, y: 1276 },
+    at: { x: 572, y: 1272 },
     talks: [
       {
         when: REGENT,
         lines: [
           'The cells are open and half the town is coming home thin as rail. My pot\'s been on since dawn.',
-          'It\'s perch again. I caught them in broad daylight. The pond\'s anyone\'s now. It was always anyone\'s.',
+          'I\'ve moved the stove up onto the quay. In broad daylight. Anyone who wants to weigh me can try.',
         ],
       },
       {
@@ -182,29 +181,31 @@ export const FORGE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_PERCH },
+        when: { questDone: Q_NIGHT },
         lines: [
-          'Fed the whole night shift off your perch, and Fenwick had seconds and thirds.',
-          'The Reeve\'s still sulking at the pond. Let her. Cold women sulk longest.',
+          'Fed the whole night shift off a boat, and Fenwick had seconds and thirds.',
+          'The Reeve\'s still sulking by the water. I took her a bowl. She said it was too hot. She finished it.',
         ],
       },
       {
-        when: { quest: Q_PERCH },
+        when: { quest: Q_NIGHT },
         lines: [
-          'Perch, three. Cast off the kerb where the steam\'s thickest — they like it warm.',
-          'Then take them to Fenwick at the third furnace. He\'ll say he\'s not hungry. Feed him anyway.',
+          'Plate for the deck, cod for the pot, and then get them out on a current, quick, before they start singing.',
+          'And if Fenwick says he\'s not hungry, feed him anyway.',
         ],
       },
       {
         lines: [
           'I pick the slag heaps for what the furnace missed. A good week, I find a pound. A bad week, a burn.',
-          'The night shift work till dawn on nothing. Nobody eats before the Hook. Eat, and you\'re short.',
-          'That\'s the Tithe, here. Not just the iron. Everything around it, too.',
+          'They dug the quench pond through to the sea for the ore barges.',
+          'Now it\'s a quay. You can put a ship in from here.',
+          'And it\'s the best yard on the isle for iron.',
+          'They\'ll plate a hull so thick it goes through ice. It looks dreadful. It floats.',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_PERCH }, lines: ['Soup\'s on!', 'Thirds, Fenwick? THIRDS?'] },
+      { when: { questDone: Q_NIGHT }, lines: ['Soup\'s on!', 'Thirds, Fenwick? THIRDS?'] },
       { lines: ['Pound a week.', 'Mind the hot ones.', 'Slag\'s sharp as gossip.'] },
     ],
   },
@@ -230,9 +231,10 @@ export const FORGE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_PERCH },
+        when: { questDone: Q_NIGHT },
         lines: [
-          'PERCH! I HAD THREE BOWLS! NAN SAYS IT WAS FOUR! NAN CAN\'T COUNT, SHE PICKS SLAG!',
+          'COD! I HAD THREE BOWLS! NAN SAYS IT WAS FOUR! NAN CAN\'T COUNT, SHE PICKS SLAG!',
+          'I WAS SEASICK AFTER! IT WAS WORTH IT! DON\'T TELL ANYONE ABOUT THE BOAT!',
         ],
       },
       {
@@ -280,6 +282,8 @@ export const FORGE_NPCS: NpcDef[] = [
         when: { quest: Q_SONG },
         lines: [
           'Wim at the first furnace knows the song. All of it. He hums it when he thinks the hammer hides him.',
+          'And if you are going where the Marigold went, have the quay plate your sides first.',
+          'Please. I am bad at funerals.',
         ],
       },
       {
@@ -358,16 +362,16 @@ export const FORGE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_COLLARS },
+        when: { questDone: Q_SONG },
         lines: [
-          'The blanks are at the bottom of the Runnel. Slag by now. Rusk can scrap the Runnel if he likes.',
+          'Four crates of collars, and every one of them\'s a bell clapper. Rusk stood on the bridge and swore at it.',
           'There\'ll be a new order. There always is. But this season, nobody goes down the hill in mine.',
         ],
       },
       {
-        when: { quest: Q_COLLARS },
+        when: { quest: Q_SONG },
         lines: [
-          'Four blanks, in the forecourt of the Hall. Iron rings, open, waiting to be closed. Bring them here.',
+          'If Osric wants a clapper, he can have my collar blanks. All four crates. Rusk\'s got them on his magnet.',
         ],
       },
       {
@@ -379,7 +383,7 @@ export const FORGE_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_COLLARS }, lines: ['Not in mine. Not this season.'] },
+      { when: { questDone: Q_SONG }, lines: ['Not in mine. Not this season.'] },
       { lines: ['Link, weld, link.', 'Don\'t lean on the chains.', 'Every one welded shut.'] },
     ],
   },

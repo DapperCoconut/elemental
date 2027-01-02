@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import { spaceMaster } from './mastery/Looks3';
 
 /**
  * Space's art — space as the concept (what things take up), not the place. Everything is red and
@@ -111,14 +112,15 @@ interface Floater { ph: number; r: number; spd: number; size: number; red: boole
 /**
  * A white orb rimmed in red, and the thing that makes it Space: hollow red and white squares that
  * drift around the body and across it, each turning slowly, as if the room were made of them and
- * kept rearranging. A small tilted square frame floats above the crown. Mastered: the frame doubles
- * and the drifting squares turn gold-edged.
+ * kept rearranging. A small tilted square frame floats above the crown. Mastered: `spaceMaster`.
  */
 export class SpaceAvatar extends BaseAvatar {
   private floaters: Floater[] = [];
-  private gold = false;
-  /** 0–1: how hard the squares are flickering (the kit raises it during Crumple). */
+  protected readonly masterForm = spaceMaster;
+  /** 0–1: how hard the squares are flickering (Thousand Paths). */
   frenzy = 0;
+  /** 0–1: cut space, or a dash, lighting the mastered form up. */
+  power = 0;
 
   constructor(scene: Phaser.Scene, tint: SpaceColorFn, depth = 6) {
     super(scene, tint, depth, SPACE_AVATAR);
@@ -135,9 +137,8 @@ export class SpaceAvatar extends BaseAvatar {
     }
   }
 
-  protected applyMastery(on: boolean): void {
-    this.gold = on;
-  }
+  protected applyMastery(_on: boolean): void {}
+  protected formPower(): number { return this.power; }
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
     g.fillStyle(this.tint(SPACE.red), 0.14 * a);
@@ -153,11 +154,10 @@ export class SpaceAvatar extends BaseAvatar {
     const col = this.tint;
     const jitter = this.frenzy;
 
-    // The crown frame: one tilted square hovering over the head, a second inside it when mastered.
+    // The crown frame: one tilted square hovering over the head.
     const cy = y - 27 + Math.sin(t * 2.1) * 1.5;
     hollowSquare(g, x, cy, 11, t * 0.6 + Math.PI / 4, col(SPACE.red), 0.95 * alpha, 2);
     hollowSquare(g, x, cy, 6, -t * 0.9, col(SPACE.white), 0.9 * alpha, 1.4);
-    if (this.gold) hollowSquare(g, x, cy, 16, -t * 0.4, col(0xffd75e), 0.8 * alpha, 1.2);
 
     // The drift: squares wandering around the body, three of them across it.
     for (const f of this.floaters) {
@@ -170,7 +170,6 @@ export class SpaceAvatar extends BaseAvatar {
       const c = f.red ? SPACE.red : SPACE.white;
       hollowSquare(g, fx, fy, f.size, f.ph + t * f.spin, col(c), flick * alpha, f.over ? 1.2 : 1.5);
       if (!f.red && !f.over) hollowSquare(g, fx, fy, f.size + 2.5, f.ph + t * f.spin, col(SPACE.red), 0.25 * alpha, 1);
-      if (this.gold && !f.over) hollowSquare(g, fx, fy, f.size + 3, -(f.ph + t * f.spin), col(0xffd75e), 0.5 * alpha, 1);
     }
   }
 
@@ -477,71 +476,4 @@ export function drawEruption(
     const d = r * Phaser.Math.Easing.Cubic.Out(k) * (0.7 + 0.3 * hash(seed + i * 5));
     hollowSquare(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d, 6 + 8 * power * a, ang + k * 6, col(i % 2 ? SPACE.white : SPACE.red), a, 2);
   }
-}
-
-// ── Crumple (Q) ───────────────────────────────────────────────────────────────
-
-export interface CrumpleSlash { ax: number; ay: number; bx: number; by: number; born: number }
-
-/**
- * The Crumple circle: a ring of red and white squares, the floor inside it creased, and the
- * frenzy — slash after slash cutting chords across it, each with a ghost of the caster blinking
- * from one end to the other.
- */
-export function drawCrumple(
-  g: Phaser.GameObjects.Graphics, col: SpaceColorFn, x: number, y: number, r: number, t: number,
-  slashes: CrumpleSlash[], now: number, slashMs: number, a: number,
-): void {
-  g.fillStyle(col(SPACE.deep), 0.22 * a);
-  g.fillCircle(x, y, r);
-  // Creases: the floor folding in on itself.
-  g.lineStyle(1, col(SPACE.rose), 0.3 * a);
-  for (let i = 0; i < 6; i++) {
-    const ang = (i / 6) * TAU + Math.sin(t * 0.7 + i) * 0.2;
-    g.lineBetween(x, y, x + Math.cos(ang) * r, y + Math.sin(ang) * r);
-  }
-  // The rim.
-  const n = 26;
-  for (let i = 0; i < n; i++) {
-    const ang = (i / n) * TAU + t * 0.6;
-    hollowSquare(g, x + Math.cos(ang) * r, y + Math.sin(ang) * r, 9, ang + t, col(i % 2 ? SPACE.white : SPACE.red), 0.9 * a, 1.8);
-  }
-  g.lineStyle(2, col(SPACE.red), 0.6 * a);
-  g.strokeCircle(x, y, r);
-  // The slashes.
-  for (const s of slashes) {
-    const k = (now - s.born) / slashMs;
-    if (k < 0 || k > 1) continue;
-    const head = Math.min(1, k * 2.2);
-    const tail = Math.max(0, k * 2.2 - 1);
-    const hx = s.ax + (s.bx - s.ax) * head;
-    const hy = s.ay + (s.by - s.ay) * head;
-    const tx = s.ax + (s.bx - s.ax) * tail;
-    const ty = s.ay + (s.by - s.ay) * tail;
-    g.lineStyle(7, col(SPACE.red), 0.45 * a);
-    g.lineBetween(tx, ty, hx, hy);
-    g.lineStyle(2.4, col(SPACE.white), 0.95 * a);
-    g.lineBetween(tx, ty, hx, hy);
-    // The blinking ghost at the head.
-    if (head < 1) {
-      g.fillStyle(col(SPACE.white), 0.5 * a);
-      g.fillCircle(hx, hy, 12);
-      g.lineStyle(2, col(SPACE.red), 0.8 * a);
-      g.strokeCircle(hx, hy, 12);
-      hollowSquare(g, hx, hy, 18, t * 8, col(SPACE.red), 0.7 * a, 1.4);
-    } else {
-      hollowSquare(g, s.bx, s.by, 10 * (1 - k), k * 5, col(SPACE.white), (1 - k) * a, 1.6);
-    }
-  }
-}
-
-/** Crumpling: squares pressing in around a body whose hitbox is being folded smaller. `k` 0–1. */
-export function drawCrumpled(g: Phaser.GameObjects.Graphics, col: SpaceColorFn, x: number, y: number, k: number, t: number): void {
-  if (k <= 0.01) return;
-  const r = 30 - 12 * k;
-  for (let i = 0; i < 4; i++) {
-    const ang = (i / 4) * TAU + Math.PI / 4 + Math.sin(t * 5 + i) * 0.1;
-    hollowSquare(g, x + Math.cos(ang) * r, y + Math.sin(ang) * r, 8, ang, col(i % 2 ? SPACE.white : SPACE.red), 0.85 * Math.min(1, k * 3), 1.6);
-  }
-  hollowSquare(g, x, y, 54 - 22 * k, t * 0.8, col(SPACE.red), 0.5 * Math.min(1, k * 3), 1.2);
 }

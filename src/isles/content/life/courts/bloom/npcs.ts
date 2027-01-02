@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'petalis' } as const;
 const EMPRESS = { monarch: 'verdigra' } as const;
 
-const Q_MEASURE = 'bloom-q-measure-short';
-const Q_SOUP = 'bloom-q-thin-soup';
-const Q_GLASS = 'bloom-q-under-glass';
-const Q_LIST = 'bloom-q-prune-list';
-const Q_ORANGERY = 'bloom-q-orangery';
+const Q_MEASURE = 'bloom-s-measure';
+const Q_SOUP = 'bloom-s-soup';
+const Q_GLASS = 'bloom-s-under-glass';
+const Q_LIST = 'bloom-s-prune-list';
 
 export const BLOOM_NPCS: NpcDef[] = [
   // ── Hesketh Dibble — the shop ────────────────────────────────────────
@@ -48,7 +47,7 @@ export const BLOOM_NPCS: NpcDef[] = [
         when: { questDone: Q_MEASURE },
         lines: [
           'The Weatherbys made weight. With help, they\'re saying. With help! In this court!',
-          'Every household sent a marigold. I sold the seed for every one of them. I\'m choosing to feel good about it.',
+          'On Silk Briar! Off a plot with no number! I sold the seed for it. I\'m choosing to feel good about it.',
         ],
       },
       {
@@ -56,6 +55,8 @@ export const BLOOM_NPCS: NpcDef[] = [
           'Seeds and sundries. Every stripe in those beds started in one of my drawers, and every stripe gets weighed.',
           'The Bloom Tithe, friend: a measure from each household, of whatever it grows, at each season\'s turn.',
           'Short of the measure and you\'re pruned. Carted north to the Glasshouse. So people buy good seed.',
+          'There\'s one plot with no number, up behind the orangery walk. Two kinds side by side there make a third.',
+          'They do that anywhere, if you wait. They do it here twice as often. Plant your odd couples in Bloom.',
           'Potions are on the top shelf, and a crate or two behind the bulbs. Drink one before a champion, not after.',
         ],
       },
@@ -96,15 +97,15 @@ export const BLOOM_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_MEASURE },
         lines: [
-          'Every stripe in the court sent me a marigold. Every one. Even old Pelham\'s, and he hates us.',
+          'Silk Briar. Me! I had it on the pan like a lady. And a marigold off every neighbour. Even old Pelham.',
           'We made weight. My grandson\'s still at home. You can\'t know. You can\'t know what that is.',
         ],
       },
       {
         when: { quest: Q_MEASURE },
         lines: [
-          'The neighbours leave a bloom at the foot of their stakes. Gather them up — mind you don\'t pull any.',
-          'Then take them to Amaranth at the scales. She\'ll tell you if it\'s enough. She always tells the truth.',
+          'The plot\'s up the orangery walk, on the right. Hesketh has the seed. Silk Briar, he\'ll say. He\'s right.',
+          'Then take it to Amaranth at the scales. She\'ll tell you if it\'s enough. She always tells the truth.',
         ],
       },
       {
@@ -116,7 +117,7 @@ export const BLOOM_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_MEASURE }, lines: ['Made weight. Made weight!', 'Every stripe sent one.'] },
+      { when: { questDone: Q_MEASURE }, lines: ['Made weight. Made weight!', 'Silk Briar. Me!'] },
       { lines: ['Come on, come on, come up.', 'Blight. Black on the roots.', 'Six days to the turn.'] },
     ],
   },
@@ -166,12 +167,12 @@ export const BLOOM_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Aldous Brook — keeps the fountains and the pond ──────────────────
+  // ── Aldous Brook — keeps the fountains, the pond and the sluice ──────────────────
   {
     id: 'bloom-aldous',
     name: 'Aldous Brook',
     title: 'Keeper of the Waters',
-    look: { body: 0xc8a888, accent: 0x3f7f86, hat: 'cap', traits: ['rod', 'pipe', 'beard'], size: 1.15 },
+    look: { body: 0xc8a888, accent: 0x3f7f86, hat: 'cap', traits: ['tool', 'pipe', 'beard'], size: 1.15 },
     at: { x: 1600, y: 1300 },
     wander: 30,
     talks: [
@@ -179,7 +180,7 @@ export const BLOOM_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'I let the fountain run all night. Nobody\'s counting the water now. Listen to it — it sounds different.',
-          'Fish the pond whenever you like. The koi aren\'t counted any more. They never knew they were.',
+          'I took the nets off the pond. The koi aren\'t counted any more. They never knew they were.',
         ],
       },
       {
@@ -192,21 +193,21 @@ export const BLOOM_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SOUP },
         lines: [
-          'Nettle\'s pot\'s full of perch and the Bailiff\'s off nursing his pride. Good fishing, that.',
-          'Perch bite at anything. Never the koi. They know a hook when they see one.',
+          'Forty bowls off one plant. I\'ve kept water thirty years and I never saw it do anything as good as that.',
+          'Leave them alone, that\'s the trick of a giant. Same kind, side by side, all ripe. Then go for a walk.',
         ],
       },
       {
         lines: [
-          'That\'s the lily pond. The perch in it are nobody\'s. The koi are the Prince\'s, and too clever to bite.',
+          'That\'s the lily pond. Nobody fishes it now. The Bailiff had it netted over, for the counting.',
           'Every koi\'s counted into the Tithe at the turn. A koi short and it\'s the keeper\'s stripe they weigh.',
-          'Cast from the kerb. When the float goes under, reel; keep the fish inside the bar. You\'ll get the knack.',
+          'I do the sluices. The beds get water by rank. The plot up by the orangery has no rank, so it gets mine.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Nobody counting the koi.', 'Fountain\'s running all night.'] },
-      { lines: ['Bite\'s on.', 'Fourteen koi. Fourteen. Good.', 'Mind the kerb, it\'s slick.'] },
+      { lines: ['An inch of sluice. Just an inch.', 'Fourteen koi. Fourteen. Good.', 'Mind the kerb, it\'s slick.'] },
     ],
   },
 
@@ -235,7 +236,7 @@ export const BLOOM_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SOUP },
         lines: [
-          'The thin stripes have eaten perch three nights running. You can see it in their hands. Steadier.',
+          'The thin stripes have eaten hot soup three nights running. You can see it in their hands. Steadier.',
           'If you\'re scratched, come to me. Thorn-scratch festers in this court. Everything here grows too well.',
         ],
       },
@@ -276,15 +277,15 @@ export const BLOOM_NPCS: NpcDef[] = [
       {
         when: { quest: Q_GLASS },
         lines: [
-          'Talk to him first — put your ear to the glass, he can hear you if you shout.',
-          'There\'s pegs. Big iron ones in the grass, holding the bell down. I can\'t pull them. I\'ve tried.',
+          'Put your ear to the glass. He can hear you if you shout.',
+          'Thornmint\'s cold. Bellrose rings. Put them next to each other. They have to want to. You can\'t rush them.',
         ],
       },
       {
         lines: [
           'That\'s my Da. Under the big bell. They put him under glass for telling the Weigh-Warden she was wrong.',
           'She WAS wrong. Our stripe was full. She said it was "leggy". That\'s not even a weight.',
-          'Under glass is how the Prince forces things — makes them grow quick. Da\'s been under four days.',
+          'Under glass is how the Prince forces things. Makes them grow quick. Da\'s as tall as he\'s going to get.',
         ],
       },
     ],
@@ -306,7 +307,7 @@ export const BLOOM_NPCS: NpcDef[] = [
       {
         when: { quest: Q_GLASS },
         lines: [
-          '(through the glass) …the PEGS. Three of them. In the turf, round the rim. Pull them and the bell lifts.',
+          '(through the glass) …a cold note. HIGH. Like a bell with a chill. I\'ve been humming at it all week.',
         ],
       },
       {
@@ -343,7 +344,7 @@ export const BLOOM_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Four days. You\'d think you\'d go mad. You don\'t. You just watch the shadow go round the dial.',
+          'All that time in there. You\'d think you\'d go mad. You don\'t. You just watch the shadow go round the dial.',
           'Leggy, she said. Our stripe. I\'ll show her leggy. I\'ll plant beanpoles.',
         ],
       },
@@ -367,22 +368,22 @@ export const BLOOM_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: Q_LIST },
+        lines: [
+          'Nobody went north. I keep saying it. I said it to a shed this morning, out of habit.',
+          'The Hollyocks\' baby can sit up now. It fell over straight after. Everybody clapped.',
+        ],
+      },
+      {
         when: PRINCE,
         lines: [
           'I can stand in the open now. Sabine walked past me this morning and looked at the ground.',
         ],
       },
       {
-        when: { questDone: Q_LIST },
-        lines: [
-          'No list, no names. No names, no cart. They\'ll write another. But this turn, nobody goes north.',
-          'One turn. One whole season of nobody. You don\'t know what you\'ve bought.',
-        ],
-      },
-      {
         when: { quest: Q_LIST },
         lines: [
-          'Four copies: the board by the scales, the cart, the orangery door, the end of the sheds. Every one.',
+          'Bare stripes, that\'s all they look for. Compost makes a bed hurry. Anything in flower will do.',
         ],
       },
       {

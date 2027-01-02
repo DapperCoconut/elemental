@@ -9,6 +9,8 @@ import {
 import {
   BRASS, BRASS_LIT, CANVAS, FLAG, GALEWARD_COLOR, KITE_COLORS, ROPE, TURF_DARK, TURF_DEEP, ZEPHYR,
 } from './palette';
+import { creel, netRack, rodStand } from '../../courtArt';
+import { bottledFish, gustVane } from '../../courtPieces';
 import { GALEWARD_CROWD, GALEWARD_NPCS } from './npcs';
 
 /**
@@ -47,8 +49,6 @@ const SQ_RX = 190, SQ_RY = 150;
 /** The toll-bellows and its bottle racks. */
 export const BELLOWS: Pt = { x: 1400, y: 1570 };
 export const RACK: Pt = { x: 1550, y: 1590 };
-/** Where Ma Tolley's bottle can be lifted off the end of the rack (Corked). */
-export const TOLLEY_BOTTLE: Pt = { x: 1470, y: 1618 };
 /** The Weather House — the middle of its front step. */
 export const WEATHER_HOUSE: Pt = { x: 1640, y: 440 };
 /** The Grindstone, the great mill over the west road. */
@@ -63,13 +63,17 @@ const GORGE: Rect = { x: 1640, y: 1010, w: 170, h: 690 };
 const BRIDGE_Y = [1180, 1480];
 const BRIDGE_W = 56;
 /** The Cloudbank — the court's fishing water, cast into off the south-west cliff. */
-export const CLOUDBANK: Rect = { x: 60, y: 1270, w: 450, h: 300 };
-/** The four pinned vanes round the square (True North). */
-export const VANES: Pt[] = [{ x: 980, y: 700 }, { x: 1420, y: 700 }, { x: 1080, y: 1110 }, { x: 1760, y: 770 }];
+const CLOUDBANK: Rect = { x: 60, y: 1212, w: 450, h: 358 };
+/** What Skeet keeps on the bank: the nets, the rods, and a fish vane that has never been pinned. */
+const BANK = { net: { x: 548, y: 1165 }, creel: { x: 392, y: 1158 }, rods: { x: 232, y: 1122 }, vane: { x: 168, y: 1150 } };
+/** The four pinned vanes round the square. */
+const VANES: Pt[] = [{ x: 980, y: 700 }, { x: 1420, y: 700 }, { x: 1080, y: 1110 }, { x: 1760, y: 770 }];
 /** The Leap — the cliff edge where the gliders go off. */
-export const LEAP: Pt = { x: 2180, y: 430 };
+const LEAP: Pt = { x: 2180, y: 430 };
 /** The vents on the Leap. */
 const LEAP_VENTS: Pt[] = [{ x: 1930, y: 560 }, { x: 2110, y: 520 }, { x: 2240, y: 640 }];
+/** The live fish in a bottle that lent the rack its seventy-second breath. */
+const DECOY: Pt = { x: 1036, y: 952 };
 /** Where the becalmed lie on their cots, by the toll-house. */
 const COTS: [number, number, number][] = [[870, 1452, 0x3a6fb8], [960, 1462, 0x4f9a5a], [870, 1544, 0xc8402e], [1050, 1560, 0xe0a02a], [960, 1600, 0x6a5a8a]];
 
@@ -197,6 +201,13 @@ addPiece(2060, 470, 120, 80, (g) => {
     g.fillStyle(KITE_COLORS[i], 1); g.fillTriangle(x - 4, 452, x + 4, 452, x, 444);
   }
 }, { kind: 'rect', x: 2004, y: 456, w: 112, h: 16 });
+
+// Skeet's corner of the Cloudbank.
+addPiece(BANK.net.x, BANK.net.y, 130, 90, (g) => netRack(g, BANK.net.x, BANK.net.y, 96, 0x8a6c4c, 0xf1e8d2));
+for (const s of [-1, 1]) solids.push({ kind: 'circle', x: BANK.net.x + s * 48, y: BANK.net.y - 2, r: 6 });
+addPiece(BANK.creel.x, BANK.creel.y, 50, 50, (g) => creel(g, BANK.creel.x, BANK.creel.y, 0xb08d5a, 0xd8ecf8), { kind: 'circle', x: BANK.creel.x, y: BANK.creel.y - 6, r: 14 });
+addPiece(BANK.rods.x, BANK.rods.y, 110, 120, (g) => rodStand(g, BANK.rods.x, BANK.rods.y, 0x8a6c4c, [0xc8402e, 0xe0a02a, 0x3a6fb8]), { kind: 'rect', x: BANK.rods.x - 24, y: BANK.rods.y - 12, w: 48, h: 14 });
+solids.push({ kind: 'circle', x: BANK.vane.x, y: BANK.vane.y, r: 7 }, { kind: 'circle', x: DECOY.x, y: DECOY.y - 3, r: 12 });
 
 // ── Clouds and edges as walls ────────────────────────────────────────
 
@@ -327,6 +338,8 @@ const painter: AreaPainter = {
     if (inView(2100, 1660, view, 300)) cloudWisps(g, 1820, 1650, 560, t, 7, 0.9);
     // The pinned vanes, straining at their pins toward the toll.
     VANES.forEach((v, i) => { if (inView(v.x, v.y, view)) weathervane(g, v.x, v.y, 70, pinnedAngle(v, t, i), 1); });
+    if (inView(BANK.vane.x, BANK.vane.y, view)) gustVane(g, BANK.vane.x, BANK.vane.y, t, 0.35 + Math.sin(t * 0.8) * 0.3);
+    if (inView(DECOY.x, DECOY.y, view)) bottledFish(g, DECOY.x, DECOY.y, t, 0xcfe8ef, 0xb8863a);
     // The town vane on the square's column: also pinned, trembling in the gale.
     if (inView(SQUARE.x, SQUARE.y, view, 300)) weathervane(g, SQUARE.x, SQUARE.y - 118, 24, pinnedAngle(SQUARE, t, 9), 2);
     // Windsocks along the west road.
@@ -445,6 +458,9 @@ export const GALEWARD_AREA: AreaDef = {
     { kind: 'waystone', at: { x: 1060, y: 1650 } },
     { kind: 'prince', id: 'zephyr', at: { x: WEATHER_HOUSE.x, y: WEATHER_HOUSE.y + 40 } },
     { kind: 'water', id: 'galeward-cloudbank', shape: CLOUDBANK, fishery: 'galeward-cloudbank' },
+    { kind: 'trade', id: 'bench:galeward', at: { x: 945, y: 955 } },
+    { kind: 'trade', id: 'board:galeward', at: { x: 1285, y: 1328 } },
+    { kind: 'trade', id: 'trap:galeward', at: { x: 440, y: 1200 } },
     { kind: 'encounter', id: 'galeward-crosswind' },
     { kind: 'encounter', id: 'galeward-kite-fight' },
     { kind: 'encounter', id: 'galeward-windmill' },
@@ -457,6 +473,10 @@ export const GALEWARD_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 820, y: 1500 },
       text: 'THE BECALMED. Debtors rest here at the Crown\'s pleasure. Their breath is held in trust. Do not wake.',
+    },
+    {
+      kind: 'sign', at: { x: 250, y: 1060 },
+      text: 'THE CLOUDBANK. Fishing 34. Cloud fish only bite when the wind gusts. Lines over the edge at your own risk.',
     },
     {
       kind: 'sign', at: { x: 1560, y: 1130 },

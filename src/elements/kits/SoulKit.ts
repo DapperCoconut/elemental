@@ -2713,15 +2713,15 @@ export class SoulKit {
    * every damage path that doesn't go through it has to be told about the thing explicitly.
    */
   private foesOf(owner: Owner): Fighter[] {
-    const out: Fighter[] = this.arena.isInvasion
-      ? this.arena.enemies.filter((e) => e.active && e.hp > 0)
-      : [];
-    if (!this.arena.isInvasion) {
-      const opposing = owner === 'player' ? this.arena.npc : this.arena.player;
+    // Yours reaches every enemy body there is: a horde, a mine's rock, or the one opponent of a duel.
+    const many = this.arena.isInvasion || owner === 'player';
+    const out: Fighter[] = many ? this.arena.enemies.filter((e) => e.active && e.hp > 0) : [];
+    if (!many) {
+      const opposing = this.arena.player;
       if (opposing.active && opposing.hp > 0) out.push(opposing);
     }
     const alpha = this.looseAlpha();
-    if (owner === 'player' && alpha) out.push(alpha);
+    if (owner === 'player' && alpha && !out.includes(alpha)) out.push(alpha);
     return out;
   }
 

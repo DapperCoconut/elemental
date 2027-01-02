@@ -1,19 +1,24 @@
 import Phaser from 'phaser';
 import { Music, Sfx } from '../../audio';
 import { findElementDef } from '../../data/ElementRoster';
+import { drawMat } from '../../skills/MatArt';
+import { enough, listOf, spend, split, tokenName } from '../../skills/Pay';
+import { matCount } from '../../skills/Skills';
+import { bestFor, billFor, needsAt, patchBill, payBill, raftOwed, takeRaft, work, layRaft } from '../../skills/seafaring/Yardwork';
+import { yardOf } from '../../skills/seafaring/Yards';
 import { FONT_DISPLAY, FONT_MONO, FONT_UI } from '../../ui';
 import * as Save from '../IslesSave';
 import type { Pt } from '../IslesTypes';
 import { onRightClick, woodButton } from '../world/IslesUi';
 import {
-  at, Blueprint, blueprintCells, blueprintPrice, BLUEPRINTS, copyCells, dismantle, FIT_IDS, FitKind, FITS, inYard, keyOf, Mat, MAT_IDS, MATS,
-  patch, patchCost, priceOf, shipFaults, shipStats, stockUp, TIERS,
+  at, Blueprint, blueprintCells, BLUEPRINTS, copyCells, dismantle, FIT_IDS, FitKind, FITS, inYard, keyOf, Mat, MAT_IDS, MATS,
+  partsOf, patch, shipFaults, shipStats, stockUp, TIERS,
 } from './ShipBlocks';
 import { drawBlock, drawFit, ShipDeck } from './ShipDeck';
 
 /**
  * The shipwright's: a slipway on the left to build on, the parts on the right. A part comes out of the player's stock if
- * there is one, and is bought on the spot if not; whatever comes off the ship goes back into the stock, so nothing built
+ * there is one, and is made of materials on the spot if not (`Yardwork.ts`; coins buy nothing here); whatever comes off the ship goes back into the stock, so nothing built
  * is ever wasted. Paint with the left button, take away with the right.
  */
 
@@ -23,6 +28,8 @@ const PX = 556, PW = 388;
 
 export class ShipyardScene extends Phaser.Scene {
   private back: { area: string; pos: Pt } = { area: 'emberport', pos: { x: -1, y: -1 } };
+  /** A seafaring court's own yard, where some things take half the materials. */
+  private court: string | undefined;
   private tool: Tool = 'wood';
   private mirror = false;
   private prints = false;
@@ -40,6 +47,7 @@ export class ShipyardScene extends Phaser.Scene {
   constructor() { super('ShipyardScene'); }
 
   init(d: { area?: string; pos?: Pt }): void {
+    this.court = yardOf(d.area)?.court;
     this.back = { area: d.area ?? 'emberport', pos: d.pos ?? { x: -1, y: -1 } };
     this.tool = 'wood'; this.mirror = false; this.prints = false; this.dyn = []; this.stroke = null;
   }
@@ -106,8 +114,11 @@ export class ShipyardScene extends Phaser.Scene {
     const s = Save.S(), b = s.boat, x = b.cells[k], part = this.tool as Mat | FitKind, isMat = part in MATS;
     if (isMat ? x?.b === part : x?.f === part) return false;
     if (!isMat && !x) { this.say('That needs a block under it.'); return false; }
-    if ((b.stock[part] ?? 0) > 0) b.stock[part]--;
-    else if (!Save.spendCoins(priceOf(part))) { this.say('Not enough coins.'); Sfx.play('ui-denied'); return false; }
+    if (!(b.stock[part] ?? 0)) {
+      const best = bestFor(part, this.court), needs = needsAt(best.r, this.court);
+      if (!best.ok || !work(best.r, this.court)) { this.say(best.why ?? `${split(best.r.makes)[2]} of them take ${listOf(needs.map(tokenName))}.`); Sfx.play('ui-denied'); return false; }
+    }
+    b.stock[part]--;
     if (isMat) { if (x) stockUp(b, x.b); b.cells[k] = { ...(x ?? {}), b: part as Mat }; }
     else { if (x.f) stockUp(b, x.f); x.f = part as FitKind; }
     Sfx.play(isMat && part !== 'wood' ? 'clang' : 'hammer-forge');
@@ -143,6 +154,23 @@ export class ShipyardScene extends Phaser.Scene {
     this.dyn.push(woodButton(this, x, y, w, 30, label, fn, { fontSize: 13, disabled: off }));
   }
 
+  /** What something takes, as pictures: green where there is enough. Returns where it ended. */
+  private cost(needs: readonly string[], x: number, y: number, size = 12): number {
+    for (const t of needs) {
+      const [, id, n] = split(t);
+      drawMat(this.g, id, x + 7, y + size / 2 + 1, 7);
+      const tx = this.txt(x + 17, y, `${n}`, size, enough(t) ? '#9dffb0' : '#e07a6a', { fontFamily: FONT_MONO });
+      x += 24 + tx.width;
+    }
+    return x;
+  }
+  /** What is in the store, along the top: whatever the yard has a use for and there is some of. */
+  private store(): void {
+    const ids = ['driftwood', 'scrapiron', 'sea1', 'sea2', 'sea3', 'sea4', 'ambergris'].filter((id, i) => i < 3 || matCount(id) > 0);
+    let x = PX + 8;
+    for (const id of ids) { drawMat(this.g, id, x + 8, 78, 8); x += 24 + this.txt(x + 19, 71, `${matCount(id)}`, 13, '#ffe2b0', { fontFamily: FONT_MONO }).width; }
+  }
+
   private render(): void {
     for (const d of this.dyn) d.destroy();
     this.dyn = [];
@@ -169,15 +197,20 @@ export class ShipyardScene extends Phaser.Scene {
 
   private renderParts(): void {
     const s = Save.S(), b = s.boat, g = this.g;
-    this.txt(PX + 8, 68, `${s.coins} 🪙`, 18, '#ffd27a', { fontFamily: FONT_MONO });
-    this.txt(PX + PW - 8, 71, `${this.tier.name} · up to ${this.tier.w}×${this.tier.h}`, 13, '#c8a888').setOrigin(1, 0);
+    this.store();
+    this.txt(PX + PW - 8, 71, `${this.tier.w}×${this.tier.h}`, 13, '#c8a888').setOrigin(1, 0);
     // Parts: three stuffs to build of, four things to bolt on.
     const card = (part: Mat | FitKind, x: number, y: number, w: number, h: number, key: number): void => {
       const on = this.tool === part, def = part in MATS ? MATS[part as Mat] : FITS[part as FitKind], have = b.stock[part] ?? 0;
       g.fillStyle(on ? 0x5a3416 : 0x2e1c0e, 1); g.fillRoundedRect(x, y, w, h, 8); g.lineStyle(2, on ? 0xffb05a : 0x6a4422, 1); g.strokeRoundedRect(x, y, w, h, 8);
       if (part in MATS) { drawBlock(g, part as Mat, x + 9, y + 9, 32, 3); g.lineStyle(2, 0x120c08, 1); g.strokeRect(x + 9, y + 9, 32, 32); } else drawFit(g, part as FitKind, x + 27, y + 26, part === 'mast' ? 17 : 28, 0, { accent: this.accent });
       this.txt(x + 54, y + 7, def.name, 14, '#ffe2b0', { fontFamily: FONT_DISPLAY });
-      this.txt(x + 54, y + 26, have ? `${have} in stock` : def.price ? `${def.price} 🪙 each` : 'FREE', 12, have ? '#9dffb0' : def.price && s.coins < def.price ? '#e07a6a' : '#ffd27a');
+      if (have) this.txt(x + 54, y + 26, `${have} in stock`, 12, '#9dffb0');
+      else {
+        const best = bestFor(part, this.court), n = split(best.r.makes)[2];
+        if (best.why) this.txt(x + 54, y + 26, best.why.replace('Needs Seafaring or Crafting', 'Opens at level').replace('.', ''), 11, '#c8a888');
+        else { const end = this.cost(needsAt(best.r, this.court), x + 52, y + 26, 11); if (n > 1) this.txt(end, y + 26, `for ${n}`, 11, '#c8a888'); }
+      }
       this.txt(x + w - 7, y + h - 5, `${key}`, 11, '#8a6a4a').setOrigin(1, 1);
       const z = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
       z.on('pointerdown', () => { this.tool = part; Sfx.play('ui-click'); this.render(); });
@@ -206,46 +239,61 @@ export class ShipyardScene extends Phaser.Scene {
     bar(0, 'Hull', st.hull, 36, `${st.hull}`); bar(1, 'Speed', st.speed, 280, `${st.speed}`); bar(2, 'Turning', st.blocks ? st.handling : 0, 4, st.blocks ? st.handling.toFixed(1) : '0'); bar(3, 'Hold', st.blocks ? st.hold : 0, 2.8, `×${st.hold}`);
     this.txt(PX + 8, 466, faults.length ? `⚠ ${faults[0]}` : '✓ Ready to sail.', 14, faults.length ? '#ffb07a' : '#9dffb0', { wordWrap: { width: PW - 16 } });
 
-    const next = TIERS[b.tier + 1], fix = b.plan ? patchCost(b) : { parts: 0, coins: 0 };
+    const next = TIERS[b.tier + 1], fix = b.plan ? patchBill(b) : { parts: 0, needs: [], ok: false }, owed = raftOwed(b);
     this.btn(PX + 97, 506, 186, `Mirror (M): ${this.mirror ? 'ON' : 'OFF'}`, () => { this.mirror = !this.mirror; this.render(); });
     this.btn(PX + 291, 506, 186, 'Blueprints', () => { this.prints = true; Sfx.play('ui-page'); this.render(); });
-    this.btn(PX + 97, 542, 186, 'Take it all apart', () => { if (!Object.keys(b.cells).length) return; dismantle(b); Save.persist(); Sfx.play('ui-drop'); this.render(); }, !st.blocks);
-    this.btn(PX + 291, 542, 186, fix.parts ? `Patch up: ${fix.coins} 🪙` : 'Nothing to patch', () => {
-      if (!Save.spendCoins(fix.coins)) { this.say('Not enough coins.'); Sfx.play('ui-denied'); return; }
+    if (owed) this.btn(PX + 97, 542, 186, 'Take a free raft', () => { takeRaft(b); layRaft(b); Save.persist(); Sfx.play('craft-complete'); this.say('A raft, for nothing. Nobody is left ashore.'); this.render(); });
+    else this.btn(PX + 97, 542, 186, 'Take it all apart', () => { if (!Object.keys(b.cells).length) return; dismantle(b); Save.persist(); Sfx.play('ui-drop'); this.render(); }, !st.blocks);
+    this.btn(PX + 291, 542, 186, fix.parts ? `Patch ${fix.parts} ${fix.parts === 1 ? 'part' : 'parts'}` : 'Nothing to patch', () => {
+      if (!spend(fix.needs)) { this.say(`Takes ${listOf(fix.needs.map(tokenName))}.`); Sfx.play('ui-denied'); return; }
       patch(b); b.plan = null; Save.persist(); Sfx.play('craft-complete'); this.say('She is as she was.'); this.render();
     }, !fix.parts);
-    this.btn(PX + PW / 2, 584, 380, next ? `Bigger yard: ${next.name}, ${next.w}×${next.h}, for ${next.price} 🪙` : 'This is the biggest yard there is', () => {
-      if (!next) return;
-      if (!Save.spendCoins(next.price)) { this.say('Not enough coins.'); Sfx.play('ui-denied'); return; }
-      b.tier++; Save.persist(); Sfx.play('ui-purchase'); this.say(`${next.name}: up to ${next.w}×${next.h} blocks.`); this.render();
+    const grow = next ? bestFor(`yard:${b.tier + 1}`, this.court) : null;
+    this.btn(PX + 97, 580, 186, next ? `Bigger yard: ${next.w}×${next.h}` : 'The biggest yard', () => {
+      if (!next || !grow) return;
+      const needs = needsAt(grow.r, this.court);
+      if (!work(grow.r, this.court)) { this.say(grow.why ?? `The ${next.name} takes ${listOf(needs.map(tokenName))}.`); Sfx.play('ui-denied'); return; }
+      Save.persist(); Sfx.play('craft-complete'); this.say(`${next.name}: up to ${next.w}×${next.h} blocks.`); this.render();
     }, !next);
+    if (fix.parts && fix.needs.length) { this.txt(PX + 198, 566, 'Patch:', 11, '#8a6a4a'); this.cost(fix.needs, PX + 236, 565, 11); }
+    if (grow) { if (grow.why) this.txt(PX + 198, 584, grow.why, 11, '#c8a888'); else this.cost(needsAt(grow.r, this.court), PX + 196, 585, 11); }
     this.txt(PX + PW / 2, 612, 'Left button builds, right button takes off. 1–7 picks a part.', 12, '#8a6a4a').setOrigin(0.5);
   }
 
   private renderPrints(): void {
     const s = Save.S(), g = this.g;
-    this.txt(PX + 8, 68, `${s.coins} 🪙`, 18, '#ffd27a', { fontFamily: FONT_MONO });
+    this.store();
     this.txt(PX + PW - 8, 71, 'BLUEPRINTS', 15, '#ffe2b0', { fontFamily: FONT_DISPLAY }).setOrigin(1, 0);
     BLUEPRINTS.forEach((p, i) => {
-      const y = 98 + i * 118, cells = blueprintCells(p), price = blueprintPrice(p), st = shipStats(cells), small = p.tier > s.boat.tier;
+      const y = 98 + i * 118, cells = blueprintCells(p), bill = this.bill(p), st = shipStats(cells), small = p.tier > s.boat.tier;
       g.fillStyle(0x16324a, 1); g.fillRoundedRect(PX + 4, y, PW - 10, 110, 8); g.lineStyle(1.5, 0x6ab0d8, 0.8); g.strokeRoundedRect(PX + 4, y, PW - 10, 110, 8);
       g.lineStyle(1, 0x6ab0d8, 0.14); for (let k = 1; k < 9; k++) g.lineBetween(PX + 4, y + k * 12, PX + 104, y + k * 12);
       const rows = p.rows.length, deck = new ShipDeck(cells, Math.min(14, 98 / rows), PX + 56, y + 55);
       deck.drawBlocks(g, false); deck.drawFits(g, 0, { accent: this.accent });
       this.txt(PX + 112, y + 8, p.name, 15, '#e8f4ff', { fontFamily: FONT_DISPLAY });
       this.txt(PX + 112, y + 28, p.text, 11, '#a8cce4', { wordWrap: { width: 262 } });
-      this.txt(PX + 112, y + 88, `Hull ${st.hull} · speed ${st.speed}`, 12, '#ffe2b0');
-      this.btn(PX + 316, y + 90, 116, small ? `Needs ${TIERS[p.tier].name}` : `${price} 🪙`, () => this.buy(p, price), small || s.coins < price);
+      this.txt(PX + 112, y + 56, `Hull ${st.hull} · speed ${st.speed}`, 12, '#ffe2b0');
+      if (bill.why) this.txt(PX + 112, y + 74, bill.why, 12, '#ffb07a'); else if (bill.needs.length) this.cost(bill.needs, PX + 110, y + 73, 11); else this.txt(PX + 112, y + 74, 'You have all of it.', 12, '#9dffb0');
+      this.btn(PX + 316, y + 92, 116, small ? `Needs ${TIERS[p.tier].name}` : 'Lay her down', () => this.buy(p), small || !bill.ok);
     });
     this.btn(PX + PW / 2, 590, 200, 'Back to the parts', () => { this.prints = false; this.render(); });
   }
 
+  /** What a blueprint takes past the stock and the ship that stands here now, which is taken apart for it. */
+  private bill(p: Blueprint): ReturnType<typeof billFor> {
+    const b = Save.S().boat, stock = { ...b.stock };
+    for (const [part, n] of Object.entries(partsOf(b.cells))) stock[part] = (stock[part] ?? 0) + n;
+    return billFor(partsOf(blueprintCells(p)), stock, this.court);
+  }
+
   /** The old ship goes into the stock and the new one is laid down whole. */
-  private buy(p: Blueprint, price: number): void {
-    if (!Save.spendCoins(price)) { this.say('Not enough coins.'); return; }
-    const b = Save.S().boat;
+  private buy(p: Blueprint): void {
+    const b = Save.S().boat, bill = this.bill(p);
+    if (!bill.ok) { this.say(bill.why ?? `Takes ${listOf(bill.needs.map(tokenName))}.`); return; }
     dismantle(b);
+    if (!payBill(bill, this.court)) { this.say('Not enough materials.'); this.render(); return; }
     b.cells = copyCells(blueprintCells(p)); b.plan = null;
+    for (const [part, n] of Object.entries(partsOf(b.cells))) b.stock[part] -= n;
     Save.persist();
     Sfx.play('craft-complete');
     this.prints = false;

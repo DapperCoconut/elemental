@@ -23,7 +23,7 @@ const SPOTS: readonly Spot[] = ['podium', 'altar', 'pad', 'rune'];
 type Hand = { k: 'item'; n: number } | { k: 'pot' | 'dye' | 'look' | 'book' | 'mold'; id: string };
 /** What letting go of the hand here would do. `go` may be missing: then `text` says why not. */
 interface Offer { text: string; go?: () => void }
-type PanelId = 'train' | 'molds' | 'slots' | 'tasks' | 'podium';
+type PanelId = 'train' | 'molds' | 'slots' | 'tasks' | 'podium' | 'scrap';
 
 const W = 960, H = 640, POUR_MS = 620;
 const pick = <T,>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)];
@@ -199,7 +199,7 @@ export class HighLabScene extends Phaser.Scene {
     if (h.k === 'book') return hit.id === 'rune' || (t && this.at.rune === t.n) ? { text: 'Open it on the rune', go: () => { if (this.book && this.book !== h.id) this.room!.lay(this.book, false); this.book = h.id as 'book:dup'; this.room!.lay(h.id, true); Sfx.play('ui-page'); const n = this.at.rune; if (n !== null) { this.place(n, 'rune'); this.spell(n); } else this.tell(h.id === 'book:dup' ? 'Now stand a base on it.' : 'Now lay a weapon on it.', 5000); } } : null;
     if (h.k !== 'item') return t ? this.pourOffer(h, t, hit) : hit.id === 'bin' ? null : null;
     const it = this.items.get(h.n); if (!it || (t && t.n === h.n)) return null; const label = this.nameOf(it);
-    if (hit.id === 'bin') return { text: `Scrap ${label}`, go: () => { this.away(h.n); Sfx.play('metal-chakram', { volume: 0.4, rate: 0.7 }); this.room!.burst([1.5, 1.2, -2.0], 0xff6030, 16); this.keep(); } };
+    if (hit.id === 'bin') return { text: `Scrap ${label}`, go: () => this.askScrap(h.n, label) };
     if (t) {
       if (it.k === 'gear' && t.it.k === 'base') return { text: `Give ${t.it.c.n || 'the base'} the ${gearName(it.g)}`, go: () => this.give(t.n, h.n) };
       if (it.k === 'wood' && t.it.k === 'head') return { text: 'Fit this as the handle', go: () => this.handle(t.n, h.n) }; if (it.k === 'head' && t.it.k === 'wood') return { text: 'Fit it as the handle', go: () => { const p = this.room!.itemAt(t.n); this.room!.settle(h.n, p); this.handle(h.n, t.n); this.time.delayedCall(250, () => { if (this.items.has(h.n)) this.room?.release(h.n); }); } };
@@ -265,6 +265,13 @@ export class HighLabScene extends Phaser.Scene {
   private close(): void { if (!this.panel) return; if (this.panel.id === 'molds') this.room?.drawer(false); if (this.naming) this.unname(false); this.panel.p.destroy(); for (const q of this.panel.more) q.destroy(); this.panel = null; this.sure = ''; this.exit?.box.setVisible(true); }
   private show(id: PanelId, x: number, y: number, w: number, h: number, title: string): Plate { this.close(); const p = new Plate(this, x, y, w, h, title, 50, () => { if (id === 'podium') this.podiumOff = true; this.close(); }); this.panel = { id, p, more: [] }; this.exit?.box.setVisible(x > 104 || y > 46); return p; }
   private face(yaw: number, pitch: number): void { const r = this.room!; this.yawTo = r.yaw + Math.atan2(Math.sin(yaw - r.yaw), Math.cos(yaw - r.yaw)); this.pitchTo = pitch; }
+
+  /** The chute asks first: what was dropped lies in front of it until the answer. */
+  private askScrap(n: number, label: string): void {
+    const p = this.show('scrap', 330, 250, 300, 128, 'ARE YOU SURE?'); p.text(150, 58, `Scrap ${label}? It is gone for good.`, { size: 12, ox: 0.5, oy: 0.5, max: 264 });
+    p.button(82, 96, 120, 32, 'SCRAP IT', () => { this.close(); if (this.items.has(n)) this.scrap(n); }, { color: 0x8a2a18 }); p.button(218, 96, 120, 32, 'KEEP IT', () => this.close());
+  }
+  private scrap(n: number): void { this.away(n); Sfx.play('metal-chakram', { volume: 0.4, rate: 0.7 }); this.room!.burst([1.5, 1.2, -2.0], 0xff6030, 16); this.keep(); }
 
   private train(): void {
     const n = this.at.pad, b = n !== null ? this.items.get(n) : null; if (this.panel?.id !== 'train') this.face(1.5, -0.2);
@@ -378,7 +385,8 @@ export class HighLabScene extends Phaser.Scene {
 
   update(_t: number, dtMs: number): void {
     const r = this.room; if (!r || !this.frame) return; const dt = Math.min(0.05, dtMs / 1000), p = this.input.activePointer, over = this.input.hitTestPointer(p).length > 0, [nx, ny] = this.xy(p);
-    if (this.turning) { r.look((p.worldX - this.lastX) * 0.0042, (p.worldY - this.lastY) * 0.0036); this.lastX = p.worldX; this.lastY = p.worldY; }
+    // A drag pulls the room along with the pointer, so the eye turns the other way.
+    if (this.turning) { r.look((this.lastX - p.worldX) * 0.0042, (this.lastY - p.worldY) * 0.0036); this.lastX = p.worldX; this.lastY = p.worldY; }
     if (!this.naming) { const s = (this.keys.D.isDown || this.keys.RIGHT.isDown ? 1 : 0) - (this.keys.A.isDown || this.keys.LEFT.isDown ? 1 : 0); if (s) { this.yawTo = this.pitchTo = null; r.look(s * dt * 2.1, 0); } }
     if (this.yawTo !== null) { r.yaw += (this.yawTo - r.yaw) * Math.min(1, dt * 7); r.pitch += ((this.pitchTo ?? r.pitch) - r.pitch) * Math.min(1, dt * 7); if (Math.abs(this.yawTo - r.yaw) < 0.004) this.yawTo = this.pitchTo = null; }
     this.grain.setTilePosition(Math.random() * 256, Math.random() * 256);
@@ -387,6 +395,8 @@ export class HighLabScene extends Phaser.Scene {
     const front = Math.abs(Math.atan2(Math.sin(r.yaw), Math.cos(r.yaw))) < 0.62, on = this.at.podium;
     if (this.panel?.id === 'podium' && (!front || on === null || this.hand)) { this.close(); this.podiumFor = -1; } if (on !== null && front && !this.podiumOff && !this.hand && !this.pour && (!this.panel || this.panel.id === 'podium') && this.podiumFor !== on && !this.naming) this.podium();
     if (this.panel?.id === 'train' && this.yawTo === null && Math.cos(r.yaw - 1.5) < 0.55) this.close(); if (this.panel?.id === 'molds' && this.yawTo === null && Math.cos(r.yaw - 1.24) < 0.55) this.close();
+
+    if (this.panel?.id === 'scrap' && this.hand) this.close();
 
     let warm = false, hover: string | null = null; this.tip.setVisible(false);
     const id = this.handId(), hit = over && !this.hand ? null : r.pick(nx, ny, id);

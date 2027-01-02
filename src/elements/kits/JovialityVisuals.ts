@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
+import { festivityMaster } from './mastery/Looks3';
+import type { MasterLook } from './mastery/Brush';
 
 /**
- * Joviality's art: the elf rig, and everything its kit puts on the floor — glass ornaments and
- * their shards, wrapped gifts (one colour per buff), the lure trail to a gift, Pacify's
- * candy-cane spin, the thrown gift, the Christmas tree and its presents, and the wishlist scroll.
+ * Festivity's art (id `joviality`): the elf rig, and the base kit's things — glass ornaments and their shards, wrapped
+ * gifts (one colour per buff), the Christmas tree and its presents, and the wishlist scroll. Wrap, the upgrades and
+ * Krampus's own things are in `FestivityUpgradeVisuals.ts`; Krampus himself is `festivityMaster` in `mastery/Looks3.ts`.
  * Everything is a Graphics painter called every frame by `JovialityKit`; nothing here owns state
  * beyond the rig.
  */
@@ -61,15 +63,16 @@ const JOV_AVATAR: AvatarSpec = {
 /**
  * The elf. The peach orb is the face; around it sit pointed ears, a jingle-bell collar and a
  * long striped elf hat whose bell-tipped end flops away from where they are going. Rosy cheeks
- * and a grin. Mastered (no mastery yet): a gold hat trim and a star on the bell.
+ * and a grin. Mastered, the elf is gone and Krampus is standing there.
  */
 export class JovialityAvatar extends BaseAvatar {
   private lastX = NaN;
   private lastY = NaN;
   private velAng = 0;
   private speed = 0;
-  /** 0…1: Pacify's spin — the whole rig whirls. */
-  spin = 0;
+  protected readonly masterForm: MasterLook | null = festivityMaster;
+  /** 0…1: how many boosts the cane would carry. */
+  power = 0;
   /** The next ornament's colour, worn as the hat (null: the plain green-and-red hat, e.g. a portrait). */
   hatRed: boolean | null = null;
   /** The hat's colour says which ornament is next, so a focus may leave it untinted. */
@@ -89,14 +92,14 @@ export class JovialityAvatar extends BaseAvatar {
     }
     this.lastX = x;
     this.lastY = y;
-    if (this.spin > 0) this.setFacing(this.facing + (delta / 1000) * 18 * this.spin);
     super.update(delta, x, y, alpha);
   }
 
-  protected applyMastery(on: boolean): void {
-    const c = on ? JOV.gold : JOV.trim;
-    this.forEachHandLayer(0, (arc) => arc.setFillStyle(this.tint(c), 0.95));
-  }
+  protected applyMastery(): void { /* the master is somebody else: `masterForm` */ }
+  protected formPower(): number { return this.power; }
+  /** The next ornament, lit in his belly. */
+  protected formAccent(): number { return this.hatRed === null ? 0xff7a1e : (this.hatTint ?? this.tint)(this.hatRed ? JOV.red : JOV.green); }
+
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
     g.fillStyle(this.tint(JOV.gold), 0.12 * a);
@@ -202,10 +205,9 @@ export class JovialityAvatar extends BaseAvatar {
       ], true);
     }
     // Fur brim.
-    const trim = this.mastered ? JOV.gold : JOV.trim;
     g.fillStyle(hc(JOV.trimShade), alpha);
     g.fillRoundedRect(x - 16, baseY - 1, 32, 7.5, 3.6);
-    g.fillStyle(hc(trim), alpha);
+    g.fillStyle(hc(JOV.trim), alpha);
     g.fillRoundedRect(x - 16, baseY - 2, 32, 6.5, 3.2);
     g.fillStyle(hc(JOV.white), 0.7 * alpha);
     for (let i = -5; i <= 5; i++) g.fillCircle(x + i * 2.8, baseY - 1 + (i % 2) * 1.2, 1.1);
@@ -220,21 +222,6 @@ export class JovialityAvatar extends BaseAvatar {
     g.fillCircle(tip.x + ring * 0.4 - 1.3, tip.y - 1.3, 1.1);
     g.lineStyle(0.9, hc(JOV.bellDark), alpha);
     g.lineBetween(tip.x + ring * 0.4 - 2.4, tip.y + 0.8, tip.x + ring * 0.4 + 2.4, tip.y + 0.8);
-    if (this.mastered) {
-      g.fillStyle(hc(JOV.gold), alpha);
-      star(g, tip.x, tip.y - 7, 4.5, 1.9, t);
-    }
-
-    // Pacify: candy-striped streaks whirl round the elf.
-    if (this.spin > 0.01) {
-      for (let i = 0; i < 3; i++) {
-        const a0 = this.facing * 1.3 + (i / 3) * TAU;
-        g.lineStyle(3, col(i % 2 ? JOV.white : JOV.candy), 0.7 * this.spin * alpha);
-        g.beginPath();
-        g.arc(x, y, 26 + i * 2, a0, a0 + 1.2, false);
-        g.strokePath();
-      }
-    }
   }
 
   protected emitTrail(x: number, y: number): void {
@@ -274,7 +261,6 @@ function lighten(c: number, k: number): number {
 
 // ── Ornament (Click) ────────────────────────────────────────────────────────
 
-/** A glass bauble: a gold cap and hook, a band of frost, and a hard window highlight. */
 /** Beside the head bauble while aiming at yourself: a little arrow curling back down onto the elf. */
 export function drawAimTag(g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number): void {
   g.lineStyle(3.4, col(JOV.ink), 0.55);
@@ -291,6 +277,7 @@ export function drawAimTag(g: Phaser.GameObjects.Graphics, col: JovialityColorFn
   g.fillTriangle(ax - 4, ay - 1, ax + 3, ay - 2, ax - 1, ay + 4);
 }
 
+/** A glass bauble: a gold cap and hook, a band of frost, and a hard window highlight. */
 export function drawOrnament(
   g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number, r: number, hue: number, spin: number,
 ): void {
@@ -315,43 +302,28 @@ export function drawOrnament(
   g.fillStyle(col(JOV.white), 0.6);
   g.fillCircle(x + r * 0.35, y + r * 0.4, r * 0.12);
   // Cap and hook.
+  const c = Math.max(1, r / 8);
   g.fillStyle(col(JOV.bellDark), 1);
-  g.fillRect(x - r * 0.32, y - r - 3, r * 0.64, 4);
+  g.fillRect(x - r * 0.32, y - r - 3 * c, r * 0.64, 4 * c);
   g.fillStyle(col(JOV.gold), 1);
-  g.fillRect(x - r * 0.28, y - r - 3, r * 0.56, 2.6);
+  g.fillRect(x - r * 0.28, y - r - 3 * c, r * 0.56, 2.6 * c);
   g.lineStyle(1.2, col(JOV.gold), 1);
   g.beginPath();
-  g.arc(x, y - r - 5, 2.2, Math.PI * 0.1, Math.PI * 1.9, true);
+  g.arc(x, y - r - 5 * c, 2.2 * c, Math.PI * 0.1, Math.PI * 1.9, true);
   g.strokePath();
 }
 
-/** One glass shard: a thin bright sliver with a streak behind it. */
-export function drawShard(
-  g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number, ang: number, rot: number, hue: number, a: number,
-): void {
-  const h = col(hue);
-  g.lineStyle(2, lighten(h, 0.4), 0.3 * a);
-  g.lineBetween(x, y, x - Math.cos(ang) * 22, y - Math.sin(ang) * 22);
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
-  const p = (px: number, py: number): { x: number; y: number } => ({ x: x + px * c - py * s, y: y + px * s + py * c });
-  g.fillStyle(h, a);
-  g.fillPoints([p(7, 0), p(-1, 3.2), p(-5, -0.6), p(0, -2.6)], true);
-  g.fillStyle(col(JOV.white), 0.85 * a);
-  g.fillTriangle(p(6, 0).x, p(6, 0).y, p(0, -2).x, p(0, -2).y, p(-1, 0.6).x, p(-1, 0.6).y);
-}
-
 /** The burst where an ornament breaks: a ring of glitter. */
-export function drawShatter(g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number, k: number, hue: number): void {
+export function drawShatter(g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number, k: number, hue: number, size = 1): void {
   if (k >= 1) return;
   const a = 1 - k;
-  g.lineStyle(2.2 * a + 0.5, col(lighten(hue, 0.4)), 0.8 * a);
-  g.strokeCircle(x, y, 6 + 26 * k);
+  g.lineStyle(2.2 * size * a + 0.5, col(lighten(hue, 0.4)), 0.8 * a);
+  g.strokeCircle(x, y, (6 + 26 * k) * size);
   for (let i = 0; i < 9; i++) {
     const ang = (i / 9) * TAU + i * 0.4;
-    const d = 6 + 34 * k * (0.6 + ((i * 37) % 10) / 25);
+    const d = (6 + 34 * k * (0.6 + ((i * 37) % 10) / 25)) * size;
     g.fillStyle(col(i % 2 ? JOV.white : hue), a);
-    g.fillCircle(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 1.6 * a + 0.4);
+    g.fillCircle(x + Math.cos(ang) * d, y + Math.sin(ang) * d, (1.6 * a + 0.4) * size);
   }
 }
 
@@ -407,23 +379,6 @@ export function drawGift(
   g.fillCircle(bx, by - s * 0.06, s * 0.08);
 }
 
-/** The path a lured enemy is walking: a line of twinkling gold motes ending at the gift. */
-export function drawLure(
-  g: Phaser.GameObjects.Graphics, col: JovialityColorFn, fx: number, fy: number, gx: number, gy: number, t: number, a: number,
-): void {
-  const d = Math.hypot(gx - fx, gy - fy);
-  if (d < 4) return;
-  const n = Math.max(2, Math.floor(d / 16));
-  for (let i = 0; i <= n; i++) {
-    const k = ((i + t * 3) % n) / n;
-    const px = fx + (gx - fx) * k;
-    const py = fy + (gy - fy) * k + Math.sin(k * 12 + t * 6) * 2;
-    const tw = 0.5 + 0.5 * Math.sin(t * 9 + i * 1.7);
-    g.fillStyle(col(i % 3 === 0 ? JOV.white : JOV.gold), (0.35 + 0.45 * tw) * a);
-    g.fillCircle(px, py, 1.4 + tw * 1.1);
-  }
-}
-
 /** A gift being opened on someone: confetti, and a ring in the buff's colour. */
 export function drawUnwrap(g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number, k: number, color: number): void {
   if (k >= 1) return;
@@ -437,29 +392,6 @@ export function drawUnwrap(g: Phaser.GameObjects.Graphics, col: JovialityColorFn
     const py = y + Math.sin(ang) * d - 12 * k + 18 * k * k;
     g.fillStyle(col([color, JOV.gold, JOV.white, JOV.red, JOV.green][i % 5]), a);
     g.fillRect(px - 1.6, py - 1, 3.2, 2);
-  }
-}
-
-// ── Pacify (F) ──────────────────────────────────────────────────────────────
-
-/** A candy-cane ring spinning round the elf; it flashes gold when it turns a hit away. */
-export function drawPacify(
-  g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number, t: number, a: number, flash: number,
-): void {
-  const r = 34;
-  const n = 14;
-  for (let i = 0; i < n; i++) {
-    const a0 = t * 7 + (i / n) * TAU;
-    g.lineStyle(5, col(i % 2 ? JOV.white : JOV.candy), 0.75 * a);
-    g.beginPath();
-    g.arc(x, y, r, a0, a0 + TAU / n * 0.92, false);
-    g.strokePath();
-  }
-  g.lineStyle(1.2, col(JOV.gold), 0.4 * a);
-  g.strokeCircle(x, y, r + 5);
-  if (flash > 0) {
-    g.fillStyle(col(JOV.gold), 0.25 * flash * a);
-    g.fillCircle(x, y, r + 4);
   }
 }
 

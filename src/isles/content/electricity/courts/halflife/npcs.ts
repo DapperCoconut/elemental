@@ -1,4 +1,5 @@
 import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
+import { Q_DOME, Q_GREY, Q_ROOF, Q_TICKET } from './quests';
 
 /**
  * The people of the Halflife Court.
@@ -15,12 +16,6 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 
 const PRINCE = { prince: 'isotope' } as const;
 const EMPRESS = { monarch: 'ohmrine' } as const;
-
-export const Q_LEAD = 'halflife-q-lead-roof';
-export const Q_GAR = 'halflife-q-gar-broth';
-export const Q_CLOCKS = 'halflife-q-wind-back';
-export const Q_TICKET = 'halflife-q-hot-ticket';
-export const Q_DOME = 'halflife-q-dome';
 
 export const HALFLIFE_NPCS: NpcDef[] = [
   // ── Ada Becquerel — the shop ─────────────────────────────────────────
@@ -47,7 +42,7 @@ export const HALFLIFE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_LEAD },
+        when: { questDone: Q_ROOF },
         lines: [
           'Marrow Pewter\'s got her roof back on and she\'s sleeping under it. First time in a month.',
           'Bought her own nails off me. Paid in full. Wouldn\'t take a discount, the proud old thing.',
@@ -91,17 +86,17 @@ export const HALFLIFE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_LEAD },
+        when: { questDone: Q_ROOF },
         lines: [
           'Roof\'s on. Nailed down. I lie in bed and I can\'t see the storm through the rafters any more.',
           'My hands have stopped glowing. Look. Well. Mostly stopped. Thank you, dear.',
         ],
       },
       {
-        when: { quest: Q_LEAD },
+        when: { quest: Q_ROOF },
         lines: [
-          'The neighbours hid my sheets about the row when the recall came. Behind the houses, under the steps.',
-          'Bring them to Clerk Gauss at the Tally House. She\'ll have to write me back in good standing.',
+          'They\'re in the Strange Beds, love, under the thistles. Tobern knows which. He\'ll say he doesn\'t.',
+          'Then Clerk Gauss at the Tally House. She\'ll have to write me back in good standing.',
         ],
       },
       {
@@ -113,50 +108,50 @@ export const HALFLIFE_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_LEAD }, lines: ['Roof\'s on!', 'Dry as a cask.'] },
+      { when: { questDone: Q_ROOF }, lines: ['Roof\'s on!', 'Dry as a cask.'] },
       { lines: ['You can see the storm through my ceiling.', 'Edwin always did the hod.', 'Glowing again. Hm.'] },
     ],
   },
 
-  // ── Tobern Scrill — the pond fisher ──────────────────────────────────
+  // ── Tobern Scrill — the gardener ──────────────────────────────────
   {
     id: 'halflife-tobern',
     name: 'Tobern Scrill',
-    title: 'Pondside',
-    look: { body: 0xb8a890, accent: 0x1f8a7a, hat: 'souwester', traits: ['rod', 'beard', 'pipe'], size: 1.1, eye: 0x6ff0d0 },
-    at: { x: 1592, y: 1170 },
+    title: 'Keeper of the Strange Beds',
+    look: { body: 0xb8a890, accent: 0x1f8a7a, hat: 'straw', traits: ['tool', 'beard', 'pipe'], size: 1.1, eye: 0x6ff0d0 },
+    at: { x: 1436, y: 1452 },
     talks: [
       {
         when: EMPRESS,
         lines: [
           'The pond\'s going clear. You can see the old rods on the bottom, all gone dull.',
-          'The fish\'ll go dull too, in time. I\'ll miss the glow. That\'s a strange thing to say, isn\'t it.',
+          'The beds haven\'t noticed. Something in number three came up with a hat on yesterday. I\'ve left it be.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'The Prince came down to the kerb and sat. Took his gloves off and put his hands in the water.',
-          'The minnows came up round him like moths to a lamp. I\'ve never seen them do that for anyone.',
+          'The Prince came down and sat on the kerb. Took his gloves off and put his hands in the soil.',
+          'Everything in the bed leaned over to him, like cats to a fire. I\'ve never seen them do that for anyone.',
         ],
       },
       {
-        when: { questDone: Q_GAR },
+        when: { questDone: Q_GREY },
         lines: [
-          'Nurse Fenn says the broth\'s working. The little Hodd boy\'s gone from green to grey. Grey\'s good!',
-          'Cast where the water\'s bluest. Minnows like it warm. Mind your hands, or you\'ll feel it.',
+          'The little Hodd boy\'s gone from green to grey. Grey\'s good! He comes to weed. He talks to the gourds.',
+          'They come up strange three times as often here. Double, as a rule. Plant big, and keep an eye on it.',
         ],
       },
       {
         lines: [
-          'Coolant pond. Water off the dome runs through here to cool. Fish live in it. Glowing fish.',
-          'Minnows drink the glow, see. Out of the water, out of you. The Ward packs them on the sick.',
-          'Any rod\'ll fish it, if you don\'t mind a nip. Gus Varnish in Terminus makes one that doesn\'t nip.',
+          'The Strange Beds. Anything you plant here may come up odd. Three times as often as in any other garden.',
+          'Odd\'s mostly good. Double, like as not. Elsewhere it\'s as often nothing at all, and a bad smell.',
+          'So bring your dear seeds here and your cheap ones somewhere dull. And don\'t fish the pond. They asked.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bites like a live wire, that one.', 'Warm today. Minnows\'ll be up.', 'Don\'t drink it. Obviously.'] },
+      { lines: ['That one waved.', 'Two heads. That\'s double the crop.', 'Don\'t name them. You\'ll only get fond.'] },
     ],
   },
 
@@ -176,17 +171,17 @@ export const HALFLIFE_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: Q_DOME },
+        lines: [
+          'One whole day with every clock stopped. People kept coming out to look at them. Somebody had a picnic.',
+          'I\'ve wound them again, but I\'ve set each one back a half. Varley saw. He held the ladder.',
+        ],
+      },
+      {
         when: PRINCE,
         lines: [
           'His Highness asked me how long he has. He meant it. He\'s been glowing since he was six.',
           'I told him a decay clock never reaches nought. Each half takes as long as the whole. That cheered him.',
-        ],
-      },
-      {
-        when: { questDone: Q_CLOCKS },
-        lines: [
-          'Three households wound back a whole half. Three more months of grace. They don\'t know it was me.',
-          'Varley\'s sulking in the Tally. Let him sulk. Clocks are mine. I wind them.',
         ],
       },
       {
@@ -227,15 +222,15 @@ export const HALFLIFE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_TICKET },
         lines: [
-          'Gauss read the slates out loud at the Tally. Da\'s count was honest. Every hod.',
-          'Click got his counter broke and his ears boxed. Da\'s off the hot list. If he comes back, he can come home.',
+          'Click\'s counter said a thistle was Da. In front of EVERYBODY. Gauss laughed so hard she had to sit down.',
+          'Da\'s off the hot list. So\'s everyone. I\'m keeping the list, though. In case he starts again.',
         ],
       },
       {
         when: { quest: Q_TICKET },
         lines: [
-          'Da kept his tallies on slates in the pit. Three of them, on the benches. Bring them up.',
-          'If Click sees you with them he\'ll come for you. He can hear a slate scrape at a hundred yards.',
+          'Same plants side by side, that\'s how you get a giant. Tobern says sing to them. He says it doesn\'t help.',
+          'Click\'s at the pit rim. He can hear a complaint at a hundred yards.',
         ],
       },
       {
@@ -317,17 +312,17 @@ export const HALFLIFE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_GAR },
+        when: { questDone: Q_GREY },
         lines: [
-          'The minnow broth is doing what a doctor never could. The Hodd boy is GREY. Lovely, healthy grey.',
-          'Tobern brings me a bucket himself now, every morning. There\'s always someone glowing.',
+          'The gourd is doing what a doctor never could. The Hodd boy is GREY. Lovely, healthy grey.',
+          'We had to put a sheet over it. It\'s so full of light nobody could sleep. What a problem to have!',
         ],
       },
       {
         lines: [
           'The Glow Ward. Whoever\'s roof comes off ends up here sooner or later. Glowing at the fingertips first.',
           'Then the eyes. Then they stop needing a lamp to read by. That\'s when I worry.',
-          'Lead keeps it out, and the Prince owns all the lead. So I make do with glowcap tea and minnows.',
+          'Lead keeps it out, and the Prince owns all the lead. So I make do with glowcap tea and thistle leaf.',
         ],
       },
     ],

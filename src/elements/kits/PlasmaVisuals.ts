@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { plasmaMaster } from './mastery/Looks2';
 
 /**
  * Shared drawing kit for everything Plasma renders: the caged-lightning rig (containment-orb
@@ -845,6 +847,7 @@ const PLASMA_AVATAR: AvatarSpec = {
  * the read no amount of purple tint would buy.
  */
 export class PlasmaAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = plasmaMaster;
   private fx: PlasmaFx;
   /** Warm for the player, cold for the NPC, so two plasma fighters never blur together. */
   private accent: number;

@@ -50,7 +50,7 @@ export default ({ step, sc, kit, shot, hp, begin, check }) => ({
     const d = await kit('laser', (sc, k) => [Math.round(k.sides.player.trip.ay), k.isMarked(sc.npc, 'player'), k.hitDamage('player', 'click', { f: sc.npc, refl: 1 })]); check('creeps 100px over to them, trips and marks', early === 0 && d0 - await hp() === 6 && d[0] > 395 && d[1] && d[2] === 15, [early, d0 - await hp(), d]);
   },
   async steel() {
-    const shots = (n) => sc(`(sc) => { const k = sc.kits.get('steel'); k.shotsOf = {}; const f = k.fireRound.bind(k); k.fireRound = (t, st) => { k.shotsOf[t.id] = (k.shotsOf[t.id] ?? 0) + 1; f(t, st); }; }`).then(() => step(n)).then(() => kit('steel', (sc, k) => { delete k.fireRound; return k.shotsOf; }));
+    const shots = (n) => sc(`(sc) => { const k = sc.kits.get('steel'); k.shotsOf = {}; const f = k.fireRound.bind(k); k.fireRound = (t, ...rest) => { k.shotsOf[t.id] = (k.shotsOf[t.id] ?? 0) + 1; f(t, ...rest); }; }`).then(() => step(n)).then(() => kit('steel', (sc, k) => { delete k.fireRound; return k.shotsOf; }));
     const put = (list) => kit('steel', (sc, k, list) => { for (const [id, x, y, tier] of list) k.turrets.push(k.makeTurret('player', id, x, y, tier, 'plain', 'live', sc.time.now)); }, list);
     await begin('steel', 'steel-percussive');
     await put([[91, 355, 320, 1], [92, 500, 420, 1]]);

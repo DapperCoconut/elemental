@@ -28,6 +28,8 @@ export interface ElementGridOptions {
    * instead of CONTINUE. Returning null (the default) means every tile is pickable.
    */
   lockedLabel?: (el: ElementDef) => string | null;
+  /** Already taken, where several are picked: their tiles stay lit instead of being struck out. */
+  chosen?: readonly string[];
   /** Pressing CONTINUE on a locked pick. Without this the button is simply disabled. */
   onLockedSelect?: (elementId: string) => void;
   /** Loadout belongs to the element you are about to play — enemy pickers pass false. */
@@ -118,8 +120,8 @@ export function renderElementGrid(
   let selectedId: string | null =
     prior && prior.key === selKey && roster.some((e) => e.id === prior.id) ? prior.id : null;
   const paint = (t: Tile): void => {
-    const state: TileLook['state'] = t.id === selectedId ? 'on' : t.id === hovered ? 'hot' : 'idle';
-    t.paint({ state, muted: !t.clickable && !t.grey, struck: t.locked !== null && !t.grey });
+    const taken = !!opts.chosen?.includes(t.id), state: TileLook['state'] = t.id === selectedId || taken ? 'on' : t.id === hovered ? 'hot' : 'idle';
+    t.paint({ state, muted: !t.clickable && !t.grey && !taken, struck: t.locked !== null && !t.grey && !taken });
   };
 
   // ── The strip: two corners, and the pick's dossier between them ────────

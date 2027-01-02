@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'wreck' } as const;
 const REGENT = { monarch: 'gravane' } as const;
 
-const Q_NAMES = 'rubble-q-street-names';
-const Q_WELL = 'rubble-q-what-the-well-keeps';
-const Q_CELLAR = 'rubble-q-kit-in-the-cellar';
-const Q_LANTERN = 'rubble-q-tams-lantern';
-const Q_CAPITAL = 'rubble-q-the-old-capital';
+const Q_BOOK = 'rubble-s-book';
+const Q_CELLAR = 'rubble-s-cellar';
+const Q_LANTERN = 'rubble-s-lamp';
+const Q_CAPITAL = 'rubble-s-capital';
 
 export const RUBBLE_NPCS: NpcDef[] = [
   // ── Magpie Orra — the shop ───────────────────────────────────────────
@@ -45,9 +44,9 @@ export const RUBBLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_NAMES },
+        when: { questDone: Q_LANTERN },
         lines: [
-          'Somebody\'s chalked the old names back on the corners. Bellfounders\' Row. The Street of Lamps.',
+          'There\'s a plate up on the Way again. Street of Lamps. It hums. I\'ve been offered good money to go and get it.',
           'I\'ve been selling the plates for scrap twenty years. I\'m going to stop. Probably.',
         ],
       },
@@ -55,7 +54,7 @@ export const RUBBLE_NPCS: NpcDef[] = [
         lines: [
           'Salvage, no questions. Everything on this board came out of the ground with somebody\'s pick in it.',
           'The Regent calls it theft of the Tithe. I call it the city paying us back.',
-          'Potions on the hand there — the colossus\'s, under the tarp. The crates I haven\'t opened. That\'s the fun of them.',
+          'Potions on the hand there — the colossus\'s, under the tarp. The crates I haven\'t opened. That\'s the fun.',
         ],
       },
     ],
@@ -88,17 +87,18 @@ export const RUBBLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_NAMES },
+        when: { questDone: Q_LANTERN },
         lines: [
-          'Five corners named again. I cut them deep this time. Let them bring a bigger chisel.',
-          'My father cut the first plates. I am only putting his letters back where they were.',
+          'One lamp\'s got its street back. I did the P properly, with the flame. I\'m doing the rest of the Way next.',
+          'Let them bring a bigger chisel. They hum now.',
+          'You\'d be amazed how hard it is to hit something that hums at you.',
         ],
       },
       {
-        when: { quest: Q_NAMES },
+        when: { quest: Q_LANTERN },
         lines: [
-          'The plates are on the corner stones round the court. Prise them off gently, the bronze is soft.',
-          'Then ask the Cantor what they said. She has them in songs, where nobody could chisel them.',
+          'Redcopper, for the plate. And look at the letters over the doors down there. Nobody\'s touched those.',
+          'If there\'s something odd about the P, I want to know. Draw it if you have to.',
         ],
       },
       {
@@ -110,7 +110,7 @@ export const RUBBLE_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_NAMES }, lines: ['Street of Lamps. Say it with me.', 'Deeper this time.'] },
+      { when: { questDone: Q_LANTERN }, lines: ['Street of Lamps. Say it with me.', 'Deeper this time.'] },
       { lines: ['Tap, tap, tap.', 'A name is only a groove in a stone.', 'Not that corner. That one\'s still mine.'] },
     ],
   },
@@ -138,23 +138,23 @@ export const RUBBLE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_WELL },
+        when: { questDone: Q_BOOK },
         lines: [
-          'The axolotl did not sing, of course. But I sang to it, and I remembered the middle of the book. All of it.',
-          'Sometimes a thing only needs a listener to come back.',
+          'Five hundred and twelve verses, and I have them all. I am in it. Verse ninety. It says I was late.',
+          'Sometimes a thing is not lost. Sometimes it has only been filed by somebody awful.',
         ],
       },
       {
-        when: { quest: Q_WELL },
+        when: { quest: Q_BOOK },
         lines: [
-          'Ask old Dredge about the ledges, then bring me a tomb axolotl. Alive, please. I will put it back.',
+          '"Overdue." On the back of the Song of the Colossus. In RED. I should like a word with whoever owns that pen.',
         ],
       },
       {
         lines: [
           'The Regent pulped the Book of the Capital. Every copy. He had them thrown down the well in the pulp-carts.',
           'I had it by heart, nearly. Nearly is the word that keeps me awake.',
-          'The old wives say the tomb axolotls in the well remember any song sung down to them. I sang it all, once.',
+          'The whole city\'s still down there, you know, under the whole city. People live in it, in a manner of speaking.',
         ],
       },
     ],
@@ -195,7 +195,8 @@ export const RUBBLE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CELLAR },
         lines: [
-          'Shout down the grate first, so he knows. Then the props — the old Exchange beams the Row keeps by.',
+          'Shout down the grate first, so he knows. Then see Dredge, by the well. He\'s got the rope.',
+          'Tell Kit his tea\'s on. It isn\'t. But it\'ll shift him.',
         ],
       },
       {
@@ -265,14 +266,14 @@ export const RUBBLE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_LANTERN },
         lines: [
-          'Tam\'s lamp is lit on the Way. When the Procession passes, he lifts his head. Only a little.',
-          'Forty years he has walked by me with his head down. A little is a great deal.',
+          'Tam\'s lamp is lit on the Way, and his street\'s under it. He stops now. Every dusk. We have about a minute.',
+          'Mostly he tells me what\'s wrong with the lamp. It\'s lovely. It\'s exactly like being married.',
         ],
       },
       {
         when: { quest: Q_LANTERN },
         lines: [
-          'The Sexton keeps the roll of the buried. He\'ll tell you which lamp is Tam\'s. Then the tomb steps.',
+          'Did the Sexton say? An address! Forty years I\'ve been polishing it, and what the man wanted was an address.',
         ],
       },
       {
@@ -361,7 +362,8 @@ export const RUBBLE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_LANTERN },
         lines: [
-          'Tallis, Tamsin, lamplighter. Row forty, page nine. His lamp is the ninth from the gate, west side.',
+          'Tallis, Tamsin, lamplighter. Row forty, page nine. The ninth lamp from the gate, west side.',
+          'A lamp with no street under it is only weather.',
         ],
       },
       {
@@ -378,42 +380,55 @@ export const RUBBLE_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Old Dredge — the well-fisher ─────────────────────────────────────
+  // ── Old Dredge — lets the rope down to the City Below ─────────────────────────────────────
   {
     id: 'rubble-dredge',
     name: 'Old Dredge',
-    title: 'Fisher of the Well',
-    look: { body: 0xb8a490, accent: 0x3a5a6a, hat: 'souwester', traits: ['rod', 'pipe', 'beard'], size: 1.05 },
+    title: 'Rope and Bucket, City Below',
+    look: { body: 0xb8a490, accent: 0x3a5a6a, hat: 'miner', traits: ['lantern', 'pipe', 'beard'], size: 1.05 },
     at: { x: 1820, y: 1320 },
     talks: [
       {
         when: REGENT,
         lines: [
-          'Fished a lead case out of the well yesterday. Full of pulp. The Cantor cried over it. Happy crying.',
+          'People are going down to see their old houses. I let them down in the bucket, six at a time.',
+          'One of them found her own front door. She wiped her feet. She\'d been waiting forty years to wipe her feet.',
         ],
       },
       {
         when: PRINCE,
-        lines: ['The well\'s quiet without that crane thumping. Fish bite better. Everything bites better.'],
+        lines: [
+          'It\'s quiet without that crane thumping. You can hear right down.',
+          'There\'s somebody down there doing the washing-up.',
+        ],
       },
       {
-        when: { quest: Q_WELL },
+        when: { quest: Q_CELLAR },
         lines: [
-          'Axolotls? On the ledges, halfway down, where the old shaft broke. They\'re pale, slow and fight like eels.',
-          'Any rod will reach if you let the line run. They\'re rare, is all. An Angler Potion brings them up quicker.',
+          'A boy behind a door. Well, knock on a few. Lamp posts first, so you can see what you\'re knocking on.',
+          'If you get a big chap in a tall hat, that\'s the Landlord. Say you\'re just looking. He hates that.',
+        ],
+      },
+      {
+        when: { quest: Q_BOOK },
+        lines: [
+          'Ninth floor. He does his accounts there. Brass lamp, if you\'ve got one.',
+          'It shows you which walls have a room behind.',
+          'He isn\'t wicked. He\'s just never been told that it\'s over.',
         ],
       },
       {
         lines: [
-          'The Well of the Capital. Fell in on itself the year they buried the city. Still deep. Still good water.',
-          'Boulder carp and eels mostly. Pike down at the bottom, old as the city, full of swallowed rubbish.',
-          'Cast long, and let the line find the ledges. Once in a while there\'s a tomb axolotl on one, smiling at you.',
+          'They put a city on top of the city. I let the rope down to the old one. There, where the roof\'s sticking out.',
+          'It\'s the doors you want.',
+          'Any floor, there might be a door in the rock, and a room behind it, just as they left it.',
+          'Relics, chests, somebody\'s dinner. It\'s the only mine on the Hold where you\'re expected to wipe your feet.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Biting today.', 'Hear that? Nothing. Lovely.'] },
-      { lines: ['Long line, long patience.', 'Pale ones on the ledges.', 'Something big down there.'] },
+      { when: PRINCE, lines: ['Mind the step. It\'s a chimney.', 'Hear that? Nothing. Lovely.'] },
+      { lines: ['Knock the lamp posts. They light.', 'Going down! Six to a bucket!', 'There was a door there yesterday.'] },
     ],
   },
 ];
@@ -462,6 +477,8 @@ const barks: Talk[] = [
       'That roof\'s got a candle in.',
       'Tithe\'s short again.',
       'Somebody\'s singing down the well.',
+      'I found a door. I found a whole KITCHEN.',
+      'Don\'t give the Landlord your real name.',
       'Don\'t stand still on the Sunken Street.',
       'The ball\'s swinging. Keep left.',
     ],

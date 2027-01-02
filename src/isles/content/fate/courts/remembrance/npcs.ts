@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'hindsight' } as const;
 const KING = { monarch: 'lucan' } as const;
 
-export const Q_ELSIE = 'remembrance-q-elsie';
-export const Q_FLUKES = 'remembrance-q-flukes';
-export const Q_PORTRAIT = 'remembrance-q-portrait';
-export const Q_FORTY_ONE = 'remembrance-q-forty-one';
-export const Q_ARCHIVE = 'remembrance-q-archive';
+export const Q_ELSIE = 'remembrance-s-elsie';
+export const Q_FLUKES = 'remembrance-s-water';
+export const Q_NAME = 'remembrance-s-name';
+export const Q_ARCHIVE = 'remembrance-s-archive';
 
 export const REMEMBRANCE_NPCS: NpcDef[] = [
   // ── Agatha Keepsake — the shop ───────────────────────────────────────
@@ -184,8 +183,8 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_FLUKES },
         lines: [
-          'Three Lotfish, out of the Lethe. You\'ll know them, they\'ve no numbers left. They feed on what we pour out.',
-          'If my Ned\'s mother is anywhere, it\'s in the belly of one of those. Bring me three. I\'ll do the rest.',
+          'The pale ones, out of the Lethe. They\'ve no numbers left on them. They feed on what we pour out.',
+          'I keep the copper warm all night, in case. Ned thinks I\'m washing. I\'ve washed the same sheet nine times.',
         ],
       },
       {
@@ -199,6 +198,41 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
     barks: [
       { when: { questDone: Q_FLUKES }, lines: ['"Gran," he said.', 'Just like that.'] },
       { lines: ['Wring it out, wring it out.', 'Don\'t drink that, love.', 'Another crate of lapsed.'] },
+    ],
+  },
+
+  // ── Ephraim Lull — who lets them go ──────────────────────────────────
+  {
+    id: 'remembrance-lull',
+    name: 'Ephraim Lull',
+    title: 'Angler, He Thinks',
+    look: { body: 0xd2c2aa, accent: 0x5a8ee0, hat: 'souwester', traits: ['rod', 'satchel', 'beard'], size: 1.05, eye: 0x9fb4b2 },
+    at: { x: 2214, y: 1186 },
+    talks: [
+      {
+        when: KING,
+        lines: [
+          'They gave me my bottles back. Eleven. I\'d a wife, a boat and a good singing voice. I\'ve rung all three.',
+          'She says I let her go every morning to fish and came home every night with nothing. She says it was lovely.',
+        ],
+      },
+      {
+        when: { questDone: Q_NAME },
+        lines: [
+          'You\'re the one who lets them go on PURPOSE. I do it because I forget I\'d caught them. Same fish, in the end.',
+          'They come round sooner here than anywhere. I think it\'s the water. Nobody can hold a grudge in it.',
+        ],
+      },
+      {
+        lines: [
+          'I fish here. I must do. There\'s always a rod. I land a fine one, and press R, and off it goes.',
+          'And do you know, next time it\'s half as big again? I\'ve never kept one. They must be the size of sheds by now.',
+          'They come back sooner in this water. And they see your line in the light, so cast where the glow isn\'t.',
+        ],
+      },
+    ],
+    barks: [
+      { lines: ['Off you go, then.', 'Was that mine?', 'Same fish. Bigger hat.', 'Have I eaten? I smell of sandwich.', 'Mind the glow.'] },
     ],
   },
 
@@ -218,9 +252,9 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_PORTRAIT },
+        when: { questDone: Q_NAME },
         lines: [
-          'My mother. Back on the wall. Patched, but back. People stop in front of it and say "I knew her".',
+          'Clem Mabbott and my mother, side by side, by the door. People stop in front of them and say "I knew her".',
           'That\'s all a portrait is for, really. So someone can stand in front of it and say "I knew her".',
         ],
       },
@@ -232,16 +266,16 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { quest: Q_PORTRAIT, stage: 1 },
+        when: { quest: Q_NAME, stage: 4 },
         lines: [
-          'All the strips. Good. The Curator\'s on the forecourt with her chalks. She\'ll want them back.',
-          'She tore it, you know. My mother. Said a pawned face mustn\'t hang where it reminds people.',
+          'Land one, press R, and let it go. It hurts a bit every time. Then it comes back with more of her on it.',
+          'The Curator tore my mother\'s down, you know. Said a pawned face mustn\'t hang where it reminds people.',
         ],
       },
       {
-        when: { quest: Q_PORTRAIT },
+        when: { quest: Q_NAME },
         lines: [
-          'The strips blew all over the forecourt and the lawn behind. Four of them. Canvas, brown on the back.',
+          'I\'ve a fresh canvas, stretched, and the umber\'s out. I\'ve sharpened every pencil I own. Twice. I\'m ready.',
         ],
       },
       {
@@ -274,7 +308,7 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_FORTY_ONE },
+        when: { questDone: Q_NAME },
         lines: [
           'Hollis. Hollis Mabbott. I\'m not allowed to say it on duty. I\'m saying it under my breath. Hollis.',
           'I swept this lane eleven years without a name. I\'m going to sweep it once more with one. Then stop.',
@@ -287,9 +321,9 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { quest: Q_FORTY_ONE },
+        when: { quest: Q_NAME },
         lines: [
-          'The Ledger Office. Quill keeps the books. My name\'s in one of them, struck through.',
+          'The Ledger Office. Quill keeps the books. My name\'s in one of them, struck through. Twice, I think.',
           'Read it to me. Don\'t write it. If it\'s written they can strike it again.',
         ],
       },
@@ -302,7 +336,7 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_FORTY_ONE }, lines: ['Hollis.', 'Hollis Mabbott, sweeping.'] },
+      { when: { questDone: Q_NAME }, lines: ['Hollis.', 'Hollis Mabbott, sweeping.'] },
       { lines: ['Forty-One, sweeping.', 'Mind your feet, sir.', 'Black chip, sir. No name, sir.'] },
     ],
   },
@@ -330,7 +364,7 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_FORTY_ONE },
+        when: { questDone: Q_NAME },
         lines: [
           'Mabbott, H. I read it aloud. To a stranger, in my own office. The Censor will have my nib for it.',
           'Let her. I\'ve been looking at the names under the lines all morning. You can read most of them.',

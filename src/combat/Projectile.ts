@@ -21,6 +21,9 @@ export class Projectile extends Phaser.Physics.Arcade.Image {
    */
   public hitOverride: ((target: Phaser.GameObjects.GameObject) => boolean) | null = null;
 
+  /** Told of the body this shot is about to hurt, once nothing has stopped it. It changes nothing about the hit. */
+  public landed: ((target: Phaser.GameObjects.GameObject) => void) | null = null;
+
   constructor(
     scene: Phaser.Scene,
     x: number,

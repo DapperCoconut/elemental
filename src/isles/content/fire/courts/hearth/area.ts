@@ -12,14 +12,15 @@ import {
   ASH, ASH_DARK, ASH_LIT, BRAND, BRICK, BRICK_DARK, EMBER, EMBER_DARK, EMBER_LIT, GLOW, IRON, KINDLE, KINDLE_GOLD,
   RENDER, SLATE, SOOT, SOOT_SOFT, WATER, WATER_DEEP, WATER_LIT,
 } from './palette';
+import { barrow, coldFrame, crow, gardenGround, hurdle, scarecrow, toolRail, waterButt } from '../../courtArt';
 import { HEARTH_NPCS, HEARTH_CROWD } from './npcs';
 
 /**
  * The Hearth Court — a terraced chimney town climbing north from Emberport.
  *
  * Three terraces held up by sooted retaining walls:
- * • the **lower square** (south): the cistern, the big tithe brazier, Ottilie's shop, the
- *   waystone at the Emberport road;
+ * • the **lower square** (south): the cistern, the ash beds and their bellows, the workbench,
+ *   the big tithe brazier, Ottilie's shop, the waystone at the Emberport road;
  * • the **middle terrace**: the long cross street from the Boilerworks (west) to the Corona
  *   road (east), chimney houses packed both sides, the sweeps' yard and the brandwright's forge;
  * • the **upper terrace**: the lamp lane, the tithe office, the Great Hearth, and Prince
@@ -42,8 +43,11 @@ const WALL_H = 46;
 const STAIRS1: [number, number][] = [[1200, 140], [1700, 120], [520, 100]];
 const STAIRS2: [number, number][] = [[1200, 140], [430, 100], [1950, 100]];
 
-/** The cistern basin — the court's fishing water. */
+/** The cistern basin. It waters the ash beds under it. */
 export const CISTERN: Rect = { x: 1380, y: 1240, w: 300, h: 170 };
+/** The ash beds: dug ground between the cistern and the south wall, three beds by two. */
+const GARDEN: Rect = { x: 1400, y: 1482, w: 420, h: 182 };
+const BEDS: Pt[] = [0, 1].flatMap((row) => [0, 1, 2].map((i) => ({ x: 1480 + i * 130, y: 1530 + row * 96 })));
 /** The Great Hearth on the upper terrace (Gilda's, and the quest's visit point). */
 export const GREAT_HEARTH: Pt = { x: 900, y: 300 };
 /** Kindle's manor front. */
@@ -311,7 +315,6 @@ smokes.push({ x: 1950, y: 1110, seed: 61, s: 1 }, { x: 2010, y: 1110, seed: 62, 
 addBrazier(1010, 1330, 1.8);
 addBrazier(700, 1200, 1);
 addBrazier(1780, 1200, 1);
-addBrazier(1780, 1620, 1);
 pieces.push({ x: 560, y: 1500, w: 80, h: 70, draw: (g, rng) => coalBunker(g, 560, 1500, rng) });
 solids.push({ kind: 'rect', x: 528, y: 1484, w: 64, h: 18 });
 pieces.push({ x: 340, y: 1440, w: 240, h: 70, draw: (g, rng) => sootyLaundry(g, { x: 260, y: 1440 }, { x: 420, y: 1450 }, rng) });
@@ -323,9 +326,18 @@ pieces.push({
   x: 1200, y: 1180, w: 240, h: 150,
   draw: (g) => archway(g, 1200, 1180, 130, 92, 0x55504a),
 });
-pieces.push({ x: 1440, y: 1600, w: 40, h: 40, draw: (g) => barrel(g, 1440, 1600, 13, 0x5a4330) });
-pieces.push({ x: 1480, y: 1606, w: 40, h: 40, draw: (g) => crate(g, 1480, 1606, 12, 0x6d5238) });
-for (const lx of [700, 1700]) addLamp(lx, 1640);
+addLamp(660, 1560);
+// The ash beds. The scarecrow is dressed as a tithe-man: it is the only thing in town the crows do not respect.
+pieces.push({ x: 1352, y: 1530, w: 100, h: 130, draw: (g) => scarecrow(g, 1352, 1530, { coat: 0x5a3028, trim: KINDLE_GOLD, sack: 0xc8a878, straw: 0xd8b45a, hat: 'tithe' }) });
+solids.push({ kind: 'circle', x: 1352, y: 1528, r: 7 });
+pieces.push({ x: 2000, y: 1645, w: 90, h: 80, draw: (g) => toolRail(g, 1950, 1672, 0x6d5238) });
+solids.push({ kind: 'rect', x: 1920, y: 1662, w: 70, h: 8 });
+pieces.push({ x: 1752, y: 1432, w: 90, h: 80, draw: (g) => waterButt(g, 1752, 1428, 0x6d5238, WATER_LIT) });
+solids.push({ kind: 'rect', x: 1734, y: 1414, w: 40, h: 12 });
+pieces.push({ x: 1505, y: 1462, w: 120, h: 60, draw: (g, rng) => barrow(g, 1505, 1462, 0x7a5a3a, ASH_LIT, rng) });
+pieces.push({ x: 2000, y: 1420, w: 100, h: 70, draw: (g) => coldFrame(g, 1985, 1424, 0x6d5238, 0x8aa04a) });
+solids.push({ kind: 'rect', x: 1951, y: 1408, w: 68, h: 14 });
+for (const [hx, hy, hw] of [[1318, 1684, 90], [1838, 1684, 66]] as const) pieces.push({ x: hx + hw / 2, y: hy, w: hw + 20, h: 50, draw: (g) => hurdle(g, hx, hy, hw, 0x8a6a44) });
 
 // ── Retaining walls (solids, leaving the stair gaps) ─────────────────
 
@@ -385,6 +397,9 @@ const painter: AreaPainter = {
       g.lineBetween(gx, CISTERN.y + 6, gx, CISTERN.y + 22);
     }
     g.fillStyle(SOOT, 0.35); g.fillRect(CISTERN.x + 14, CISTERN.y + CISTERN.h - 30, CISTERN.w - 28, 6);
+    // A lead pipe runs from it down to the beds.
+    for (const [w, c] of [[9, SOOT], [5, 0x6a707a], [1.6, 0xa8b0bc]] as const) { g.lineStyle(w, c, 1); g.lineBetween(1610, CISTERN.y + CISTERN.h + 2, 1610, GARDEN.y - 6); }
+    gardenGround(g, GARDEN, { soil: 0x332b28, kerb: 0x6a625a, path: 0x574d47, sprig: 0x7a8a4a }, rng);
 
     // Gutters running down every street, black with soot.
     for (const yy of [790, 892, 1640]) {
@@ -424,7 +439,7 @@ const painter: AreaPainter = {
       const a = 0.05 + Math.sin(t * 2.3 + l.x) * 0.015;
       glow(g, l.x, l.y + 40, 60, GLOW, a, 3);
     }
-    // Cistern: slow sooty ripples and the odd fish's bubble.
+    // Cistern: slow sooty ripples, and the pump's drip.
     if (inView(CISTERN.x + CISTERN.w / 2, CISTERN.y + CISTERN.h / 2, view, 300)) {
       for (let i = 0; i < 5; i++) {
         const ph = (t * 0.35 + i / 5) % 1;
@@ -445,6 +460,7 @@ const painter: AreaPainter = {
   },
 
   animateOver(g, t, view) {
+    if (inView(1350, 1430, view)) crow(g, 1418, 1480, t, 0.9);
     for (const s of smokes) {
       if (!inView(s.x, s.y, view, 220)) continue;
       smokeColumn(g, s.x, s.y, t, s.seed, s.s);
@@ -483,14 +499,18 @@ export const HEARTH_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 1060, y: 1590 } },
     { kind: 'prince', id: 'kindle', at: { x: MANOR.x, y: MANOR.y + 50 } },
-    { kind: 'water', id: 'hearth-cistern', shape: CISTERN, fishery: 'hearth-cistern' },
+    { kind: 'trade', id: 'bench:hearth', at: { x: 900, y: 1600 } },
+    { kind: 'trade', id: 'board:hearth', at: { x: 920, y: 1442 } },
+    ...BEDS.map((at, i): AreaDef['pois'][number] => ({ kind: 'trade', id: `bed:hearth:${i}`, at })),
+    { kind: 'trade', id: 'seeds:hearth', at: { x: 1860, y: 1470 } },
+    { kind: 'trade', id: 'bellows:hearth', at: { x: 1905, y: 1600 } },
     { kind: 'encounter', id: 'hearth-ember-tithe' },
     { kind: 'encounter', id: 'hearth-soot-season' },
     { kind: 'encounter', id: 'hearth-three-brands' },
     { kind: 'encounter', id: 'hearth-curfew' },
     { kind: 'encounter', id: 'hearth-keeper' },
     { kind: 'sign', at: { x: 1290, y: 500 }, text: 'BY ORDER OF PRINCE KINDLE: every hearth lit by dusk. A cold hearth is a confession.' },
-    { kind: 'sign', at: { x: 1270, y: 1560 }, text: 'THE HEARTH COURT. Upper terrace: the Prince. Middle: the cross street. Mind the tithe.' },
+    { kind: 'sign', at: { x: 1290, y: 1480 }, text: 'THE HEARTH COURT. Upper terrace: the Prince. Middle: the cross street. Here: the ash beds. Mind the tithe.' },
     { kind: 'chest', id: 'hearth-chest-flue', at: { x: 2350, y: 950 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'hearth-chest-manor', at: { x: 2330, y: 450 }, crate: 'treasure-common', orbs: 2, open: { prince: 'kindle' } },
   ],

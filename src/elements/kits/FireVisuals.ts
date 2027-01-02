@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { fireMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Fire renders: the living-flame avatar (ball arms + eyes
@@ -625,6 +627,7 @@ const FIRE_AVATAR: AvatarSpec = {
  * circles the feet, three embers orbit the head and the hand coronas swell.
  */
 export class FireAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = fireMaster;
   private fx: FireFx;
 
   constructor(scene: Phaser.Scene, tint: FireColorFn, depth = 6) {

@@ -118,7 +118,7 @@ export const FALLEN: FallenBundle = {
       difficulty: 5,
       hpMult: 1.25,
       gimmick: fallenId('potter', 'draw'),
-      at: { x: 1950, y: 980 },
+      at: { x: 1868, y: 1004 },
       look: { body: 0xa87a58, accent: 0x2c2220, hat: 'goggles', traits: ['book', 'apron'], size: 1.05, eye: EYE },
       challenge: [
         'A firing is a book. In goes the ware, up goes the heat, and nothing comes out till I write "draw".',

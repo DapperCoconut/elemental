@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { earthMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Earth renders: the standing-stone avatar (boulder hands +
@@ -1497,6 +1499,7 @@ const EARTH_AVATAR: AvatarSpec = {
  * gets a granite rim over a wider corona.
  */
 export class EarthAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = earthMaster;
   private fx: EarthFx;
 
   constructor(scene: Phaser.Scene, tint: EarthColorFn, depth = 6) {

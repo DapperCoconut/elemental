@@ -116,12 +116,12 @@ interface GhostShot {
 /**
  * Kit-private relays (pseudo-casts) that are also sent between co-op allies. Most of a kit's
  * online relays were written for a mirrored duel against an enemy; only the ones checked
- * against a shared, unmirrored arena belong here. `emx-`: Emotion's army. `mgm-`: Magma's crew and pumps. `wdx-`: Wood (cosmetic). `bnd-`: Bind (cosmetic). `sdx-`: Sand (cosmetic).
- * `fte-`: Fate, whose replayed side has no targets while it is an ally. `soul-reap/drain`: the same. `snow-`: Snow's piles, walls and mastery, named one by one.
+ * against a shared, unmirrored arena belong here. `emx-`: Emotion's army. `stl-`: Steel's turrets (cosmetic). `mgm-`: Magma's crew and pumps. `wdx-`: Wood (cosmetic). `bnd-`: Bind (cosmetic). `sdx-`: Sand (cosmetic).
+ * `spc-`: Space (its daggers are cosmetic; its pull, cuts and world move the husks). `led-`: Lead (cosmetic). `fte-`: Fate, whose replayed side has no targets while it is an ally. `soul-reap/drain`: the same. `pressure-`: its holds, banks and Build (its real cast ids never match). `snow-`: Snow's piles, walls and mastery, named one by one. `jvl-`: Festivity's gifts, refunds and cane (pictures: an ally's side has no targets).
  */
 export function isCoopRelayId(id: string): boolean {
   // Alkaline's relays share the `alk-` prefix with its real cast ids, so they are named one by one.
-  return id.startsWith('emx-') || id.startsWith('mgm-') || id.startsWith('wdx-') || id.startsWith('bnd-') || id.startsWith('sdx-') || id.startsWith('elx-') || id.startsWith('fte-') || id.startsWith('beastling') || /^soul-(reap|drain):/.test(id) || /^snow-(pile|ps|pg|carry|cone|ice|wall|wh|wx|dune|drop|ici|wind|coc)(:|$)/.test(id) || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
+  return id.startsWith('emx-') || id.startsWith('stl-') || id.startsWith('mgm-') || id.startsWith('wdx-') || id.startsWith('bnd-') || id.startsWith('sdx-') || id.startsWith('elx-') || id.startsWith('fte-') || id.startsWith('beastling') || /^pressure-(hold|lvl|drop|bank|comp|build|built)(:|$)/.test(id) || /^led-(pk|sel|qx|gd|cn|gx|bt|bo|ch|rs)(:|$)/.test(id) || /^soul-(reap|drain):/.test(id) || /^snow-(pile|ps|pg|carry|cone|ice|wall|wh|wx|dune|drop|ici|wind|coc)(:|$)/.test(id) || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id) || id.startsWith('spc-') || /^flt-(rf|hu|bu)(:|$)/.test(id) || /^frc-(re|lp|ct|su|tg)(:|$)/.test(id) || /^jvl-(next|aim|gift|cut|wish|claim|rfd|pierce)(:|$)/.test(id) || /^ath-(sp|ps|dx|ar|vn|kt|bh|lw|sf|lt|em|pc|un)(:|$)/.test(id);
 }
 
 /**
@@ -1039,8 +1039,9 @@ export class InvasionCoopKit {
         husk.hp = hs.hp;
         husk.roomIndex = hs.r ?? 0;
         if (hs.p) husk.setTint(0xaa1133);
-        husk.onGhostDamage = (amount) => {
-          Net.send({ t: 'huskDamage', id: hs.id, amount });
+        husk.onGhostDamage = (amount, opts) => {
+          Net.send({ t: 'huskDamage', id: hs.id, amount, ...(opts?.scorch ? { sc: 1 as const } : {}) });
+          if (opts?.scorch) husk.addScorch(amount);
           this.guestCity?.mutations.onHuskHit(husk, amount);
           this.guestCity?.relics.onHitDealt(husk, amount);
           if (husk.visible) this.api.spawnDamageNumber(husk.x, husk.y - 20, amount);
@@ -1165,7 +1166,7 @@ export class InvasionCoopKit {
         if (this.isHost) this.api.invasionKit.noteAllyPick(from, msg.kind, msg.id);
         break;
       case 'huskDamage':
-        if (this.isHost) this.api.invasionKit.applyNetworkDamage(msg.id, msg.amount);
+        if (this.isHost) this.api.invasionKit.applyNetworkDamage(msg.id, msg.amount, !!msg.sc);
         break;
       case 'huskStatus':
         if (this.isHost) this.api.invasionKit.applyNetworkStatus(msg.id, msg.s);

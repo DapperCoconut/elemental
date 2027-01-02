@@ -133,7 +133,7 @@ their own plants: nothing about them is sent. Run `node .check-garden.mjs` and `
   won from football and the isles' secret bosses, never mined or dealt by bots.
 - **Golden Seed**: 1 % from picking any other plant (`GOLDEN_CHANCE`). Seven days to ripen, always great loot, and the seed comes back. Never sold by
   the gardener, except to a cheat save.
-- **Event seeds** (`SeedDef.season`): Dark, Oct 18–31, bears Harvest; Jolly, Dec 18–31, bears Joviality. 600 shards, a day to ripen, three of the
+- **Event seeds** (`SeedDef.season`): Dark, Oct 18–31, bears Harvest; Jolly, Dec 18–31, bears Festivity. 600 shards, a day to ripen, three of the
   season's own potions each (`SEASONAL` in `PotionDefs`, from nowhere else). Owning the element already makes it an Epic Treasure Crate. Sold only
   in season by the player's own clock (always in cheat mode), but planted and traded all year.
 - **Pollination** (`pollenChance`): 4 %, golden 20 %, settled at planting and shown by bees from halfway. Bears twice, and 25 % of them hold a Wax

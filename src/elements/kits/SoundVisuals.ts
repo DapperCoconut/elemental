@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { soundMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Sound renders: the drum major (a maroon orb in white gloves
@@ -1681,6 +1683,13 @@ export type SoundInstrument = 'none' | 'bugle';
  * and a wider corona round each glove.
  */
 export class SoundAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = soundMaster;
+  protected formPower(): number { return this.dance; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer === 'glow' && this.dance > 0) { g.fillStyle(this.tint(this.song), a * 0.28 * this.dance); g.fillCircle(x, y, 36); }
+    if (layer === 'extras' && this.instrument === 'bugle') SoundFx.drawBugle(g, this.tint, x, y + 4, Math.cos(this.facing) >= 0 ? 1 : -1, this.t, alpha);
+  }
   private fx: SoundFx;
   private instrument: SoundInstrument = 'none';
   private song: number = SOUND.staccato;

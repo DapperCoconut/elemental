@@ -11,6 +11,7 @@ import {
 } from './palette';
 import { BRASS_CROWD, BRASS_NPCS } from './npcs';
 import { alongLoop, inView } from './util';
+import { oreTub, organRank, pickRail, propStack, spoil, track, yardFloor } from '../../workArt';
 
 /**
  * The Brass Court — the bandsmen's town on a sunny green terrace, the first court up from
@@ -24,7 +25,9 @@ import { alongLoop, inView } from './util';
  *   before it goes up to every terrace;
  * • **the Horn-Foundry** (south-west) with its three bell-mouthed chimneys, its cobbled test
  *   yard where the big horns are tried, and the cottages of the foundrymen behind;
- * • **the Bandlake** (south-east) with its floating stage, and *The Oompah Bun* on its shore;
+ * • **the Bandlake** (south-east) with its floating stage, and *The Oompah Bun* on its shore. Nobody fishes in it: the
+ *   stage plays the Score at Vespers and there is nothing left in there that could stand it;
+ * • **the Buried Organ** (north, between the gate and the Bandhall), the mine: a rank of pipes coming up through the grass;
  * • **the drill square** (north-west) where the bands march in step, the drill halls behind it;
  * • **the Bandhall** (north-east), Prince Fanfare's hall of trumpet-capitalled columns, with the
  *   tuning yard beside it where every child's reed is tuned against the forks;
@@ -44,7 +47,7 @@ const STAND_R = 110;
 const RING_R = 210;
 /** The small bandstand on the east lawn, where old Wheezy sits. */
 export const EAST_STAND: Pt = { x: 2250, y: 1015 };
-/** The Bandlake — the court's fishing water. */
+/** The Bandlake: only for looking at. */
 export const BANDLAKE: Rect = { x: 1520, y: 1100, w: 680, h: 320 };
 const STAGE: Pt = { x: 1860, y: 1300 };
 /** The Bandhall's front step. */
@@ -55,6 +58,8 @@ export const FOUNDRY: Pt = { x: 540, y: 1170 };
 export const DRILL: Rect = { x: 240, y: 280, w: 640, h: 360 };
 /** The Fanfare Gate, between the herald towers. */
 export const GATE: Pt = { x: 1200, y: 200 };
+/** The way down into the Buried Organ, at the foot of the terrace wall. */
+export const PIT: Pt = { x: 1480, y: 232 };
 /** The Oompah Bun. */
 export const BAKERY: Pt = { x: 1840, y: 1610 };
 
@@ -180,6 +185,15 @@ for (const x of [1620, 2120]) {
 for (const y of [320, 700, 1000, 1240, 1480]) for (const x of [1120, 1280]) addPiece(x, y, 30, 80, (g) => brassLamp(g, x, y), { kind: 'circle', x, y: y - 3, r: 6 });
 for (const x of [220, 520, 820, 1580, 1880, 2180]) for (const y of [800, 900]) addPiece(x, y, 30, 80, (g) => brassLamp(g, x, y), { kind: 'circle', x, y: y - 3, r: 6 });
 
+// The yard of the Buried Organ: the top of the old pipes either side of the way down, and what came up it.
+for (const [x, y, h] of [[1428, 128, [46, 60, 72, 58]], [1662, 150, [38, 54, 70, 88, 66, 50]]] as [number, number, number[]][]) pieces.push(organRank(x, y, h, BRASS, LAWN_DARK, x > 1500));
+solids.push({ kind: 'rect', x: 1600, y: 130, w: 124, h: 24 }, { kind: 'rect', x: 1385, y: 108, w: 90, h: 24 });
+pieces.push(spoil(1604, 218, 96, 0x8a7448, ['sunsteel', 'brasslode', 'prism'])); solids.push({ kind: 'rect', x: 1562, y: 194, w: 84, h: 24 });
+pieces.push(propStack(1408, 384, WOOD_DARK)); solids.push({ kind: 'rect', x: 1360, y: 364, w: 96, h: 20 });
+pieces.push(oreTub(1482, 318, SCARLET, 'brasslode', { fur: 0x6a5a5a, cap: NAVY, braid: BRASS_LIT })); solids.push({ kind: 'rect', x: 1454, y: 300, w: 56, h: 18 });
+pieces.push(oreTub(1504, 424, NAVY, 'sunsteel')); solids.push({ kind: 'rect', x: 1476, y: 406, w: 56, h: 18 });
+pieces.push(pickRail(1398, 274, WOOD_DARK, FURNACE)); solids.push({ kind: 'rect', x: 1360, y: 262, w: 76, h: 12 });
+
 // The waystone at the Carillon road.
 addPiece(1090, 1630, 50, 90, (g) => brassWaystone(g, 1090, 1630), { kind: 'circle', x: 1090, y: 1624, r: 16 });
 
@@ -217,6 +231,10 @@ const painter: AreaPainter = {
     road(g, [{ x: PARADE_X + 46, y: 600 }, { x: 1860, y: 600 }, { x: 1860, y: 470 }], 56, GRAVEL, GRAVEL_DARK, STONE_LIT, rng);
     road(g, [{ x: 1860, y: 600 }, { x: 2160, y: 650 }], 40, GRAVEL, GRAVEL_DARK, STONE_LIT, rng);
     road(g, [{ x: PARADE_X - 46, y: 460 }, { x: DRILL.x + DRILL.w, y: 460 }], 46, GRAVEL, GRAVEL_DARK, STONE_LIT, rng);
+    // The mine yard, trodden bare, and the rails that run out of it to the Bandhall drive.
+    yardFloor(g, 1484, 318, 132, 110, 0x8a744c, rng);
+    road(g, [{ x: 1246, y: 330 }, { x: 1380, y: 330 }], 40, GRAVEL, GRAVEL_DARK, STONE_LIT, rng);
+    track(g, [{ x: 1480, y: 234 }, { x: 1482, y: 322 }, { x: 1504, y: 424 }, { x: 1504, y: 572 }], WOOD_DARK);
     // The drill square: rolled gravel, a chalk border, dressing lines and markers.
     g.fillStyle(GRAVEL_DARK, 1); g.fillRect(DRILL.x - 6, DRILL.y - 6, DRILL.w + 12, DRILL.h + 12);
     g.fillStyle(GRAVEL, 1); g.fillRect(DRILL.x, DRILL.y, DRILL.w, DRILL.h);
@@ -344,14 +362,16 @@ export const BRASS_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 1090, y: 1662 } },
     { kind: 'prince', id: 'fanfare', at: { x: BANDHALL.x, y: BANDHALL.y + 52 } },
-    { kind: 'water', id: 'brass-bandlake', shape: BANDLAKE, fishery: 'brass-bandlake' },
+    { kind: 'trade', id: 'dig:brass', at: PIT },
+    { kind: 'trade', id: 'bench:brass', at: { x: 1480, y: 1640 } },
+    { kind: 'trade', id: 'board:brass', at: { x: 1642, y: 1640 } },
     { kind: 'encounter', id: 'brass-marching-band' },
     { kind: 'encounter', id: 'brass-sousaphone' },
     { kind: 'encounter', id: 'brass-herald-trumpets' },
     { kind: 'encounter', id: 'brass-tuning-forks' },
     { kind: 'encounter', id: 'brass-bandstand' },
     {
-      kind: 'sign', at: { x: 1300, y: 1650 },
+      kind: 'sign', at: { x: 1272, y: 1660 },
       text: 'THE PARADE. Walk in step. Stand for the Hours where you are. Between the Hours: quiet, by order of the Hush.',
     },
     {
@@ -360,7 +380,11 @@ export const BRASS_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1460, y: 1080 },
-      text: 'THE BANDLAKE. Fishing permitted, quietly. The floating stage plays the Score at Vespers. Do not sing along.',
+      text: 'THE BANDLAKE. No fishing. The fish have been excused. The stage plays the Score at Vespers. Do not sing along.',
+    },
+    {
+      kind: 'sign', at: { x: 1346, y: 420 },
+      text: 'THE BURIED ORGAN. Older than the other one. Follow a pipe to its Heart. Play them all and it opens up for you.',
     },
     {
       kind: 'sign', at: { x: 1560, y: 600 },

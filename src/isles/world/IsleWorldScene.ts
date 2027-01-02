@@ -1,4 +1,6 @@
+import { creditOld } from '../trades/Owed';
 import { openQuestLog } from '../../quests/QuestHotkey';
+import { openSkills } from '../../ui/bag/SkillsTab';
 import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI, FONT_MONO } from '../../ui';
 import { Music, Sfx } from '../../audio';
@@ -36,6 +38,7 @@ import { giveCrate } from '../../potions/PotionSave';
 import { CRATES } from '../../potions/Crates';
 import { drawWeakened, SplashHand, splashReach } from '../../potions/SplashHand';
 import { Fishing } from './Fishing';
+import { fished } from '../../skills/fishing/Waters';
 import { TradeWorld } from '../trades/TradeWorld';
 import { CheatTravel } from './CheatTravel';
 import * as Quests from '../systems/Quests';
@@ -233,6 +236,7 @@ export class IsleWorldScene extends Phaser.Scene {
   create(): void {
     if (!Save.hasActive()) { this.scene.start('IslesSlotScene'); return; }
     const s = Save.S();
+    creditOld();
     const areaId = this.initData.area ?? s.area;
     const def = getArea(areaId) ?? getArea('emberport') ?? allAreas()[0];
     this.def = def;
@@ -269,14 +273,14 @@ export class IsleWorldScene extends Phaser.Scene {
 
     this.updateCamera(true);
 
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT,E,SPACE,ENTER,TAB,G,M,ESC,Q,I,T,U,C') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT,E,SPACE,ENTER,TAB,G,M,ESC,Q,I,T,U,C,K') as Record<string, Phaser.Input.Keyboard.Key>;
     this.input.keyboard!.addCapture('TAB,SPACE');
     this.dialogue = new WorldDialogue(this);
     this.ledger = new LedgerPanel(this);
     this.fishing = new Fishing(this);
     this.trade = new TradeWorld({
       scene: this, def, ledger: this.ledger, at: () => ({ x: this.px, y: this.py }), say: (m) => { this.toastAll(m); this.refreshHud(); },
-      party: () => Coop.together || Coop.isGuest,
+      party: () => Coop.together || Coop.isGuest, occupied: () => this.leaving || this.hudBusy(),
       fight: (p, element, difficulty, boss) => this.launchFight({ kind: 'trade', ...p }, element, difficulty, undefined, undefined, false, boss),
       leave: (key, data) => this.leaveFor(key, data),
     });
@@ -652,7 +656,8 @@ export class IsleWorldScene extends Phaser.Scene {
     const list: Interactable[] = [];
     this.secretSpots = [];
     for (const a of this.actors) {
-      list.push({ x: a.x, y: a.y, r: REACH, prio: 1, src: a, label: () => `Talk to ${a.def.name}`, use: () => this.talkTo(a) });
+      // Whoever is travelling with you turns up everywhere, so anything else in reach comes before them.
+      list.push({ x: a.x, y: a.y, r: REACH, prio: a.wanderer ? 40 : 1, src: a, label: () => `Talk to ${a.def.name}`, use: () => this.talkTo(a) });
     }
     for (const c of this.champions) list.push({ ...this.championInteractable(c), championOf: c });
     for (const b of this.bosses) {
@@ -713,7 +718,7 @@ export class IsleWorldScene extends Phaser.Scene {
     if (best) return best;
     // Water: anywhere near a fishing shape.
     for (const p of this.def.pois) {
-      if (p.kind !== 'water') continue;
+      if (p.kind !== 'water' || !fished(p.fishery)) continue;
       const q = nearestInRect(p.shape, this.px, this.py);
       if (Math.hypot(q.x - this.px, q.y - this.py) <= 64) {
         return { x: q.x, y: q.y, r: 64, prio: 5, label: () => 'Fish here', use: () => this.startFishing(p) };
@@ -792,7 +797,8 @@ export class IsleWorldScene extends Phaser.Scene {
     const lines = trouble?.replace ? trouble.lines : [...(trouble?.lines ?? []), ...(block?.lines ?? ['…'])];
     const active = allQuests().find((q) => q.giver === id && Quests.isActive(q.id));
     const remind = active && !Quests.isReady(active) ? [`(${active.name}: ${active.stages[Quests.state(active.id)!.stage]?.hint ?? ''})`] : [];
-    const role = trouble?.closed ? undefined : a.def.role;
+    const role = trouble?.closed ? undefined : a.def.role, kept = mine ? Quests.keptBy(id) : undefined;
+    if (kept) remind.push(`(${kept.name}: come back with ${Quests.needOf(kept)}.)`);
     this.say(a, {
       lines: [...lines, ...remind],
       choices: role ? [{ label: roleVerb(role.kind), pick: () => this.openRole(role.kind, role.id, a.def.look.accent, a.def.name.toUpperCase()) }, { label: 'Leave', pick: () => {} }] : undefined,
@@ -842,7 +848,7 @@ export class IsleWorldScene extends Phaser.Scene {
     // Fallpoint is not sailed to: the Ferryman rows you, boat or no boat.
     if (Coop.isGuest) { this.toast('Only the host charts the course. Wait on the quay.'); return; }
     if (dest === FALLPOINT) { this.travel(FALLPOINT, { pos: { ...FALLPOINT_LANDING } }); return; }
-    const fault = Object.keys(Save.S().boat.cells).length ? shipFaults(Save.S().boat.cells)[0] : 'You need a ship. The shipwright here will sell you the blocks.';
+    const fault = Object.keys(Save.S().boat.cells).length ? shipFaults(Save.S().boat.cells)[0] : 'You need a ship. The shipwright here gives away the first raft.';
     if (fault) { this.toast(fault); return; }
     Coop.send({ k: 'sea', dest });
     Save.setPlace(this.def.id, { x: this.px, y: this.py });
@@ -1119,7 +1125,14 @@ export class IsleWorldScene extends Phaser.Scene {
     const d = Math.hypot(dx, dy) || 1;
     const to = clampInRect(p.shape, { x: q.x + (dx / d) * 50, y: q.y + (dy / d) * 50 });
     this.facing = Math.atan2(dy, dx);
-    this.fishing.start(p.fishery, { x: this.px, y: this.py }, to, (msg) => { this.toastAll(msg); this.refreshHud(); }, true, { shape: p.shape, say: (m) => { this.toastAll(m); this.refreshHud(); }, fight: this.trade.fishFight() });
+    this.fishing.start(p.fishery, { x: this.px, y: this.py }, to, (msg) => { this.toastAll(msg); this.refreshHud(); }, true, { shape: p.shape, say: (m) => { this.toastAll(m); this.refreshHud(); }, fight: this.trade.fishFight(), walk: (ms) => this.stroll(ms) });
+  }
+  /** Along the bank, with a line not yet in the water. */
+  private stroll(ms: number): Pt {
+    const k = this.keys, dx = +(k.D.isDown || k.RIGHT.isDown) - +(k.A.isDown || k.LEFT.isDown), dy = +(k.S.isDown || k.DOWN.isDown) - +(k.W.isDown || k.UP.isDown), d = Math.hypot(dx, dy);
+    this.moving = d > 0;
+    if (d) { this.facing = Math.atan2(dy, dx); this.px += dx / d * ms * 0.16; this.py += dy / d * ms * 0.16; this.resolveCollisions(); }
+    return { x: this.px, y: this.py };
   }
 
   private openMap(): void {
@@ -1206,7 +1219,8 @@ export class IsleWorldScene extends Phaser.Scene {
     }
     if (this.fishing.busy) {
       this.fishing.update(dt, act || lClick, k.E.isDown || k.SPACE.isDown || this.input.activePointer.leftButtonDown(), back || rClick);
-      this.animateWorld(now, dt, false);
+      this.animateWorld(now, dt, this.moving);
+      this.moving = false;
       return;
     }
     if (this.trade.busy) {
@@ -1230,6 +1244,7 @@ export class IsleWorldScene extends Phaser.Scene {
     }
     if (back && this.splashHand?.held) { this.splashHand.putAway(); back = false; }
     if (JD(k.I)) { openQuestLog(this.game, 'inventory'); return; }
+    if (JD(k.K)) { openSkills(this.game); return; }
     if (JD(k.G)) { this.openOverlay('IslesGeneScene'); return; }
     if (JD(k.C)) { this.openCharms(); return; }
     if (JD(k.M)) { this.openMap(); return; }
@@ -3921,12 +3936,13 @@ export class IsleWorldScene extends Phaser.Scene {
       if (allQuests().some((q) => q.giver === a.def.id && Quests.isReady(q))) mark = '?';
       else if (Quests.talkObjectiveFor(a.def.id)) mark = '?';
       else if (allQuests().some((q) => q.giver === a.def.id && Quests.offerable(q))) mark = '!';
+      else if (Quests.keptBy(a.def.id)) mark = 'later';
       if (!mark) continue;
       const y = a.y - 58 * (a.def.look.size ?? 1) - 14 + Math.sin(t * 4) * 3;
       g.fillStyle(0x000000, 0.5); g.fillCircle(a.x, y, 10);
-      g.fillStyle(mark === '!' ? 0xffd23a : 0x7ad8ff, 1); g.fillCircle(a.x, y, 8);
+      g.fillStyle(mark === '!' ? 0xffd23a : mark === 'later' ? 0x8a8496 : 0x7ad8ff, 1); g.fillCircle(a.x, y, 8);
       g.fillStyle(0x2a1a08, 1);
-      if (mark === '!') { g.fillRect(a.x - 1.5, y - 5, 3, 6); g.fillCircle(a.x, y + 4, 1.6); }
+      if (mark !== '?') { g.fillRect(a.x - 1.5, y - 5, 3, 6); g.fillCircle(a.x, y + 4, 1.6); }
       else { g.fillCircle(a.x, y + 4, 1.6); g.lineStyle(2.2, 0x2a1a08, 1); g.beginPath(); g.arc(a.x, y - 2, 3, Math.PI, Math.PI * 2.4, false); g.strokePath(); }
     }
   }
@@ -4151,6 +4167,7 @@ export class IsleWorldScene extends Phaser.Scene {
     });
     const bar: [string, () => void][] = [
       ['🎒 Bag', () => { openQuestLog(this.game, 'inventory'); }],
+      ['⛏️ Skills', () => openSkills(this.game)],
       ['💠 Charms', () => this.openCharms()],
       ['🧬 Genes', () => this.openOverlay('IslesGeneScene')],
       ['🗺️ Map', () => this.openMap()],
@@ -4161,7 +4178,7 @@ export class IsleWorldScene extends Phaser.Scene {
       const b = woodButton(this, 16 + 38 + i * 82, H - 24, 76, 28, label, () => { if (!this.hudBusy() && !this.leaving) fn(); }, { depth: HUD_Z + 1, fontSize: 13, accent: 0xc8a06a });
       this.hudButtons.push(...b.objs);
     });
-    this.add.text(16 + 6 * 82 + 4, H - 24, 'WASD move · SHIFT run · E / click prompt · J quests', { fontFamily: FONT_UI, fontSize: '11px', color: '#c8b898', stroke: '#000', strokeThickness: 3 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(HUD_Z + 1);
+    this.add.text(16 + 7 * 82 + 4, H - 24, 'WASD move · SHIFT run · E use · K skills', { fontFamily: FONT_UI, fontSize: '11px', color: '#c8b898', stroke: '#000', strokeThickness: 3 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(HUD_Z + 1);
     this.miniG = this.add.graphics().setScrollFactor(0).setDepth(HUD_Z);
     this.refreshHud();
   }

@@ -1,10 +1,11 @@
 import type Phaser from 'phaser';
 import type { AreaDef, AreaPainter, Pt, Rect, Solid } from '../../../../IslesTypes';
-import { blob, dim, groundFill, lit, pool, road, shadow, stroke } from '../../../../art/IsleArt';
+import { blob, dim, groundFill, lit, mixC, pool, road, shadow, stroke } from '../../../../art/IsleArt';
 import {
   barracks, bombproofKeep, casemate, cooperBench, gatePier, kegRack, powderCart, quartermastery,
   rampartGun, rangeTower, revetment, sandbagLine, signalMast, strawTarget, titheBrazier,
 } from './art';
+import { oreTub, poly, propStack, rails, slab, spoilHeap, toolRail } from '../../courtArt';
 import { POWDER_CROWD, POWDER_NPCS } from './npcs';
 import { P, drawPuff, drawSpark } from './util';
 
@@ -16,7 +17,8 @@ import { P, drawPuff, drawSpark } from './util';
  * to the drill square in the middle. North-west, behind a moat and a drawbridge, is Fuse's
  * magazine-keep inside its own bastioned compound. North-east are the casemate homes and the
  * barracks; south-west, the powder racks of Keg Alley; south-middle, the fenced minefield drill
- * ground; south-east, the firing range with its straw butts.
+ * ground; south-east, the firing range with its straw butts, and the mouth of the Powder Lode dug
+ * into the bank between the range and the road.
  */
 
 type G = Phaser.GameObjects.Graphics;
@@ -26,7 +28,7 @@ const H = 1600;
 
 /** Drill square. */
 const YARD: Rect = { x: 950, y: 650, w: 560, h: 340 };
-/** The moat in front of the keep (fishing water). */
+/** The moat in front of the keep. Nothing lives in it. */
 const MOAT: Rect = { x: 300, y: 640, w: 560, h: 96 };
 const BRIDGE = { x0: 525, x1: 595 };
 const MINEFIELD: Rect = { x: 980, y: 1100, w: 480, h: 400 };
@@ -39,6 +41,8 @@ const KEG_RACKS_X = [330, 480, 630, 780];
 const TARGETS_Y = [1170, 1250, 1330, 1410];
 const BRAZIERS: Pt[] = [{ x: 1405, y: 300 }, { x: 1555, y: 300 }, { x: 1810, y: 548 }, { x: 640, y: 500 }];
 const MAST = { x: 1480, y: 636 };
+/** The way down to the Powder Lode: its timbered mouth stands here, in a bank of its own. */
+const DIG = { x: 2070, y: 1062 };
 
 const inView = (v: Rect, x: number, y: number, pad = 120): boolean =>
   x > v.x - pad && x < v.x + v.w + pad && y > v.y - pad && y < v.y + v.h + pad;
@@ -208,6 +212,11 @@ function paintGround(g: G, rng: () => number): void {
   crater(g, 2240, 1500, 34, rng);
   for (let i = 0; i < 6; i++) crater(g, 1300 + rng() * 900, 900 + rng() * 160, 8 + rng() * 10, rng);
 
+  // The mine yard: trodden clay, soot and salt spilled off the tubs, and rails out of the mouth to the tip.
+  for (let i = 0; i < 16; i++) blob(g, 1880 + rng() * 400, 1046 + rng() * 34, 34 + rng() * 40, 12 + rng() * 10, mixC(P.earth, P.powder, rng() * 0.35), 0.7, rng);
+  rails(g, [{ x: 2070, y: 1046 }, { x: 2070, y: 1074 }, { x: 1900, y: 1078 }]);
+  for (let i = 0; i < 40; i++) { g.fillStyle(i % 3 ? P.powder : P.saltpetre, 0.5); g.fillCircle(1880 + rng() * 380, 1050 + rng() * 34, 1 + rng() * 2); }
+
   // Sockets for the tithe braziers: a scorched flagstone each.
   for (const b of BRAZIERS) { g.fillStyle(0x2a1d14, 0.6); g.fillEllipse(b.x, b.y, 34, 14); }
 }
@@ -282,6 +291,12 @@ function pieces(): Piece[] {
   out.push({ x: 1640, y: 1122, w: 90, h: 180, draw: (g) => rangeTower(g, 1640, 1122) });
   TARGETS_Y.forEach((y) => out.push({ x: 2220, y, w: 60, h: 80, draw: (g, rng) => strawTarget(g, 2220, y, rng) }));
   out.push({ x: 1790, y: 1112, w: 220, h: 50, draw: (g) => sandbagLine(g, 1700, 1112, 1880) });
+  // The Powder Lode: its bank, and the yard either side of the mouth.
+  out.push({ x: DIG.x, y: 1016, w: 420, h: 120, draw: (g, rng) => lodeBank(g, DIG.x, 1016, rng) });
+  out.push({ x: 1935, y: 1060, w: 110, h: 70, draw: (g, rng) => oreTub(g, 1935, 1060, P.iron, 'saltpetre', rng) });
+  out.push({ x: 1868, y: 1046, w: 110, h: 70, draw: (g, rng) => spoilHeap(g, 1846, 1046, 84, P.earth, ['clinker', 'brasslode'], rng) });
+  out.push({ x: 2196, y: 1054, w: 90, h: 70, draw: (g) => propStack(g, 2196, 1054, 4, P.oak) });
+  out.push({ x: 2276, y: 1056, w: 90, h: 80, draw: (g) => toolRail(g, 2270, 1056, P.oak) });
   // Sandbag lines and a limber.
   out.push({ x: 1640, y: 1000, w: 180, h: 50, draw: (g) => sandbagLine(g, 1560, 1000, 1720) });
   out.push({ x: 935, y: 1042, w: 170, h: 50, draw: (g) => sandbagLine(g, 860, 1042, 1010) });
@@ -289,6 +304,24 @@ function pieces(): Piece[] {
   out.push({ x: 2050, y: 902, w: 160, h: 50, draw: (g) => sandbagLine(g, 1980, 902, 2120) });
   out.push({ x: 1470, y: 862, w: 130, h: 100, draw: (g) => powderCart(g, 1470, 862) });
   return out;
+}
+
+/** The bank the Lode is dug into: a turfed spur of the old glacis, its face shored with planks, a vent pipe and a warning board on top. */
+function lodeBank(g: G, x: number, y: number, rng: () => number): void {
+  shadow(g, x, y + 6, 420, 26);
+  const top: Pt[] = Array.from({ length: 15 }, (_, i) => { const u = i / 14; return { x: x - 196 + u * 392, y: y - 22 - Math.sin(u * Math.PI) ** 0.6 * 62 - rng() * 6 }; });
+  const shape = (dy: number, k: number): Pt[] => [{ x: x - 200 * k, y: y + 2 }, ...top.map((p) => ({ x: x + (p.x - x) * k, y: p.y + dy })), { x: x + 200 * k, y: y + 2 }];
+  poly(g, shape(-3, 1.015), dim(P.earthDark, 0.5)); poly(g, shape(0, 1), P.earth); poly(g, shape(20, 0.97), dim(P.earth, 0.12)); poly(g, shape(44, 0.92), dim(P.earth, 0.24));
+  // Turf along the crest, hanging over the cut.
+  for (let i = 0; i < top.length - 1; i++) for (let k = 0; k < 4; k++) { const u = k / 4, a = top[i], b = top[i + 1], px = a.x + (b.x - a.x) * u, py = a.y + (b.y - a.y) * u; blob(g, px, py + 2, 11, 8, k % 2 ? P.turf : lit(P.turf, 0.12), 1, rng, 6); g.fillStyle(dim(P.turf, 0.2), 1); g.fillTriangle(px - 3, py + 6, px + 3, py + 6, px + (rng() - 0.5) * 5, py + 13 + rng() * 7); }
+  // Seams of salt and brass showing in the cut.
+  for (const [u, c] of [[-0.78, P.saltpetre], [-0.6, P.brass], [0.58, P.saltpetre], [0.8, P.brass]] as [number, number][]) for (let i = 0; i < 6; i++) { g.fillStyle(c, 0.85); g.fillEllipse(x + u * 190 + i * 7 - 18, y - 24 - i * 3 + rng() * 6, 7, 3.4); }
+  // Plank shoring on both flanks.
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const px = x + s * (96 + i * 24), h = 50 - i * 9; slab(g, px - 4, y - h, 8, h + 2, i % 2 ? P.oak : P.oakDark); if (i < 3) slab(g, Math.min(px, px + s * 24), y - h + 12, 24, 6, P.oakDark); }
+  // Vent pipe, cowled, and the court's idea of a safety notice.
+  slab(g, x + 118, y - 118, 11, 56, P.iron); slab(g, x + 112, y - 124, 23, 8, P.ironLit);
+  slab(g, x - 92, y - 110, 6, 46, P.oakDark); slab(g, x - 118, y - 122, 58, 26, P.saltpetre);
+  g.fillStyle(P.redcoat, 1); g.fillRect(x - 114, y - 118, 50, 5); g.fillStyle(P.powder, 1); for (let i = 0; i < 3; i++) g.fillRect(x - 112, y - 110 + i * 4, [44, 36, 20][i], 2);
 }
 
 function bridgePost(g: G, x: number, y: number): void {
@@ -307,7 +340,7 @@ const painter: AreaPainter = {
   pieces: pieces(),
 
   animate(g: G, t: number, view: Rect) {
-    // Moat: slow glints and the odd rise of a pike.
+    // Moat: slow glints, and a bubble of something better left alone.
     if (inView(view, MOAT.x + MOAT.w / 2, MOAT.y + MOAT.h / 2, 400)) {
       for (let i = 0; i < 10; i++) {
         const x = MOAT.x + 30 + ((i * 97 + t * 14) % (MOAT.w - 60));
@@ -414,6 +447,8 @@ const SOLIDS: Solid[] = [
   rect(1300, 244, 120, 36), rect(1450, 244, 120, 36),
   rect(1690, 480, 380, 40), rect(2070, 360, 180, 40),
   ...BRAZIERS.map((b) => circ(b.x, b.y, 9)),
+  // The Lode's bank, its tip and its timber.
+  rect(DIG.x - 190, 984, 380, 30), rect(1812, 1030, 68, 16), rect(1906, 1046, 58, 14), rect(2160, 1040, 72, 14), rect(2240, 1044, 62, 12),
   // Keg racks, cooper's bench.
   ...KEG_RACKS_X.flatMap((x) => [rect(x - 58, 1162, 116, 28), rect(x - 58, 1412, 116, 28)]),
   rect(886, 1254, 60, 18),
@@ -447,7 +482,9 @@ export const POWDER_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 2200, y: 870 } },
     { kind: 'prince', id: 'fuse', at: { x: 560, y: 560 } },
-    { kind: 'water', id: 'powder-moat-water', shape: MOAT, fishery: 'powder-moat' },
+    { kind: 'trade', id: 'bench:powder', at: { x: 1850, y: 732 } },
+    { kind: 'trade', id: 'board:powder', at: { x: 1880, y: 944 } },
+    { kind: 'trade', id: 'dig:powder', at: DIG },
     { kind: 'encounter', id: 'powder-keg-alley' },
     { kind: 'encounter', id: 'powder-cannon-ridge' },
     { kind: 'encounter', id: 'powder-twenty-paces' },

@@ -195,7 +195,7 @@ export const WENDELINE: WandererDef = {
         lines: [
           'You beat Petalis. The Bloom prince, among his own beds. He used to deadhead people. He called it that.',
           'The orangery is open. There were cots in it. Rows. Where the pruned waited to be "hardened off".',
-          'The lily pond fishes kindly now. Perch for a Heal Potion, mullet for a Growth. The Ladies like the lilies.',
+          'The plot past the orangery is good soil. Two kinds side by side there make a third. The Ladies see to that.',
         ],
       },
       {
@@ -245,7 +245,7 @@ export const WENDELINE: WandererDef = {
         lines: [
           'Mycel is down! The spore prince. His threads ran under every house; he heard every word said on them.',
           'People are talking out loud on the boardwalks. You would not believe how loud. All of them at once.',
-          'The bog fishes well now. Eels, down where the drowned caps are. Two of them make a Clock Potion.',
+          'They garden there, in the dark. Mooncaps and pufflings come up in that plot with no sun at all. Try it.',
         ],
       },
       {
@@ -260,7 +260,7 @@ export const WENDELINE: WandererDef = {
         when: pre({ flag: 'wendeline-spore' }),
         lines: [
           'The bog is soft off the boardwalks. Stand still on it and it takes you, slow. Keep to the planks.',
-          'Eels in that black water. They pull hard, so take a good rod. Ezra in Mossgate sells three kinds.',
+          'There is a garden that likes the dark, by the Thread Yard. Compost does double in it. Everything rots there.',
           'Do not step in a fairy ring as it closes. You come out somewhere else, and usually somewhere wetter.',
         ],
       },
@@ -301,7 +301,7 @@ export const WENDELINE: WandererDef = {
         when: pre({ prince: 'birchbark' }),
         lines: [
           'Birchbark is down. The Heartwood prince. He was planted here, they say — rooted. Now he has walked.',
-          'The root pool fishes now. Mullet and perch, and once in a long while an amber carp. Keep that one.',
+          'The slips under the roots have water again. The foresters there will mark you an island a day.',
           'The Glasshouse is at the crown. The door is sealed six ways, one for each prince. You have one more broken.',
         ],
       },
@@ -368,7 +368,7 @@ export const WENDELINE: WandererDef = {
         lines: [
           'You leave a scent here. The hounds can follow it. Water washes it off. Remember that.',
           'The hunting stands up in the trees are the Empress\'s. She hunts here at the season\'s turn. Not deer.',
-          'The ford is the best fishing on this side of the isle. Bring a rod. Bring patience.',
+          'Watch the ford before you cast. The big one leaves a trail there, and you can see where it means to bite.',
         ],
       },
       {
@@ -401,8 +401,8 @@ export const WENDELINE: WandererDef = {
         when: pre({ prince: 'sinew' }),
         lines: [
           'Sinew is down. The bone prince. The pruned who never flowered came to him. He composted them.',
-          'The bone-well fishes, if you must. Eels and old carp. It is an abyss; let out a great deal of line.',
-          'I do not like the fish here. I do not like what they eat. Brew them; do not think about it.',
+          'There is a mine there, the Underbones. The best place for old bones in the rock. Chip them out by hand.',
+          'Those ones nobody put there. I find that a comfort. They only got old.',
         ],
       },
       {
@@ -416,7 +416,7 @@ export const WENDELINE: WandererDef = {
       {
         when: pre({ flag: 'wendeline-ossuary' }),
         lines: [
-          'The bone-well is an abyss. There are fish in it all the same. The better your rod, the better you will hold them.',
+          'The Underbones is the mine on the north side. A thing called Ribsworth sleeps on every third floor.',
           'The lilies here are fed. You do not want to know on what. You already know on what.',
           'Thirty years I have come here and looked at the bones, in case. I do it every time. I am doing it now.',
         ],
@@ -466,7 +466,7 @@ export const WENDELINE: WandererDef = {
         when: pre({ flag: 'wendeline-confection' }),
         lines: [
           'Sugar cubes give you a rush and then a crash. Eat three and you will sit down whether you mean to or not.',
-          'The Treacle Pool has eels in it. Two make a Clock Potion, if you carry them down to Ezra in Mossgate.',
+          'Throw bait in the Treacle Pool and it stays. Three casts to a handful. In water you would get the one.',
           'The Sweet-Tax house weighs every jar of honey on the isle. Mine too. They took a tenth for thirty years.',
         ],
       },
@@ -558,8 +558,8 @@ export const WENDELINE: WandererDef = {
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
         'TAB is your bag — potions, fish and crates. Charms are under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Fish off the Crook in Mossgate. Ezra sells rods, buys fish, and brews what you catch into potions.',
-        'Each court has its own water — a lily pond, a bog, a root pool, a ford, a bone-well and a syrup river.',
-        'Any rod will fish any of them. A better one holds better. Mullet swim in all of them; six make a Growth Potion.',
+        'Each court has a trade. Gardens in Bloom and Spore, a mine in the Ossuary, a ford, a syrup pool, the slips.',
+        'Every court has a workbench and a job board. The board pays. The bench makes things out of what you carry.',
         'Waystones! Touch one in every court and the map lets you jump between them. My knees thank you.',
         'Pollen is the Bloom\'s weather. Spores are the bog\'s. Breathe through your sleeve in both.',
         'Every season\'s turn, every house is weighed. A house that comes up short is pruned. I will not say more.',

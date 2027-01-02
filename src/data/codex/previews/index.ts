@@ -706,6 +706,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'justice:passive:willpower': justice.willpower,
   'justice:passive:two-stances': justice.twoStances,
   'pressure:passive:pressure': pressure.pressureGauge,
+  'pressure:mastery:pressure-dual-cycle': pressure.masteryDualCycle,
+  'pressure:mastery:pressure-build': pressure.masteryBuild,
   'astra:passive:space-dust': astra.spaceDust,
   'memory:passive:guilt': memory.guilt,
   'quantum:passive:split': quantum.split,

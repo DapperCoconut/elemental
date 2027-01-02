@@ -10,6 +10,7 @@ import {
   BAIZE, BAIZE_DARK, BAIZE_LIT, BANNERET, BOG_LIT, GILT, INK, LAMP, MUD_DARK, MUD_LIT, RED, SAND_DARK, STONE,
   STONE_DARK, TIMBER, TIMBER_DARK, WAR_COLOR,
 } from './palette';
+import { bollard, buoy, crates, creel, gun, netRack } from '../../workArt';
 import { WAR_CROWD, WAR_NPCS } from './npcs';
 
 /**
@@ -25,8 +26,9 @@ import { WAR_CROWD, WAR_NPCS } from './npcs';
  *   colour party, and three long barracks with a numbered door for every drafted son;
  * • **the tilt yard and the siege park** (east): the striped rail under the grandstand, the stable
  *   at its end, and below them the Engineer's trebuchets and field guns among practice craters;
- * • **the trench line**: dug clean across the slope with three duckboard crossings — and one sap
- *   flooded, where the sappers fish;
+ * • **the War Dock** (south-west): a slot the sappers cut through the side of the hill to the sea, with a gun either side of it;
+ * • **the trench line**: dug clean across the slope with three duckboard crossings, and one sap
+ *   flooded;
  * • **the summit** (north): Prince Banneret's striped command pavilion, the scouts' map tent, and the
  *   House's white marble wall with its black door, the Wheel turning in the arch above it.
  */
@@ -42,7 +44,12 @@ const NORTH_Y = 420;
 export const TRENCH_Y = 670;
 const TRENCH_H = 60;
 const CROSSINGS: [number, number][] = [[520, 80], [ROAD_X, 112], [1880, 80]];
-/** The flooded sap — the court's fishing water. */
+/** The War Dock: the basin cut through the west terrace, and the quay on its south side. */
+const BASIN: Rect = { x: 0, y: 1214, w: 288, h: 156 };
+const QUAY: Pt = { x: 158, y: 1462 };
+const BENCH: Pt = { x: 1416, y: 1424 };
+const BOARD_JOBS: Pt = { x: 1580, y: 1424 };
+/** The flooded sap. */
 export const SAP: Rect = { x: 1330, y: TRENCH_Y - TRENCH_H / 2, w: 430, h: TRENCH_H };
 /** The Drafting stage (base centre), the square it faces, and the Draw board. */
 export const STAGE: Pt = { x: 1450, y: 1062 };
@@ -170,6 +177,10 @@ for (const k of [-1, 1]) {
 addPiece(1060, 1640, 60, 90, (g) => warWaystone(g, 1060, 1640), { kind: 'circle', x: 1060, y: 1634, r: 17 });
 addPiece(1420, 1600, 220, 160, (g, rng) => quartermaster(g, 1420, 1600, rng), { kind: 'rect', x: 1336, y: 1566, w: 168, h: 34 });
 
+// The War Dock: guns on the terrace, nets, crates of shot, and a buoy that came in by itself.
+pieces.push(gun(66, 1196, -1, 0x4a4c54, TIMBER), gun(226, 1196, -1, 0x4a4c54, TIMBER), netRack(96, 1612, 120, TIMBER_DARK, 0x8a9a8a), crates(228, 1618, 3, TIMBER, 0x80848e), creel(44, 1540, 0x8ab0a8), bollard(40, 1468, 0x3a3c44), bollard(276, 1468, 0x3a3c44), buoy(60, 1326, 0xa02430));
+solids.push({ kind: 'rect', x: 0, y: BASIN.y - 6, w: BASIN.w + 8, h: QUAY.y - 30 - BASIN.y }, { kind: 'circle', x: 66, y: 1188, r: 20 }, { kind: 'circle', x: 226, y: 1188, r: 20 }, { kind: 'rect', x: 40, y: 1606, w: 112, h: 8 }, { kind: 'rect', x: 190, y: 1600, w: 78, h: 16 });
+
 // The trench itself is solid but for its crossings (the flooded sap included).
 {
   let x = 40;
@@ -186,6 +197,27 @@ solids.push({ kind: 'rect', x: 0, y: 0, w: 30, h: WAR_H }, { kind: 'rect', x: WA
 
 const inView = (x: number, y: number, v: Rect, m = 200): boolean =>
   x > v.x - m && x < v.x + v.w + m && y > v.y - m && y < v.y + v.h + m;
+
+/** The dock's water, its cut-stone sides and timber piles, the plank floor before the quay and the corduroy road that leads to it. */
+function dock(g: G, rng: () => number): void {
+  const { x, y, w, h } = BASIN, r = x + w, b = QUAY.y - 30;
+  g.fillStyle(STONE_DARK, 1); g.fillRect(x, y - 12, w + 14, b - y + 12);
+  g.fillStyle(STONE, 1); g.fillRect(x, y - 12, w + 14, 5); g.fillRect(r + 9, y - 12, 5, b - y + 12);
+  for (let i = 0; i < 13; i++) { g.fillStyle(MUD_DARK, 0.5); g.fillRect(x + i * 23 + (i % 2) * 6, y - 7, 2, 7); }
+  for (let k = 0; k < 7; k++) { g.fillStyle(MUD_DARK, 0.5); g.fillRect(r + 2, y + 6 + k * 30, 10, 2); }
+  g.fillStyle(0x12343c, 1); g.fillRect(x, y, w, b - y);
+  g.fillStyle(0x1c4a54, 1); g.fillRect(x, y + 12, w - 8, b - y - 12);
+  g.fillStyle(0x256472, 0.8); g.fillEllipse(x + 90, y + h * 0.6, 230, 90);
+  for (let i = 0; i < 46; i++) { g.fillStyle(0x6ab4b8, 0.2 + rng() * 0.25); g.fillRect(x + rng() * (w - 34), y + 16 + rng() * (b - y - 24), 10 + rng() * 20, 1.6); }
+  for (let i = 0; i < 6; i++) {
+    const px = x + 26 + i * 48;
+    g.fillStyle(TIMBER_DARK, 1); g.fillRect(px - 5, y - 16, 10, 40); g.fillStyle(TIMBER, 1); g.fillRect(px - 4, y - 16, 4, 38);
+    g.fillStyle(0x3a6a4a, 0.8); g.fillRect(px - 5, y + 14, 10, 9); g.fillStyle(SAND_DARK, 1); g.fillEllipse(px, y - 16, 10, 5);
+  }
+  for (let ly = b; ly < 1650; ly += 15) { g.fillStyle(TIMBER_DARK, 1); g.fillRect(20, ly, 268, 14); g.fillStyle(rng() < 0.5 ? TIMBER : lit(TIMBER, 0.08), 1); g.fillRect(21, ly, 266, 12); for (const nx of [30, 150, 278]) { g.fillStyle(INK, 0.5); g.fillCircle(nx, ly + 6, 1.4); } }
+  for (let lx = 128; lx < ROAD_X - 50; lx += 13) { const o = (rng() - 0.5) * 6; g.fillStyle(TIMBER_DARK, 1); g.fillRect(lx, 1690 + o, 11, 48); g.fillStyle(rng() < 0.5 ? TIMBER : lit(TIMBER, 0.08), 1); g.fillRect(lx + 1, 1690 + o, 9, 45); }
+  for (let ly = 1650; ly < 1700; ly += 13) { g.fillStyle(TIMBER_DARK, 1); g.fillRect(124, ly, 70, 11); g.fillStyle(TIMBER, 1); g.fillRect(125, ly, 68, 9); }
+}
 
 const painter: AreaPainter = {
   ground(g, rng) {
@@ -249,6 +281,8 @@ const painter: AreaPainter = {
     // Duckboards laid over the worst of the mud between the lines.
     for (let y = 1240; y < 1720; y += 12) { g.fillStyle(TIMBER_DARK, 1); g.fillRect(760, y, 34, 10); g.fillStyle(TIMBER, 1); g.fillRect(761, y, 32, 8); }
 
+    dock(g, rng);
+
     // The trench line.
     let x = 40;
     for (const [cx, cw] of CROSSINGS) {
@@ -270,7 +304,7 @@ const painter: AreaPainter = {
   pieces,
 
   animate(g, t, view) {
-    // The flooded sap: rings, a drifting ration tin, a fish rising.
+    // The flooded sap: rings, a drifting ration tin.
     if (inView(SAP.x + SAP.w / 2, SAP.y, view, 300)) {
       for (let i = 0; i < 4; i++) {
         const ph = (t * 0.4 + i / 4) % 1;
@@ -343,7 +377,9 @@ export const WAR_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 1060, y: 1672 } },
     { kind: 'prince', id: 'banneret', at: { x: PAVILION.x, y: PAVILION.y + 46 } },
-    { kind: 'water', id: 'war-trench', shape: SAP, fishery: 'war-trench' },
+    { kind: 'trade', id: 'bench:war', at: BENCH },
+    { kind: 'trade', id: 'board:war', at: BOARD_JOBS },
+    { kind: 'trade', id: 'quay:war', at: QUAY },
     {
       kind: 'door', at: HOUSE_DOOR, to: 'house', arrive: { x: 900, y: 2440 }, label: 'The House',
       open: { princesOfIsle: 'fate', count: 6 },
@@ -364,11 +400,15 @@ export const WAR_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1300, y: 740 },
-      text: 'THE LINE. Keep your head below the bags. The sap is flooded; the fish in it are the property of no one.',
+      text: 'THE LINE. Keep your head below the bags. The sap is flooded. It is not a bath. It is not a soup.',
     },
     {
       kind: 'sign', at: { x: 1060, y: 260 },
       text: 'THE HOUSE. Admission by invitation of His Majesty. The house is only chance in a good suit.',
+    },
+    {
+      kind: 'sign', at: { x: 318, y: 1560 },
+      text: 'THE WAR DOCK. Bounty paid on every Gulper and Leviathan. Cannon at half iron. The Court does not insure the Court.',
     },
     { kind: 'chest', id: 'war-chest-sap', at: { x: 2300, y: 610 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'war-chest-pavilion', at: { x: 420, y: 440 }, crate: 'treasure-common', orbs: 2, open: { prince: 'banneret' } },

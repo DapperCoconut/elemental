@@ -12,6 +12,7 @@ import { TRADE_FOES } from './trades/TradeFights';
 import { FALLPOINT } from './content/meteor/spec';
 import { DOCK_UPGRADES } from './content/sea';
 import { FISH, FISHERIES, RODS } from './content/stores';
+import { THIEVES } from '../skills/fishing/Kinds';
 
 /**
  * Every isle's content, flattened into lookup tables. Isles register by being listed in `BUNDLES`
@@ -168,7 +169,7 @@ export const getEncounter = (id: string) => encounters.get(id) ?? dynamicEncount
 export const allGimmicks = (): GimmickDef[] => [...gimmicks.values()];
 export const getGimmick = (id: string) => gimmicks.get(id);
 export const getIslesBoss = (worldId: string) => bosses.get(worldId);
-export const getFish = (id: string) => fish.get(id);
+export const getFish = (id: string) => fish.get(id) ?? THIEVES.find((f) => f.id === id);
 export const getFishery = (id: string) => fisheries.get(id);
 export const getRod = (id: string) => rods.get(id);
 export const getGeneTree = (element: string) => genes.get(element);

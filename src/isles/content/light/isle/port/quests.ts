@@ -1,13 +1,13 @@
 import type { QuestDef } from '../../../../IslesTypes';
 
 /**
- * Meridian Quay's five quests. The first is the isle's welcome in disguise — you are emptied out on
- * the Customs table like everyone else, and shown what a lid costs. The second sends you out on the
+ * Meridian Quay's five quests, and the isle's long one (the rest of the lighthouse lens, for a boy whose father is out in the glare).
+ * The first is the isle's welcome in disguise: you are emptied out on the Customs table like everyone else, and shown what a lid costs. The second sends you out on the
  * Stair to fish up a Heal Potion for an old man in the Dusk-house queue. The rest are small stories about a town that is not
  * allowed the dark: a boy and a dead lamp, a seamstress and her bleached brother, and finally the
  * mirror-buoys that watch the quay for the hill.
  *
- * Every quest ends in a fight with one of the Despot's servants on the quay. Their elements are all
+ * Each of the five ends in a fight with one of the Despot's servants on the quay. Their elements are all
  * different: justice, sand (Time), fire, crystal, light.
  */
 export const MERIDIAN_QUESTS: QuestDef[] = [
@@ -70,7 +70,7 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
       'That is Clarity, then. Now you know what a lid costs here. Six Radiances hold it up those three roads.',
       'North up the Noon Steps is the Noon Court — start there. Here. For a stranger who stood in front of a crowbar.',
     ],
-    reward: { orbs: 11, coins: 70 },
+    reward: { orbs: 10, coins: 70 },
   },
 
   // ── 2. Bread for the Queue ────────────────────────────────────────
@@ -128,7 +128,7 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
       'He stood the whole queue and kept his whole hour! He came and told me himself, with crumbs in his beard.',
       'A baker\'s thanks and a fisher\'s pay. I will send twelve loaves to the line every day now. Let them dock me.',
     ],
-    reward: { orbs: 12, coins: 80 },
+    reward: { orbs: 11, coins: 80 },
   },
 
   // ── 3. The Lamp Room ──────────────────────────────────────────────
@@ -137,27 +137,24 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
     requires: { questDone: 'meridian-declared' },
     offer: [
       'Mrs Merrow kept the lighthouse before. When the noon came they broke the lens and threw it off the gallery.',
-      'Bits went everywhere. Into the sea, onto the moles. They are glass prisms, like a fan, all curved.',
+      'Bits went everywhere. Onto the rocks, and into the sea. They are glass prisms, like a fan, all curved.',
       'I want to put it back. Not to light. Just so it is there. So it is ready. Will you help me find the bits?',
     ],
     accept: [
-      'They are along the moles and the Stair and under the light. Glass, curved. They flash. Everything flashes.',
+      'I got all the bits on the rocks. The rest went in the sea, and a fish will eat anything that flashes. So. Fish.',
     ],
     stages: [
       {
-        objective: {
-          kind: 'collect', area: 'meridian', label: 'lens prism', emoji: '🔷', color: 0xbfe6ee,
-          spots: [{ x: 335, y: 1390 }, { x: 1268, y: 1380 }, { x: 2195, y: 1390 }, { x: 2470, y: 1130 }],
-        },
-        hint: 'Find 4 pieces of the old lighthouse lens along the moles, the Stair and the lighthouse rock',
+        objective: { kind: 'trade', what: 'caught:meridian-sea', count: 4 },
+        hint: 'Catch 4 fish off the Meridian Stair or the moles. Fish swallow anything that flashes, and they have had the lens',
       },
       {
         objective: {
           kind: 'talk', npc: 'meridian-jory',
           lines: [
-            'Four! That is the whole bottom ring! Look — they fit. They fit like a puzzle. It is a sort of glass flower.',
+            'Four bits! One in each of them! That is the whole bottom ring! They fit like a puzzle. It is a sort of glass flower.',
             'I am going to carry them up to the lamp room. The door is nailed open but the stairs are fine. Mostly.',
-            'Oh — that is the Lampwarden. He keeps the light dark. He has a big iron snuffer and he never smiles.',
+            'Oh. That is the Lampwarden. He keeps the light dark. He has a big iron snuffer and he never smiles.',
           ],
         },
         hint: 'Bring the lens prisms to Jory by the lighthouse',
@@ -186,7 +183,7 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
       'Mrs Merrow stood in the lamp room and touched it. I could see the glass through her hand. She did not mind.',
       'Here — her last wage, from the keeper\'s drawer, and the crate under it. She says it is for whoever helps.',
     ],
-    reward: { orbs: 13, coins: 90, crate: 'treasure-common' },
+    reward: { orbs: 12, coins: 90, crate: 'treasure-common' },
   },
 
   // ── 4. Lined with Night ───────────────────────────────────────────
@@ -196,29 +193,22 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
     offer: [
       'My brother Tobiah is a Clear. A Clear\'s colour comes back only in the dark, and there is no dark here.',
       'So I am going to make some. A hood. Black, lined, close-stitched, for his hour in the Dusk-house.',
-      'Black dye is contraband. But there is soot. The old street lamps still have the last night\'s soot in them.',
+      'Black dye is contraband. But the old street lamps still have the last night\'s soot in them. I have scraped four.',
     ],
     accept: [
-      'Four lamps on the town terrace. Cold for twenty-two years. Scrape the chimney glass; do not be seen doing it.',
+      'Soot will not hold in linen by itself. It wants dye under it. Any colour. By the time I have finished it will not matter.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'meridian', label: 'lamp soot', emoji: '🖤', color: 0x2a2630,
-          spots: [{ x: 658, y: 796 }, { x: 1028, y: 526 }, { x: 1478, y: 836 }, { x: 2298, y: 536 }],
-        },
-        hint: 'Scrape the last night\'s soot from 4 cold street lamps on the town terrace',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'meridian-rosamund',
-          lines: [
-            'Twenty-two years old, this soot. The last night anyone had. It goes into the linen like it was waiting.',
+          kind: 'deliver', npc: 'meridian-rosamund', item: 'good:dye', count: 4, lines: [
+            'Four colours. Nobody searches you for colours. In they all go, with the soot, and watch what it does to them.',
+            'Twenty-two years old, that soot. The last night anyone had. It goes into the linen like it was waiting.',
             'There. A hood, black as a well, lined twice. Do not look at it too long out here. It draws the eye.',
             'Take it to Tobiah on the Stair. I cannot. If I walk out there with it they will know whose it is.',
           ],
         },
-        hint: 'Bring the soot to Rosamund Vell at her house on the west terrace',
+        hint: 'Bring Rosamund Vell 4 Dye to fix the soot. Reedquill bears it, in the Mural Court\'s garden or any other',
       },
       {
         objective: {
@@ -255,7 +245,7 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
       'In his hour, under it, his cheek went pink. A Clear, going pink. It is the soot. The night in it.',
       'Take this — my mother\'s sewing purse. Spend it on something that casts a shadow. Anything at all.',
     ],
-    reward: { orbs: 13, coins: 85 },
+    reward: { orbs: 12, coins: 85 },
   },
 
   // ── 5. Face-Down ──────────────────────────────────────────────────
@@ -268,16 +258,13 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
       'My father was flashed in for sleeping under a skiff. Two courts are down. I think it is time they looked away.',
     ],
     accept: [
-      'Out on the ends of the moles and the Stair. Turn each mirror on its pin, face to the float. Quietly.',
+      'Take a boat out past the moles. The current goes by every one. Tip each mirror on its pin, face to the float. Quietly.',
       'Somebody up the hill will notice. That is all right. I want them to come down here and ask me why.',
     ],
     stages: [
       {
-        objective: {
-          kind: 'collect', area: 'meridian', label: 'mirror-buoy turned face-down', emoji: '🪞', color: 0xf4ffff,
-          spots: [{ x: 335, y: 1468 }, { x: 1335, y: 1478 }, { x: 2195, y: 1458 }, { x: 1264, y: 1470 }],
-        },
-        hint: 'Turn 4 mirror-buoys face-down at the ends of the moles and the Meridian Stair',
+        objective: { kind: 'trade', what: 'current@light', count: 1 },
+        hint: 'Sail from the Meridian Stair and ride a current through its rings. It runs past every buoy, and you can tip each as you go by',
       },
       {
         objective: {
@@ -314,6 +301,94 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
       'My father would have laughed. He laughed at the buoy the day it flashed him. I never understood. I do now.',
       'Take this. Divine Respite, my own brewing. If a fight kills you, drink it, and get up again. He never could.',
     ],
-    reward: { orbs: 15, coins: 150, potions: ['respite:b'] },
+    reward: { orbs: 15, coins: 130, potions: ['respite:b'] },
+  },
+
+  // ── The long one: the rest of the lens ─────────────────────────────
+  {
+    id: 'light-long', area: 'meridian', name: 'Steer for the Light', giver: 'meridian-jory', long: 'light', requires: { questDone: 'meridian-lamp-room' },
+    offer: [
+      'I said the lens was just so it is there. That was not all of it. I did not say, because Mum was listening.',
+      'My dad took the boat out for herring two winters ago. He used to say, if you cannot see home, steer for the light.',
+      'There is no light. There is only all this. It is the same everywhere you look. So how would he know which bit is us?',
+      'There are three more rings. I have got a drawing. It is a good drawing. I am nine, I cannot go and get glass.',
+    ],
+    accept: [
+      'A man at the Workshop ground the first one. It is scratched on the brass: W. PASK, BENCH 4. He might remember.',
+    ],
+    stages: [
+      {
+        objective: {
+          kind: 'talk', npc: 'workshop-pask', lines: [
+            'The Meridian light. I was nineteen. First thing they ever let me grind by myself. I cut my name in it, for a joke.',
+            'Then they had me grind four hundred mirrors to put it out. …Three rings, he wants? Who wants? How old?',
+            'Glass from here is no good. It\'s seen too much. I want glass out of a fire. Brandmark\'s. The Powder Lode, the black seam.',
+          ],
+        },
+        hint: 'Show Jory\'s drawing to Wendel Pask, the old grinder at bench four in the Workshop Court',
+      },
+      { objective: { kind: 'trade', what: 'mined:cinderglass@fire', count: 12 }, hint: 'Go back to Brandmark and dig 12 Cinderglass in the Powder Lode' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'workshop-pask', item: 'good:prism', count: 5, lines: [
+            'Cinderglass for the rings, and Prism for the heart of it. I never had Prism for the first one. We couldn\'t afford it.',
+            'Listen to that on the wheel. It sings. That\'s my own eyes doing that, too, not the goggles. I can feel where it\'s true.',
+            'Take it wrapped up. In something proper. If the sun gets in the back of it on the road, it\'ll have your hat off.',
+          ],
+        },
+        hint: 'Bring Wendel Pask 5 Prism as well, from below the 25th floor of the Long Dig, or from Resonance\'s mines',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'noon-linnet', item: 'good:dawnweave', count: 6, lines: [
+            'For a LENS? I thought you were going to say a baby. …It\'s the lighthouse. Oh. It\'s the Penrose boy, isn\'t it.',
+            'I made his father\'s last oilskin. I sewed a pocket in it for the boy\'s letters. I\'ve never told them that.',
+            'There. Six layers. You could carry the sun about in that and nobody\'d know. Go on. Don\'t drop it.',
+          ],
+        },
+        hint: 'Bring Linnet Hemway in the Noon Court 6 Dawnweave to wrap it in. A Dawnweaver takes 6 hours in the garden there (Gardening 80)',
+      },
+      {
+        objective: {
+          kind: 'deliver', npc: 'lantern-tobias', item: 'fish-wickfish', count: 3, lines: [
+            'What does a lighthouse burn? Wickfish oil. It never smokes. But there\'s no wick here to put it on, is there. Nor flame.',
+            'Penrose. There\'s no Penrose. I\'d know. Every soul that\'s died on this isle in forty years has gone up past me.',
+            'I have eight hundred lanterns to trim and he isn\'t in one of them. You might tell the boy that. Or you might wait.',
+          ],
+        },
+        hint: 'Catch 3 Wickfish in the Lantern Lake (Fishing 78), and bring them to Tobias Wick for the lamp\'s oil',
+      },
+      { objective: { kind: 'trade', what: 'wreck@light', count: 1 }, hint: 'The crown of the lens went down with the boat that was taking it away. Search a wreck in Solmara\'s sea' },
+      {
+        objective: {
+          kind: 'talk', npc: 'arcane-corvina', lines: [
+            'This is the brass crown, and this is not. This is a logbook, and it is still wet on the last page. It is from this month.',
+            '"Sighted smoke. Steered for it. Glare. Lost it." And the day after, the same. And the day after. Look at his bearings.',
+            'He is going round the isle, child. Close in. He has been going round it for two winters, and he cannot see it for the light.',
+            'He doesn\'t want a lamp. A lamp would be one more brightness. He wants one that moves. And you have a lens, and a sun that doesn\'t.',
+          ],
+        },
+        hint: 'A logbook came up with the crown. Take it to Corvina Vell in the Arcane Court, who can read a bearing',
+      },
+      { objective: { kind: 'defeat', encounter: 'noon-heliograph' }, hint: 'The signal mirrors on the Noon terrace dazzle the whole south sea. Beat Signaller Flash (Heliograph) and turn them down' },
+      {
+        objective: {
+          kind: 'talk', npc: 'meridian-jory', lines: [
+            'It is in. Three rings and the crown. There is no lamp in it, I did what Miss Vell said. I just took the cloth off the back.',
+            'And it DRANK it. All the noon. And it comes out of the front in one long piece, like a stick, and when I push it, it goes round!',
+            'Round and round over the water. I have been pushing it since the bell. My arms hurt. I am not stopping.',
+            '…There is a boat. There is a boat, and it is not going past. It is not going PAST.',
+          ],
+        },
+        hint: 'Bring the crown of the lens to Jory at the lighthouse',
+      },
+    ],
+    complete: [
+      'He has got a beard. He did not know me, I am taller. Then he did. He said "who lit it?" and I said nobody did.',
+      'He has still got my letters. They are in the pocket. He had read them so many times that you cannot read them.',
+      'Mrs Merrow says it does not count as lit. She says that one day it will be lit, and then I will see something.',
+      'Mum says you are to have this. It was going to be for a stone with his name on. We do not need one. We have got HIM.',
+    ],
+    reward: { orbs: 28, coins: 200, crate: 'treasure-legend', also: ['stone:luck:3', 'good:prismpetal:1', 'good:kingsgold:1', 'good:dawnweave:6', 'marks:30'] },
   },
 ];

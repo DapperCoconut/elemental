@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'bould' } as const;
 const REGENT = { monarch: 'gravane' } as const;
 
-const Q_NAMES = 'stonehold-q-buried-names';
-const Q_CARP = 'stonehold-q-carps-weight';
-const Q_RUNAWAY = 'stonehold-q-runaway-stone';
-const Q_WALLED = 'stonehold-q-walled-in';
-const Q_UNMOVED = 'stonehold-q-unmoved';
+const Q_NAMES = 'stonehold-s-names';
+const Q_ROUND = 'stonehold-s-round';
+const Q_WEIGHT = 'stonehold-s-weight';
+const Q_UNMOVED = 'stonehold-s-unmoved';
 
 export const STONEHOLD_NPCS: NpcDef[] = [
   // ── Dunstan Quoit — the shop ─────────────────────────────────────────
@@ -90,24 +89,26 @@ export const STONEHOLD_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_CARP },
+        when: { questDone: Q_ROUND },
         lines: [
-          'The pit gang ate carp for the first time in a year. Fat Lugg weighed the bones afterward. Out of spite.',
-          'It\'s carp in the coals for them every rest day now. They bring their own carp. Ness showed them how.',
+          'I hooped a boulder on a bread stone. Gran would have been sick with envy.',
+          'The next forty loaves were slightly magnetic.',
+          'Lugg weighed one. He said it was "suspiciously attractive". I said thank you.',
         ],
       },
       {
-        when: { quest: Q_CARP },
+        when: { quest: Q_ROUND },
         lines: [
-          'Ness sent you? For the pit gang? Bring the carp, I\'ll bury them in the coals.',
-          'Boulder carp, two. They\'re slow, they\'re old, and they fight like a cart going downhill.',
+          'For the Tumble boy? Bone-iron, eight pieces. I\'ll have it round before the dough\'s up.',
+          'You\'ll want a keg for it. Three lumps in one bang and they come up double. Don\'t ask me why. Ask the lumps.',
         ],
       },
       {
         lines: [
           'The Flatbread Stone. That slab out front has been hot every day for three hundred years. Never cooled once.',
           'It feeds the short houses first, then the pit gang, then whoever\'s left. There\'s never much left.',
-          'If you\'ve fish to spare, take it to Silas at the harbour. He brews boulder carp into Brawler Brew.',
+          'The gang come up from the Halls for it.',
+          'You can tell who stood by the prop. They\'re the ones who still have hats.',
         ],
       },
     ],
@@ -142,28 +143,29 @@ export const STONEHOLD_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_NAMES },
         lines: [
-          'Kingsway. Lantern Row. Heron Steps. Weaver\'s End. Old Abner read them out and I cried into my chisel.',
-          'Grout will be back with his bucket. Let him come. I can cut faster than he can plaster.',
+          'They\'re cut an inch deep now, and blacked. Kingsway. Lantern Row. Heron Steps. Weaver\'s End.',
+          'Grout comes past most evenings. He doesn\'t bring the bucket. He just stands under Heron Steps for a bit.',
         ],
       },
       {
         when: { quest: Q_NAMES },
         lines: [
-          'The four houses along this side of the road. The plaster\'s still soft, it\'ll come off with a thumbnail.',
-          'Then old Abner, south of the road. He\'ll read them for you. He\'s the only one who still knows the letters.',
+          'Street stones. Big as a door, one to a corner. Abner will know where they went, south of the road.',
+          'And I\'ll want ten of clinker, ground, for the blacking. It sheds lime like a duck.',
         ],
       },
       {
         lines: [
           'Every house in Stonehold has its name cut in the lintel over the door. Every street had one, too.',
           'The Regent buries names. His men come round with a bucket of lime-plaster and a trowel, door by door.',
-          'I cut those letters. I can\'t un-plaster them myself — Grout knows my face. But a stranger\'s thumb…',
+          'I cut those letters. I\'d cut them deeper if I had the old street stones to copy.',
+          'Somebody took those underground.',
         ],
       },
     ],
     barks: [
       { when: { questDone: Q_NAMES }, lines: ['Kingsway, Lantern Row…', 'Faster than he can plaster.'] },
-      { lines: ['Tap. Tap. Tap.', 'Another one plastered.', 'I cut that one. I remember.', 'Lime\'s soft till dusk.'] },
+      { lines: ['Tap. Tap. Tap.', 'Another one plastered.', 'I cut that one. I remember.', 'Deeper. Next time, deeper.'] },
     ],
   },
 
@@ -199,6 +201,8 @@ export const STONEHOLD_NPCS: NpcDef[] = [
         when: { questDone: Q_NAMES },
         lines: [
           'I read the names out loud and nobody came to wall me up. I\'m ninety-one. I\'ve nothing left to fear but stairs.',
+          'Think of it, though.',
+          'Every time I walk down Kingsway, there\'s Kingsway underneath, holding me up. Very decent of it.',
         ],
       },
       {
@@ -237,16 +241,26 @@ export const STONEHOLD_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_RUNAWAY },
+        when: { questDone: Q_ROUND },
         lines: [
-          'The Tumbles\' stone made the Scales after all. Short of nothing. Cobb pushed it down himself, they say.',
+          'The Tumbles\' stone made the Scales after all. With a rim on.',
+          'It rang when it landed. I\'ve no column for "rang".',
         ],
       },
       {
-        when: { quest: Q_RUNAWAY },
+        when: { quest: Q_ROUND },
         lines: [
-          'The Tumble boy\'s stone? Jumped the runnel at the bend. Law of the road says what jumps is Cobb\'s.',
-          'It\'s not a law. It\'s a thing Cobb says. But nobody\'s ever argued with him and walked straight after.',
+          'What jumps belongs to whoever can make it roll again. Clause nine. Cobb stops reading at clause eight.',
+          'Bone-iron for the rim, from the Great Halls. Bryn\'ll hoop it. She has the only fire in town that isn\'t taxed.',
+        ],
+      },
+      {
+        when: { quest: Q_WEIGHT },
+        lines: [
+          'The Hollin household. Two short.',
+          'Ringed twice, and the chalk broke the second time, which I thought was telling.',
+          'The column says weight. It doesn\'t say what of.',
+          'I\'m only mentioning that. I\'m not looking at you when I say it.',
         ],
       },
       {
@@ -263,50 +277,57 @@ export const STONEHOLD_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Ness Gudgeon — fishes the quarry pool ────────────────────────────
+  // ── Ness Gudgeon — props the roof of the Great Halls ────────────────────────────
   {
     id: 'stonehold-ness',
     name: 'Ness Gudgeon',
-    title: 'Fishes the Quarry Pool',
-    look: { body: 0xd4b8a0, accent: 0x3e6c74, hat: 'souwester', traits: ['rod', 'pipe'], size: 1 },
+    title: 'Props the Great Halls',
+    look: { body: 0xd4b8a0, accent: 0x3e6c74, hat: 'miner', traits: ['tool', 'pipe'], size: 1 },
     at: { x: 1612, y: 1300 },
     talks: [
       {
         when: REGENT,
         lines: [
           'The pool\'s for everyone now. Children were swimming in it this morning. In a TITHE pit. Imagine.',
-          'I let them. The carp didn\'t mind. The carp have seen three hundred years of worse.',
+          'And they want the Halls propped properly. In oak. With a budget.',
+          'I\'ve asked them to put the word "budget" in writing.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'Lugg hasn\'t been round with his scale since the Prince fell. I\'ve caught nine carp. Weighed none.',
+          'Nobody\'s sent the gang down since the Prince fell. They went anyway. For themselves, this time.',
+          'He came to look at the props. He stood next to one for an hour.',
+          'I said, sir, it isn\'t groaning. He said, no, it\'s nice.',
         ],
       },
       {
-        when: { questDone: Q_CARP },
+        when: { questDone: Q_WEIGHT },
         lines: [
-          'The pit gang came to thank me. Twelve of them, dusty as moles. One of them hugged me. I let him.',
-          'Fish the pool any time, stranger. Minnows for an easy day, boulder carp for a fight. Lugg\'s got no claim on you.',
+          'She\'s out, then? Good. Two blocks short, and now she\'s got a bench.',
+          'I sat on it. Very solid. It used to be a wall.',
+          'There are bigger veins lower down. And him with the letters on, if you go down far enough. Mind your hat.',
         ],
       },
       {
-        when: { quest: Q_CARP },
+        when: { quest: Q_WEIGHT },
         lines: [
-          'Boulder carp lie deep. Cast long, and when he takes it don\'t yank — let him pull, then lean back.',
+          'Brandsteel\'s the blue-grey stuff. Top floors will do you. Listen for the groan, and get by a prop.',
+          'Plenty of people hear it and run. Running\'s what it wants.',
         ],
       },
       {
         lines: [
-          'This was the first quarry in Stonehold. They dug it so deep they hit a spring. Now it\'s a pool.',
-          'Minnows in the shallows, boulder carp in the deep. Old as the town, some of those carp.',
-          'Cast from the ledges. Your driftwood rod will do. Mind the Pit-Reeve — he weighs fish as tithe.',
+          'This pool was the first quarry in Stonehold.',
+          'They dug till they hit a spring, and then they dug somewhere drier.',
+          'That\'s the Great Halls, up north against the mesa. Big rooms. Too big. The roof has opinions.',
+          'I prop it. It groans, you stand by a prop, it drops a bit, you carry on.',
+          'Best brandsteel on the isle, for anyone who can listen.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bite, you old stone.', 'Deep water, deep fish.', 'Lugg\'s coming. Hide the creel.', 'Minnow. Again. Fine.'] },
+      { lines: ['It groaned. Did it groan?', 'Oak. I asked for oak.', 'Beside it. Not near it.', 'Eleven falls this year.'] },
     ],
   },
 
@@ -331,16 +352,18 @@ export const STONEHOLD_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_RUNAWAY },
+        when: { questDone: Q_ROUND },
         lines: [
-          'It made the Scales! Mum cried. Dad says I\'m never pushing again. Cobb says I\'ve got the arm for it.',
+          'It made the Scales, with a RIM on! Mum cried.',
+          'Dad says I\'m never pushing again. Cobb says I\'ve got the arm for it.',
           'I don\'t know which one to listen to. Cobb, probably. Don\'t tell Dad.',
         ],
       },
       {
-        when: { quest: Q_RUNAWAY },
+        when: { quest: Q_ROUND },
         lines: [
           'It jumped at the bend. Right where the kerb\'s all scraped. I watched it go into Cobb\'s yard.',
+          'It needs a rim, Plumb says. Cobb says you\'ll never lift it. Cobb says a LOT of things.',
         ],
       },
       {
@@ -352,7 +375,7 @@ export const STONEHOLD_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_RUNAWAY }, lines: ['It made the Scales!', 'Cobb says I\'ve got the arm.'] },
+      { when: { questDone: Q_ROUND }, lines: ['It made the Scales!', 'Cobb says I\'ve got the arm.'] },
       { lines: ['I pushed too hard.', 'It just JUMPED.', 'Our whole season.', 'Don\'t tell Dad.'] },
     ],
   },
@@ -379,30 +402,29 @@ export const STONEHOLD_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_WALLED },
+        when: { questDone: Q_WEIGHT },
         lines: [
           'Mum\'s door is open. She sat on the step in the sun for three hours. Didn\'t say a word. Just sat.',
-          'The new blocks are stacked by the cart. We\'re going to build a bench out of them. A long one.',
+          'The blocks are stacked by the cart. We\'re going to build a bench out of them. A long one.',
         ],
       },
       {
-        when: { quest: Q_WALLED },
+        when: { quest: Q_WEIGHT },
         lines: [
-          'The newest blocks are the ones still wet with mortar. Pull those three and she can squeeze out.',
-          'Stoop will come back when he hears. He always comes back. He likes his walls to stand.',
+          'Brandsteel. Double weight. Eight of it, on Plumb\'s board, and she\'s paid up before the mortar\'s dry.',
+          'Ness Gudgeon\'s by the flooded quarry. She\'s the one who looks up a lot.',
         ],
       },
       {
         lines: [
-          'That\'s my mother\'s house. Short last season — two blocks short, after the frost cracked her face.',
+          'That\'s my mother\'s house. Short last season. Two blocks short, after the frost cracked her quarry face.',
           'Interment starts at home, here. The masons wall your door up first, so you can\'t run before the cart.',
           'They\'ve done three courses. She\'s in there. I pass her bread through the gap at the top.',
-          'Stoop the mason does the walling. Will you help me pull the fresh blocks? I can\'t lift them.',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_WALLED }, lines: ['Door\'s open!', 'A long bench. For everyone.'] },
+      { when: { questDone: Q_WEIGHT }, lines: ['Door\'s open!', 'A long bench. For everyone.'] },
       { lines: ['Mum? Mum, it\'s me.', 'Three courses now.', 'Bread through the gap.', 'Two blocks short. TWO.'] },
     ],
   },
@@ -432,7 +454,8 @@ export const STONEHOLD_NPCS: NpcDef[] = [
       {
         when: { quest: Q_UNMOVED },
         lines: [
-          'Go and see the fallen stone, and talk to old Abner. Then come to the gate. I\'ll be here. I\'m always here.',
+          'See the fallen stone, and talk to old Abner. It\'ll want rollers under it, and somebody who knows how to lean.',
+          'Then come to the gate. I\'ll be here. I\'m always here.',
         ],
       },
       {
@@ -495,6 +518,8 @@ const barks: Talk[] = [
       'Don\'t say the old name.',
       'Weigh heavy, roll straight.',
       'Dust in the bread again.',
+      'Hear that? That was the Halls. That was the roof.',
+      'I stood by the prop. I\'ve still got my hat.',
       'The Hollins have three courses up.',
       'Grout\'s got his bucket out.',
     ],

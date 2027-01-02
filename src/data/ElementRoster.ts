@@ -409,7 +409,7 @@ export const QUEST_ELEMENTS: ElementDef[] = [
   { id: 'ink', name: 'Ink', emoji: '🖋️', color: 0x1a1a1a, available: true },
   // A purple Greek god of wine in a toga, a grape branch out of his head: flasks, Molotovs, puddles of alcohol, drunkenness for everyone, a drunken rage and a poisoned toast.
   { id: 'alcohol', name: 'Alcohol', emoji: '🍷', color: 0x8a3fbf, available: true },
-  // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault line.
+  // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault full of magma.
   { id: 'friction', name: 'Friction', emoji: '⛸️', color: 0x4b4d55, available: true },
   // A blue riot cop: a shield held out to the right, a crippling baton, protestors, tear gas, a taser and Martial Law.
   { id: 'authority', name: 'Authority', emoji: '🚔', color: 0x2a5bd7, available: true },
@@ -466,7 +466,7 @@ export const SEA_ELEMENTS: ElementDef[] = [
  * order of the chart. Cheat mode hands these out by the mode alone.
  */
 export const INVASION_ELEMENTS: ElementDef[] = [
-  // A fire-starter in a flint mask: burns with a heat counter, a shard barrage, a fractal shard, flint on steel and a molten eruption.
+  // A fire-starter in a flint mask: burns with a heat counter, a shard barrage, a spark-raking dash, flint on steel and a molten eruption.
   { id: 'flint', name: 'Flint', emoji: '🔥', color: 0xff6a14, available: true },
   // A snowman in a beanie and scarf: a blizzard that chills the still, and slows that stack.
   { id: 'snow', name: 'Snow', emoji: '☃️', color: 0xdcecff, available: true },
@@ -505,14 +505,14 @@ export const VOID_ELEMENTS: ElementDef[] = [
 
 /**
  * Grown in the Hub's garden (`hub/HubGarden.ts`): a pollinated plant may hold a Wax Shard for the shrine, the Halloween
- * seed bears Harvest and the Christmas one Joviality. Cheat mode hands these out by the mode alone.
+ * seed bears Harvest and the Christmas one Festivity. Cheat mode hands these out by the mode alone.
  */
 export const GARDEN_ELEMENTS: ElementDef[] = [
   { id: 'wax', name: 'Wax', emoji: '🐝', color: 0xf2c85b, available: true },
   // A cultist in a wendigo skull: seeds that plant themselves and grow, a Ritual that mutates them into amalgams, a knife that harvests pollen, the Mimic that hunts by flashlight, and the Egg of Fate.
   { id: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, available: true },
   // A Christmas elf: ornaments that shatter, gifts that lure, a wishlist, and a tree full of presents.
-  { id: 'joviality', name: 'Joviality', emoji: '🧝', color: 0x2fa84f, available: true },
+  { id: 'joviality', name: 'Festivity', emoji: '🧝', color: 0x2fa84f, available: true },
 ];
 
 /**

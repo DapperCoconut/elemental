@@ -9,6 +9,7 @@ import {
   AURORA_GREEN, AURORA_TEAL, AURORA_VIOLET, COPPER, IRON_DARK, LODESTAR_COLOR, MAGNETITE_LIT, MOSS, NORTH,
   SLATE_DARK, SLATE_DEEP, SOUTH, SPARK, TARN_LIT, WINDOW,
 } from './palette';
+import { bollard, chartTable, glassNet, roseCrates } from '../../courtArt';
 import { LODESTAR_CROWD, LODESTAR_NPCS } from './npcs';
 
 /**
@@ -26,8 +27,8 @@ import { LODESTAR_CROWD, LODESTAR_NPCS } from './npcs';
  *   air around it; Prospector Magda's diggings at its south-west foot;
  * • **the Observatory Rise** (north-east): Dr. Anode's laboratory between its coil-poles, and up
  *   the rise the Polar Observatory, Prince Polar's hall, its telescope on the aurora;
- * • **the Aurora Tarn** (east): black water with the sky in it, Skywatcher Borea's platform on the
- *   north shore and Hollin Bray's fish racks on the west;
+ * • **the Aurora Tarn** (east): black water with the sky in it and a cut through the crag to the
+ *   sea; Skywatcher Borea's platform on the north shore, the Lodestar Pier and its charts on the south;
  * • **the Crossroads Rose** (south): the great compass rose on the Halflife road, Navigator
  *   Bearing's floor; the crank-houses of Underhill to its west, the sky-quarry to its east, where
  *   Odd Gaussen's crew float cut stone on the field and chain it down.
@@ -46,8 +47,10 @@ export const STONE: Pt = { x: 1300, y: 760 };
 const RING = { rx: 330, ry: 240 };
 /** The Polar Observatory — the middle of its front step. */
 export const OBSERVATORY: Pt = { x: 1990, y: 330 };
-/** The aurora tarn — the court's fishing water. */
-export const TARN: Rect = { x: 1700, y: 1010, w: 460, h: 230 };
+/** The aurora tarn, the cut that lets it out to the sea, and the pier on its south shore. */
+export const TARN: Rect = { x: 1700, y: 1010, w: 560, h: 270 };
+const CUT: Rect = { x: 2200, y: 1112, w: 200, h: 76 };
+const PIER: Pt = { x: 2062, y: 1270 };
 /** The crossroads compass rose on the Halflife road. */
 export const ROSE: Pt = { x: 1220, y: 1330 };
 /** Ada Lodestrom's crank-house in Underhill (the door is a little west of centre). */
@@ -112,10 +115,19 @@ addPiece(1660, 990, 80, 70, (g) => fishRack(g, 1660, 990), { kind: 'rect', x: 16
 
 // The tarn is deep and very cold: its water is solid to walkers.
 solids.push(
-  { kind: 'circle', x: 1810, y: 1125, r: 100 },
-  { kind: 'circle', x: 1930, y: 1125, r: 108 },
-  { kind: 'circle', x: 2050, y: 1125, r: 100 },
+  { kind: 'circle', x: 1794, y: 1142, r: 84 },
+  { kind: 'circle', x: 1880, y: 1142, r: 110 },
+  { kind: 'circle', x: 1980, y: 1142, r: 114 },
+  { kind: 'circle', x: 2080, y: 1142, r: 110 },
+  { kind: 'circle', x: 2166, y: 1142, r: 84 },
+  { kind: 'rect', x: CUT.x, y: CUT.y - 4, w: CUT.w, h: CUT.h + 8 },
 );
+
+// The pier's stores: a table of charts under a stone, crates stamped with the rose, nets, bollards.
+addPiece(1800, 1322, 140, 90, (g) => chartTable(g, 1800, 1322, 0x6a5038, 0x3c4350), { kind: 'rect', x: 1756, y: 1308, w: 88, h: 14 });
+addPiece(2226, 1322, 120, 90, (g) => roseCrates(g, 2226, 1322, 0x7a5c40, SOUTH), { kind: 'rect', x: 2186, y: 1306, w: 80, h: 16 });
+addPiece(1640, 1184, 140, 100, (g) => glassNet(g, 1590, 1184, 104, 0x6a5038, 0x8ab0b8, 0x7fd0c0), { kind: 'rect', x: 1586, y: 1178, w: 112, h: 6 });
+for (const x of [1918, 2206]) addPiece(x, 1284, 40, 40, (g) => bollard(g, x, 1284, IRON_DARK), { kind: 'circle', x, y: 1280, r: 9 });
 
 // The waystone at the west gate.
 const WAYSTONE: Pt = { x: 230, y: 700 };
@@ -143,8 +155,8 @@ for (const hs of HOUSES) {
 // Grid pylons, and the cables between them (drawn over everything in `animateOver`).
 const PYLON_CHAINS: Pt[][] = [
   [{ x: 120, y: 650 }, { x: 420, y: 590 }, { x: 790, y: 600 }, { x: 1080, y: 470 }, { x: 1380, y: 440 }, { x: 1600, y: 400 }, { x: 2260, y: 470 }],
-  [{ x: 440, y: 1100 }, { x: 800, y: 1110 }, { x: 1060, y: 1180 }, { x: 1390, y: 1190 }, { x: 1640, y: 1300 }, { x: 2020, y: 1300 }, { x: 2300, y: 1250 }],
-  [{ x: 2260, y: 470 }, { x: 2300, y: 760 }, { x: 2300, y: 1250 }],
+  [{ x: 440, y: 1100 }, { x: 800, y: 1110 }, { x: 1060, y: 1180 }, { x: 1390, y: 1190 }, { x: 1660, y: 1330 }, { x: 2330, y: 1330 }],
+  [{ x: 2260, y: 470 }, { x: 2300, y: 760 }, { x: 2330, y: 1330 }],
 ];
 const PYLON_H = 150;
 const pylonTops: Pt[][] = PYLON_CHAINS.map((chain) => chain.map((p) => ({ x: p.x, y: p.y - PYLON_H + 22 })));
@@ -166,7 +178,7 @@ const LAMPS: Pt[] = [
 for (const l of LAMPS) addPiece(l.x, l.y, 50, 90, (g) => arcLamp(g, l.x, l.y), { kind: 'circle', x: l.x, y: l.y - 3, r: 8 });
 
 // Compass posts at the crossings, every needle on the stone.
-for (const p of [{ x: 150, y: 900 }, { x: 1000, y: 900 }, { x: 1560, y: 680 }, { x: 1090, y: 1210 }, { x: 1360, y: 1210 }, { x: 1500, y: 1500 }]) {
+for (const p of [{ x: 150, y: 900 }, { x: 1000, y: 900 }, { x: 1560, y: 680 }, { x: 1090, y: 1210 }, { x: 1452, y: 1196 }, { x: 1500, y: 1500 }]) {
   addPiece(p.x, p.y, 30, 50, (g) => compassPost(g, p.x, p.y, toStone(p.x, p.y)));
 }
 
@@ -175,7 +187,7 @@ const CRAGS: [number, number, number][] = [
   [80, 170, 1.4], [260, 130, 1.1], [420, 200, 1.2], [760, 160, 1.5], [950, 220, 1.0], [1150, 150, 1.6], [1400, 190, 1.2],
   [1600, 140, 1.4], [2300, 160, 1.5], [2340, 330, 1.1], [2350, 600, 1.2], [2360, 900, 1.3], [2350, 1420, 1.2],
   [80, 380, 1.3], [90, 1100, 1.2], [80, 1330, 1.4], [120, 1540, 1.1], [760, 1570, 1.0], [1560, 1570, 1.2], [2100, 1570, 1.3],
-  [1500, 1110, 0.9], [1580, 1180, 0.7], [860, 400, 0.9],
+  [1500, 1110, 0.9], [860, 400, 0.9],
 ];
 for (const [x, y, s] of CRAGS) addPiece(x, y, 110 * s, 110 * s, (g, rng) => ironCrag(g, x, y, s, rng), { kind: 'circle', x, y: y - 12 * s, r: 30 * s });
 
@@ -199,11 +211,19 @@ addPiece(QUARRY.x, QUARRY.y, 200, 200, (g, rng) => {
 /** Boulders hanging over the court: ground point, scale, lift. Drawn over actors (they are up in the air). */
 export const BOULDERS: { x: number; y: number; s: number; lift: number }[] = [
   { x: 1040, y: 700, s: 1.0, lift: 150 }, { x: 1560, y: 760, s: 1.2, lift: 170 }, { x: 1470, y: 1010, s: 0.9, lift: 120 },
-  { x: 1180, y: 470, s: 1.1, lift: 180 }, { x: 1740, y: 1430, s: 1.3, lift: 150 }, { x: 1990, y: 1460, s: 1.0, lift: 190 },
-  { x: 2130, y: 1380, s: 1.4, lift: 140 }, { x: 2240, y: 1490, s: 0.9, lift: 120 },
+  { x: 1180, y: 470, s: 1.1, lift: 180 }, { x: 1740, y: 1500, s: 1.3, lift: 120 }, { x: 1990, y: 1540, s: 1.0, lift: 130 },
+  { x: 2150, y: 1510, s: 1.4, lift: 120 }, { x: 2240, y: 1490, s: 0.9, lift: 120 },
   // Over Underhill: Gaussen's chains are all that hold these.
   { x: 430, y: 1340, s: 1.1, lift: 160 }, { x: 690, y: 1350, s: 1.0, lift: 150 }, { x: 460, y: 1550, s: 1.2, lift: 170 },
 ];
+
+/** The cut from the tarn out through the crag: dressed stone each side and black water running. */
+function seaCut(g: G, r: Rect, rng: () => number): void {
+  g.fillStyle(SLATE_DEEP, 1); g.fillRect(r.x + 24, r.y - 16, r.w, r.h + 32);
+  for (let x = r.x + 30; x < r.x + r.w; x += 30) for (const y of [r.y - 14, r.y + r.h + 1]) { g.fillStyle(0x0c0f14, 1); g.fillRect(x - 1, y - 1, 30, 15); g.fillStyle(mixC(0x3c4350, 0xffffff, rng() * 0.12), 1); g.fillRect(x, y, 28, 13); g.fillStyle(0xffffff, 0.14); g.fillRect(x + 1, y, 26, 3); }
+  g.fillStyle(0x0a1a22, 1); g.fillRect(r.x, r.y, r.w, r.h); g.fillStyle(0x0e2630, 1); g.fillRect(r.x, r.y + 12, r.w, r.h - 24);
+  for (let i = 0; i < 16; i++) { g.fillStyle(i % 3 ? TARN_LIT : AURORA_TEAL, 0.25); g.fillEllipse(r.x + 10 + rng() * (r.w - 10), r.y + 8 + rng() * (r.h - 16), 16 + rng() * 26, 2); }
+}
 
 // ── Painter ──────────────────────────────────────────────────────────
 
@@ -242,7 +262,9 @@ const painter: AreaPainter = {
     compassRose(g, ROSE.x, ROSE.y, 140, 0.62);
     // The tarn.
     tarnBed(g, TARN, rng);
-    jetty(g, 1930, 1080, 70);
+    seaCut(g, CUT, rng);
+    jetty(g, 1850, 1092, 70);
+    settPath(g, [{ x: 1600, y: 1400 }, { x: 1720, y: 1350 }, { x: 2200, y: 1344 }], 62, rng);
     // The sky-quarry floor: cut faces and spoil.
     for (let i = 0; i < 18; i++) {
       const x = 1650 + rng() * 620, y = 1360 + rng() * 200;
@@ -280,7 +302,7 @@ const painter: AreaPainter = {
     if (inView(TARN.x + TARN.w / 2, TARN.y + TARN.h / 2, view, 320)) {
       const cx = TARN.x + TARN.w / 2, cy = TARN.y + TARN.h / 2;
       for (let i = 0; i < 6; i++) {
-        const bx = TARN.x + 60 + i * 66 + Math.sin(t * 0.3 + i) * 14;
+        const bx = TARN.x + 70 + i * 84 + Math.sin(t * 0.3 + i) * 14;
         const c = auroraHue(t, i * 0.15);
         const span = Math.sqrt(Math.max(0, 1 - ((bx - cx) / (TARN.w / 2)) ** 2)) * TARN.h * 0.42;
         g.fillStyle(c, 0.08 + Math.sin(t * 0.9 + i * 1.7) * 0.04); g.fillRect(bx - 16, cy - span, 32, span * 2);
@@ -291,7 +313,7 @@ const painter: AreaPainter = {
         const rx = cx - 140 + i * 130, ry = cy + ((i * 37) % 60) - 30;
         g.lineStyle(1, TARN_LIT, 0.4 * (1 - ph)); g.strokeEllipse(rx, ry, 10 + ph * 50, 4 + ph * 16);
       }
-      // A herring turning far down, lit from inside.
+      // Something turning far down, lit from inside. It is not for catching.
       const fx = cx + Math.cos(t * 0.35) * 150, fy = cy + Math.sin(t * 0.35) * 50;
       g.fillStyle(AURORA_GREEN, 0.25); g.fillEllipse(fx, fy, 20, 7);
     }
@@ -400,7 +422,9 @@ export const LODESTAR_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: WAYSTONE.x + 4, y: WAYSTONE.y + 40 } },
     { kind: 'prince', id: 'polar', at: { x: OBSERVATORY.x, y: OBSERVATORY.y + 46 } },
-    { kind: 'water', id: 'lodestar-tarn', shape: TARN, fishery: 'lodestar-tarn' },
+    { kind: 'trade', id: 'bench:lodestar', at: { x: 1470, y: 1318 } },
+    { kind: 'trade', id: 'board:lodestar', at: { x: 1328, y: 1254 } },
+    { kind: 'trade', id: 'quay:lodestar', at: PIER },
     { kind: 'encounter', id: 'lodestar-lodestone' },
     { kind: 'encounter', id: 'lodestar-polarity' },
     { kind: 'encounter', id: 'lodestar-filings' },
@@ -415,8 +439,8 @@ export const LODESTAR_AREA: AreaDef = {
       text: 'THE LODESTONE. Do not unhook the chain. Iron lost to the stone is the stone\'s. By order of Prince Polar.',
     },
     {
-      kind: 'sign', at: { x: 1620, y: 1060 },
-      text: 'THE AURORA TARN. Volt Herring caught here are the Observatory\'s, for the reading of the sky. Perch and pike, the fisher\'s.',
+      kind: 'sign', at: { x: 2150, y: 1396 },
+      text: 'THE LODESTAR PIER. One treasure chart a day, free, and your needle swung at the stone before you sail. Bring the chart back dry.',
     },
     {
       kind: 'sign', at: { x: 1700, y: 1520 },

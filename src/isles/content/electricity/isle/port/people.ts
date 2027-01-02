@@ -119,7 +119,7 @@ export const TERMINUS_NPCS: NpcDef[] = [
       {
         when: { prince: 'isotope' },
         lines: [
-          'Isotope\'s down. Nobody is metering the Halflife cooling pond, so fish it all you like. Wash after.',
+          'Isotope\'s down. People keep asking me about the cooling pond up there. Leave it. The fish asked nicely.',
           'An insulated rod is the thing for it. A Probability Perch, six Volt Herring and my fee, and I make you one.',
         ],
       },
@@ -133,7 +133,7 @@ export const TERMINUS_NPCS: NpcDef[] = [
       {
         lines: [
           'Varnish & Line. I am the angler here. I sell rods, I buy your catch, and I brew it into potions.',
-          'Volt Herring make a Charge Potion: it strengthens every other potion in you. They bite in all our waters.',
+          'Volt Herring make a Charge Potion: it strengthens every other potion in you. They bite off this quay.',
           'I do the plain ones too. Perch for Heal, Minnow for Speed, Eel for Clock, Pike for Damage.',
           'Two Volt Herring and two plain Herring make a Sea Potion. It turns the Hub\'s fishing pool into our water.',
           'Bring me a Probability Perch, one bite in forty, with six Volt Herring, and I will make you an insulated rod.',
@@ -330,7 +330,7 @@ export const TERMINUS_NPCS: NpcDef[] = [
       {
         when: { questDone: 'terminus-last-candle' },
         lines: [
-          'His wicks, all four, twisted together into one candle. It burned three hours. I timed it by his watch.',
+          'Six-minute flax, twisted the way he did it. One candle. It burned three hours. I timed it by his watch.',
           'The Snuffer went off with frost on his eyebrows. Tam would have laughed till he cried. So did I.',
         ],
       },
@@ -358,6 +358,13 @@ export const TERMINUS_NPCS: NpcDef[] = [
         lines: [
           'The Grid is cut and the cable is dead and for the first time in her life the Long Patience has no job.',
           'I am going to take her out past the Breakers and just... sail. Nowhere. With the crew. Paid in herring.',
+        ],
+      },
+      {
+        when: { questDone: 'electricity-long' },
+        lines: [
+          'They have signed the new chart. The Breakers moved a mile overnight, on paper. The rocks did not notice.',
+          'I had old Tern aboard for supper. He corrected my charts with a fork. He was right about all but one.',
         ],
       },
       {
@@ -398,6 +405,20 @@ export const TERMINUS_NPCS: NpcDef[] = [
         lines: [
           'Full light. FULL. I put in Ottoline\'s best bulb and a can of oil besides. You can see the Breakers from here.',
           'Eleven boats came in last night. Eleven! Nobody hit anything. I made a mark on the wall for each.',
+        ],
+      },
+      {
+        when: { questDone: 'electricity-long' },
+        lines: [
+          'Red, red, dark. Seventeen boats this month, and every one of them went round. I make a mark for each.',
+          'Isaak polishes the brass. It is so thin I can see him through it. He hums. I had forgotten humming.',
+        ],
+      },
+      {
+        when: { quest: 'electricity-long' },
+        lines: [
+          'Nine blinks and a stop. I sat up again last night, in case. It was only the eighth. I knew that.',
+          'A lens, a red, and oil. And then something to make the clockwork go. It has not gone since my mother wound it.',
         ],
       },
       {

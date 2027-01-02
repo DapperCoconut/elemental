@@ -5,8 +5,9 @@ import {
   lychHouse, mangrove, marshBubble, mausoleum, mireWater, parlour, peatGround, quietWard, railing, registerLectern,
   sheerlegs, slabWalk, sloughTail, spade, stoneBlock, stoneRow, wisp,
 } from './art';
+import { compostBin, plot, rainButt, scarecrow } from '../../workArt';
 import { GRAVE_CROWD, GRAVE_NPCS } from './npcs';
-import { BRUISE_DARK, DIRT, DIRT_DARK, DIRT_LIT, GRAVE_COLOR, LAMP, MARSH_GAS, MIRE_DEEP, SLATE, SLATE_LIT, WISP } from './palette';
+import { BONE_DARK, BRUISE, BRUISE_DARK, CRAPE_LIT, DIRT, DIRT_DARK, DIRT_LIT, GRAVE_COLOR, LAMP, MARSH_GAS, MIRE_DEEP, MOSS_LIT, SHROUD, SLAB, SLATE, SLATE_LIT, TIMBER_LIT, WISP, WISP_DIM } from './palette';
 
 /**
  * The Grave Court — the boneyard of the greyed, at the north end of Fangmire's road.
@@ -17,6 +18,7 @@ import { BRUISE_DARK, DIRT, DIRT_DARK, DIRT_LIT, GRAVE_COLOR, LAMP, MARSH_GAS, M
  *   lane west of the road;
  * • **the sinking rows** (south-west) and **Tobit's digger's yard** (west, on the Bier Road): row
  *   after row of stones going under, and the day's graves open in the peat;
+ * • **the plots nobody is in** (west, across the road from the yard): six graves dug early and planted instead, which makes them beds;
  * • **the bell field** (east): every grave with a safety-bell on a post, and beyond it **the Quiet
  *   Ward** on its stilts, where the passed-over lie waiting;
  * • **the Lych Pool** in the middle, black water ringed by the Slab Walk, with a mausoleum stood on
@@ -38,7 +40,7 @@ const LYCH_Y = 640;
 const RING_W = 880;
 const RING_E = 1520;
 
-/** The Lych Pool — the court's fishing water. */
+/** The Lych Pool. */
 export const LYCH_POOL: Rect = { x: 1010, y: 770, w: 380, h: 190 };
 /** Prince Mortis's Lych House — the middle of its front step. */
 export const LYCH_HOUSE: Pt = { x: 1760, y: 420 };
@@ -62,6 +64,9 @@ const MAUS: { x: number; y: number; pool: Rect; w: number }[] = [
   { x: 1780, y: 912, pool: { x: 1700, y: 868, w: 160, h: 64 }, w: 110 },
   { x: 300, y: 842, pool: { x: 236, y: 806, w: 128, h: 54 }, w: 88 },
 ];
+
+/** The garden: graves with something alive in them. */
+const BEDS: Pt[] = [984, 1080].flatMap((y) => [200, 330, 460].map((x) => ({ x, y })));
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -132,8 +137,8 @@ addPiece(CORWEN_GRAVE.x, CORWEN_GRAVE.y + 12, 60, 70, (g) => {
 const ROWS: [number, number, number, number, number, number][] = [
   // South-west: the oldest rows, going under toward the south mire.
   [130, 1530, 7, 72, 0.15, 0.35], [130, 1620, 7, 72, 0.3, 0.5], [130, 1705, 6, 74, 0.45, 0.7],
-  // West, between the Bier Road and the pools.
-  [130, 1070, 9, 82, 0.5, 0.05], [420, 760, 5, 76, 0.1, 0.25],
+  // West, above the garden.
+  [420, 760, 5, 76, 0.1, 0.25],
   // East, past the bell field.
   [1640, 1070, 9, 78, 0.05, 0.55], [1940, 790, 5, 80, 0.2, 0.55],
   // North, both sides of the Slough road.
@@ -149,9 +154,10 @@ for (const [x0, y, n, gap, s0, s1] of ROWS) {
   }
 }
 
-// Iron railings round two family plots.
+// Iron railings round a family plot, and the garden's tools.
 addPiece(1660, 1000, 260, 50, (g) => { railing(g, { x: 1560, y: 1010 }, { x: 1760, y: 1010 }); });
-addPiece(330, 990, 260, 50, (g) => { railing(g, { x: 220, y: 1000 }, { x: 440, y: 1000 }); });
+pieces.push(scarecrow(566, 1006, { coat: CRAPE_LIT, trim: SHROUD, hat: 'flower', hatC: BRUISE }), compostBin(800, 1006, TIMBER_LIT, 0x3a2c20), rainButt(88, 1020, TIMBER_LIT, WISP_DIM));
+solids.push({ kind: 'circle', x: 566, y: 1000, r: 10 }, { kind: 'rect', x: 766, y: 988, w: 68, h: 18 }, { kind: 'rect', x: 64, y: 1008, w: 62, h: 12 });
 
 // ── The bell field and the Quiet Ward (east) ─────────────────────────
 
@@ -180,7 +186,7 @@ for (const [x, y, s] of [[110, 200, 1.1], [2290, 200, 1.0], [2290, 900, 0.9], [1
 
 for (const [x, y] of [
   [1130, 1500], [1270, 1300], [1130, 1110], [940, 1120], [1450, 1120], [960, 580], [1450, 580], [1270, 400],
-  [1130, 230], [700, 580], [1830, 580], [2000, 1120], [420, 1120], [2060, 1500],
+  [1130, 230], [700, 580], [1830, 580], [2000, 1120], [604, 1122], [2060, 1500],
 ] as [number, number][]) {
   addPiece(x, y, 30, 70, (g) => graveLamp(g, x, y), { kind: 'circle', x, y: y - 2, r: 6 });
   lamps.push({ x, y });
@@ -235,6 +241,9 @@ const painter: AreaPainter = {
       if (x > LYCH_POOL.x - 40 && x < LYCH_POOL.x + LYCH_POOL.w + 40 && y > LYCH_POOL.y - 40 && y < LYCH_POOL.y + LYCH_POOL.h + 40) continue;
       graveMound(g, x, y, 30 + rng() * 14, rng, rng() < 0.3);
     }
+    // The garden: peat turned black, and a kerb of broken headstones laid flat round it.
+    plot(g, { x: 128, y: 940, w: 404, h: 172 }, 0x241c16, 0x5a5448, MOSS_LIT, rng);
+    for (let i = 0; i < 44; i++) { const top = i % 2, x = 134 + Math.floor(i / 2) * 18.4, y = top ? 936 : 1114, w = 13 + rng() * 5; g.fillStyle(MIRE_DEEP, 1); g.fillRoundedRect(x - 1.5, y - 5, w + 3, 11, 4); g.fillStyle(rng() < 0.5 ? SLAB : BONE_DARK, 1); g.fillRoundedRect(x, y - 4, w, 8, 3); }
     // The Matriarch's ration board by the gate: a black-painted post with notches.
     g.fillStyle(BRUISE_DARK, 0.4); g.fillEllipse(ROAD_X, 1640, 150, 30);
   },
@@ -320,7 +329,11 @@ export const GRAVE_AREA: AreaDef = {
       open: { princesOfIsle: 'slime', count: 6 },
       lockedText: 'A chain of bones and bells across the tail of the Matriarch\'s skin. It opens when all six courts have fallen.',
     },
-    { kind: 'water', id: 'grave-pool', shape: LYCH_POOL, fishery: 'grave-pool' },
+    { kind: 'trade', id: 'bench:grave', at: { x: 1020, y: 1410 } },
+    { kind: 'trade', id: 'board:grave', at: { x: 1330, y: 1404 } },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:grave:${i}`, at })),
+    { kind: 'trade', id: 'seeds:grave', at: { x: 668, y: 1082 } },
+    { kind: 'trade', id: 'visitor:grave:0', at: { x: 560, y: 1092 } },
     { kind: 'encounter', id: 'grave-open-graves' },
     { kind: 'encounter', id: 'grave-safety-bells' },
     { kind: 'encounter', id: 'grave-funeral' },
@@ -341,6 +354,10 @@ export const GRAVE_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 1580, y: 1250 },
       text: 'SEXTON\'S FIELD. Should a bell ring, inform the Sexton. Do not dig.',
+    },
+    {
+      kind: 'sign', at: { x: 250, y: 1236 },
+      text: 'PLOTS 1 TO 6. Dug early. A plot with something alive in it is a bed, and may not be used for anything else. By order, T. Sump.',
     },
     { kind: 'chest', id: 'grave-chest-rows', at: { x: 110, y: 1180 }, crate: 'treasure-rare' },
     { kind: 'chest', id: 'grave-chest-lych', at: { x: 1960, y: 470 }, crate: 'treasure-common', orbs: 2, open: { prince: 'mortis' } },

@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'facade' } as const;
 const MONARCH = { monarch: 'cadenza' } as const;
 
-const Q_BLANK = 'masque-q-blank-face';
-const Q_CORNERS = 'masque-q-corner-mirrors';
-const Q_TUBE = 'masque-q-night-boats';
-const Q_QUIET = 'masque-q-quiet-compline';
-const Q_FACE = 'masque-q-his-own-face';
+const Q_BLANK = 'masque-s-blank-brow';
+const Q_CORNERS = 'masque-s-corner-mirrors';
+const Q_QUIET = 'masque-s-quiet-compline';
+const Q_FACE = 'masque-s-his-own-face';
 
 export const MASQUE_NPCS: NpcDef[] = [
   // ── Ottavia Gesso — the mask-maker, the court shop ───────────────────
@@ -49,14 +48,14 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_FACE },
         lines: [
-          'You took him the eel. Our mother\'s way, with onions and raisins. He will know what it means.',
-          'Whatever happens in there — thank you for not going in angry.',
+          'Mamma\'s glass is back on a wall with him in front of it. He came and showed me the turnip face. He\'s still got it.',
+          'Thank you for not going in angry.',
         ],
       },
       {
         when: { questDone: Q_BLANK },
         lines: [
-          'Pippo\'s mask. No note on the brow. Do you know how long since I made a blank one? Twenty-two years.',
+          'Papa\'s masks. Eleven left. People come in and just hold them. I hadn\'t seen a bare brow in twenty-two years.',
           'The last was for my brother. He wore it one day, and then they gave him another.',
         ],
       },
@@ -113,8 +112,8 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_BLANK },
         lines: [
-          'The paper\'s in the calli between the mask shops. Old hymn-sheets blow down there and stick.',
-          'Ottavia needs four sheets. She says the Score makes the best papier-mâché. It\'s very stiff.',
+          'Did you go on the sea? Was it big? Was there a fish? Was the FISH big?',
+          'The man with two masks let me sign on. I\'m Cabin Boy. I get half of nothing. He shook my hand.',
         ],
       },
       {
@@ -163,8 +162,8 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CORNERS },
         lines: [
-          'The Hall of Mirrors throws out its off-cuts round the back and along its sides. Bring me three.',
-          'Then take them to Nane the lamplighter. He\'s got brackets on every corner he lights.',
+          'Nane knows where the old glass went. And he\'s got brackets on every corner he lights.',
+          'I had another this morning. Bang, fine. It was my own brother. We nodded.',
         ],
       },
       {
@@ -218,7 +217,8 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CORNERS, stage: 1 },
         lines: [
-          'Mirrors for the corners? Bepi\'s idea. Give them here. I\'ve brackets going spare on every turning.',
+          'The old barges lie out past the bell roads. Strip the hulls and the glass comes up with the rest of it.',
+          'If you see yourself in a bit and you look well, don\'t trust it. That\'s only the sea being polite.',
         ],
       },
       {
@@ -259,9 +259,8 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_QUIET, stage: 1 },
         lines: [
-          '(She listens to you, then signs slowly so you can follow: a pipe, a voice, three fingers — skip.)',
-          '(She writes in the dust: HER MOTHER SKIPPED THE THIRD BAR. ALWAYS. LISTEN FOR THE SKIP.)',
-          '(She draws a heart beside it, then wipes it all away with her foot before anyone sees.)',
+          '(She signs slowly so you can follow: a boat, a mouth. The mouth is bigger than the boat. She shrugs: go in.)',
+          '(She mimes ringing something, hard, from the inside. Then she puts a finger to her lips and smiles.)',
         ],
       },
       {
@@ -301,17 +300,10 @@ export const MASQUE_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_TUBE },
+        when: { questDone: Q_QUIET },
         lines: [
           'Remo came back without his boat. He sat on the slip and asked me how long it takes to build one.',
           'I told him a year. He said good. He said he\'d help. I think he meant it.',
-        ],
-      },
-      {
-        when: { quest: Q_TUBE },
-        lines: [
-          'The night boats are moored round the yard. Pull the forcola off each — no oarlock, no rowing.',
-          'Remo will come looking. He always comes when a boat\'s touched. He loves those boats more than people.',
         ],
       },
       {
@@ -333,7 +325,7 @@ export const MASQUE_NPCS: NpcDef[] = [
     name: 'Scintilla Polvere',
     title: 'Apprentice, the Fireworks Barges',
     look: { body: 0xd9b89a, accent: 0xff5a4a, hat: 'goggles', traits: ['satchel', 'bandage'], size: 0.9, eye: 0xffd24a },
-    at: { x: 2150, y: 420 },
+    at: { x: 2326, y: 470 },
     talks: [
       {
         when: MONARCH,
@@ -359,7 +351,8 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_QUIET },
         lines: [
-          'The slow-match is coiled by the rocket stands along the quay. Four coils. Without it, nothing lights.',
+          'Is it quiet out there? I\'ve never been. I can see it from here but there\'s always a bang in front of it.',
+          'The powder comes in by boat, after dark. I sign for it. I\'ve got lovely handwriting. I hate it.',
         ],
       },
       {
@@ -393,7 +386,7 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'He ate the eel. All of it. Then he sat at the table with the mask in his lap until the candles went.',
+          'He stood at that little glass until the candles went, with the mask under his arm like a hat.',
           'I have served him nineteen years. I had never seen his chin. It is a perfectly ordinary chin.',
         ],
       },
@@ -412,6 +405,50 @@ export const MASQUE_NPCS: NpcDef[] = [
     ],
     barks: [
       { lines: ['His Highness is not receiving.', 'A card, signore?', '(a flick of the fan: go away)'] },
+    ],
+  },
+
+  // ── Tonio Ciurma: signs on crews at the Stairs ───────────────────────
+  {
+    id: 'masque-ciurma',
+    name: 'Tonio Ciurma',
+    title: 'Crew Found, No Names Asked',
+    look: { body: 0xb88a68, accent: 0x6a4a7a, hat: 'tricorn', traits: ['mask', 'book', 'beard'], size: 1.08, eye: 0xe07ac0 },
+    at: { x: 2232, y: 404 },
+    talks: [
+      {
+        when: MONARCH,
+        lines: [
+          'They\'re signing on with their own names. I\'ve bought a wider book. One is called Gianfrancesco Dall\'Acqua-Bon.',
+          'And they sing, hauling. In parts. Parts they MADE UP. I\'ve put the price down. I\'d pay them. Don\'t say so.',
+        ],
+      },
+      {
+        when: PRINCE,
+        lines: [
+          'I took the work mask off, and then the other one. My winchman screamed. He\'d thought I was two people.',
+          'His Highness came down and asked what a Netter does. I said he trawls while you sleep. He said, "How restful."',
+        ],
+      },
+      {
+        when: { questDone: Q_QUIET },
+        lines: [
+          'In one end of a Leviathan and out the same way, and you still had my winchman. He\'s asked for you again. By NAME.',
+          'There\'s bigger hulls than that in the Dark. What the old kings sailed in. Take a great lantern and a full crew.',
+        ],
+      },
+      {
+        lines: [
+          'The Masquerade Stairs. Other quays sell you rope. I sell you somebody to hold the other end of it.',
+          'Winchman, Gunner, Netter. They sign on here first, and for half what they\'d ask anywhere else. It\'s the masks.',
+          'Nobody haggles for himself behind a mask, see. He hasn\'t the face for it. That\'s a joke. It\'s also the truth.',
+          'The Winchman\'s hands stay on the winch when yours are on the wheel. The Netter goes out while you\'re asleep.',
+        ],
+      },
+    ],
+    barks: [
+      { when: PRINCE, lines: ['Crew! With faces! Same price!', 'Sign here. Your own name, please.'] },
+      { lines: ['Hands wanted! Faces not needed!', 'Winchman, one careful owner.', 'Sign here. Any name.', 'Half price, on my mask.'] },
     ],
   },
 
@@ -513,13 +550,13 @@ export const MASQUE_CROWD: NonNullable<AreaDef['crowd']> = {
     // Along the riva from the Brass road to the bridge and back.
     [{ x: 120, y: 800 }, { x: 700, y: 800 }, { x: 1300, y: 800 }, { x: 1700, y: 800 }, { x: 1300, y: 800 }, { x: 700, y: 800 }],
     // Round the Campo della Danza.
-    [{ x: 300, y: 500 }, { x: 840, y: 500 }, { x: 840, y: 720 }, { x: 300, y: 720 }],
+    [{ x: 300, y: 490 }, { x: 850, y: 490 }, { x: 870, y: 630 }, { x: 700, y: 640 }, { x: 520, y: 500 }],
     // The fondamenta of the mask-makers.
     [{ x: 60, y: 1065 }, { x: 640, y: 1065 }, { x: 1300, y: 1065 }, { x: 640, y: 1065 }],
     // The Campo Facciata, past the steps.
     [{ x: 940, y: 460 }, { x: 1420, y: 460 }, { x: 1420, y: 700 }, { x: 940, y: 700 }],
     // The fireworks quay.
-    [{ x: 1660, y: 440 }, { x: 2340, y: 440 }, { x: 2340, y: 540 }, { x: 1660, y: 540 }],
+    [{ x: 1680, y: 480 }, { x: 1840, y: 450 }, { x: 2260, y: 470 }, { x: 2270, y: 544 }, { x: 1680, y: 544 }],
     // The Campo del Teatro.
     [{ x: 1700, y: 880 }, { x: 2300, y: 980 }, { x: 1800, y: 1030 }],
     // Down to the Hush road, over the south bridge, to the squero.

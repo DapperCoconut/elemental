@@ -143,6 +143,8 @@ export interface KitModule {
   getCharges?(abilityId: string, time: number): AbilityCharges | null;
   /** The player's WASD/dodge are taken away (e.g. dragged, feared). */
   isPlayerControlLost?(): boolean;
+  /** The player runs through a horde's bodies instead of being stopped by them (a dash that cuts). */
+  passesBodies?(): boolean;
   /** Space belongs to this kit right now (Alkaline's form swap): the dodge is not offered it. */
   claimsSpace?(): boolean;
   /** The bot may not act at all this frame. */
@@ -250,6 +252,7 @@ export class KitRegistry {
   }
 
   playerControlLost(): boolean { return this.all.some((k) => k.isPlayerControlLost?.() ?? false); }
+  passesBodies(): boolean { return this.all.some((k) => k.passesBodies?.() ?? false); }
   claimsSpace(): boolean { return this.all.some((k) => k.claimsSpace?.() ?? false); }
   locksNpc(time: number): boolean { return this.all.some((k) => k.locksNpc?.(time) ?? false); }
   npcBlinded(): boolean { return this.all.some((k) => k.npcBlinded?.() ?? false); }

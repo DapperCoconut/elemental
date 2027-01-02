@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { oilMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Oil renders: the crude-and-machinery avatar (ball arms +
@@ -2080,6 +2082,7 @@ const OIL_AVATAR: AvatarSpec = {
  * lit gold, white headlamp eyes, wider gold coronas on the hands and a stronger under-glow.
  */
 export class OilAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = oilMaster;
   private fx: OilFx;
 
   constructor(scene: Phaser.Scene, tint: OilColorFn, depth = 6) {

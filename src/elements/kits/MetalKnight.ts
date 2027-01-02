@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, TAU } from './ElementVisuals';
 import { METAL, MetalColorFn, MetalFx, Pt, bloodDrop, fillPts, strokePts, sword } from './MetalVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { metalMaster } from './mastery/Looks2';
 
 const KNIGHT: AvatarSpec = {
   hands: [
@@ -29,6 +31,14 @@ const BLOODSTEEL: Suit = { hi: METAL.blush, lit: METAL.rose, mid: METAL.crimson,
  * - **Mastered**: a crimson cape, gold edging on every plate, and a crown round the helm.
  */
 export class MetalAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = metalMaster;
+  protected formPower(): number { return this.armor > 0 ? 0.3 + Math.min(1, this.armor) * 0.7 : 0; }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    void a;
+    if (layer === 'body' && this.armor > 0) this.drawWear(g, x, y, alpha);
+    if (layer === 'extras' && this.swordInHand) this.drawSword(g, x, y, alpha);
+  }
   /** 0 = plain steel; otherwise Bloodsteel, and how whole it is. */
   armor = 0;
   /** Bloodborne: the sword is bloodsteel too. */
@@ -179,21 +189,26 @@ export class MetalAvatar extends BaseAvatar {
     }
 
     if (red) {
-      // Beaten: cracks spread as it is taken off him, glowing at the bottom.
-      const n = Math.ceil((1 - Math.min(1, this.armor)) * 5);
-      for (let i = 0; i < n; i++) {
-        const q = 0.7 + i * 1.31;
-        const p = (r: number, o: number): Pt => ({ x: x + Math.cos(q + o) * r, y: y + Math.sin(q + o) * r });
-        g.lineStyle(2.2, c(METAL.shadow), alpha); strokePts(g, [p(22, 0), p(16, 0.16), p(12, -0.06), p(8, 0.2)]);
-        g.lineStyle(0.9, c(METAL.goldHi), alpha * 0.9); strokePts(g, [p(22, 0), p(16, 0.16), p(12, -0.06)]);
-      }
-      // A gleam passing over the plate.
-      const u = (this.t * 0.45) % 1.6;
-      if (u < 1) {
-        const gx = x - 20 + u * 40, h = Math.sqrt(Math.max(0, 400 - (gx - x) * (gx - x)));
-        g.lineStyle(3, c(METAL.white), alpha * 0.35 * Math.sin(u * Math.PI));
-        g.lineBetween(gx + 3, y - h * 0.9, gx - 3, y + h * 0.9);
-      }
+      this.drawWear(g, x, y, alpha);
+    }
+  }
+
+  private drawWear(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const c = (v: number): number => this.tint(v);
+    // Beaten: cracks spread as it is taken off him, glowing at the bottom.
+    const n = Math.ceil((1 - Math.min(1, this.armor)) * 5);
+    for (let i = 0; i < n; i++) {
+      const q = 0.7 + i * 1.31;
+      const p = (r: number, o: number): Pt => ({ x: x + Math.cos(q + o) * r, y: y + Math.sin(q + o) * r });
+      g.lineStyle(2.2, c(METAL.shadow), alpha); strokePts(g, [p(22, 0), p(16, 0.16), p(12, -0.06), p(8, 0.2)]);
+      g.lineStyle(0.9, c(METAL.goldHi), alpha * 0.9); strokePts(g, [p(22, 0), p(16, 0.16), p(12, -0.06)]);
+    }
+    // A gleam passing over the plate.
+    const u = (this.t * 0.45) % 1.6;
+    if (u < 1) {
+      const gx = x - 20 + u * 40, h = Math.sqrt(Math.max(0, 400 - (gx - x) * (gx - x)));
+      g.lineStyle(3, c(METAL.white), alpha * 0.35 * Math.sin(u * Math.PI));
+      g.lineBetween(gx + 3, y - h * 0.9, gx - 3, y + h * 0.9);
     }
   }
 
@@ -244,6 +259,11 @@ export class MetalAvatar extends BaseAvatar {
       for (const u of [-9, 0, 9]) { g.fillStyle(c(METAL.crimson), alpha); g.fillCircle(cx + u, y - 16, 1.9); g.fillStyle(c(METAL.white), alpha); g.fillCircle(cx + u - 0.6, y - 16.6, 0.6); }
     }
 
+    this.drawSword(g, x, y, alpha);
+  }
+
+  private drawSword(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    const s = this.suit(), red = this.armor > 0, c = (v: number): number => this.tint(v);
     if (this.swordInHand) {
       const h = this.handPos(1);
       // Carried point-up and outward, so it never crosses his face.

@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'tock' } as const;
 const KING = { monarch: 'lucan' } as const;
 
-const Q_AFTERNOON = 'clockwork-q-afternoon';
-const Q_OIL = 'clockwork-q-oil';
-const Q_STROKE = 'clockwork-q-thirteenth';
-const Q_WEIGHTS = 'clockwork-q-counterweights';
-const Q_REGULATOR = 'clockwork-q-regulator';
+export const Q_AFTERNOON = 'clockwork-s-afternoon';
+export const Q_OIL = 'clockwork-s-oil';
+export const Q_STROKE = 'clockwork-s-thirteenth';
+export const Q_REGULATOR = 'clockwork-s-regulator';
 
 export const CLOCKWORK_NPCS: NpcDef[] = [
   // ── Mendel Plumb — the shop ──────────────────────────────────────────
@@ -47,8 +46,8 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_OIL },
         lines: [
-          'Ottilie\'s gable clock is keeping time on eel oil. Sweetest movement on the Row. I went and listened to it.',
-          'Gus says you caught them yourself. In the sump. I\'ve lived here sixty years and never put a hand in it.',
+          'The whole Row is keeping time on weed oil. Sweetest movements on the hill. I went and listened to them.',
+          'Sixty years I\'ve been pulling Cogweed out of my window box. I have written it a letter of apology.',
         ],
       },
       {
@@ -90,14 +89,14 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_AFTERNOON },
         lines: [
-          'Larkwell, Lot four-four-seven-one: no slip on the board at the bell. Not collected. Most irregular.',
-          'I wrote "mislaid" in the ledger. In ink. I have never written "mislaid" in my life. It felt marvellous.',
+          'Larkwell, Lot four-four-seven-one: paid in full, in flowers. Most irregular. I have framed the docket.',
+          'I wrote "any fit vessel" in the margin. I have never written in a margin in my life. It felt marvellous.',
         ],
       },
       {
-        when: { quest: Q_AFTERNOON, stage: 1 },
+        when: { quest: Q_AFTERNOON },
         lines: [
-          'Three slips. The board, the cart, the tube. I did not tell you that. I am a clerk. I stamp things.',
+          'Any fit vessel. I did not tell you that. I am a clerk. I stamp things. I have inked the stamp, in case.',
         ],
       },
       {
@@ -162,6 +161,48 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
     ],
   },
 
+  // ── Florian Tick — the gardener ──────────────────────────────────────
+  {
+    id: 'clockwork-florian',
+    name: 'Florian Tick',
+    title: 'Gardener, Mostly Elsewhere',
+    look: { body: 0xd0b48e, accent: 0x6a8a7a, hat: 'straw', traits: ['tool', 'apron', 'beard'], size: 1.1, eye: 0xd8a84a },
+    at: { x: 1680, y: 1128 },
+    talks: [
+      {
+        when: KING,
+        lines: [
+          'They offered me my hours back. I said put them on the roses. I got more done asleep than most do up.',
+          'People come and sit in here now. All this afternoon and no idea what to do with it. I give them a hoe.',
+        ],
+      },
+      {
+        when: PRINCE,
+        lines: [
+          'The Prince came and asked how long a cabbage takes. He went white. Then he asked could he wait with it.',
+        ],
+      },
+      {
+        when: { questDone: Q_OIL },
+        lines: [
+          'The sprinkler\'s clockwork. Picks what\'s ripe and puts the same back in, whether you\'re here or in your bed.',
+          'It runs twice as fast here as any you\'d build yourself. So plant the lot and clear off. That\'s horticulture.',
+          'Keep two of a kind together and you\'ll come home to something the size of a cow. Talk to it nicely. It\'s new.',
+        ],
+      },
+      {
+        lines: [
+          'I was drawn every week for a year. You can\'t garden if they keep taking your afternoons. So I built a thing.',
+          'See the sprinkler? It picks and plants on its own, twice as quick when you\'re out. So fill the beds and go away.',
+          'Cogweed for a quarter of an hour. Hourflower for the day. Seeds are at the stall. Mind the big one, it sulks.',
+        ],
+      },
+    ],
+    barks: [
+      { lines: ['Plant it and clear off!', 'Nobody waters like nobody.', 'Ssh. It\'s counting.', 'That one\'s late. Good for it.', 'Who moved my marrow?'] },
+    ],
+  },
+
   // ── Gus Sumpwell — the sump-hand ─────────────────────────────────────
   {
     id: 'clockwork-gus',
@@ -174,26 +215,26 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'They\'ve let the sump go free. Anyone can oil anything. Folk are oiling hinges just to hear them not squeak.',
-          'I caught an eel this morning and I kept it. Kept it! Took it home and ate it. With butter.',
+          'I\'ve put a duck on the sump. He\'s black now. He doesn\'t seem to mind. He goes round and round like a hand.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'Oil Office is shut. Nobody to count my eels. I don\'t know how many I caught today. Wonderful number.',
+          'Oil Office is shut. Nobody to count my flasks. I don\'t know how many I filled today. Wonderful number.',
         ],
       },
       {
         when: { questDone: Q_OIL },
         lines: [
-          'Ottilie\'s clock is running on the best oil in the court. Gallon\'s gone quiet. Very quiet. Good.',
-          'You\'ve got the hands for the sump now. Most folk lose a glove. Some lose the arm, near enough.',
+          'Forty clocks on the best oil in the court. Gallon\'s gone quiet. Very quiet. He\'s bought a trowel. Good.',
+          'I\'m giving the sump a rest. Nothing lives in it now but gloves. Some of them have got quite big.',
         ],
       },
       {
         when: { quest: Q_OIL },
         lines: [
-          'Two Eels. Cast off the coaming, any rod you like. They fight in jerks — tick, tick — keep up.',
+          'Florian\'s in the garden south of the east road. He\'s usually leaning on something near it.',
         ],
       },
       {
@@ -206,7 +247,7 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: PRINCE, lines: ['Free oil! Free oil!', 'Count them yourself, I\'m not.'] },
-      { lines: ['Mind the coaming.', 'Black as a busted chip.', 'Something big down there.', 'Tick, tick, there\'s an eel.'] },
+      { lines: ['Mind the coaming.', 'Black as a busted chip.', 'Nothing down there but gloves.', 'I do miss the eels.'] },
     ],
   },
 
@@ -235,13 +276,13 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
         when: { questDone: Q_OIL },
         lines: [
           'Listen to her. Hear that? Not a hitch. My grandfather built that movement. She\'s singing for him.',
-          'Gus says you put your arm in the sump. My hero. Have a humbug. Have three.',
+          'And the whole Row with her! Gus says you grew it from SEED. My hero. Have a humbug. Have three.',
         ],
       },
       {
         when: { quest: Q_OIL },
         lines: [
-          'Gus is sending eels? Bless him. My clock\'s losing a minute a day. That\'s an hour a day off me.',
+          'Gus is sending something? Bless him. My clock\'s losing a minute a day. That\'s an hour a day off me.',
         ],
       },
       {
@@ -289,19 +330,19 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
       {
         when: { quest: Q_STROKE },
         lines: [
-          'Green baize. Off the lawns where the card-folk leave their tables. Proper felt, thick, three pieces.',
+          'I\'ve drawn the marrow bit in now. That\'s the marrow. That\'s Jory. You can tell because Jory\'s got a hat.',
         ],
       },
       {
         lines: [
           'I wind the great clock. Every gear. On Draw day it strikes thirteen — the thirteenth is the hour-bell.',
           'When it rings, every hour owed that week goes up the tube at once. You can feel it in your teeth.',
-          'Everyone hates the thirteenth stroke. Nobody can stop a bell. Well. Nobody\'s tried felt.',
+          'Everyone hates the thirteenth stroke. Nobody can stop a bell. Well. Nobody\'s tried a sock.',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_STROKE }, lines: ['Thup!', 'Felt beats bronze!'] },
+      { when: { questDone: Q_STROKE }, lines: ['Thup!', 'Leaf beats bronze!'] },
       { lines: ['Seven hundred teeth on the moon-wheel.', 'Don\'t touch the rope!', 'Twelve, then thirteen.'] },
     ],
   },
@@ -328,16 +369,16 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_WEIGHTS },
+        when: { questDone: Q_STROKE },
         lines: [
           'Jory came home. Walked in the door, sat down at the table and ate four bowls. He\'s still dizzy.',
           'He told me the swinging counted as hours paid. Bob booked him at an hour a swing. He\'s eleven.',
         ],
       },
       {
-        when: { quest: Q_WEIGHTS },
+        when: { quest: Q_STROKE },
         lines: [
-          'The tethers are on the gantries, both bridges. Cut the lot. Bob will come running. Let him.',
+          'Something a boy\'s weight, to hang in his place. Then cut him down and don\'t look up. Bob will come. Let him.',
         ],
       },
       {
@@ -349,7 +390,7 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_WEIGHTS }, lines: ['Four bowls!', 'Jory\'s home.'] },
+      { when: { questDone: Q_STROKE }, lines: ['Four bowls!', 'Jory\'s home.'] },
       { lines: ['Thirty-one.', 'Nine years of Tuesdays.', 'Mind the bobs, lad.', 'Can\'t remember my twenties.'] },
     ],
   },

@@ -74,7 +74,7 @@ export const FALLEN: FallenBundle = {
       difficulty: 5,
       hpMult: 1.2,
       gimmick: fallenId('mind', 'check'),
-      at: { x: 850, y: 300 },
+      at: { x: 300, y: 620 },
       look: { body: 0xd8c8b0, accent: 0x221d27, hat: 'wig', traits: ['glasses', 'book'], size: 1.1, eye: EYE },
       challenge: [
         'A piece stands where it is put. I put them. I have put four hundred busted men on the Prince\'s squares.',

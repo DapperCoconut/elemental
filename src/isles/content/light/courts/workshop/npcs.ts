@@ -16,11 +16,12 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'artifex' } as const;
 const DESPOT = { monarch: 'auriel' } as const;
 
-const Q_SMOKED = 'workshop-q-smoked-glass';
-const Q_SUPPER = 'workshop-q-quench-supper';
-const Q_CLOUD = 'workshop-q-cloud-engine';
-const Q_OWL = 'workshop-q-night-owl';
-const Q_MIRROR = 'workshop-q-last-mirror';
+const Q_SMOKED = 'workshop-s-smoked-glass';
+const Q_SUPPER = 'workshop-s-quench-supper';
+const Q_CLOUD = 'workshop-s-cloud-engine';
+const Q_MIRROR = 'workshop-s-last-mirror';
+/** Tibbet has the owl's eyes back. */
+const OWL_EYES = { quest: Q_MIRROR, stage: 3 } as const;
 
 export const WORKSHOP_NPCS: NpcDef[] = [
   // ── Odile Ferrule — the shop ─────────────────────────────────────────
@@ -49,8 +50,8 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_CLOUD },
         lines: [
-          'Hesper Vane\'s model is on her bench again. Nobody\'s said a word. Everyone\'s walked past it twice.',
-          'If she ever needs a part, she gets it at cost. Don\'t tell her I said so.',
+          'It rained on my stall. In here. Out of a clear sky. I\'ve eleven brass hinges gone green, and I shan\'t ever polish them.',
+          'If Hesper Vane ever needs a part, she gets it at cost. Don\'t tell her I said so.',
         ],
       },
       {
@@ -99,8 +100,8 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SMOKED },
         lines: [
-          'Soot-glass. Black drops from the bottom of the furnaces — the bits the gaffers throw away. Four will do.',
-          'Then Mother Cullet. She\'ll fuse them thin. Don\'t say "smoked" where the Office can hear.',
+          'Deepglass. It set on the sea floor, in the dark, and it never got over it. The deep wrecks have some.',
+          'Then Mother Cullet. She\'ll fuse it thin. Don\'t say "dark" where the Office can hear.',
         ],
       },
       {
@@ -142,14 +143,14 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SMOKED },
         lines: [
-          'I fuse soot-glass for any grinder who asks, now. Thin as a fingernail. Clarity says glass. It\'s glass.',
+          'I fuse Deepglass for any grinder who asks, now. Thin as a fingernail. Clarity says glass. It\'s glass.',
           'Sixty years at the furnace and the best thing I ever made is a pair of spectacles you can\'t see through.',
         ],
       },
       {
         when: { quest: Q_SMOKED, stage: 1 },
         lines: [
-          'Soot-glass, is it? For Wendel? Course it is. Give it here, I\'ll have it on the marver by the time you blink.',
+          'Deepglass, love, from the bottom. Four good bits. I\'ll have it on the marver by the time you blink.',
         ],
       },
       {
@@ -178,13 +179,13 @@ export const WORKSHOP_NPCS: NpcDef[] = [
         when: DESPOT,
         lines: [
           'The steam goes straight up now, of an evening. Evening! There\'s a word I haven\'t said since I was forty.',
-          'Fish bite better at dusk. I\'d forgotten. Twenty-two years and I\'d clean forgotten.',
+          'I sat and watched it go past the stars. Same tank. Same stool. You\'d think it was somewhere else.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'Nobody\'s quenched a thing in two days. The tank\'s gone cool. The fish are confused. So am I.',
+          'Nobody\'s quenched a thing in two days. The tank\'s gone cool. I put my feet in it. Thirty years I\'ve wanted to do that.',
         ],
       },
       {
@@ -197,15 +198,15 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SUPPER },
         lines: [
-          'Glint herring, three of them. Cast off the lip — the steam won\'t bite you if you don\'t lean in.',
+          'Glint herring, three of them. Any water on the isle has them, if something hasn\'t got there first.',
           'Then take them round to Ottilie at the hall. In your coat. Not in your hands.',
         ],
       },
       {
         lines: [
           'The quench tank. Every blade, every hinge, every mirror-frame in the court goes red-hot into this water.',
-          'Never cools, never stills. And yet there\'s fish in it. Bright as brass, some of them. Bred themselves in the heat.',
-          'Anything pulled out belongs to the Workshop, the sign says. I\'ve never seen the Workshop eat a fish.',
+          'Nothing lives in it. I only sit here for the steam. It\'s the nearest thing to weather we\'ve got left.',
+          'The real water\'s over the road, in the basin. Ships come from all over. They go in plain and they come out with a great power.',
         ],
       },
     ],
@@ -288,15 +289,15 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_CLOUD },
         lines: [
-          'My cloud engine is on my bench. It makes a cloud the size of a hat. It rains, a little, on the hat.',
-          'I run it for children. They stand under it and look up and I tell them that\'s what the sky used to do.',
+          'I run it for the children, out past the basin. It makes a cloud as big as a house and then it rains on everybody.',
+          'They stand under it and look up, and I tell them that\'s what the sky used to do. For nothing. All the time.',
         ],
       },
       {
         when: { quest: Q_CLOUD },
         lines: [
-          'The boards first — find my refusal and read what they wrote. Then the pages. They tore up my drawings.',
-          'Somebody always comes when you go through the Office\'s bins. Be ready for whoever it is.',
+          'A tooth for the fan, and Deepglass for the boiler. They don\'t come up for just anyone, leviathans. Take chum.',
+          'Somebody always comes when I build anything. Be ready for whoever it is. She\'ll have a book.',
         ],
       },
       {
@@ -308,7 +309,7 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_CLOUD }, lines: ['A cloud the size of a hat!', 'Patent pending. Ha!'] },
+      { when: { questDone: Q_CLOUD }, lines: ['A cloud the size of a HOUSE!', 'Patent pending. Ha!'] },
       { lines: ['Nine days.', 'A boiler, a coil, a fan.', 'Refused, refused, refused.', 'They melt them on the first.'] },
     ],
   },
@@ -336,17 +337,17 @@ export const WORKSHOP_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_OWL },
+        when: OWL_EYES,
         lines: [
           'I\'ve got the eyes back in. Gizmo said sorry. Well. He said "hmph". That\'s sorry, from Gizmo.',
           'The owl still won\'t wake up. It needs dark. Mistress says there\'ll never be dark. I\'m keeping it oiled.',
         ],
       },
       {
-        when: { quest: Q_OWL },
+        when: { quest: Q_MIRROR },
         lines: [
-          'Gizmo\'s stall is down the row — he\'s got the eyes in one of his prototypes, I KNOW he has.',
-          'They\'re dark lenses. Two of them. Blue-black. Ask Odile first, she sold him the brass.',
+          'Gizmo\'s stall is down the row. He\'s got the eyes in one of his prototypes, I KNOW he has.',
+          'They\'re dark lenses. Two of them. Blue-black. Ask Odile, she sold him the brass.',
         ],
       },
       {
@@ -358,7 +359,7 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_OWL }, lines: ['Ready for the dark!', 'Hoo. Hoo hoo.'] },
+      { when: OWL_EYES, lines: ['Ready for the dark!', 'Hoo. Hoo hoo.'] },
       { lines: ['Wind it, wind it, wind it.', 'My owl\'s eyes!', 'Apprentices don\'t patent.', 'Tick tick tick.'] },
     ],
   },
@@ -388,7 +389,7 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         when: { quest: Q_MIRROR },
         lines: [
-          'Up the winch house, then. Look at the drum. Tell me if you think a pawl could slip on its own.',
+          'Old iron, off a wreck. The rottener the better. I want a pawl that looks at a shadow and gives up.',
           'Then the atelier. He\'s waiting for that mirror. He can wait for you instead.',
         ],
       },
@@ -401,8 +402,8 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         lines: [
           'Crane foreman. Every mirror on the Heliostat went up on my chain. Four hundred and twelve of them.',
-          'This one on the hook\'s not for the Heliostat. It\'s the last plate for His Radiance\'s armature.',
-          'When it\'s on, he walks that thing up and down the isle, and wherever there\'s a shadow, he puts noon in it.',
+          'I do ships as well, in the basin. One great power to a hull, and you can change your mind here. It\'s the only place you can.',
+          'This one on the hook\'s the last plate for His Radiance\'s armature. I try not to look at it.',
         ],
       },
     ],

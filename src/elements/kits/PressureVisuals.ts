@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut } from './ElementVisuals';
+import { ArmHold, ArmPose, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeOut, mixRgb } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { pressureMaster } from './mastery/Looks3';
 
 /**
  * Pressure's look: a riveted steel boiler-robot with amber lamp eyes, two exhaust stacks on its
@@ -29,6 +31,8 @@ export const PRESSURE = {
   painDark: 0x5c0710,
   crack: 0x2b2420,
   dust: 0x9a8b78,
+  soot: 0x45403e,
+  sootLit: 0x8d827c,
 };
 
 export type PressureColorFn = ColorFn;
@@ -48,11 +52,12 @@ export function heatColor(tint: ColorFn, p: number): number {
 
 /**
  * The pressure bar under a fighter: the live charge, the 50 and 100 notches, the overcharge stub
- * past 100 when there is one, and Release's banked pressure as a thin steam line beneath.
+ * past 100 when there is one, and Release's banked pressure as a thin steam line beneath. `built` is
+ * what Build has waiting: hazard stripes over as much of the bar as the next hold starts with.
  */
 export function pressureBar(
   g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number,
-  charge: number, max: number, banked: number, alpha: number, t: number,
+  charge: number, max: number, banked: number, alpha: number, t: number, built = 0,
 ): void {
   const W = 50;
   const H = 6;
@@ -66,6 +71,13 @@ export function pressureBar(
     g.fillRoundedRect(left, y, Math.max(2, w), H, 2);
     g.fillStyle(tint(PRESSURE.amberLit), alpha * 0.45);
     g.fillRect(left, y, Math.max(2, w), 1.5);
+  }
+  if (built >= 1) {
+    const w = W * Math.min(1, built / 100);
+    g.fillStyle(tint(PRESSURE.hot), 0.45 + 0.2 * Math.sin(t * 9));
+    g.fillRect(left, y, w, H);
+    g.lineStyle(2, tint(PRESSURE.amberLit), 0.9);
+    for (let q = (t * 14) % 7; q < w - 3; q += 7) g.lineBetween(left + q, y + H, left + q + 3, y);
   }
   g.lineStyle(1, tint(PRESSURE.steelLit), alpha * 0.85);
   for (const n of [50, 100]) g.lineBetween(left + W * (n / 100), y - 1, left + W * (n / 100), y + H + 1);
@@ -147,6 +159,56 @@ export function groundedCrater(g: Phaser.GameObjects.Graphics, tint: ColorFn, x:
   for (let i = 0; i < 6; i++) {
     const a = seed * 2 + i * 1.1;
     g.fillRect(x + Math.cos(a) * 30 - 2, y + 12 + Math.sin(a) * 10 - 1.5, 4, 3);
+  }
+}
+
+/**
+ * Build: the fists out in front and the air packed hard behind them. A riveted plate of steam bows
+ * across the aim, a ring of ticks round the body counts the time left, and both go from steam-white
+ * to red as `built01` fills.
+ */
+export function buildGuard(
+  g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, ang: number, left01: number, built01: number, t: number,
+): void {
+  const hot = mixRgb(PRESSURE.steam, PRESSURE.hot, built01);
+  const fade = Math.min(1, left01 * 8);
+  const shake = built01 * 1.4;
+  const ox = x + Math.sin(t * 61) * shake;
+  const oy = y + Math.cos(t * 53) * shake;
+  // The bowed plate: three leaves, the outer one solid.
+  for (let i = 0; i < 3; i++) {
+    const r = 50 - i * 6 + Math.sin(t * 7 + i) * 1.2;
+    const half = 1.05 - i * 0.16;
+    g.lineStyle(i === 0 ? 5 : 2.4, tint(i === 0 ? hot : PRESSURE.steamShade), fade * (i === 0 ? 0.85 : 0.5));
+    g.beginPath();
+    g.arc(ox, oy, r, ang - half, ang + half);
+    g.strokePath();
+  }
+  g.lineStyle(1.4, tint(0xffffff), fade * 0.8);
+  g.beginPath();
+  g.arc(ox, oy, 52, ang - 0.9, ang + 0.9);
+  g.strokePath();
+  for (let i = -3; i <= 3; i++) {
+    const a = ang + i * 0.3;
+    g.fillStyle(tint(PRESSURE.ink), fade * 0.9);
+    g.fillCircle(ox + Math.cos(a) * 50, oy + Math.sin(a) * 50, 2.6);
+    g.fillStyle(tint(PRESSURE.brassLit), fade);
+    g.fillCircle(ox + Math.cos(a) * 50, oy + Math.sin(a) * 50, 1.5);
+  }
+  // Air dragged in from every side toward the fists.
+  for (let i = 0; i < 10; i++) {
+    const u = (t * 1.5 + i * 0.37) % 1;
+    const a = i * 2.4 + Math.floor(t * 1.5 + i * 0.37) * 1.7;
+    const r0 = 74 - u * 46;
+    g.lineStyle(1.8, tint(hot), fade * u * 0.75);
+    g.lineBetween(ox + Math.cos(a) * r0, oy + Math.sin(a) * r0, ox + Math.cos(a) * (r0 + 11 * (1 - u) + 3), oy + Math.sin(a) * (r0 + 11 * (1 - u) + 3));
+  }
+  // The clock: twelve ticks going out one by one.
+  for (let i = 0; i < 12; i++) {
+    const on = i / 12 < left01;
+    const a = -Math.PI / 2 + (i / 12) * TAU;
+    g.lineStyle(on ? 2.4 : 1, tint(on ? hot : PRESSURE.steelDark), on ? 0.9 : 0.4);
+    g.lineBetween(x + Math.cos(a) * 58, y + Math.sin(a) * 58, x + Math.cos(a) * 63, y + Math.sin(a) * 63);
   }
 }
 
@@ -335,15 +397,74 @@ export class PressureFx extends FxBase {
     }
   }
 
-  /** A puff off an exhaust stack, drifting up. */
-  stackPuff(x: number, y: number, hot: boolean): void {
-    const drift = (Math.random() - 0.5) * 14;
-    this.anim(7.2, 900, (g, t) => {
-      if (hot) {
+  /** A puff off an exhaust stack, drifting up. `soot` 0…1 (Build) turns it thick, black and full of sparks. */
+  stackPuff(x: number, y: number, hot: boolean, soot = 0): void {
+    const drift = (Math.random() - 0.5) * (14 + soot * 22);
+    const rise = 34 + soot * 30;
+    const big = 1 + soot * 1.5;
+    const shade = mixRgb(PRESSURE.steamShade, PRESSURE.soot, Math.min(1, soot * 1.6));
+    const lit = mixRgb(PRESSURE.steam, PRESSURE.sootLit, Math.min(1, soot * 1.6));
+    const sparks = soot > 0.15 ? Math.ceil(soot * 3) : 0;
+    this.anim(7.2, 900 + soot * 500, (g, t) => {
+      const px = x + drift * t;
+      const py = y - t * rise;
+      const r = (3 + t * 9) * big;
+      if (hot || soot > 0.5) {
         g.fillStyle(this.tint(PRESSURE.hot), (1 - t) * 0.25);
-        g.fillCircle(x + drift * t, y - t * 34, 5 + t * 8);
+        g.fillCircle(px, py, r + 2);
       }
-      steamPuff(g, this.tint, x + drift * t, y - t * 34, 3 + t * 9, (1 - t) * 0.75);
+      if (soot < 0.05) { steamPuff(g, this.tint, px, py, r, (1 - t) * 0.75); return; }
+      g.fillStyle(this.tint(shade), (1 - t) * 0.8);
+      g.fillCircle(px + r * 0.2, py + r * 0.2, r);
+      g.fillCircle(px - r * 0.55, py + r * 0.35, r * 0.62);
+      g.fillStyle(this.tint(lit), (1 - t) * 0.7);
+      g.fillCircle(px - r * 0.2, py - r * 0.25, r * 0.66);
+      for (let i = 0; i < sparks; i++) {
+        g.fillStyle(this.tint(i % 2 ? PRESSURE.amber : PRESSURE.hot), 1 - t);
+        g.fillCircle(px + Math.sin(i * 2.1 + t * 9) * r, py - i * 3 - t * 8, 1.5);
+      }
+    });
+  }
+
+  /** Build going up: the fists clap shut and the air is pulled in behind them. */
+  buildUp(x: number, y: number): void {
+    this.anim(8, 340, (g, t) => {
+      g.lineStyle(4 * (1 - t) + 1, this.tint(PRESSURE.steam), (1 - t) * 0.9);
+      g.strokeCircle(x, y, 84 * (1 - easeOut(t)) + 26);
+      g.lineStyle(2, this.tint(PRESSURE.brassLit), (1 - t) * 0.8);
+      g.strokeCircle(x, y, 110 * (1 - easeOut(t)) + 26);
+    });
+  }
+
+  /** A hit taken in by Build: it flattens on the plate at `from`, then streams into the boiler. */
+  buildHit(x: number, y: number, from: number, built: number): void {
+    const hot = heatColorRaw(Math.max(30, built));
+    const px = x + Math.cos(from) * 48;
+    const py = y + Math.sin(from) * 48;
+    this.flashIn(px, py, 11 + built * 0.06, PRESSURE.amberLit, hot, 9);
+    this.anim(9.1, 380, (g, t) => {
+      const k = easeOut(t);
+      g.lineStyle(4 * (1 - t) + 0.5, this.tint(hot), 1 - t);
+      g.beginPath();
+      g.arc(x, y, 50, from - 0.25 - k * 0.8, from + 0.25 + k * 0.8);
+      g.strokePath();
+      for (let i = -2; i <= 2; i++) {
+        const a = from + i * 0.3 * (1 - k * 0.7);
+        const r1 = 48 * (1 - k);
+        g.lineStyle(2.4, this.tint(i % 2 ? PRESSURE.amber : hot), 1 - t * 0.7);
+        g.lineBetween(x + Math.cos(a) * r1, y + Math.sin(a) * r1, x + Math.cos(a) * (r1 + 13 * (1 - t)), y + Math.sin(a) * (r1 + 13 * (1 - t)));
+      }
+    });
+  }
+
+  /** What Build took in goes into a gauge at once: a belch of soot, and a red ring slamming into the body. */
+  buildSpent(x: number, y: number, p: number): void {
+    const k01 = Phaser.Math.Clamp(p / 100, 0.15, 1);
+    this.flashIn(x, y, 16 + 14 * k01, PRESSURE.amberLit, heatColorRaw(p), 8);
+    for (let i = 0; i < 3 + Math.round(k01 * 5); i++) this.stackPuff(x + (Math.random() - 0.5) * 22, y - 30, true, k01);
+    this.anim(8, 420, (g, t) => {
+      g.lineStyle(5 * k01 * (1 - t) + 1, this.tint(PRESSURE.hot), 1 - t);
+      g.strokeCircle(x, y, 22 + (40 + 30 * k01) * (1 - easeOut(t)));
     });
   }
 
@@ -393,18 +514,26 @@ const PRESSURE_AVATAR: AvatarSpec = {
   squash: { div: 16, x: 0.3, y: 0.2 },
 };
 
+/** Where the Iron Horse keeps its fists when they have nothing to do. */
+const WHEEL_REST: [[number, number], [number, number]] = [[-39, 6], [37, 6]];
+
 /**
  * The boiler-robot: the baked `elem-pressure` steel orb, a riveted seam round its middle and a
  * grille mouth; two exhaust stacks on the crown that puff steam (harder the more pressure it
  * holds); and the gauntlet — a huge armoured fist over the right hand with knuckle plates, a
  * piston down the wrist and a brass gauge on the back whose needle shows the live charge.
  *
- * Exceed paints the whole shell red-hot. Mastered (no mastery yet, the tell is ready): the
- * gauntlet is brass-plated and a third stack grows.
+ * Exceed paints the whole shell red-hot. Mastered it is the Iron Horse (`masterForm`), with a
+ * gauntlet on each hand, a gauge in both: `setCharge` takes one for each of Dual-Cycle's keys.
  */
 export class PressureAvatar extends BaseAvatar {
-  /** Live charge, 0–125: drives the gauge needle and the gauntlet's glow. */
+  /** Live charge, 0–125: drives the gauge needle and the gauntlet's glow. The second is the left hand's. */
   private charge = 0;
+  private charge2 = 0;
+  /** 0..1 pressure waiting from Build: how black and thick the smoke is. */
+  private built = 0;
+  /** Build's fists held out, or Dual-Cycle's two fists drawn back. */
+  private stance: 'build' | 'dual' | null = null;
   /** 0..1 Exceed heat, eased. */
   private heat = 0;
   private heatTarget = 0;
@@ -415,12 +544,17 @@ export class PressureAvatar extends BaseAvatar {
   private puffAt = 0;
   private readonly fx: PressureFx;
 
+  /** The Iron Horse. A skin sets it to null. */
+  protected readonly masterForm: MasterLook | null = pressureMaster;
+
   constructor(scene: Phaser.Scene, tint: ColorFn, depth = 6) {
     super(scene, tint, depth, PRESSURE_AVATAR);
     this.fx = new PressureFx(scene, tint);
   }
 
-  setCharge(p: number): void { this.charge = Math.max(0, p); }
+  setCharge(p: number, second = 0): void { this.charge = Math.max(0, p); this.charge2 = Math.max(0, second); }
+  setBuilt(k: number): void { this.built = Phaser.Math.Clamp(k, 0, 1); }
+  setStance(stance: 'build' | 'dual' | null): void { this.stance = stance; }
   setExceed(on: boolean): void { this.heatTarget = on ? 1 : 0; }
 
   /** A gauntlet punch along `angle`. Always thrown with the gauntlet hand. */
@@ -432,23 +566,44 @@ export class PressureAvatar extends BaseAvatar {
   }
 
   update(delta: number, x: number, y: number, alpha: number): void {
+    // The Iron Horse's fists are as big as its face, so they rest out over the wheels.
+    const wide = this.mastered && this.masterForm !== null;
+    if (wide && !this.restHands) this.restHands = WHEEL_REST;
+    else if (!wide && this.restHands === WHEEL_REST) this.restHands = null;
     this.heat += (this.heatTarget - this.heat) * Math.min(1, delta / 300);
     this.knuckle = Math.max(0, this.knuckle - delta / 380);
     this.puffAt -= delta;
     if (this.puffAt <= 0 && alpha > 0.05) {
-      const busy = Math.max(this.charge / 100, this.heat);
-      this.puffAt = 700 - busy * 520 + Math.random() * 200;
+      const busy = Math.max(this.charge / 100, this.charge2 / 100, this.heat);
+      this.puffAt = (700 - busy * 520 + Math.random() * 200) * (1 - 0.82 * this.built);
       const side = Math.random() < 0.5 ? -1 : 1;
-      this.fx.stackPuff(x + side * 8, y - 30, this.heat > 0.3);
+      // The Iron Horse has the one tall chimney.
+      if (this.mastered && this.masterForm) this.fx.stackPuff(x, y - 52, this.heat > 0.3, Math.max(0.12, this.built));
+      else this.fx.stackPuff(x + side * 8, y - 30, this.heat > 0.3, this.built);
     }
     super.update(delta, x, y, alpha);
   }
 
-  protected applyMastery(on: boolean): void {
-    this.forEachHandLayer(0, (glow) => {
-      glow.setRadius(on ? 13 : 9);
-      glow.setFillStyle(this.tint(on ? PRESSURE.brassLit : PRESSURE.amber), on ? 0.4 : 0.18);
-    });
+  protected applyMastery(): void { /* The mastered robot is a locomotive: `masterForm`. */ }
+
+  protected formPower(): number { return Math.min(1, Math.max(this.charge / 100, this.charge2 / 100, this.heat, this.built)); }
+
+  protected drawLive(layer: 'glow' | 'body' | 'extras', g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (layer === 'glow' && this.heat > 0.02) {
+      g.fillStyle(this.tint(PRESSURE.hot), a * 0.3 * this.heat);
+      g.fillCircle(x, y, 44 + 3 * Math.sin(this.t * 9));
+    }
+    if (layer !== 'extras') return;
+    this.drawGauntlet(g, alpha, 0, this.charge2);
+    this.drawGauntlet(g, alpha, 1, this.charge);
+  }
+
+  /** Build: both fists straight out along the aim. Two keys held: one drawn back at each hip, shaking. */
+  protected extraHoldPose(hold: ArmHold, side: number, idle: ArmPose): ArmPose | null {
+    if (hold !== 'brace' || !this.stance) return null;
+    if (this.stance === 'build') return { ang: this.holdAngle + side * 0.42, dist: 40 + Math.sin(this.t * 47 + side) * (0.5 + this.built * 1.6), scale: idle.scale * 1.15 };
+    const charge = (side > 0 ? this.charge : this.charge2) / 100;
+    return { ang: this.holdAngle + side * (1.5 + 0.55 * charge), dist: 38 + Math.sin(this.t * 51 + side) * 1.5 * charge, scale: idle.scale };
   }
 
   /** The seam and the grille, and the red-hot wash under Exceed. */
@@ -491,9 +646,8 @@ export class PressureAvatar extends BaseAvatar {
   /** The exhaust stacks, then the gauntlet over the right hand. */
   protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
     void a;
-    const stacks = this.mastered ? [-9, 0, 9] : [-8, 8];
-    for (const sx of stacks) {
-      const h = sx === 0 ? 13 : 10;
+    for (const sx of [-8, 8]) {
+      const h = 10;
       g.fillStyle(this.tint(PRESSURE.steelDark), alpha);
       g.fillRect(x + sx - 3, y - 17 - h, 6, h);
       g.fillStyle(this.tint(PRESSURE.steel), alpha);
@@ -501,21 +655,21 @@ export class PressureAvatar extends BaseAvatar {
       g.fillStyle(this.tint(this.heat > 0.3 ? PRESSURE.hot : PRESSURE.ink), alpha);
       g.fillRect(x + sx - 2, y - 17 - h - 2, 4, 1.5);
     }
-    this.drawGauntlet(g, alpha);
+    this.drawGauntlet(g, alpha, 1, this.charge);
   }
 
-  private drawGauntlet(g: Phaser.GameObjects.Graphics, alpha: number): void {
-    const hx = this.armX[1];
-    const hy = this.armY[1];
+  private drawGauntlet(g: Phaser.GameObjects.Graphics, alpha: number, hand: 0 | 1, charge: number): void {
+    const hx = this.armX[hand];
+    const hy = this.armY[hand];
     const ang = this.hold ? this.holdAngle : this.facing;
     const cos = Math.cos(ang);
     const sin = Math.sin(ang);
     const px = -sin;
     const py = cos;
-    const brass = this.mastered;
-    const plate = brass ? PRESSURE.brass : PRESSURE.steel;
-    const plateLit = brass ? PRESSURE.brassLit : PRESSURE.steelLit;
-    const charge01 = Math.min(1.25, this.charge / 100);
+    // The Iron Horse's are engine red with brass knuckles.
+    const plate = this.mastered ? 0xb0231a : PRESSURE.steel;
+    const plateLit = this.mastered ? PRESSURE.brassLit : PRESSURE.steelLit;
+    const charge01 = Math.min(1.25, charge / 100);
     // Pt: hand-local (forward, side) → world.
     const P = (f: number, s: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(hx + cos * f + px * s, hy + sin * f + py * s);
     const quad = (pts: Phaser.Math.Vector2[], color: number, al: number): void => {
@@ -524,7 +678,7 @@ export class PressureAvatar extends BaseAvatar {
     };
     // Heat glow round the fist while charging.
     if (charge01 > 0.02) {
-      g.fillStyle(heatColor(this.tint, this.charge), alpha * 0.28 * charge01);
+      g.fillStyle(heatColor(this.tint, charge), alpha * 0.28 * charge01);
       g.fillCircle(hx + cos * 4, hy + sin * 4, 18 + 6 * charge01);
     }
     // Cuff and piston down the wrist.

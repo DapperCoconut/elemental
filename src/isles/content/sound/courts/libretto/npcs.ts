@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'folio' } as const;
 const MAESTRO = { monarch: 'cadenza' } as const;
 
-const Q_LULLABY = 'libretto-q-lullaby';
-const Q_INK = 'libretto-q-signers-ink';
-const Q_LETTERS = 'libretto-q-dead-letters';
-const Q_MARGIN = 'libretto-q-marginalia';
-const Q_RAGBOY = 'libretto-q-rag-boy';
+const Q_LULLABY = 'libretto-s-lullaby';
+const Q_INK = 'libretto-s-signers-ink';
+const Q_LETTERS = 'libretto-s-dead-letters';
+const Q_RAGBOY = 'libretto-s-rag-boy';
 
 export const LIBRETTO_NPCS: NpcDef[] = [
   // ── Odile Foolscap — the stationer (shop) ────────────────────────────
@@ -45,10 +44,10 @@ export const LIBRETTO_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_MARGIN },
+        when: { questDone: Q_INK },
         lines: [
-          '(whispering) Somebody pinned a little drawing on the Galley. A cat, in a margin. Half the court went to look.',
-          'Nobody struck it out. I sold out of pencils by noon. I\'m choosing not to ask why.',
+          '(whispering) Somebody\'s pinned eleven names on the Galley, with drawings round. Half the court went to look.',
+          'Nobody\'s struck them out. I sold out of pencils by noon. I\'m choosing not to ask why.',
         ],
       },
       {
@@ -98,8 +97,8 @@ export const LIBRETTO_NPCS: NpcDef[] = [
       {
         when: { quest: Q_LULLABY },
         lines: [
-          '(whispering) The four sorts are hidden round the yard — by the presses, in the type case, under the bundles.',
-          'Bring them to Nib. He\'ll lock the forme up and pull a proof before anybody thinks to look.',
+          '(whispering) Gall for the reed, Brede for the sheets, and Nib\'ll pull a proof before anybody thinks to count.',
+          'I\'ve moved the sandwich tin. I felt quite light-headed.',
         ],
       },
       {
@@ -187,8 +186,8 @@ export const LIBRETTO_NPCS: NpcDef[] = [
       {
         when: { quest: Q_INK },
         lines: [
-          '(she signs a fish, a long one with a pointed snout, then a pen: The Pike in the Inkwell. Their ink is free.)',
-          '(signs: Two of them. Take them to Gall at the Inkwell. She knows how to make ink of them. Quietly.)',
+          '(she signs a flower, then a fist, then a pen: It grows when you win. Any fight. I did not choose the flower.)',
+          '(signs: Then Gall, in the paper beds below the mill. She will press it. Quietly.)',
         ],
       },
       {
@@ -205,18 +204,18 @@ export const LIBRETTO_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Gall Oakapple — the ink-maker ────────────────────────────────────
+  // ── Gall Oakapple: ink, and the paper beds by the race ───────────────
   {
     id: 'libretto-gall',
     name: 'Gall Oakapple',
-    title: 'Ink-Maker, the Inkwell',
-    look: { body: 0x8a7a6a, accent: 0x1f2a4a, hat: 'hood', traits: ['apron', 'rod'], size: 1.1 },
-    at: { x: 950, y: 1345 },
+    title: 'Ink-Maker, and the Paper Beds',
+    look: { body: 0x8a7a6a, accent: 0x1f2a4a, hat: 'hood', traits: ['apron', 'tool'], size: 1.1 },
+    at: { x: 496, y: 1150 },
     talks: [
       {
         when: MAESTRO,
         lines: [
-          'I made a blue this morning. Blue! Out of a pike, some woad and a lot of swearing. Nobody\'s had blue in years.',
+          'I made a blue this morning. Blue! Out of a bell, some woad and a lot of swearing. Nobody\'s had blue in years.',
           'The Office only ever allowed black. Black for the Score and red for the striking. I\'m making green next.',
         ],
       },
@@ -228,21 +227,29 @@ export const LIBRETTO_NPCS: NpcDef[] = [
         ],
       },
       {
+        when: { questDone: Q_LETTERS },
+        lines: [
+          'A Hymnal, off this ground. I keep one in a pot by the bed. It sings what I\'ve written on it. It\'s a shopping list.',
+          'Cross that with a Rose Window, they say, and you get a score in gold leaf. I shouldn\'t. …You should.',
+        ],
+      },
+      {
         when: { questDone: Q_INK },
         lines: [
-          'Hester\'s pupils have ink of their own now — enough for a winter, out of your two pike.',
+          'Hester\'s pupils have ink of their own now. Enough for a winter, out of one bad-tempered flower.',
           'The Rationer still has a bruise. I hear she has started rationing her own words. I wish her luck.',
         ],
       },
       {
         lines: [
-          'Ink-maker. Oak-gall and iron and gum for the Score\'s black. The Office rations every drop I make. Every drop.',
-          'There is one ink they don\'t ration, because they don\'t know about it: what comes out of an Inkwell pike. Lovely and dark.',
-          'The water\'s full of them. You\'d need a decent rod. Don\'t tell the Office I told you.',
+          'Ink up at the house, paper down here. The Office rations what I make. It hasn\'t thought to ration what I grow.',
+          'Every harvest gives you its seed back, in this ground. Buy a packet once and that\'s you, for life.',
+          'So it\'s the place for anything dear. And it\'s the place to cross things, because you can always have another go.',
+          'I sell Papyra, that\'s fifteen minutes, and Critic\'s Rose, that\'s however long it takes you to win an argument.',
         ],
       },
     ],
-    barks: [{ lines: ['Black. Always black.', 'Mind the drips.', 'Pike are biting.', 'Gall and iron, gall and iron…'] }],
+    barks: [{ lines: ['Black. Always black.', 'Mind the drips.', 'Same seed since my mother.', 'Cut it, plant it, cut it…'] }],
   },
 
   // ── Tibb Ashlar — the boy who writes to the Organ ────────────────────
@@ -270,15 +277,15 @@ export const LIBRETTO_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_LETTERS },
         lines: [
-          'You sent them up the mountain! On the wind! Gran can\'t read them, she\'s in a pipe. But she might hear them.',
-          'Rubric says the caves remember everything you say. So I said them all out loud, first. To make sure.',
+          'They sang my letter! The whole cathedral! Gran can\'t read it, she\'s in a pipe. But she HEARD it.',
+          'I\'m growing her another one. It\'s about the goose. Rubric says to mind my spelling, because it has to scan.',
         ],
       },
       {
         when: { quest: Q_LETTERS },
         lines: [
-          'The bins are by the Office door — the wire ones. My letters are the ones with the blue string. Three.',
-          'Then up the North Road to the cave-mouth. The wind goes up there. It goes all the way to the cathedral.',
+          'Gall says you have to put the two plants next to each other and then not look at them too hard.',
+          'I\'ve sharpened my pencil at both ends. In case it\'s a long leaf.',
         ],
       },
       {
@@ -318,17 +325,17 @@ export const LIBRETTO_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_MARGIN },
+        when: { questDone: Q_INK },
         lines: [
-          'My cat\'s on the Galley! Right in the middle of all the struck verses. And Blackline came, and you saw him off.',
+          'My cat\'s on the Galley! Round Hester\'s names, in the middle of all the struck verses. And you saw Blackline off!',
           'Four hundred copies a day of the Score, and one cat. I think that\'s a fair ratio. I\'m keeping it.',
         ],
       },
       {
-        when: { quest: Q_MARGIN },
+        when: { quest: Q_INK },
         lines: [
-          '(whispering) Rubric has my book in the east scriptorium. Ask him nicely. He\'s softer than he looks.',
-          'Then pin a page on the Galley in the square. Just one. Just so it was there, once, for everyone.',
+          '(whispering) Ink for the signers? Real ink? Off the slip? …Would they let me draw round the edges, do you think?',
+          'Only small. A cat. A goose, if there\'s room. I do a good goose.',
         ],
       },
       {
@@ -340,7 +347,7 @@ export const LIBRETTO_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_MARGIN }, lines: ['A cat on the Galley!', 'Margins are for cats.'] },
+      { when: { questDone: Q_INK }, lines: ['A cat on the Galley!', 'Margins are for cats.'] },
       { lines: ['(whispering) A hand\'s breadth.', '(whispering) Same letter, same letter.', '(whispering) Scrape it off.'] },
     ],
   },
@@ -368,9 +375,9 @@ export const LIBRETTO_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_MARGIN },
+        when: { questDone: Q_INK },
         lines: [
-          'I gave the girl her book back. I should have handed it to the Office. I have been the Precentor thirty years.',
+          'I gave Fell her book back. I should have handed it to the Office. I have been the Precentor thirty years.',
           'And I find I did not want to. It is a very good cat. The Score has no cats in it. That was always its fault.',
         ],
       },

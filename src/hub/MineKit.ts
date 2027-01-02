@@ -17,6 +17,8 @@ import { lastFind } from './HubPay';
 import { BLAST, bottleName, X_BLAST } from '../potions/PotionDefs';
 import { SplashHand, splashReach } from '../potions/SplashHand';
 import { rockMult } from '../potions/PotionSave';
+import { PICK } from '../skills/mine/DigKit';
+import { tool } from '../skills/Skills';
 import { braceMult, note as noteQuest } from '../quests/Quests';
 import type { HubCard, HubPos } from './HubTypes';
 import { drawGem, drawPad, drawRock, drawStump, PadKind, paintMine } from './MineArt';
@@ -152,7 +154,7 @@ export class MineKit {
       body.setCircle(o.r, 32 - o.r, 32 - o.r);
       body.reset(o.x, o.y);
       body.moves = false;
-      f.hp = f.maxHp = BODY_HP;
+      f.hp = f.maxHp = BODY_HP; f.scorchedHp = 0;
       f.hideHealthBar();
       return;
     }
@@ -170,7 +172,7 @@ export class MineKit {
     const o = this.foes.find((x) => x.f === f);
     if (!(n > 0) || !o?.up || this.busy) return;
     // A Mining Potion and a pick-brace work on anything down here that is stone.
-    const a = Math.min(MAX_BLOW, n) * (o.gem >= 0 || o.kind === 'gem' || o.kind === 'rock' ? rockMult() * this.brace : 1), now = this.api.scene.time.now;
+    const a = Math.min(MAX_BLOW, n) * (o.gem >= 0 || o.kind === 'gem' || o.kind === 'rock' ? rockMult() * this.brace * PICK[tool('pickaxe')] : 1), now = this.api.scene.time.now;
     if (o.gem >= 0) Hub.dig(o.gem, a); else o.hp -= a;
     this.working = o;
     o.shake = Math.min(1, o.shake + 0.25 + n / 80);
@@ -541,7 +543,7 @@ export class MineKit {
       let gh = this.ghosts.get(id);
       if (gh && gh.element !== card.element) { gh.walker.destroy(); gh.plate.destroy(); this.ghosts.delete(id); gh = undefined; }
       if (!gh) {
-        const walker = new TownWalker(scene, card.element, pos.x, pos.y, { bare: true, skin: card.skin, mastered: card.mastered });
+        const walker = new TownWalker(scene, card.element, pos.x, pos.y, { bare: true, skin: card.skin, mastered: card.mastered, cape: card.cape });
         const plate = scene.add.text(pos.x, pos.y - 56, card.name, { fontFamily: FONT_UI, fontSize: '11px', color: '#d8ecff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(12);
         gh = { walker, plate, x: pos.x, y: pos.y, element: card.element };
         this.ghosts.set(id, gh);

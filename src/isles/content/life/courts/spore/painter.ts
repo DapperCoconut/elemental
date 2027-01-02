@@ -6,9 +6,10 @@ import {
   ROT_LIT, SEDGE, SPORE, SPOT, STEM, STEM_SHADE, WISP,
 } from './palette';
 import {
-  AREA_H, AREA_W, FEN, GREEN, HOUSES, JETTY, LAMPS, LEA, LODE, LODE_BRIDGES, MANOR, MERE, MushHouse, PITS, ROADS,
+  AREA_H, AREA_W, FEN, GREEN, HOUSES, JETTY, LAMPS, LEA, LODE, LODE_BRIDGES, MANOR, MERE, MushHouse, PITS, PLOT, ROADS,
   SCALES, SHOP, SNAGS, WALL_N, WALL_SEGMENTS, YARD,
 } from './layout';
+import { barrow, compostBin, plot, scarecrow, trug } from '../../workArt';
 import { along, fairyRing, glowcaps, hyphaPoints, inView, polyline, puffball, toadstool } from './sporeArt';
 
 /**
@@ -440,6 +441,9 @@ export const SPORE_PAINTER: AreaPainter = {
     // Districts.
     lea(g, rng);
     threadYard(g, rng);
+    plot(g, PLOT, 0x2a1c16, GILL, MOSS_LIT, rng);
+    // Spent caps and a little glow in the turned peat.
+    for (let i = 0; i < 9; i++) glowcaps(g, PLOT.x + 8 + rng() * (PLOT.w - 16), i % 2 ? PLOT.y + 6 : PLOT.y + PLOT.h - 2, 2.4 + rng() * 1.6, 0.8, i);
     wispFen(g, rng);
     rotPits(g, rng);
     theGreen(g, rng);
@@ -475,6 +479,10 @@ export const SPORE_PAINTER: AreaPainter = {
       draw: (g: G, rng: () => number) => drawWallSegment(g, i, rng),
     })),
     ...LAMPS.map((p, i) => ({ x: p.x, y: p.y, w: 40, h: 80, draw: (g: G) => drawLamp(g, p.x, p.y, i) })),
+    // The dark plot's things: two heaps, because compost does double here, and a scarecrow in a widow's hood.
+    compostBin(1592, 232, PLANK, ROT), compostBin(1976, 226, PLANK, 0x3a2a1c),
+    scarecrow(2016, 262, { coat: CAP_VIOLET, trim: SPOT, hat: 'cap', hatC: CAP_RED }),
+    barrow(1586, 500, CAP_RED, 0x2a1c16, GLOW), trug(1652, 476, [STEM, CAP_TAN_LIT, GLOW]),
     ...SNAGS.map((p) => ({ x: p.x, y: p.y, w: 110, h: 170, draw: (g: G, rng: () => number) => drawSnag(g, p, rng) })),
   ],
 

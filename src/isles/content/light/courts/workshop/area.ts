@@ -11,6 +11,7 @@ import {
   MIRROR, OAK_DARK, SOOT, SUN, WORKSHOP_COLOR,
 } from './palette';
 import { WORKSHOP_CROWD, WORKSHOP_NPCS } from './npcs';
+import { anchorHeap, basin, figurehead, shipModel } from '../../workArt';
 
 /**
  * The Workshop Court — the artificers' town on Solmara's eastern terrace, where the Heliostat's
@@ -27,7 +28,8 @@ import { WORKSHOP_CROWD, WORKSHOP_NPCS } from './npcs';
  *   blanks are ground true on treadle wheels — the panes of noon through the roof land on the floor;
  * • **the glassblowers' yard** (south-west): beehive furnaces, cullet bins, a coal heap, soot;
  * • **the quench tank** (south-centre): a sunk riveted tank of dark water that never stops steaming
- *   — the court's fishing water — beside the road south to the Arcane Court;
+ *   beside the road south to the Arcane Court;
+ * • **the Workshop Basin** (south, east of the road): a dry-dock let fill, where a ship is given its one great power;
  * • **the automata market** (south-east): stalls under glass awnings (cloth makes shade), each with a
  *   clockwork figure ticking on its counter, and the sculptor's yard behind them;
  * • **the crane yard** (east): the gantry crane hoisting a new Heliostat mirror, racks of panes;
@@ -41,7 +43,7 @@ export const WORKSHOP_H = 1600;
 const ROW_Y = 800;
 const SOUTH_X = 1200;
 
-/** The quench tank — the court's fishing water. */
+/** The quench tank. */
 export const QUENCH_TANK: Rect = { x: 820, y: 1120, w: 260, h: 150 };
 /** Prince Artifex's atelier — the middle of its front step. */
 export const ATELIER: Pt = { x: 1900, y: 420 };
@@ -57,6 +59,12 @@ export const FURNACES: { x: number; y: number; s: number }[] = [{ x: 300, y: 130
 export const DRAFTING: Pt[] = [{ x: 420, y: 960 }, { x: 560, y: 940 }, { x: 700, y: 960 }, { x: 840, y: 940 }];
 /** The patent notice boards along Patent Row. */
 export const BOARDS: Pt[] = [{ x: 410, y: 610 }, { x: 640, y: 610 }, { x: 300, y: 700 }];
+
+/** The dry-dock, let fill: every ship in the ten isles comes here once, for its masterwork. */
+const DOCK: Rect = { x: 1338, y: 1304, w: 330, h: 178 };
+const QUAY: Pt = { x: 1500, y: 1502 };
+const BENCH: Pt = { x: 1040, y: 1020 };
+const BOARD: Pt = { x: 868, y: 1050 };
 
 type Piece = NonNullable<AreaPainter['pieces']>[number];
 
@@ -156,6 +164,17 @@ lensDots.push({ x: ATELIER.x + 10, y: ATELIER.y + 70 });
 for (let i = 0; i < 6; i++) causticSpots.push({ x: HALL.x - 260 + i * 104, y: HALL.y + 30 + (i % 2) * 16, r: 26, seed: i * 1.7 });
 causticSpots.push({ x: 1470, y: 780, r: 30, seed: 4.1 }, { x: 930, y: 800, r: 26, seed: 2.2 }, { x: ATELIER.x - 60, y: ATELIER.y + 60, r: 34, seed: 0.6 });
 
+// The dock and what stands round it.
+/** Something low that stands in the yard: you walk round it, not through it. */
+function prop(p: Piece, r = 0): void {
+  pieces.push(p);
+  if (r) solids.push({ kind: 'circle', x: p.x, y: p.y - 6, r });
+}
+solids.push({ kind: 'rect', x: DOCK.x - 16, y: DOCK.y - 14, w: DOCK.w + 32, h: DOCK.h + 26 });
+prop(figurehead(1300, 1540, 0xffc23a), 20);
+prop(shipModel(1722, 1560, 0x7ad8ff), 24);
+prop(anchorHeap(1290, 1310), 24);
+
 // ── Painter ──────────────────────────────────────────────────────────
 
 const painter: AreaPainter = {
@@ -225,6 +244,7 @@ const painter: AreaPainter = {
     g.fillStyle(LIME_DARK, 1); g.fillRect(0, 60, WORKSHOP_W, 14);
     for (let x = 0; x < WORKSHOP_W; x += 48) { g.fillStyle(LIME, 0.6); g.fillRect(x + 2, 4, 44, 26); g.fillRect(x + 26, 32, 44, 26); }
     g.fillStyle(MIRROR, 0.25); g.fillRect(0, 0, WORKSHOP_W, 6);
+    basin(g, DOCK, LIME_LIT, rng);
   },
 
   pieces,
@@ -286,8 +306,10 @@ export const WORKSHOP_AREA: AreaDef = {
   ],
   pois: [
     { kind: 'waystone', at: { x: 220, y: 690 } },
+    { kind: 'trade', id: 'quay:workshop', at: QUAY },
+    { kind: 'trade', id: 'bench:workshop', at: BENCH },
+    { kind: 'trade', id: 'board:workshop', at: BOARD },
     { kind: 'prince', id: 'artifex', at: { x: ATELIER.x, y: ATELIER.y + 50 } },
-    { kind: 'water', id: 'workshop-tank', shape: QUENCH_TANK, fishery: 'workshop-tank' },
     { kind: 'encounter', id: 'workshop-blueprint' },
     { kind: 'encounter', id: 'workshop-prototype' },
     { kind: 'encounter', id: 'workshop-glassblowing' },
@@ -303,7 +325,7 @@ export const WORKSHOP_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1120, y: 1330 },
-      text: 'QUENCH TANK. Mind the steam. Fishing tolerated. Anything pulled out belongs to the Workshop.',
+      text: 'QUENCH TANK. Mind the steam. No fishing: nothing has ever lived in it. For ships and masterworks, the basin across the road.',
     },
     {
       kind: 'sign', at: { x: 1800, y: 860 },

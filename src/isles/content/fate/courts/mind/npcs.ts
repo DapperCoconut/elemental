@@ -15,11 +15,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'gambit' } as const;
 const KING = { monarch: 'lucan' } as const;
 
-export const Q_NAME = 'mind-q-name';
-export const Q_MARKET = 'mind-q-market';
-export const Q_WELL = 'mind-q-well';
-export const Q_READER = 'mind-q-reader';
-export const Q_MATE = 'mind-q-checkmate';
+export const Q_NAME = 'mind-s-name';
+export const Q_MARKET = 'mind-s-market';
+export const Q_WELL = 'mind-s-well';
+export const Q_MATE = 'mind-s-checkmate';
 
 export const MIND_NPCS: NpcDef[] = [
   // ── Orsola Glass — the shop ──────────────────────────────────────────
@@ -98,7 +97,7 @@ export const MIND_NPCS: NpcDef[] = [
         when: { quest: Q_NAME },
         lines: [
           'Talk to him — he\'s on the south edge of the board, number forty-one. He can\'t say it, but he can try.',
-          'The Playhouse keeps the names, they say. On cards. Like a script. Swoon\'s people guard the props.',
+          'I\'ve written out every name I can think of, so it doesn\'t look like I\'m telling him. His is under T. Nearly.',
         ],
       },
       {
@@ -134,7 +133,7 @@ export const MIND_NPCS: NpcDef[] = [
         when: { questDone: Q_NAME },
         lines: [
           'I\'m — Tobias. Tobias. Thank you. I keep almost saying "forty-one" and then I don\'t.',
-          'The other pieces keep asking me how. I tell them a stranger went and fetched it from the props.',
+          'The other pieces keep asking me how. I tell them it was a cabbage. They\'ve started a queue for the cabbage.',
         ],
       },
       {
@@ -154,6 +153,48 @@ export const MIND_NPCS: NpcDef[] = [
     barks: [
       { when: { questDone: Q_NAME }, lines: ['Tobias.', 'Tobias Halloway.'] },
       { lines: ['Forty-one.', '…', 'Pawn to the fourth rank.'] },
+    ],
+  },
+
+  // ── Dame Colewort — the gardener ─────────────────────────────────────
+  {
+    id: 'mind-colewort',
+    name: 'Dame Colewort',
+    title: 'Grower of Wise Cabbages',
+    look: { body: 0xd8b494, accent: 0x6a8a5a, hat: 'straw', traits: ['tool', 'apron', 'glasses'], size: 1.05, eye: 0xffa0c0 },
+    at: { x: 990, y: 512 },
+    talks: [
+      {
+        when: KING,
+        lines: [
+          'I asked the big one who\'d be King next. It went green and then it laughed. I didn\'t know they could laugh.',
+          'Folk used to come to the fence for the lie of the land. Now they come for soup. I prefer soup.',
+        ],
+      },
+      {
+        when: PRINCE,
+        lines: [
+          'The Prince comes and sits with them of an evening. Nobody speaks. They all know what it would have been.',
+        ],
+      },
+      {
+        when: { questDone: Q_NAME },
+        lines: [
+          'Sold your first yet? People turn up at the fence wanting things. They know what, before you\'ve grown it.',
+          'Two at a time, here, and they pay half as much again. Everywhere else you get one, and he haggles.',
+          'Keep a bit of everything by. That\'s all shopkeeping is. That, and not letting a cabbage see your hand.',
+        ],
+      },
+      {
+        lines: [
+          'Wise Cabbage. It knows what you\'re about to do. It\'s a cabbage, so it doesn\'t mind. I wish I\'d married one.',
+          'Plant a few and sit quiet. Visitors come to this fence, two at a time, and pay half over the odds.',
+          'You were going to ask why. …Nobody haggles in the Mind Court, dear. We all know what\'s in your purse.',
+        ],
+      },
+    ],
+    barks: [
+      { lines: ['Yes, it\'s about to rain.', 'Don\'t stare. They hate that.', 'He\'s blushing. What did you do?', 'I KNOW you know, dear.', 'Fresh cabbage! It said you\'d come!'] },
     ],
   },
 
@@ -180,15 +221,15 @@ export const MIND_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_MARKET },
         lines: [
-          'The Marrows are on the night boat. Nobody bought their thought, because nobody had it to sell.',
+          'The Marrows are on the night boat. Nobody has their thought, because I ate it. It tasted of soap and hope.',
           'I chalked their lot as WITHDRAWN. My hand shook. Best line I ever wrote.',
         ],
       },
       {
         when: { quest: Q_MARKET },
         lines: [
-          'The slips are pinned on the lot-boards — round the Exchange forecourt and up the booth road.',
-          'Bring them down before the bell. After the bell they\'re sold, and then it\'s Margin\'s.',
+          'I\'ve cleared the board for three hundred new lots. Margin thinks it\'s a boom. He\'s had his hat brushed.',
+          'It has to be before the bell. After the bell lot fourteen\'s sold, and then it\'s Margin\'s.',
         ],
       },
       {
@@ -210,7 +251,7 @@ export const MIND_NPCS: NpcDef[] = [
     id: 'mind-hesper',
     name: 'Hesper Marrow',
     title: 'The Honest Medium',
-    look: { body: 0xd8c8c0, accent: 0x352668, hat: 'hood', traits: ['cane', 'rod'], size: 0.95, eye: 0xb27cff },
+    look: { body: 0xd8c8c0, accent: 0x352668, hat: 'hood', traits: ['cane', 'scarf'], size: 0.95, eye: 0xb27cff },
     at: { x: 1360, y: 1440 },
     talks: [
       {
@@ -222,7 +263,7 @@ export const MIND_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'The readers are fishing the well now, for fun. They keep throwing back the pike. Soft lot.',
+          'The readers come and listen at the well now, for nothing. They take their hats off. Soft lot.',
         ],
       },
       {
@@ -235,19 +276,19 @@ export const MIND_NPCS: NpcDef[] = [
       {
         when: { quest: Q_WELL },
         lines: [
-          'Two Pike, from the well. They rise to whatever you were about to do. Strike before you mean to.',
+          'Take a can of it. As much as you like. It\'s only got the one thing in it, and it says it all day long.',
         ],
       },
       {
         lines: [
-          'I read for the Row, but I won\'t read for the House. So I\'m poor, and I fish.',
-          'This is the séance well. Whatever a drowned soul last thought sinks here and is eaten by the pike.',
+          'I read for the Row, but I won\'t read for the House. So I\'m poor, and I sit by a well.',
+          'This is the séance well. Whatever a drowned soul last thought sinks to the bottom here, and goes round.',
           'My son Pell drowned off the breakwater. Swimming to Tosswater, at night. I never knew why.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bite, then. Bite.', 'Pell, love.', 'The well remembers.'] },
+      { lines: ['Say it again, then. Louder.', 'Pell, love.', 'The well remembers.'] },
     ],
   },
 
@@ -272,17 +313,17 @@ export const MIND_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_READER },
+        when: { questDone: Q_MARKET },
         lines: [
           'Ouija sent word: the board told her my test is "postponed indefinitely". The board! She hates that.',
           'I don\'t have to sit across from anyone and decide if they\'re lying. Not this week. Thank you.',
         ],
       },
       {
-        when: { quest: Q_READER },
+        when: { quest: Q_MARKET },
         lines: [
-          'The spirit board\'s laid out on the Row, south of the parlours. Stand on it. Feel how it pulls.',
-          'Then go and beat her. If Ouija can\'t keep her own board, she can\'t very well test me on it.',
+          'The spirit board\'s laid out on the Row, south of the parlours. That\'s hers. She always moves first.',
+          'If Ouija can\'t keep her own board, she can\'t very well test me on it. I\'ve inked my stamp. It\'s smiling.',
         ],
       },
       {
@@ -362,7 +403,7 @@ export const MIND_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_MARKET },
         lines: [
-          'Margin was in here white as a sheet. Somebody had taken his lots off the boards. Shame. Ha.',
+          'Margin was in here white as a sheet. He wanted to know if he was a vegetable. I read him. I charged double.',
         ],
       },
       {

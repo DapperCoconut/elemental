@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ArmGesture, AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { psychicMaster } from './mastery/Looks3';
 
 /**
  * Everything Psychic draws.
@@ -1751,6 +1753,8 @@ const PSYCHIC_AVATAR: AvatarSpec = {
  * coronas and a gilt rim on the chest medallion.
  */
 export class PsychicAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = psychicMaster;
+  protected formPower(): number { return this.focus; }
   /** 0 = at rest, 1 = reading the future as hard as he can. Lerped. */
   private focus = 0;
   private focusTarget = 0;

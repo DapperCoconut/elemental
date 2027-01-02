@@ -1,275 +1,212 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { SCALES_AT, VAULT } from './area';
+import { FOOLS_GOLD, LOT_REGISTER, SHORT_WEIGHT } from './foes';
+import { Q_FOOLS, Q_REGISTER, Q_STANDARD, Q_WEIGHT } from './npcs';
 
 /**
- * The Treasury Court's five side quests.
- *
- * The Treasury is where the Draw's debts are settled, so between them they show how the House
- * takes its cut: the Scales that always weigh short (Agnes), the interest that never ends (Jory
- * and Bess), the Lot Register's red marks that prove the drum is rigged (Clemency), the toll that
- * keeps bread off the Row (Dobbin), and finally what the Prince is worth before you face him
- * (Vane). Each one is somebody finding the thumb on the scale.
+ * The Treasury Court's four stories, dug out of the Undervault beside the Great Vault. The House weighs, lends, locks up and laughs,
+ * and everything it has ever taken goes down one shaft: a true pound (Agnes), a wedding ring (Jory), a roomful of red marks
+ * (Clemency) and the first coin a small boy ever struck (Vane). The mine pays more the longer you stay down in it, which is how the
+ * House got like this, and the people at the top of the shaft know it.
  */
 export const TREASURY_QUESTS: QuestDef[] = [
-  // ── 1. Short Weight — talk + visit + duel ────────────────────────────
   {
-    id: 'treasury-q-short-weight',
-    area: 'treasury',
-    name: 'Short Weight',
-    giver: 'treasury-agnes',
+    id: Q_WEIGHT, area: 'treasury', name: 'Short Weight', giver: 'treasury-agnes',
     offer: [
       'Nine weeks drawn, nine weeks short. A little short, always. My stake\'s honest. It\'s their weights.',
-      'Nell Hammerly at the mint keeps the Standard — the true pound the mint\'s own scales are checked by.',
-      'Put it on the Scales of Tribute against the House\'s pound. If theirs is light, the whole queue sees.',
+      'Last week I weighed my cat on their scales. She came out at two ounces. She\'s an enormous cat.',
+      'Nell Hammerly at the mint used to keep a true pound. If that went on the pan, the whole queue would see.',
       'I can\'t ask. I\'m drawn. They watch the drawn. Will you?',
     ],
-    accept: ['Nell first. She\'s in the mint yard, by the end press. She\'ll grumble. Let her grumble.'],
+    accept: ['She\'s in the mint yard, by the end press. She\'ll grumble. Let her grumble.'],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'treasury-nell',
-          lines: [
-            'The Standard? For Agnes Groat? …Forty years I\'ve kept it in a box and never once seen it used.',
-            'Here. Brass, true to the grain. Don\'t drop it, don\'t file it, don\'t let a clerk touch it.',
-            'Set it in the empty pan with the House\'s pound in the other. If the beam tips our way — there\'s your proof.',
+          kind: 'talk', npc: 'treasury-nell', lines: [
+            'The true pound? They had it off me in the spring. "For cleaning." It came back with a hole in it. I cried.',
+            'I could cast another. Not from what they send up here, that\'s half tin. It wants Duskgold, straight from the rock.',
+            'There\'s a mine by the big vault door. Ask for Digby Fathom, and don\'t let him tell you about his knees.',
           ],
         },
-        hint: 'Ask Nell Hammerly in the mint yard for the Standard pound',
-      },
-      {
-        objective: { kind: 'visit', area: 'treasury', at: { x: SCALES_AT.x, y: SCALES_AT.y + 140 }, r: 80, label: 'The Scales of Tribute' },
-        hint: 'Weigh the Standard against the House\'s pound at the Scales of Tribute',
+        hint: 'Ask Nell Hammerly in the mint yard for the true pound',
       },
       {
         objective: {
-          kind: 'duel', area: 'treasury',
-          foe: {
-            id: 'treasury-q-short-weight-duel',
-            court: 'treasury',
-            name: 'A Thumb on the Scale',
-            foeName: 'Tare-Clerk Ozias Thumb',
-            foeElement: 'subterfuge',
-            difficulty: 4,
-            hpMult: 0.95,
-            gimmick: 'treasury-scales',
-            at: { x: 1300, y: 990 },
-            look: { body: 0xd8c4ac, accent: 0x1f5a3a, hat: 'visor', traits: ['glasses', 'book'], size: 0.95, eye: 0xd8ffb0 },
-            challenge: [
-              'The beam tipped, did it? A draught. The square is very draughty. I shall have the Standard confiscated.',
-              'Whose pound is light is a matter of opinion. Mine is the opinion of the House.',
-              'Step onto the pans, stranger. Let us weigh this properly.',
-            ],
-            beaten: ['…The House\'s pound may be a hair light. A HAIR. I\'ll correct the book. Nine weeks? Nine weeks.'],
-            coins: 110,
-          },
+          kind: 'talk', npc: 'treasury-digby', lines: [
+            'Duskgold! Plenty. Now here\'s the one thing to know. Every floor you go down, the rock gives you a bit more.',
+            'But only while you STAY down. Come up for a sandwich and it forgets you. So take the sandwich with you.',
+            'Ever so like gambling, except you get something. Mind the toad. My knees? Oh, they\'re shocking. Sit down.',
+          ],
         },
-        hint: 'Face Tare-Clerk Ozias Thumb at the Scales before he takes the Standard',
+        hint: 'Ask Digby Fathom at the mine beside the Great Vault how it works',
       },
+      { objective: { kind: 'trade', what: 'mined:duskgold', count: 14 }, hint: 'Dig 14 Duskgold in the Undervault. Each floor deeper in one trip gives more' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'treasury-nell', item: 'good:duskgold', count: 10, lines: [
+            'Lovely. Lovely! Pour it, strike it, file it. …That is exactly a pound. I can feel it being right.',
+            'I\'ve put Agnes\'s name on the bottom, so they can\'t say it\'s theirs. And a picture of the cat.',
+            'Set it in the empty pan with the House\'s pound in the other. Do it loudly.',
+          ],
+        },
+        hint: 'Bring Nell Hammerly 10 Duskgold for a true pound',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'treasury-4017', lines: [
+            '(he takes the true pound in both hands, looks at the cat, and sets it on the pan as if it were an egg)',
+            '(the beam goes over with a CLANG. A pigeon leaves. The whole queue looks at the House\'s pound, up in the air)',
+            '(he may not speak. He points at it. He points at it with both arms. He is having a wonderful day)',
+          ],
+        },
+        hint: 'Give the true pound to No. 4017 by the Scales of Tribute',
+      },
+      { objective: { kind: 'duel', area: 'treasury', foe: SHORT_WEIGHT }, hint: 'Face Tare-Clerk Ozias Thumb at the Scales before he takes the pound' },
     ],
     complete: [
-      'The beam tipped. The whole queue saw it. Old Pell the cooper took his cap off and threw it in the air.',
-      'They\'ve paid me back nine weeks of "short". In coin! Here — some of it\'s yours. Most of it\'s yours.',
+      'The whole queue saw it. Old Pell the cooper took his cap off and threw it in the air. It\'s on the beam now.',
+      'They\'ve paid me back nine weeks of "short". In coin! Here, some of it\'s yours. Most of it\'s yours.',
+      'And I\'ve had the cat done again. Fourteen pounds! I always said. She\'s been unbearable.',
     ],
-    reward: { orbs: 10, coins: 90 },
+    reward: { orbs: 12, coins: 90, also: ['keep:keg:4', 'good:onyx:3', 'xp:mining:1100'] },
   },
 
-  // ── 2. Fool's Gold — fish + deliver + duel ───────────────────────────
   {
-    id: 'treasury-q-fools-gold',
-    area: 'treasury',
-    name: 'Fool\'s Gold',
-    giver: 'treasury-jory',
+    id: Q_FOOLS, area: 'treasury', name: 'Fool\'s Gold', giver: 'treasury-jory',
     offer: [
       'Ma owes Compound two shillings a day on the re-draw stake. She makes one. You can see the trouble.',
-      'But the carp in the pool eat the mint\'s spill. There\'s gold leaf in their bellies. Real gold.',
-      'Two would pay a week\'s interest. I can\'t land them — I\'ve only got string, and they\'re heavy.',
-      'The Reeve says the pool\'s the Prince\'s. But the fish never signed anything.',
+      'She used to have a ring. Da\'s ring. They said she was short, and took it "in kind". It\'s in the vault.',
+      'Only it isn\'t! It fell through the floor. Everything heavy does, in the end. And I know who\'s got it.',
+      'He\'s called Gerald. He lives down the mine. He\'s a toad. He\'s as big as a shop.',
     ],
-    accept: ['Silas in Tosswater sells rods, if you\'ve none. Cast off the north kerb, where the coins are thickest.'],
+    accept: ['He eats shiny things. He\'s not BAD. Could you hit him sort of gently?'],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-carp', count: 2 },
-        hint: 'Catch 2 Carp in the Gilded Pool',
-      },
-      {
         objective: {
-          kind: 'deliver', npc: 'treasury-bess', item: 'fish-carp', count: 2,
-          lines: [
-            'Carp? From the pool? …Oh. Oh, look at that. Gold, in the belly, like he said. Like a tooth.',
-            'That\'s the week paid. A whole week. — That\'s the Pool-Reeve on the corner, and he\'s seen the scales.',
+          kind: 'talk', npc: 'treasury-digby', lines: [
+            'The Vault Toad? He\'s on the third floor, asleep on the way down. And the sixth. And the ninth. We don\'t ask.',
+            'He swallows gold. Beat him and he coughs, so stand to one side. I\'ve had a candlestick.',
+            'Gerald, is it? …Nobody ever asked him his name. Forty years. Well, I feel dreadful now.',
           ],
         },
-        hint: 'Bring the 2 Carp to Bess Farthing on Counting-House Row',
+        hint: 'Ask Digby Fathom at the mine about the toad',
       },
+      { objective: { kind: 'trade', what: 'vein@fate', count: 2 }, hint: 'Clear out 2 whole veins in the Undervault, so he smells gold and sits up' },
+      { objective: { kind: 'trade', what: 'guard:treasury:3', count: 1 }, hint: 'Beat the Vault Toad on the third floor of the Undervault. Gently, if you can' },
+      { objective: { kind: 'trade', what: 'mined:duskgold', count: 16 }, hint: 'He coughed up a candlestick, a ring, and the way to some good rock. Dig 16 Duskgold' },
       {
         objective: {
-          kind: 'duel', area: 'treasury',
-          foe: {
-            id: 'treasury-q-fools-gold-duel',
-            court: 'treasury',
-            name: 'Everything That Glitters',
-            foeName: 'Pool-Reeve Dredgewell Pike',
-            foeElement: 'magnet',
-            difficulty: 4,
-            hpMult: 0.95,
-            gimmick: '',
-            at: { x: 1300, y: 1310 },
-            look: { body: 0xb8b0a4, accent: 0x3a3f4a, hat: 'souwester', traits: ['tool', 'satchel'], size: 1.15, eye: 0xc4ccd8 },
-            challenge: [
-              'Every flake in that pool is the mint\'s spill, and the mint\'s spill is His Highness\'s. Fish included.',
-              'I drag the bottom with a lodestone twice a week. It brings up everything that glitters. Even you.',
-              'Hand over the bellies, and the fish they came in.',
-            ],
-            beaten: ['…The fish aren\'t in the spill book. Strictly. I\'ll have to write them in. Go on. Go.'],
-            coins: 110,
-          },
+          kind: 'deliver', npc: 'treasury-bess', item: 'good:duskgold', count: 12, lines: [
+            'That\'s the interest. That\'s the interest for the MONTH. Where did you — you let him talk you into a mine?',
+            'What\'s this on top? It\'s a bit sticky. It\'s… (She looks at the inside of it.) "To Bess. Mind the step."',
+            'I fell on the step, you see. That\'s how we met. I was carrying a goose. …That\'s the Pool-Reeve at the corner.',
+          ],
         },
-        hint: 'See off Pool-Reeve Dredgewell Pike on Counting-House Row',
+        hint: 'Bring Bess Farthing on Counting-House Row 12 Duskgold, and what was in the toad',
       },
+      { objective: { kind: 'duel', area: 'treasury', foe: FOOLS_GOLD }, hint: 'See off Pool-Reeve Dredgewell Pike on Counting-House Row' },
     ],
     complete: [
-      'Ma paid Compound the week, in gold leaf, and he weighed it twice and couldn\'t find a fault in it.',
-      'He was so upset he left his Economy Potion on our step. Just a little one. You have it. Don\'t tell Compound.',
+      'Ma paid Compound the month, and he weighed it twice and couldn\'t find a fault in it. He had to sit down.',
+      'She\'s wearing the ring. She says she isn\'t crying, it\'s the starch. It\'s NOT the starch.',
+      'Compound was so upset he left his Economy Potion on our step. You have it. I\'m saving up for a spoon for Gerald.',
     ],
-    reward: { orbs: 11, coins: 60, potions: ['economy:l'] },
+    reward: { orbs: 13, coins: 90, potions: ['economy:l'], also: ['good:duskgold:8', 'keep:keg:4', 'xp:mining:1500'] },
   },
 
-  // ── 3. The Lot Register — collect + talk + duel ──────────────────────
   {
-    id: 'treasury-q-lot-register',
-    area: 'treasury',
-    name: 'The Lot Register',
-    giver: 'treasury-clemency',
+    id: Q_REGISTER, area: 'treasury', name: 'The Lot Register', giver: 'treasury-clemency', skill: { id: 'mining', at: 78 },
     offer: [
-      'I copy the Lot Register. The red marks beside some numbers — "verified", I was told. I checked.',
-      'Every red-marked Lot belongs to a favourite of the House, and not one of them has ever been drawn.',
-      'I tore out four pages to prove it. Warden Hasp saw me on the step, and I ran, and the pages blew away.',
-      'If someone found them. Someone with no number. Someone they can\'t bust.',
+      'I copy the Lot Register. The red marks beside some numbers mean "verified", I was told. I checked.',
+      'Every red-marked Lot belongs to a favourite of the House, and not one of them has ever been drawn. Not ONE.',
+      'The Register\'s too heavy to steal. It\'s in the vault, on a lectern, chained, and there\'s a guard on the door.',
+      'But there isn\'t one on the floor. And you\'re the only person I know who\'s been underneath it.',
     ],
-    accept: ['Round the vault forecourt and down the hill road. The wind off the mint takes everything west.'],
+    accept: ['I\'ve drawn you a plan. The square is the vault. The cross is the Register. The little man is you. He\'s smiling.'],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'treasury', label: 'A page of the Lot Register', emoji: '📄', color: 0x1f5a3a,
-          spots: [{ x: 1380, y: 468 }, { x: 1830, y: 520 }, { x: 1200, y: 330 }, { x: 1600, y: 620 }],
-        },
-        hint: 'Gather the 4 torn pages of the Lot Register round the Great Vault',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'treasury-clemency',
-          lines: [
-            'All four. Look — the red marks, the dates. Not one drawn in six years. Not ONE. It\'s proof.',
-            'I\'ll take them to a printer in Tosswater tonight. A thousand copies. Let them paper the whole isle.',
-            'Oh no. The Warden. He\'s coming down off the step, and he\'s brought the vault key. It\'s very big.',
+          kind: 'talk', npc: 'treasury-dobbin', lines: [
+            'A book how big? It could go in the cart, under the grain. Round to the printers in Tosswater, no trouble.',
+            'The trouble\'s Levy. He puts a stick through the sacks. He\'s found a cheese, two hams, and my cousin.',
+            'If somebody sat Levy down for a bit I\'d be over that bridge like a lady. Clover can gallop. She did it once.',
           ],
         },
-        hint: 'Bring the pages back to Clemency Sterling by the vault',
+        hint: 'Ask Dobbin Haypenny, over the toll bridge, to carry something heavy',
       },
+      { objective: { kind: 'defeat', encounter: 'treasury-toll-bridge' }, hint: 'Beat Tollman Levy (Toll Bridge) at the tollbooth, so the cart can cross' },
+      { objective: { kind: 'trade', what: 'blast3@fate', count: 3 }, hint: 'Learn to drop a roof neatly: break 3 or more ores with one keg, 3 times, in the Undervault' },
+      { objective: { kind: 'trade', what: 'guard:treasury:6', count: 1 }, hint: 'Beat Gerald the Vault Toad on the 6th floor. The vault\'s own floor is the ceiling there' },
+      { objective: { kind: 'trade', what: 'mined:onyx', count: 10 }, hint: 'Dig 10 Onyx on the deep floors. A keg set off in a vein follows it, rock to rock (Mining 78)' },
       {
         objective: {
-          kind: 'duel', area: 'treasury',
-          foe: {
-            id: 'treasury-q-lot-register-duel',
-            court: 'treasury',
-            name: 'Never To Be Drawn',
-            foeName: 'Vault-Warden Hasp Ironside',
-            foeElement: 'gravity',
-            difficulty: 5,
-            hpMult: 1,
-            gimmick: 'treasury-coin-press',
-            at: { x: 1560, y: 560 },
-            look: { body: 0xa8a098, accent: 0x22252c, hat: 'helmet', traits: ['tool', 'beard'], size: 1.35, eye: 0xf0c030 },
-            challenge: [
-              'Those are the King\'s pages. Read by the King\'s eye. Everyone else who reads them gets heavier.',
-              'I have kept that door forty years. Nothing goes out. Not gold, not paper, not clerks.',
-              'Put them down, or I put you down. Under the presses, I think. They\'re good at keeping secrets.',
-            ],
-            beaten: ['…I never read them. Forty years and I never once read what I was keeping. Take them. Go.'],
-            coins: 110,
-          },
+          kind: 'deliver', npc: 'treasury-clemency', item: 'good:onyx', count: 8, lines: [
+            'Black ink. Proper black. The green they give us fades in a year. I always wondered why. I don\'t wonder now.',
+            'It came down lectern and all? Was the Warden standing on — oh. Is he all right? Did he say anything?',
+            '"Mind the book." That\'s what he said, on the way through the floor. I feel rather sorry for him.',
+            'He\'s back up. He\'s coming across the forecourt. He\'s still got some lectern.',
+          ],
         },
-        hint: 'Beat Vault-Warden Hasp Ironside before he takes the pages back',
+        hint: 'Bring Clemency Sterling by the vault 8 Onyx, to ink a thousand copies',
       },
+      { objective: { kind: 'duel', area: 'treasury', foe: LOT_REGISTER }, hint: 'Beat Vault-Warden Hasp Ironside before he takes the Register back' },
     ],
     complete: [
       'They\'re with the printer. A thousand copies by morning. The Draw on Thursday is going to be very quiet.',
-      'I\'m sacked, of course. Here are my wages for the month. I won\'t be needing a clerk\'s coat any more.',
+      'Dobbin galloped! He lost his hat. He says he\'s never going to look for it, it\'s a better story without.',
+      'I\'m sacked, of course. Here\'s my month\'s wages, and a crate nobody has claimed. It may be the cousin.',
     ],
-    reward: { orbs: 12, coins: 100 },
+    reward: { orbs: 15, coins: 135, crate: 'treasure-common', also: ['stone:yield:1', 'keep:keg:6', 'good:crossore:2', 'marks:15'] },
   },
 
-  // ── 4. Free Passage — collect + defeat ───────────────────────────────
   {
-    id: 'treasury-q-free-passage',
-    area: 'treasury',
-    name: 'Free Passage',
-    giver: 'treasury-dobbin',
-    offer: [
-      'Grain for the Row\'s bakers, and the toll\'s too steep to cross. I had tokens. Four. Saved a year for them.',
-      'Levy kicked my cart for "blocking the King\'s way", and the tokens went in the race.',
-      'They wash up on the banks after the sluice — both sides. Fetch them, and I\'ll cross like a gentleman.',
-    ],
-    accept: ['Mind the race. It\'s deep and it\'s cold and it tastes of pennies.'],
-    stages: [
-      {
-        objective: {
-          kind: 'collect', area: 'treasury', label: 'A washed-up toll token', emoji: '🎫', color: 0xc89a3e,
-          spots: [{ x: 1980, y: 640 }, { x: 1975, y: 1040 }, { x: 2150, y: 1120 }, { x: 2160, y: 560 }],
-        },
-        hint: 'Find Dobbin\'s 4 toll tokens washed up on the banks of the mint race',
-      },
-      {
-        objective: { kind: 'defeat', encounter: 'treasury-toll-bridge' },
-        hint: 'Face Tollman Levy (Toll Bridge) at the tollbooth when he sees the tokens',
-      },
-    ],
-    complete: [
-      'Over on a token, and Levy sat on the planks rubbing his head. The bakers have their grain. Bread tomorrow!',
-      'Here — the carters\' purse. We\'ve had a whip-round. And a crate off the back of my cart. Nobody\'s claimed it.',
-    ],
-    reward: { orbs: 9, coins: 90, crate: 'treasure-common' },
-  },
-
-  // ── 5. The Gold Standard — talk + visit + prince ─────────────────────
-  {
-    id: 'treasury-q-gold-standard',
-    area: 'treasury',
-    name: 'The Gold Standard',
-    giver: 'treasury-vane',
-    requires: { courtReady: 'treasury' },
+    id: Q_STANDARD, area: 'treasury', name: 'The Gold Standard', giver: 'treasury-vane', requires: { courtReady: 'treasury' },
     offer: [
       'All five of his officers. His Highness watched from the dome. He has asked for more gilt.',
-      'Before you go in — Nell Hammerly at the mint knew him as a boy. Ask her about the first coin he struck.',
-      'And go and stand at the vault door. Everything he is, is behind that door. You should see what it costs.',
+      'He is weighed every morning, and every morning he is worth a little more. He had a very small breakfast today.',
+      'Before you go in, talk to Nell Hammerly at the mint. She knew him as a boy. Ask about the first coin he struck.',
     ],
-    accept: ['Nell, then the vault. Then the Exchequer. I shall have the doors opened. I shall not have them polished.'],
+    accept: ['Nell first. Then the Exchequer. I shall have the doors opened. I shall not have them polished.'],
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'treasury-nell',
-          lines: [
-            'Bullion? He came down to the yard at seven, the King\'s boy. Asked to strike a coin. I let him.',
-            'He looked at it — his father\'s face, the wheel — and asked what it was worth. I said: what you can buy.',
-            'He said: then what am I worth? And the King was there, and laughed, and had him weighed. In gold. Daily.',
+          kind: 'talk', npc: 'treasury-nell', lines: [
+            'Bullion? He came down to the yard when he was seven. Asked to strike a coin. I let him. It came out all thumbs.',
+            'He\'d put a duck on it. He ran and showed the King. "What\'s it worth?" And the King laughed, and laughed.',
+            'Nothing, he said, and dropped it down the shaft. And had the boy weighed, in gold, to show him what worth was.',
+            'He\'s been weighed every day since. I can still hear it going down. Tink. Tink. Tink. It\'s a very deep shaft.',
           ],
         },
         hint: 'Ask Nell Hammerly about the Prince as a boy',
       },
       {
-        objective: { kind: 'visit', area: 'treasury', at: { x: VAULT.x, y: VAULT.y + 50 }, r: 90, label: 'The Great Vault door' },
-        hint: 'Stand at the door of the Great Vault',
+        objective: {
+          kind: 'talk', npc: 'treasury-digby', lines: [
+            'Dropped down the shaft? Then it\'s on the sixth or it\'s in the toad. Everything\'s on the sixth or in the toad.',
+            'Third time you\'ve been to see him. He\'ll think you\'re courting.',
+          ],
+        },
+        hint: 'Ask Digby Fathom where a coin would land',
       },
+      { objective: { kind: 'trade', what: 'guard:treasury:6', count: 1 }, hint: 'Beat Gerald the Vault Toad on the 6th floor, and see what he kept' },
+      { objective: { kind: 'trade', what: 'mined@fate', count: 24 }, hint: 'It was under his tongue. Dig 24 of any ore in the Undervault on the way up, for a box to put it in' },
       {
-        objective: { kind: 'prince', prince: 'bullion' },
-        hint: 'Face Prince Bullion at the Exchequer',
+        objective: {
+          kind: 'deliver', npc: 'treasury-nell', item: 'good:duskgold', count: 8, lines: [
+            'There it is. That\'s his duck. Look at its silly feet. Even the toad wouldn\'t swallow it. He was minding it.',
+            'I\'ll not clean it. I\'ll put a chain on it, to go round a neck. There\'s one from the House there already.',
+            'Don\'t tell him what it\'s worth. If he asks. You tell him I said it\'s the best duck I ever saw.',
+          ],
+        },
+        hint: 'Bring Nell Hammerly 8 Duskgold, to set the Prince\'s first coin on a chain',
       },
+      { objective: { kind: 'prince', prince: 'bullion' }, hint: 'Face Prince Bullion at the Exchequer' },
     ],
     complete: [
       'He came out onto the steps and sat down and started chiselling the gilt off. With his own hands.',
-      'He asked me what he weighed, without it. I said I didn\'t know. He said: good. Then nobody does.',
+      'He has the duck on. He showed the doorman. He showed the door. He asked me what I thought of its feet.',
+      'He asked me what he weighed, without the gold. I said I didn\'t know. He said: good. Then nobody does.',
       'Take the Exchequer\'s purse. He says it was never his, so it may as well be yours.',
     ],
-    reward: { orbs: 13, coins: 170 },
+    reward: { orbs: 13, coins: 170, also: ['stone:luck:1', 'good:duskgold:12', 'marks:12'] },
   },
 ];

@@ -1,49 +1,46 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { CART, HOB_CLOCHE } from './area';
 
 /**
- * The Bloom Court's five side quests.
- *
- * The first court on Thornwild, so between them they show how the garden works: the Tithe and
- * its weighing (Tansy), the pond and who owns its fish (Aldous), what being put under glass is
- * (Pip), the prune list and the crew who carry it out (Burdock), and finally the cart north to
- * the Glasshouse before you face the Prince (Quince). Each is somebody refusing to be tidied.
+ * The Bloom Court's four stories, all grown in the one plot with no number on its stake. In order they teach the garden: a bed and
+ * its neighbours (Tansy), a giant (Aldous), a full plot in a hurry (Burdock, which ends at the Prince), and the cross this court
+ * is known for (Pip). Each is somebody refusing to be tidied.
  */
 export const BLOOM_QUESTS: QuestDef[] = [
-  // ── 1. A Measure Short — collect + talk + duel ───────────────────────
   {
-    id: 'bloom-q-measure-short',
-    area: 'bloom',
-    name: 'A Measure Short',
-    giver: 'bloom-tansy',
+    id: 'bloom-s-measure', area: 'bloom', name: 'A Measure Short', giver: 'bloom-tansy',
     offer: [
       'Six days to the turn and my stripe\'s a measure short. Blight. Black on the roots. Nothing to be done.',
-      'Short is pruned. They\'d take my grandson — he\'s the one whose hand is on the stripe this year.',
-      'But the neighbours… they\'ve each left a marigold at the foot of their own stakes. For us. Quietly.',
-      'Would you gather them? I can\'t bend so far. And mind — don\'t pull any that aren\'t left out.',
+      'Short is pruned. They\'d take my grandson. He\'s the one whose hand is on the stripe this year.',
+      'But the plot behind the orangery has no number on its stake. Whatever comes up there belongs to nobody.',
+      'So nobody could give it away, could they? I can\'t bend so far any more. You\'ve got knees.',
     ],
     accept: [
-      'Bless you. Along the paths by the stakes. Then take them to Amaranth at the scales — she weighs true.',
+      'Hesketh sells the seed and he\'ll tell you what likes what. Don\'t let him start on marigolds.',
     ],
     stages: [
       {
         objective: {
-          kind: 'collect', area: 'bloom', label: 'A neighbour\'s marigold', emoji: '🌼', color: 0xf2b632,
-          spots: [{ x: 300, y: 990 }, { x: 760, y: 990 }, { x: 380, y: 1285 }, { x: 820, y: 1285 }, { x: 420, y: 1600 }],
-        },
-        hint: 'Gather 5 marigolds the neighbours left on the paths through the Tithe Beds',
-      },
-      {
-        objective: {
-          kind: 'talk', npc: 'bloom-amaranth',
-          lines: [
-            'Weatherby, stripe six. Basket on the pan, please. …Four measures and three quarters. And the marigolds…',
-            'Full measure. Full and a bit. I\'ll write it in.',
-            'Oh. Oh dear. The Weigh-Warden saw you carrying them. She says a measure must be grown by the hand that pays.',
-            'She says the gift is a theft of the Tithe. She is coming over. She has her rule with her.',
+          kind: 'talk', npc: 'bloom-dibble', lines: [
+            'The unnumbered plot? I rake it, for the look of it. Silk Briar, then. Quarter of an hour, and it\'s heavy.',
+            'Seed goes on a bed, and you come back when it stands up. Put two of a kind side by side and they go faster.',
+            'Put two DIFFERENT kinds side by side, and now and then something comes up that\'s in none of my drawers.',
+            'Happens here twice as often as anywhere. The Prince calls it disorder. I call it Tuesday.',
           ],
         },
-        hint: 'Take the marigolds to Clerk Amaranth at the tithe balance',
+        hint: 'Ask Hesketh Dibble by the Tithe Beds about planting',
+      },
+      { objective: { kind: 'trade', what: 'harvest:silkbriar', count: 2 }, hint: 'Grow Silk Briar in the Bloom garden and harvest 2 beds of it (Gardening 9)' },
+      { objective: { kind: 'trade', what: 'harvest', count: 5 }, hint: 'Keep the beds busy: harvest 5 more of anything' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'bloom-amaranth', item: 'good:briarsilk', count: 6, lines: [
+            'Weatherby, stripe six. Basket on the pan, please. …Four measures and three quarters. And the silk…',
+            'Full measure. Full and a bit. I\'ll write it in.',
+            'Oh. Oh dear. The Weigh-Warden saw you carry it. She says a measure is grown by the hand that pays it.',
+            'I asked whose hand grew it, on a plot with no number. She is coming over to find out. With her rule.',
+          ],
+        },
+        hint: 'Bring Clerk Amaranth 6 Briarsilk, for the tithe balance',
       },
       {
         objective: {
@@ -61,10 +58,10 @@ export const BLOOM_QUESTS: QuestDef[] = [
             look: { body: 0xc8b8a4, accent: 0x24665c, hat: 'mitre', traits: ['book', 'cane', 'glasses'], size: 1.15, eye: 0x7fd6c6 },
             challenge: [
               'A measure is grown by the hand that pays it. That is the whole of the law, and the whole of its beauty.',
-              'Five marigolds from five stripes is five thefts and one fraud. I tied the ribbon on that stake myself.',
-              'Put the flowers on the pan for the Crown, and step away from the scales.',
+              'Silk off a plot with no number is a theft from nobody, which is worse. I tied that ribbon on myself.',
+              'Put the silk on the pan for the Crown, and step away from the scales.',
             ],
-            beaten: ['…Full measure. Let the book say full measure. I will find the law about gifts later. There is one.'],
+            beaten: ['…Full measure. Let the book say full measure. I will find the law about nobody later. There is one.'],
             coins: 55,
           },
         },
@@ -73,39 +70,43 @@ export const BLOOM_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Full measure. FULL. Amaranth wrote it in her best hand and blotted it twice.',
-      'Every stripe in the court gave us one. Even Pelham. I shall have to be nice to Pelham now. Take this.',
+      'And this morning there were five marigolds at the foot of my stake. From the neighbours. Even Pelham.',
+      'I shall have to be nice to Pelham now. Take this. And keep that plot going. Somebody else will be short.',
     ],
-    reward: { orbs: 5, coins: 50 },
+    reward: { orbs: 5, coins: 50, also: ['seed:silkbriar:4', 'good:leaf2:4', 'xp:gardening:200'] },
   },
 
-  // ── 2. Soup for the Thin Stripes — fish + deliver + duel ─────────────
   {
-    id: 'bloom-q-thin-soup',
-    area: 'bloom',
-    name: 'Soup for the Thin Stripes',
-    giver: 'bloom-aldous',
+    id: 'bloom-s-soup', area: 'bloom', name: 'Soup for the Thin Stripes', giver: 'bloom-aldous',
     offer: [
-      'The families with thin stripes stop eating near the turn. They give the beds the water. It never helps.',
-      'Sister Nettle cooks them a pot when she can. I can\'t give her koi — the koi are counted. But the perch…',
-      'Nobody counts the perch. Catch three off the pond for Nettle\'s pot, would you? I\'ll show you how.',
+      'The families with thin stripes stop eating near the turn. They give the beds their water. It never helps.',
+      'Sister Nettle cooks them a pot when she can. It used to be perch, till the Bailiff netted my pond over.',
+      'So it wants to be beans. And one thing bigger than beans. You can\'t hide a small dinner from a hungry street.',
     ],
     accept: [
-      'Cast from the kerb. When the float goes, reel and keep him in the bar. Perch bite at anything.',
+      'Cinder Beans first. Then something too big to carry. I\'ll see to the water. Don\'t ask about the water.',
     ],
     stages: [
-      {
-        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
-        hint: 'Catch 3 Perch in the Lily Pond',
-      },
+      { objective: { kind: 'trade', what: 'harvest:cinderbean', count: 3 }, hint: 'Grow Cinder Beans and harvest 3 beds (Gardening 5)' },
       {
         objective: {
-          kind: 'deliver', npc: 'bloom-nettle', item: 'fish-perch', count: 3,
-          lines: [
-            'Perch! Three of them, and fat. Aldous sent you? Of course he did. Sit, they\'ll be in the pot by dusk.',
-            'Oh — no. That\'s the Pond-Bailiff on the path. He\'ll say they\'re the Prince\'s. He says everything wet is.',
+          kind: 'talk', npc: 'bloom-nettle', lines: [
+            'Beans! Good. Now, thickening. Have you ever seen three plants decide to be one plant?',
+            'Same kind in beds side by side, all ripe together, and left alone. Leaving alone is the part people can\'t do.',
+            'It comes up as tall as a shed. One feeds a street, and it isn\'t on any list, because nobody believes it.',
           ],
         },
-        hint: 'Bring 3 Perch to Sister Nettle in the knot garden',
+        hint: 'Ask Sister Nettle what else the pot needs',
+      },
+      { objective: { kind: 'trade', what: 'giant', count: 1 }, hint: 'Grow a giant: fill neighbouring beds with one kind of plant, let them ripen, and wait' },
+      {
+        objective: {
+          kind: 'deliver', npc: 'bloom-nettle', item: 'good:leaf1', count: 5, lines: [
+            'In it all goes. Aldous opened the sluice an inch last night, so there\'s even water. I\'m not to know that.',
+            'Oh. No. That\'s the Pond-Bailiff on the path. She\'ll say the soup is the Prince\'s. She says everything wet is.',
+          ],
+        },
+        hint: 'Bring Sister Nettle 5 Hearthleaf off the beans for the pot',
       },
       {
         objective: {
@@ -122,11 +123,11 @@ export const BLOOM_QUESTS: QuestDef[] = [
             at: { x: 1600, y: 1130 },
             look: { body: 0xb8c4b0, accent: 0x274f58, hat: 'souwester', traits: ['rod', 'satchel'], size: 1.1 },
             challenge: [
-              'Every fish in every water of this court belongs to His Highness. The pond. The fountain. The puddles.',
-              'Uncounted perch is unpaid tithe. Unpaid tithe goes on somebody\'s stripe. Shall it go on yours?',
-              'Hand over the creel.',
+              'Every drop of water in this court belongs to His Highness. The pond. The fountain. The soup.',
+              'Uncounted soup is unpaid tithe. Unpaid tithe goes on somebody\'s stripe. Shall it go on yours?',
+              'Hand over the ladle.',
             ],
-            beaten: ['…The perch are not on the list. Strictly. I shall have to write a list. Go and eat your soup.'],
+            beaten: ['…Soup is not on the list. Strictly. I shall have to write a list. Is there any of it left?'],
             coins: 55,
           },
         },
@@ -134,22 +135,73 @@ export const BLOOM_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Nettle says the pot fed eleven. Eleven! Off three perch and her cleverness.',
-      'Here — a Speed Potion. For when the Bailiff\'s feeling better. Don\'t tell anybody, and don\'t tell the koi.',
+      'Nettle says the pot fed forty. Forty! They had to stir it with a rake. Somebody\'s baby asked for more.',
+      'And the Bailiff had a bowl. Stood up, at the back, facing the wall. We\'ve agreed nobody saw.',
+      'Here, a Speed Potion. For when she\'s feeling better. Don\'t tell anybody, and don\'t tell the koi.',
     ],
-    reward: { orbs: 4, coins: 40, potions: ['speed:b'] },
+    reward: { orbs: 6, coins: 60, potions: ['speed:b'], also: ['keep:feed:4', 'good:compost:6', 'seed:cinderbean:3'] },
   },
 
-  // ── 3. Under Glass — talk + collect + duel ───────────────────────────
   {
-    id: 'bloom-q-under-glass',
-    area: 'bloom',
-    name: 'Under Glass',
-    giver: 'bloom-pip',
+    id: 'bloom-s-prune-list', area: 'bloom', name: 'The Prune List', giver: 'bloom-burdock', skill: { id: 'gardening', at: 28 },
+    offer: [
+      'The list for this turn is posted. Twelve names. The Hollyocks\' baby is one of them. It can\'t even sit up.',
+      'The crew don\'t read. They look for ribbons. A red ribbon on the stake, over a bare stripe, and that\'s you.',
+      'So no bare stripes. Twelve of them, and six days. Fill them with anything that\'s in flower. Weeds would do.',
+      'I can\'t walk out in the open. Sabine would see me. I\'m her best shears. I was.',
+    ],
+    accept: [
+      'Ten beds ought to cover twelve. Plants spread. And if you can lay hands on compost, they\'d hurry.',
+    ],
+    stages: [
+      { objective: { kind: 'trade', what: 'craft:compost', count: 1 }, hint: 'Make Compost at a workbench (3 Flax and 1 Hearthleaf). Gardening 10' },
+      { objective: { kind: 'trade', what: 'harvest', count: 10 }, hint: 'Harvest 10 beds, to fill the bare stripes before the cart comes' },
+      {
+        objective: {
+          kind: 'talk', npc: 'bloom-burdock', lines: [
+            'I went along them at night. Twelve stripes, all in bloom. I couldn\'t have told you which had the ribbons.',
+            'I took the ribbons as well. That\'s only tidying. She walks the beds at dusk, and she\'ll know it was somebody.',
+          ],
+        },
+        hint: 'Tell Burdock behind the potting sheds that the stripes are full',
+      },
+      { objective: { kind: 'defeat', encounter: 'bloom-deadheading' }, hint: 'Face Pruner Sabine (Deadheading) in the Tithe Beds' },
+      {
+        objective: {
+          kind: 'talk', npc: 'bloom-nettle', lines: [
+            'Petalis. He was a sweet boy. He cried for a week when his first rose fell, and his mother came to see why.',
+            'She told him what falls is what did not try. Then she had the gardener who grew it pruned. For not trying.',
+            'He has never let a petal fall since. Not one. You can\'t imagine how tired he must be.',
+          ],
+        },
+        hint: 'Ask Sister Nettle why the Prince wants a list at all',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'bloom-quince', lines: [
+            'Twelve bare stripes in flower. He watched it from the dome. He thought they had done it by trying. He wept.',
+            'I did not correct him. When his five keepers are beaten he will see you. He has asked for his good gloves.',
+          ],
+        },
+        hint: 'Speak to Quince, the steward, at the orangery',
+      },
+      { objective: { kind: 'prince', prince: 'petalis' }, hint: 'Face Prince Petalis at the orangery' },
+    ],
+    complete: [
+      'He tore it up himself. In four, and then in eight. Then he picked all the bits up, because he\'s still him.',
+      'No list, no names. No names, no cart. I walked down the Great Walk today. The middle of it.',
+      'Here. My last wages as a pruner. They were never clean money. Put them in the ground. See what comes up.',
+    ],
+    reward: { orbs: 8, coins: 120, also: ['seed:thornmint:3', 'good:compost:10', 'marks:10'] },
+  },
+
+  {
+    id: 'bloom-s-under-glass', area: 'bloom', name: 'Under Glass', giver: 'bloom-pip', skill: { id: 'gardening', at: 40 },
     offer: [
       'That\'s my Da, under the big bell. The Weigh-Warden called our stripe leggy and he told her she was wrong.',
-      'So they put him under glass. To bring him on, they said. Like a lettuce. It\'s been four days.',
-      'I can\'t lift it. I\'m not big enough. Will you? Talk to him first — he\'ll know how.',
+      'So they put him under glass. To bring him on, they said. Like a lettuce. You can\'t lift it. It\'s locked.',
+      'But he used to sing, in the bath, and one note made the window buzz. Da says all glass has a note.',
+      'He\'s been trying. It isn\'t a note a person can do. I think it\'s a note a flower can do.',
     ],
     accept: [
       'Shout. The glass is thick. Tell him I\'ve been brave. I have, mostly.',
@@ -157,21 +209,25 @@ export const BLOOM_QUESTS: QuestDef[] = [
     stages: [
       {
         objective: {
-          kind: 'talk', npc: 'bloom-hob',
-          lines: [
-            '(through the glass) Who\'s that? A stranger? Is Pip all right? Good. GOOD. Tell her it\'s cosy in here.',
-            '(muffled) Listen. The bell\'s pinned to an iron ring by three pegs, driven in round the rim.',
-            '(muffled) Pull all three and it lifts. The Cloche-Warden checks them at dusk. Be quick.',
+          kind: 'talk', npc: 'bloom-hob', lines: [
+            '(through the glass) Who\'s that? Is Pip all right? Good. GOOD. Tell her it\'s cosy in here.',
+            '(muffled) It\'s a cold note. High. The Bellroses nearly have it, when the wind\'s right. They\'re too warm.',
+            '(muffled) You want a Bellrose that\'s been stood next to something cold. Mint, say. Something that bites.',
           ],
         },
         hint: 'Shout through the glass to Hob Larkspur on the forcing lawn',
       },
+      { objective: { kind: 'trade', what: 'harvest:bellrose', count: 1 }, hint: 'Grow a Bellrose in the Bloom garden and harvest it (Gardening 40)' },
+      { objective: { kind: 'trade', what: 'cross', count: 1 }, hint: 'Leave a Thornmint and a Bellrose side by side with an empty bed beside them, until something new comes up' },
+      { objective: { kind: 'trade', what: 'harvest:mintbell', count: 1 }, hint: 'Harvest the Mintbell' },
       {
         objective: {
-          kind: 'collect', area: 'bloom', label: 'Cloche peg', emoji: '📍', color: 0x7c5c22,
-          spots: [{ x: HOB_CLOCHE.x - 54, y: HOB_CLOCHE.y + 40 }, { x: HOB_CLOCHE.x + 58, y: HOB_CLOCHE.y + 36 }, { x: HOB_CLOCHE.x + 2, y: HOB_CLOCHE.y + 66 }],
+          kind: 'talk', npc: 'bloom-hob', lines: [
+            '(through the glass) That\'s it. THAT\'S the one. Hold it closer. Oh, I can feel that in my teeth.',
+            '(through a crack) Stand back. Further. Tell Pip to cover her ears. I\'m going to sing the other half.',
+          ],
         },
-        hint: 'Pull the 3 iron pegs pinning Hob\'s cloche to the lawn',
+        hint: 'Hold the Mintbell against the glass',
       },
       {
         objective: {
@@ -188,100 +244,22 @@ export const BLOOM_QUESTS: QuestDef[] = [
             at: { x: 760, y: 800 },
             look: { body: 0xd8e4e4, accent: 0x8fb9bb, hat: 'goggles', traits: ['glasses', 'tool'], size: 1.05, eye: 0xcfeff0 },
             challenge: [
-              'Those are my pegs. I drive every one myself, at noon, when the glass is hottest. It brings them on.',
-              'A man under glass learns to flower. Four days and he has learnt to shout. Another week, he\'ll learn quiet.',
+              'That was my best bell. I blew it myself, at noon, when the glass is hottest. It brought them on.',
+              'A man under glass learns to flower. This one has learnt to sing. Another week and he\'d have learnt quiet.',
               'Out on the dial with you. We\'ll see how you do in the sun.',
             ],
-            beaten: ['…Lift it, then. Glass is for lettuces. I may have forgotten that.'],
+            beaten: ['…Sweep it up, then. Glass is for lettuces. I may have forgotten that.'],
             coins: 55,
           },
         },
-        hint: 'Beat Cloche-Warden Vitrine Hale before she drives the pegs back in',
+        hint: 'Beat Cloche-Warden Vitrine Hale, who heard her best bell break',
       },
     ],
     complete: [
       'DA! He\'s red as a radish and he smells like a greenhouse, and he picked me UP.',
-      'He says to give you this. It\'s our savings. It was for the measure next year. He says we\'ll grow beanpoles.',
+      'It went in about a million pieces. He\'s keeping one. He says it\'s the only bit of glass he\'ll ever like.',
+      'He says to give you these. We planted the Mintbell by our stake. When it rings, all the cloches go quiet.',
     ],
-    reward: { orbs: 6, coins: 60 },
-  },
-
-  // ── 4. The Prune List — collect + defeat ─────────────────────────────
-  {
-    id: 'bloom-q-prune-list',
-    area: 'bloom',
-    name: 'The Prune List',
-    giver: 'bloom-burdock',
-    offer: [
-      'The list for this turn is posted. Four copies, all in the Warden\'s hand, all sealed. Twelve names.',
-      'The crew read the names off the list at the cart. No list, no names. No names — nobody goes north.',
-      'They\'ll write another next season. But this one… this one has the Hollyocks\' baby on it.',
-      'I can\'t walk out in the open. Sabine would see me. You can.',
-    ],
-    accept: [
-      'The board by the scales, the cart on the Heartwood road, the orangery door, and the end of the sheds.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'collect', area: 'bloom', label: 'Copy of the prune list', emoji: '📜', color: 0x43a89a,
-          spots: [{ x: 1560, y: 1600 }, { x: CART.x + 80, y: CART.y + 30 }, { x: 1760, y: 410 }, { x: 2160, y: 1090 }],
-        },
-        hint: 'Take down the 4 copies of the prune list posted round the court',
-      },
-      {
-        objective: { kind: 'defeat', encounter: 'bloom-deadheading' },
-        hint: 'Face Pruner Sabine (Deadheading) in the Tithe Beds when she finds the lists gone',
-      },
-    ],
-    complete: [
-      'Sabine came looking for the lists and went home with nothing in her hands. Nothing! I watched from the shed.',
-      'One turn. One whole season of nobody. Here — my last wages as a pruner. They were never clean money.',
-    ],
-    reward: { orbs: 5, coins: 50 },
-  },
-
-  // ── 5. The Cart North — talk + visit + prince ────────────────────────
-  {
-    id: 'bloom-q-orangery',
-    area: 'bloom',
-    name: 'The Cart North',
-    giver: 'bloom-quince',
-    requires: { courtReady: 'bloom' },
-    offer: [
-      'All five of them. His Highness watched from the dome. He has asked for his good gloves.',
-      'Before you go in, you should know what you are fighting for. Sister Nettle nursed him as a boy. Ask her.',
-      'And go and stand by the cart on the Heartwood road. Everyone in this court has stood there once.',
-    ],
-    accept: [
-      'Nettle, then the cart. Then the orangery door. I will have swept the step.',
-    ],
-    stages: [
-      {
-        objective: {
-          kind: 'talk', npc: 'bloom-nettle',
-          lines: [
-            'Petalis. He was a sweet boy. He cried for a week when his first rose fell, and his mother came to see why.',
-            'She told him what falls is what did not try. Then she had the gardener who grew it pruned. For not trying.',
-            'He has never let a petal fall since. Not one. You can\'t imagine how tired he must be.',
-          ],
-        },
-        hint: 'Ask Sister Nettle about the Prince as a boy',
-      },
-      {
-        objective: { kind: 'visit', area: 'bloom', at: { x: CART.x, y: CART.y + 40 }, r: 80, label: 'The pruning cart' },
-        hint: 'Stand by the pruning cart on the Heartwood road',
-      },
-      {
-        objective: { kind: 'prince', prince: 'petalis' },
-        hint: 'Face Prince Petalis at the orangery',
-      },
-    ],
-    complete: [
-      'He has opened the orangery doors and he is sitting on the step. There are petals all round him.',
-      'He asked me not to sweep them. I have been his steward eleven years and he has never asked me not to sweep.',
-      'Take the steward\'s purse, and the crate from his cellar. He says the garden is to be untidy now.',
-    ],
-    reward: { orbs: 8, coins: 140, crate: 'item-rare' },
+    reward: { orbs: 7, coins: 80, crate: 'item-rare', also: ['seed:bellrose:2', 'stone:yield:1', 'good:giantsap:1', 'marks:12'] },
   },
 ];

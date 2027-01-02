@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { lightMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Light renders: the racer avatar (lamp ball hands, a
@@ -1008,6 +1010,8 @@ const LIGHT_AVATAR: AvatarSpec = {
  * together — the two colours of a star, not two colours of toothpaste.
  */
 export class LightAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = lightMaster;
+  protected formPower(): number { return this.speed; }
   private fx: LightFx;
   /** Warm for the player, blue-white for the NPC. */
   private accent: number;

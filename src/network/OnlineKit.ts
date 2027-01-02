@@ -114,10 +114,11 @@ export class OnlineKit {
    */
   private readonly onReplicaDamage = (amount: number, opts?: DamageOpts) => {
     if (amount <= 0 || this.matchEnded) return;
-    const msg: { t: 'dmg'; a: number; p?: 1; f?: 1; tr?: 1 } = { t: 'dmg', a: Math.round(amount) };
+    const msg: { t: 'dmg'; a: number; p?: 1; f?: 1; tr?: 1; sc?: 1 } = { t: 'dmg', a: Math.round(amount) };
     if (opts?.pierce) msg.p = 1;
     if (opts?.fireDot) msg.f = 1;
     if (opts?.trueDamage) msg.tr = 1;
+    if (opts?.scorch) msg.sc = 1;
     Net.send(msg);
   };
   private readonly onPlayerDefeated = () => this.sendDeath();
@@ -308,6 +309,8 @@ export class OnlineKit {
         * p.painIncomingMult
         // Plasma's Innate Instability: resistance from hurting itself.
         * p.plasmaIncomingMult
+        // Lead's own bracing, bites and plague boost.
+        * p.leadSelfMult
         // Fear's armour at a distance.
         * p.fearIncomingMult
         // Magma Shell, likewise self-granted.
@@ -321,6 +324,7 @@ export class OnlineKit {
       ghp: Math.round(p.goldHp),
       bhp: Math.round(p.bloodHp),
       tmp: Math.round(p.temperedHp),
+      sch: Math.round(p.scorchedHp),
       cog: Math.round(p.cogHp),
     });
   }
@@ -426,6 +430,7 @@ export class OnlineKit {
         npc.bloodHp = msg.bhp ?? 0;
         npc.temperedHp = msg.tmp ?? 0;
         npc.cogHp = msg.cog ?? 0;
+        npc.scorchedHp = msg.sch ?? 0;
         // Their defences, applied when our sim resolves a hit on them.
         npc.netDefenseMult = msg.dm ?? 1;
         npc.splashRadiusMult = msg.spr ?? 1;
@@ -454,7 +459,7 @@ export class OnlineKit {
         // there; our own absorb layers (invincibility, absorber, shields) still apply.
         const player = this.api.player;
         if (player?.active && player.hp > 0) {
-          player.takeDamage(msg.a, { netApplied: true, pierce: !!msg.p, fireDot: !!msg.f, trueDamage: !!msg.tr });
+          player.takeDamage(msg.a, { netApplied: true, pierce: !!msg.p, fireDot: !!msg.f, trueDamage: !!msg.tr, scorch: !!msg.sc });
         }
         break;
       }

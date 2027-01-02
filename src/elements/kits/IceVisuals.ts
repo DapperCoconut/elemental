@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { iceMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Ice renders: the frozen avatar (ball arms + eyes + a crown
@@ -1038,6 +1040,7 @@ function snowflake(
  * eyes go white and the hands take a hard white rim over a wider rime halo.
  */
 export class IceAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = iceMaster;
   private fx: IceFx;
   private tones: IceTones = FROST_TONES;
 

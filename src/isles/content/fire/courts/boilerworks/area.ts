@@ -1,8 +1,9 @@
 import type { AreaDef, NpcLook, Solid } from '../../../../IslesTypes';
 import {
   AREA_H, AREA_W, BATHHOUSE, BELL_TOWER, BOILERWORKS_PAINTER, BUNKS, GANTRIES, GAUGE_POSTS, GROUND_PIPES, HAMMERS,
-  HOPPER, KESSEL_BOILER, LAMPS, MANIFOLD, POND, STORE, TOWER, BANNERS, CRATES, BARRELS, ROCKS,
+  HOPPER, KESSEL_BOILER, LAMPS, MANIFOLD, STORE, TOWER, BANNERS, CRATES, BARRELS, ROCKS,
 } from './areaArt';
+import { HARBOUR_SOLIDS, QUAY } from './harbour';
 import { BOILERWORKS_ENCOUNTERS } from './encounters';
 import { BOILERWORKS_CROWD_BARKS, BOILERWORKS_NPCS } from './npcs';
 
@@ -16,8 +17,7 @@ const solids: Solid[] = [
   { kind: 'rect', x: 0, y: 0, w: AREA_W, h: 124 },
   // The Great Boiler and control tower.
   { kind: 'rect', x: TOWER.x - 250, y: TOWER.y - 100, w: 500, h: 100 },
-  // The cooling pond's basin.
-  { kind: 'rect', x: POND.x - 10, y: POND.y - 10, w: POND.w + 20, h: POND.h + 20 },
+  ...HARBOUR_SOLIDS,
   { kind: 'rect', x: HOPPER.x - 55, y: HOPPER.y - 30, w: 110, h: 30 },
   { kind: 'rect', x: BELL_TOWER.x - 38, y: BELL_TOWER.y - 25, w: 76, h: 25 },
   { kind: 'rect', x: KESSEL_BOILER.x - 62, y: KESSEL_BOILER.y - 30, w: 124, h: 30 },
@@ -72,7 +72,9 @@ export const BOILERWORKS_AREA: AreaDef = {
     ...BOILERWORKS_ENCOUNTERS.map((e) => ({ kind: 'encounter' as const, id: e.id })),
     { kind: 'prince', id: 'gauge', at: { x: TOWER.x, y: TOWER.y + 72 } },
     { kind: 'waystone', at: { x: 2215, y: 905 } },
-    { kind: 'water', id: 'boilerworks-pond', shape: POND, fishery: 'boilerworks-pond' },
+    { kind: 'trade', id: 'bench:boilerworks', at: { x: 1830, y: 944 } },
+    { kind: 'trade', id: 'board:boilerworks', at: { x: 1640, y: 944 } },
+    { kind: 'trade', id: 'quay:boilerworks', at: QUAY },
     {
       kind: 'sign', at: { x: 2290, y: 690 },
       text: 'THE BOILERWORKS. By Royal Warrant. Pressure is Loyalty. Loitering is three marks. — G.',
@@ -83,7 +85,7 @@ export const BOILERWORKS_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 560, y: 1060 },
-      text: 'COOLING POND. Company property. Fish are company property. So is the steam.',
+      text: 'STEAM HARBOUR. All salvage is company property once dry. While wet, it is a matter of opinion.',
     },
     { kind: 'chest', id: 'boilerworks-chest-pipe-nook', at: { x: 300, y: 250 }, crate: 'treasure-common', orbs: 1 },
   ],
@@ -96,7 +98,8 @@ export const BOILERWORKS_AREA: AreaDef = {
       [{ x: 1200, y: 520 }, { x: 1200, y: 1000 }, { x: 1220, y: 1300 }, { x: 1200, y: 1480 }],
       [{ x: 1220, y: 1150 }, { x: 1600, y: 1250 }, { x: 2150, y: 1250 }],
       [{ x: 1500, y: 760 }, { x: 1650, y: 580 }, { x: 1860, y: 560 }],
-      [{ x: 1220, y: 1300 }, { x: 880, y: 1300 }, { x: 720, y: 1300 }, { x: 700, y: 1060 }, { x: 460, y: 990 }],
+      [{ x: 1220, y: 1300 }, { x: 880, y: 1310 }, { x: 726, y: 1300 }, { x: 726, y: 1060 }, { x: 460, y: 1030 }],
+      [{ x: 1180, y: 1500 }, { x: 740, y: 1530 }, { x: 300, y: 1530 }],
     ],
     barks: BOILERWORKS_CROWD_BARKS,
   },

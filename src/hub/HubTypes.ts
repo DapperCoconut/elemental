@@ -85,6 +85,8 @@ export interface HubCard {
   element: string;
   skin: string | null;
   mastered: boolean;
+  /** The skill cape on their back. */
+  cape?: string | null;
   focus: string | null;
   rank: string;
   shards: number;
@@ -228,7 +230,7 @@ export function cleanCard(v: unknown): HubCard {
     name: cleanText(str(c.name, 14)) || 'Wanderer',
     element: typeof c.element === 'string' && findElementDef(c.element) ? c.element : 'fire',
     skin: c.skin ? str(c.skin, 40) : null,
-    mastered: !!c.mastered,
+    mastered: !!c.mastered, cape: typeof c.cape === 'string' && ['mining', 'fishing', 'gardening', 'seafaring', 'crafting', 'master'].includes(c.cape) ? c.cape : null,
     focus: c.focus ? str(c.focus, 40) : null,
     rank: str(c.rank, 24),
     shards: count(c.shards), nuclei: count(c.nuclei), divine: count(c.divine), corrupt: count(c.corrupt), fuel: count(c.fuel),

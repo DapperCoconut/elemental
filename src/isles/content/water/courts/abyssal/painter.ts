@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { AreaPainter, Pt, Rect } from '../../../../IslesTypes';
 import { type G, blob, dim, glow, lit, mixC, shadow, stroke } from '../../../../art/IsleArt';
+import { catchTub, lineRack } from '../../courtArt';
 import { ABY, bubbleStream, drawCoral, drawEsca, drawFish, drawRib, samplePolyline } from './palette';
 import {
   ARCH_HALF, BELL, BREATHWORKS, CORALS, GAPE, GREAT_LAMP, H, HOUSES, KELP, LAMPS, PIPE, PLAZA, RIB_ARCHES, ROADS, SHOP, SHRINE,
@@ -844,6 +845,9 @@ export function makeAbyssalPainter(): AreaPainter {
   for (const c of CORALS) add(c.x, c.y + 2, 90 * c.s, 110 * c.s, (g, rng) => drawCoral(g, c.x, c.y, 1.3 * c.s, CORAL_HUE[c.hue], rng));
   for (const k of KELP) add(k.x, k.y + 2, 70, 200, (g, rng) => kelpStand(g, k.x, k.y, rng));
   for (const v of VERTEBRAE) add(v.x, v.y + 2, 90 * v.s, 60 * v.s, (g) => vertebra(g, v.x, v.y, v.s));
+  // Dorrit's end of the trench: floats with glow in them, and a tub with the lid off.
+  add(1690, 1216, 100, 60, (g) => lineRack(g, 1690, 1216, 72, 0x5a4a3c, [0x3ff0d6, 0xffcf5a, 0x8a7aff]));
+  add(1762, 1224, 70, 60, (g) => catchTub(g, 1762, 1224, 0x5a4636, 0xc39744));
   add(BREATHWORKS.x, BREATHWORKS.y + 2, 200, 180, (g) => breathworks(g));
   add(SHOP.x, SHOP.y + 4, 160, 130, (g) => shopBell(g));
   add(BELL.x, BELL.y + 2, 140, 460, (g) => bellLift(g));

@@ -24,7 +24,7 @@ export const STORMEYE_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: ['Sold my last oilskin to a man going UP to the Lung to smash bottles. Gave him a discount. Twice.', 'There\'s sun on the wall-walk some mornings now. I don\'t know what to stock for sun.'] },
       { when: PRINCE, lines: ['No forecast posted this morning. Nobody knows what to wear. Business has never been better.', 'Potions on the bench. What\'s in the bottle is honest even when the weather isn\'t.'] },
-      { when: { questDone: 'stormeye-torn-row' }, lines: ['Orrin bought every sack of mortar I had for the Torn Row. Paid in coin, not breath. I nearly wept.'] },
+      { when: { questDone: 'stormeye-s-row' }, lines: ['Orrin bought every sack of mortar I had for the Torn Row. Paid in coin, not breath. I nearly wept.'] },
       { lines: ['Brassey\'s. Oilskins, copper braid, storm glass, and potions for folk who\'d like to see tomorrow.', 'Everything here has been struck by lightning at least once. That\'s not a boast, it\'s just Stormeye.'] },
     ],
     barks: [
@@ -42,12 +42,12 @@ export const STORMEYE_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: ['My Hob\'s breath came down from the Lung in its bottle. I uncorked it at the window. The whole row cheered.'] },
       { when: PRINCE, lines: ['Orrin\'s building the wall back up behind us. A course a day. Nobody\'s knocking it down tonight.'] },
-      { when: { questDone: 'stormeye-torn-row' }, lines: ['Hob\'s barometer, his pipe, the kettle. All back on my shelf, all dented. They look braver dented.', 'Hask won\'t come down this row again. He walks the long way round. Good.'] },
-      { when: { quest: 'stormeye-torn-row' }, lines: ['The clerk at the Meter Office keeps the arrears book. He\'ll tell you why the Row was named. He\'s not cruel.'] },
+      { when: { questDone: 'stormeye-s-row' }, lines: ['Hob\'s barometer, his pipe, the kettle. All back on my shelf, all dented. They look braver dented.', 'Hask won\'t come down this row again. He walks the long way round. Good.'] },
+      { when: { quest: 'stormeye-s-row' }, lines: ['What goes over the wall comes down at sea. I like to think of the kettle out there. Bobbing.', 'The clerk at the Meter Office keeps the arrears book. He\'s not cruel. He just has a pen.'] },
       { lines: ['Three weeks behind on the calm-rent, and the forecast said "Torn Row: weather". That night the wall came down.', 'The gale took the roof off over my head and everything we owned out the window. My Hob\'s things. Gone over.'] },
     ],
     barks: [
-      { when: { questDone: 'stormeye-torn-row' }, lines: ['Dented and braver.', 'A course a day.'] },
+      { when: { questDone: 'stormeye-s-row' }, lines: ['Dented and braver.', 'A course a day.'] },
       { lines: ['Torn Row: weather.', 'Hob\'s kettle. Hob\'s glass.', 'Every night it comes over.'] },
     ],
   },
@@ -60,9 +60,9 @@ export const STORMEYE_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: ['The bottles are all going back where they came from. I am writing the address on every cork. In my best hand.'] },
       { when: PRINCE, lines: ['The arrears book is closed. I sat on it, to be sure. Then I posted a forecast of my own: "Fair."'] },
-      { when: { questDone: 'stormeye-bottled-breath' }, lines: ['Bottle four-four-seven-one is entered as "broken in transit". The ink was very steady. I practised.'] },
-      { when: { quest: 'stormeye-bottled-breath', stage: 1 }, lines: ['Third rack, east side. The cork with the blue seal. Please don\'t take any others. Please take some others.'] },
-      { when: { quest: 'stormeye-torn-row', stage: 1 }, lines: ['Hask has the Row\'s things in his cart for the Lung auction. Kettles, glasses, pipes. Tagged "salvage".'] },
+      { when: { questDone: 'stormeye-s-breath' }, lines: ['Bottle four-four-seven-one is entered as "eaten". It is the truest thing I have written in years.'] },
+      { when: { quest: 'stormeye-s-breath', stage: 1 }, lines: ['The bottle boat is late. I have entered it as late. I find I am hoping to enter it as very late.'] },
+      { when: { quest: 'stormeye-s-row', stage: 1 }, lines: ['Casting off is at the Moorings, past the Calm. Any ship will do, if it floats. Mine does not.'] },
       { lines: ['Breath Tax at the left window, calm-rent at the right. Every breath above the cloud line, metered. Next.', 'I only add the numbers. I don\'t make them. I tell myself that every morning, and it is getting harder.'] },
     ],
     barks: [
@@ -80,8 +80,8 @@ export const STORMEYE_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: ['Elsie\'s up and running about. Too much breath in her now, she says. I told her that\'s not possible.'] },
       { when: PRINCE, lines: ['I lit every lamp in Stormeye last night and none of them were for the tax-carts. It felt like a festival.'] },
-      { when: { questDone: 'stormeye-bottled-breath' }, lines: ['Elsie\'s breath, home in its bottle. She\'s still asleep — they\'re always asleep till the King goes.', 'But I open the cork a crack at night so she can hear the rain. Her eyelids flutter.'] },
-      { when: { quest: 'stormeye-bottled-breath' }, lines: ['Crane\'s at the Meter Office. Don\'t be loud with him. Loud makes him write things down.'] },
+      { when: { questDone: 'stormeye-s-breath' }, lines: ['Elsie\'s breath, home in its bottle. She\'s still asleep — they\'re always asleep till the King goes.', 'But I open the cork a crack at night so she can hear the rain. Her eyelids flutter.'] },
+      { when: { quest: 'stormeye-s-breath' }, lines: ['Crane\'s at the Meter Office. Don\'t be loud with him. Loud makes him write things down.'] },
       { lines: ['Lamplighter. I light the way for the tax-carts going up to the Lung. Every night. Every cart.', 'One of those bottles is my Elsie\'s breath. She\'s eleven. She sleeps in our back room and barely breathes.'] },
     ],
     barks: [
@@ -92,20 +92,20 @@ export const STORMEYE_NPCS: NpcDef[] = [
   {
     id: 'stormeye-nan',
     name: 'Nan Drizzle',
-    title: 'Cook at the Great Cistern',
-    look: { body: 0xe4c4a4, accent: 0x4fa08c, hat: 'beanie', traits: ['apron', 'rod'], size: 1.15 },
-    at: { x: 1590, y: 1030 },
+    title: 'Cook at the Moorings',
+    look: { body: 0xe4c4a4, accent: 0x4fa08c, hat: 'beanie', traits: ['apron', 'scarf'], size: 1.15 },
+    at: { x: 1936, y: 1036 },
     talks: [
       { when: KING, lines: ['Fish soup for the whole isle, I said. They came up from Windlass with pots. I said: bring bigger pots.'] },
       { when: PRINCE, lines: ['No permits, no Dredge, no tithe. Just a woman, a pot and a cistern. Pull up a crate.'] },
-      { when: { questDone: 'stormeye-cistern-supper' }, lines: ['Perch stew on the boil and an eel for the becalmed, mashed fine so they can sip it.', 'Every Thursday from now on. Dredge can come and eat it if he likes. He won\'t.'] },
-      { when: { quest: 'stormeye-cistern-supper', stage: 1 }, lines: ['Eels lie in the hail at the bottom. Cold, cross, and sweet as you like. Bring me one.'] },
-      { when: { quest: 'stormeye-cistern-supper' }, lines: ['Three perch first. They come up in the rain, spines and all. Any rod does.'] },
-      { lines: ['I feed the becalmed. Broth, mostly — they can\'t chew asleep. The cistern\'s fish are the best thing for it.', 'But Sluicewarden Dredge says the fish are the Prince\'s rain, so they\'re the Prince\'s fish. Permits only.'] },
+      { when: { questDone: 'stormeye-s-rain' }, lines: ['Two buckets to my name and broth on the boil. Every Thursday from now on.', 'Dredge can come and read me the rules. I\'ve read them. They were very good.'] },
+      { when: { quest: 'stormeye-s-rain', stage: 3 }, lines: ['Anything with a bit of fat on it. Off the Mole, off the Cloudbank. I\'ll mash it fine.'] },
+      { when: { quest: 'stormeye-s-rain' }, lines: ['Red buoys, in order, and don\'t dawdle. I\'ve got the shelf cleared for that bucket.'] },
+      { lines: ['This is the Moorings. The rain fills it till it\'s level with the cloud, Dredge drops the gate, and out you go.', 'They race from here, Seafaring 26 and up. Crates and coins, and the first gold of the day pays double.', 'Me, I feed the becalmed. Broth, mostly. They can\'t chew asleep.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Pull up a crate!', 'No permits, love.'] },
-      { lines: ['Broth for the sleepers.', 'Perch in the rain.', 'Permits, he says. Permits.'] },
+      { lines: ['Broth for the sleepers.', 'Tide\'s nearly up.', 'Permits, he says. Permits.'] },
     ],
   },
   {
@@ -117,8 +117,8 @@ export const STORMEYE_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: ['Forecast for Highspire: breath, plenty, for everyone. No charge. You may quote me.'] },
       { when: PRINCE, lines: ['The great needle has swung to CHANGE and stuck there. Best reading I\'ve seen in fifty years.'] },
-      { when: { questDone: 'stormeye-false-glass' }, lines: ['Mercurio\'s glass is in the Calm, smashed, and the mercury\'s all run into the cracks of the rose.', 'My posts read true. The air\'s heavy over the Row and light over the Tower. The town can see it now.'] },
-      { when: { quest: 'stormeye-false-glass' }, lines: ['Three posts: by me, by the Lightning Jar, and out by the east cisterns. Read the glass on each.'] },
+      { when: { questDone: 'stormeye-s-eye' }, lines: ['Mercurio\'s glass is in the Calm, smashed, and the mercury\'s all run into the cracks of the rose.', 'My posts read true. The air\'s heavy over the Row and light over the Tower. The town can see it now.'] },
+      { when: { quest: 'stormeye-s-eye' }, lines: ['My own glass, that. Hold it level, and read it where the current is smooth. Do not read it to Mercurio.'] },
       { lines: ['I\'ve read the weather here for fifty years.', 'The Prince\'s forecast isn\'t weather. It\'s a debt-list with clouds on it.', 'And his Glass-Reader fiddles the great dial so the town believes it. I can prove it, with my posts.'] },
     ],
     barks: [
@@ -149,13 +149,13 @@ export const STORMEYE_NPCS: NpcDef[] = [
     name: 'Orrin Stack',
     title: 'Wall-Mason',
     look: { body: 0xc0a088, accent: 0x6a7380, hat: 'helmet', traits: ['tool', 'beard'], size: 1.3 },
-    at: { x: 1800, y: 1215 },
+    at: { x: 1795, y: 1150 },
     talks: [
       { when: KING, lines: ['I\'m building a window into the storm wall. A big one. So the children can watch the gale and not be in it.'] },
-      { when: { questDone: 'stormeye-into-the-eye' }, lines: ['The anchors are out of the tower and the eye\'s holding on its own. Turns out the calm was never his.'] },
+      { when: { questDone: 'stormeye-s-eye' }, lines: ['The anchors are out of the tower and the eye\'s holding on its own. Turns out the calm was never his.'] },
       { when: PRINCE, lines: ['The storm\'s still out there. It\'ll always be out there. But nobody gets to point it at a street again.'] },
-      { when: { quest: 'stormeye-into-the-eye' }, lines: ['Three storm-anchor keys: one at each gate and one in the breach.', 'Turn them, and the tower\'s grip on the eye slips.'] },
-      { when: { questDone: 'stormeye-torn-row' }, lines: ['Hask\'s hammer is under my bench. I\'m relaying the Row\'s wall with it. A course a day.', 'Come back when you\'ve a mind to go further. There\'s more to the eye than a wall.'] },
+      { when: { quest: 'stormeye-s-eye' }, lines: ['Three chains, out through the sluice and down. Forty years ago I thought I was mooring the town.'] },
+      { when: { questDone: 'stormeye-s-row' }, lines: ['Hask\'s hammer is under my bench. I\'m relaying the Row\'s wall with it. A course a day.', 'Come back when you\'ve a mind to go further. There\'s more to the eye than a wall.'] },
       { lines: ['I built that wall. Forty years of it.', 'And I watched them knock the top off behind the Row for three weeks\' rent.', 'I could put it back by morning. But Wallwarden Hask stands there with his maul and the forecast in his fist.'] },
     ],
     barks: [

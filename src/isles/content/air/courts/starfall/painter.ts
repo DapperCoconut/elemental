@@ -4,9 +4,11 @@ import { type G, blob, dim, glow, lit, mixC, shadow, stroke } from '../../../../
 import {
   P, SF, armillary, breathBottle, breathMeter, comet, crater, inlayStar, star, telescope,
 } from './palette';
+import { oreTub, propStack, spoilHeap } from '../../courtArt';
+import { starHeat, starRack } from '../../courtPieces';
 import {
   ARCH, ARMILLARIES, CRATERS, CX, DOME, ECLIPSE, H, HOUSES, KILN, LANTERNS, LAST_STAIR, LUNG_GATE, METER_HOUSE,
-  PLATEAU, PLAZA, POOL, REGISTRY, ROADS, SCOPES, SHOP, SIPHON, SPUR, TOWER, W, edgeAt, walkable,
+  PLATEAU, PLAZA, POOL, REGISTRY, ROADS, SCOPES, SHOP, SIPHON, SPUR, TOWER, W, YARD, edgeAt, walkable,
 } from './layout';
 
 /**
@@ -677,6 +679,10 @@ export function makeStarfallPainter(): AreaPainter {
   add(ARCH.x, ARCH.y + 12, ARCH.span + 80, 300, (g) => cloudArch(g));
   add(METER_HOUSE.x, METER_HOUSE.y + 4, 190, 200, (g) => meterHouse(g));
   add(SIPHON.x, SIPHON.y + 2, 100, 90, (g) => siphon(g));
+  add(YARD.spoil.x, YARD.spoil.y, 120, 70, (g, rng) => spoilHeap(g, YARD.spoil.x, YARD.spoil.y, 84, 0x7c84a8, ['boneiron', 'moonrock'], rng));
+  add(YARD.tub.x, YARD.tub.y, 90, 70, (g, rng) => oreTub(g, YARD.tub.x, YARD.tub.y, SF.brassDark, 'boneiron', rng));
+  add(YARD.props.x, YARD.props.y, 100, 70, (g) => propStack(g, YARD.props.x, YARD.props.y, 4, 0x6a5a70));
+  add(YARD.rack.x, YARD.rack.y, 120, 110, (g) => starRack(g, YARD.rack.x, YARD.rack.y, 0x5a6078));
   for (const h of HOUSES) add(h.x, h.y + 2, 130 * h.s, 130 * h.s, (g, rng) => domeHouse(g, h.x, h.y, h.s, rng));
   for (const l of LANTERNS) add(l.x, l.y, 30, 130, (g) => lanternPole(g, l.x, l.y));
   for (const s of SCOPES) add(s.x, s.y + 2, s.s * 1.6, s.s * 1.6, (g) => telescope(g, s.x, s.y, s.s, s.a));
@@ -773,6 +779,7 @@ export function makeStarfallPainter(): AreaPainter {
         glow(g, p.x, p.y, 30 * k, SF.dust, 0.05, 3);
         star(g, p.x, p.y, 5 + k * 2, SF.star, 0.95);
       });
+      if (inView(view, YARD.rack.x, YARD.rack.y, 120)) starHeat(g, YARD.rack.x, YARD.rack.y, t);
       // The caged star in the kiln: white-hot, its glow pumped by the bellows.
       if (inView(view, KILN_STAR.x, KILN_STAR.y, 200)) {
         const pump = 0.8 + 0.2 * Math.sin(t * 2.4);

@@ -11,6 +11,7 @@ import {
   BOX, BOX_DARK, GLASS_LIT, GRAVEL, LAWN_DARK, POLLEN, POND_LIT, SUN, YEW, YEW_LIT,
 } from './palette';
 import { BLOOM_CROWD, BLOOM_NPCS } from './npcs';
+import { barrow, compostBin, plot, rainButt, scarecrow, toolRail, trug } from '../../workArt';
 
 /**
  * The Bloom Court — formal gardens under glass, the first court north of Mossgate.
@@ -29,7 +30,8 @@ import { BLOOM_CROWD, BLOOM_NPCS } from './npcs';
  *   cloches stand — over the prize roses, and over anyone who answered back;
  * • **the sundial lawn** (north): the Great Walk rings the Empress's dial on its way to the rose
  *   arch and the Heartwood road, where the pruning cart waits; the Topiary Walk runs west from
- *   the dial, and Prince Petalis's orangery stands to the east behind its rows of cloched seedlings.
+ *   the dial, and Prince Petalis's orangery stands to the east behind its rows of cloched seedlings,
+ *   with the one plot that has no number on its stake beyond them.
  *
  * The whole court is walled in clipped yew. Everything inside is mown, raked or under glass.
  */
@@ -47,7 +49,7 @@ const PLAZA_R = 170;
 export const DIAL: Pt = { x: 1200, y: 430 };
 const DIAL_R = 150;
 const SQUASH = 0.62;
-/** The lily pond — the court's fishing water. */
+/** The lily pond: netted over and counted, so nobody fishes it. */
 export const LILY_POND: Rect = { x: 1640, y: 1180, w: 380, h: 180 };
 /** Prince Petalis's orangery — the middle of its front step. */
 export const ORANGERY: Pt = { x: 1830, y: 330 };
@@ -55,6 +57,12 @@ export const ORANGERY: Pt = { x: 1830, y: 330 };
 export const CART: Pt = { x: 1010, y: 220 };
 /** The tithe balance at the entrance. */
 export const SCALES: Pt = { x: 1400, y: 1520 };
+/** The unnumbered plot, east of the orangery walk: three beds by two, each answering to its neighbours. */
+const PLOT: Rect = { x: 1972, y: 540, w: 384, h: 184 };
+const BEDS: Pt[] = [590, 686].flatMap((y) => [2040, 2166, 2292].map((x) => ({ x, y })));
+const SEEDS: Pt = { x: 1752, y: 700 };
+const BENCH: Pt = { x: 1420, y: 1236 }, BOARD: Pt = { x: 1052, y: 1446 };
+
 /** The cloche Hob Larkspur is kept under. */
 export const HOB_CLOCHE: Pt = { x: 860, y: 712 };
 
@@ -97,7 +105,7 @@ for (let row = 0; row < 3; row++) {
   const y = 560 + row * 62;
   for (let k = 0; k < 9; k++) {
     const x = 1520 + k * 76 + (row % 2) * 30;
-    if (x > 2280 || Math.abs(x - 1830) < 44) continue;
+    if (x > 1700 || Math.abs(x - 1830) < 44) continue;
     addPiece(x, y, 30, 40, (g, rng) => {
       g.fillStyle(0x4a3426, 1); g.fillEllipse(x, y, 22, 7);
       flower(g, x, y - 7, 3.5, [BLOOM_RED, BLOOM_PINK, BLOOM_WHITE][(k + row) % 3], 'tulip', 0.4 + rng() * 0.3);
@@ -106,6 +114,14 @@ for (let row = 0; row < 3; row++) {
     if ((k + row) % 3 === 0) glints.push({ x, y, r: 11, s: (k * 0.13 + row * 0.31) % 1 });
   }
 }
+
+// The unnumbered plot's tools. Nothing tall stands behind or before the beds: giants grow there.
+pieces.push(
+  scarecrow(1932, 560, { coat: 0x43a89a, trim: BLOOM_GOLD, hat: 'flower', hatC: 0xe8cc8a }),
+  compostBin(1906, 640, 0x8a6a48, 0x4a3426), rainButt(1950, 668, 0x8a6a48), toolRail(1892, 716, 0xae8a62), barrow(1650, 712, 0x43a89a, 0x4a3426, BLOOM_PINK),
+  trug(2000, 742, [BLOOM_RED, BLOOM_WHITE, BLOOM_VIOLET]),
+);
+solids.push({ kind: 'circle', x: 1932, y: 556, r: 8 }, { kind: 'rect', x: 1880, y: 626, w: 52, h: 16 }, { kind: 'circle', x: 1950, y: 662, r: 14 });
 
 // The sundial's gnomon.
 addPiece(DIAL.x, DIAL.y, 60, 80, (g) => gnomon(g, DIAL.x, DIAL.y, 20), { kind: 'circle', x: DIAL.x, y: DIAL.y - 6, r: 22 });
@@ -207,6 +223,21 @@ solids.push({ kind: 'rect', x: 0, y: CROSS_Y + GAP, w: 34, h: BLOOM_H - CROSS_Y 
 solids.push({ kind: 'rect', x: BLOOM_W - 34, y: 0, w: 34, h: CROSS_Y - GAP });
 solids.push({ kind: 'rect', x: BLOOM_W - 34, y: CROSS_Y + GAP, w: 34, h: BLOOM_H - CROSS_Y - GAP });
 
+/** Counting-net over the pond: a sagging mesh from kerb to kerb, corks at the knots and a verdigris tag at each corner. */
+function pondNet(g: G): void {
+  const { x, y, w, h } = LILY_POND, sag = (u: number, v: number): Pt => ({ x: x + 10 + u * (w - 20), y: y + 8 + v * (h - 16) + Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 9 });
+  for (const [c, a, d] of [[0x12303a, 0.35, 3], [0xe6dfcd, 0.5, 0]] as const) {
+    g.lineStyle(1.2, c, a);
+    for (let k = -6; k <= 15; k++) for (const s of [1, -1]) {
+      g.beginPath(); let on = false;
+      for (let i = 0; i <= 24; i++) { const v = i / 24, u = (s > 0 ? k / 15 + v * 0.45 : k / 15 + (1 - v) * 0.45); if (u < 0 || u > 1) { on = false; continue; } const p = sag(u, v); if (on) g.lineTo(p.x, p.y + d); else g.moveTo(p.x, p.y + d); on = true; }
+      g.strokePath();
+    }
+  }
+  for (let i = 0; i <= 12; i++) for (const v of [0, 1]) { const p = sag(i / 12, v); g.fillStyle(0x16100c, 1); g.fillCircle(p.x, p.y, 4.4); g.fillStyle(i % 3 ? 0xc0673f : 0xf4f0e6, 1); g.fillCircle(p.x, p.y - 0.6, 3); }
+  for (const u of [0.02, 0.98]) { const p = sag(u, 1); g.fillStyle(0x24665c, 1); g.fillRoundedRect(p.x - 9, p.y - 4, 18, 13, 3); g.fillStyle(0x43a89a, 1); g.fillRoundedRect(p.x - 7, p.y - 3, 14, 9, 2); g.fillStyle(0xe6dfcd, 1); g.fillRect(p.x - 4, p.y + 1, 8, 1.6); }
+}
+
 // ── Painter ──────────────────────────────────────────────────────────
 
 const inView = (x: number, y: number, v: Rect, m = 160): boolean =>
@@ -289,8 +320,11 @@ const painter: AreaPainter = {
     // The forcing lawn: a disc of close turf the cloches stand on.
     g.fillStyle(LAWN_DARK, 0.5); g.fillEllipse(860, 690, 330, 120);
 
-    // The lily pond.
+    plot(g, PLOT, 0x4a3426, 0xd9cdb0, 0x5a9a3a, rng);
+
+    // The lily pond, and the Bailiff's net across it on its cork line.
     lilyPond(g, LILY_POND, rng);
+    pondNet(g);
 
     // The Pollinarium: lime litter and clover under the rows.
     for (let i = 0; i < 260; i++) {
@@ -392,7 +426,11 @@ export const BLOOM_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 1070, y: 1624 } },
     { kind: 'prince', id: 'petalis', at: { x: ORANGERY.x, y: ORANGERY.y + 46 } },
-    { kind: 'water', id: 'bloom-pond', shape: LILY_POND, fishery: 'bloom-pond' },
+    { kind: 'trade', id: 'bench:bloom', at: BENCH },
+    { kind: 'trade', id: 'board:bloom', at: BOARD },
+    ...BEDS.map((at, i) => ({ kind: 'trade' as const, id: `bed:bloom:${i}`, at })),
+    { kind: 'trade', id: 'seeds:bloom', at: SEEDS },
+    { kind: 'trade', id: 'visitor:bloom:0', at: { x: 1830, y: 640 } },
     { kind: 'encounter', id: 'bloom-deadheading' },
     { kind: 'encounter', id: 'bloom-pollen-count' },
     { kind: 'encounter', id: 'bloom-topiary' },
@@ -409,6 +447,10 @@ export const BLOOM_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 760, y: 790 },
       text: 'THE FORCING LAWN. What is put under glass here is brought on by order of Prince Petalis. Do not lift.',
+    },
+    {
+      kind: 'sign', at: { x: 1866, y: 500 },
+      text: 'THIS PLOT HAS NO NUMBER. Two kinds grown side by side here make a third, twice as often as is decent.',
     },
     {
       kind: 'sign', at: { x: 1110, y: 260 },

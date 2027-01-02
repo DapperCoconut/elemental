@@ -193,7 +193,7 @@ export type QuestObjective =
   | { kind: 'prince'; prince: string }
   /** Land `count` of a fish (any caught after the stage begins). */
   | { kind: 'fish'; fish: string; count: number }
-  /** Hand `count` of something to an NPC: a fish's id, or `potion-<id>` for any bottle of that potion. */
+  /** Hand `count` of something to an NPC: a fish's id, `good:<material>`, or `potion-<id>` for any bottle of that potion. */
   | { kind: 'deliver'; npc: string; item: string; count: number; lines: string[] }
   /** Pick up quest-only pickups the engine spawns at these spots while the stage is live. */
   | { kind: 'collect'; area: string; spots: Pt[]; label: string; emoji: string; color: number }
@@ -201,7 +201,7 @@ export type QuestObjective =
   | { kind: 'visit'; area: string; at: Pt; r: number; label: string }
   /** Have an angler brew this potion (any size). */
   | { kind: 'brew'; potion: string }
-  /** Do something of a court's trade `count` times: `what` is one of the names in `trades/Deeds.ts`. */
+  /** Do something of a court's trade `count` times: `what` is one of the names in `skills/Deeds.ts`. */
   | { kind: 'trade'; what: string; count: number };
 
 export interface QuestStage {
@@ -218,6 +218,10 @@ export interface QuestDef {
   giver: string;
   /** Only offered while this holds. */
   requires?: Cond;
+  /** And only once a skill is this high. Until then the giver says what it takes. */
+  skill?: { id: import('../skills/Skills').SkillId; at: number };
+  /** The isle's long quest (its id here): on top of `reward` it pays the isle's focus. */
+  long?: string;
   /** Giver's pitch. The last line is followed by an Accept / Not now choice. */
   offer: string[];
   /** Said on accept. */
@@ -226,7 +230,7 @@ export interface QuestDef {
   /** Said by the giver on turn-in (always the final beat). */
   complete: string[];
   /** `potions` are bottle keys (`heal:b`, see `PotionDefs`). */
-  reward: { orbs: number; coins?: number; potions?: string[]; crate?: import('../potions/PotionSave').CrateId };
+  reward: { orbs: number; coins?: number; potions?: string[]; crate?: import('../potions/PotionSave').CrateId; /** Anything else, as tokens of `skills/Pay.ts`: `good:flax:5`, `seed:mallow:2`, `xp:mining:300`, `tool:lamp`. */ also?: string[] };
 }
 
 // ── Places ─────────────────────────────────────────────────────────────
@@ -615,8 +619,10 @@ export interface RecipeDef {
 export interface FishDef {
   id: string;
   name: string;
-  /** `any` water, off a port (`ocean`), one isle's waters (`isle`, `rare`), or one court's water and nowhere else (`court`). */
-  home: 'any' | 'ocean' | 'isle' | 'rare' | 'court';
+  /** `any` water, off a port (`ocean`), one isle's waters (`isle`, `rare`), one court's water (`court`), or nowhere until it is called (`spirit`). */
+  home: 'any' | 'ocean' | 'isle' | 'rare' | 'court' | 'spirit';
+  /** The one of its water. It comes by a count of its own (`skills/fishing`), never out of the ordinary odds. */
+  legend?: true;
   isle?: string;
   /** `court` fish: the fishery they live in. */
   water?: string;
@@ -642,8 +648,8 @@ export interface FisheryDef {
   isle: string;
   /** The sea off a port: ocean fish bite here too. */
   ocean: boolean;
-  /** What this water does to the reel: `heat` burns a line held too long, `surge` sends discharges up it. */
-  twist?: 'heat' | 'surge';
+  /** Which oil its fish give. Without one, its isle says. */
+  tier?: number;
   /** Water look for the bobber splash. */
   kind: 'sea' | 'lava' | 'pond' | 'wax' | 'steam' | 'oil' | 'ice' | 'ink' | 'abyss' | 'bog' | 'syrup'
     /** Fishing off a cliff edge down into the cloud sea; `aurora` a pool of cooling starlight.  */
@@ -806,7 +812,7 @@ export interface IslesFightPayload {
   /** `kind: 'voyage'` — where the boat is bound: an isle id, `'pinnacle'`, `'wastes'`, or `'sin:<id>'` for the worm under a rune stone. Fought from the deck (SeaVoyageKit). */
   voyage?: { dest: string };
   /** `kind: 'trade'`: a fish that leapt out, a mine's guardian, or the queen of a hive (`trades/TradeFights.ts`). */
-  trade?: { what: 'fish'; fish: string; size: number; isle: string; water: string } | { what: 'dig'; site: string; floor: number } | { what: 'hive'; hive: string; combs: number };
+  trade?: { what: 'fish'; fish: string; size: number; isle: string; water: string } | { what: 'hive'; hive: string; combs: number } | { what: 'grub'; bed: string } | { what: 'leaf'; bed: string; leaf: number };
   court?: string;
   /** Where to put the player back. */
   area: string;

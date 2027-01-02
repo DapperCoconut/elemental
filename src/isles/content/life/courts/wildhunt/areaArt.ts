@@ -7,6 +7,7 @@ import {
   falcon, fernClump, gardenersMark, hound, huntingHorn, inView, leafLitter, logEnd, logWall, noise, segDist,
   shingleRoof, stag,
 } from './util';
+import { creel, fishRack, netRack } from '../../workArt';
 
 /**
  * The Wildhunt Court, painted. A lodge town in the deep forest of Thornwild's south-east, where
@@ -82,6 +83,11 @@ export const KENNEL_RUN: Rect = { x: 590, y: 1004, w: 220, h: 72 };
 export const PENS: Rect = { x: 1250, y: 960, w: 200, h: 100 };
 export const PARK = { x: 1060, y: 1345, rx: 330, ry: 190 };
 /** Angle of the park gate in the paling (straight up). */
+/** Where the court works: the bench and the job board on the main road, and the trap on the bank of the pool. */
+export const BENCH: Pt = { x: 585, y: 735 };
+export const BOARD: Pt = { x: 985, y: 745 };
+export const TRAP: Pt = { x: 1672, y: 1196 };
+
 const PARK_GATE_A = -Math.PI / 2;
 const PARK_GATE_HALF = 0.2;
 export const HIGH_SEAT: Pt = { x: 1260, y: 1400 };
@@ -169,7 +175,8 @@ export const TREES: TreeSpot[] = (() => {
     const s = 34 + rng() * 26;
     if (ok(x, y, s * 0.3)) out.push({ x, y, s, kind: rng() < 0.55 ? 'oak' : 'pine' });
   }
-  return out;
+  // None on the bank where people stand to fish, or where the bench is.
+  return out.filter((t) => ![TRAP, BENCH, { x: 1600, y: 1140 }].some((p) => dist(t.x, t.y, p.x, p.y) < 105));
 })();
 
 // ── Ground ──────────────────────────────────────────────────────────
@@ -784,6 +791,10 @@ function makePieces(): NonNullable<AreaPainter['pieces']> {
     const cx = run.reduce((s, p) => s + p.x, 0) / run.length;
     pieces.push({ x: cx, y: by, w: 160, h: 80, draw: (g) => palingRun(g, run) });
   }
+  // The bank of the Ford Pool, where the thief is fished for.
+  pieces.push(fishRack(1560, 1150, 0x6a4a2e, [0xc87a5a, 0x8a9a6a, 0x4a7a9a, 0xc8a05a, 0xc87a5a]));
+  pieces.push(netRack(1655, 1120, 96, 0x6a4a2e, 0xc8b890));
+  pieces.push(creel(1634, 1216, 0xc87a5a));
   for (const t of TREES) pieces.push({ x: t.x, y: t.y, w: t.s * 3, h: t.s * 4.6, draw: (g, rng) => bigTree(g, t.x, t.y, t.s, t.kind, rng) });
   return pieces;
 }

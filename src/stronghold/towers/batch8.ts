@@ -1,7 +1,7 @@
 import type { TowerDef } from '../StrongholdTypes';
 import { ab, path, up } from './helpers';
 
-/** Snow, Space, Joviality, Leather, Passion (id `romance`), Stone, Friction, Slime (id `goo`), Silence (id `mute`), Flint, Laser, Steel, Authority, Gas, Lead, Alcohol, Miracle, Debt, Obsidian and Spore. */
+/** Snow, Space, Festivity (id `joviality`), Leather, Passion (id `romance`), Stone, Friction, Slime (id `goo`), Silence (id `mute`), Flint, Laser, Steel, Authority, Gas, Lead, Alcohol, Miracle, Debt, Obsidian and Spore. */
 export const BATCH8_TOWERS: Record<string, TowerDef> = {
   snow: {
     cost: 150, range: 200, role: 'control', body: { kind: 'ground' },
@@ -641,7 +641,7 @@ export const BATCH8_TOWERS: Record<string, TowerDef> = {
   },
   flint: {
     cost: 155, range: 210, role: 'attack', body: { kind: 'ground' },
-    blurb: 'A fire-starter in a flint mask. Flaming shards that set husks burning, a blur of throwing hands, a fractal shard and a molten eruption.',
+    blurb: 'A fire-starter in a flint mask. Flaming shards that set husks burning, a blur of throwing hands, a spark-raking strike and a molten eruption.',
     signature: { name: 'Arson', desc: 'Every Flame Starter shard sets its husk burning.' },
     traits: {},
     attacks: {
@@ -684,21 +684,21 @@ export const BATCH8_TOWERS: Record<string, TowerDef> = {
           active: { name: 'Meltdown', desc: 'The blade cuts the whole road around the tower and every husk on it erupts.', cooldown: 30000, cast: ab(560, 0, { kind: 'nova', radius: 280, color: 0xd2231a }, 'Meltdown.', { rider: { stun: 2000, burn: 5000 } }) },
         }),
       ]),
-      path('Flint Fractile', 'A shard that keeps on breaking', [
-        up('Flint Fractile', 260, 'Adds Flint Fractile: a big shard that bursts into a spray of smaller ones.', 'crystals', {
-          add: { fractile: ab(8, 3500, { kind: 'bolt', look: 'shard', color: 0x6f6863, speed: 460, count: 9, spread: 0.9 }, 'Flint Fractile: shards splitting into shards.', { name: 'Flint Fractile', rider: { burn: 3000 }, gesture: 'r' }) },
+      path('Firestriker', 'A blade raked down the road', [
+        up('Firestriker', 260, 'Adds Firestriker: a blade raked through every husk in a line, setting them burning.', 'sparks', {
+          add: { striker: ab(40, 3500, { kind: 'line', length: 210, width: 40, color: 0xff8a1e }, 'Firestriker: a raking strike through everything in a line.', { name: 'Firestriker', rider: { burn: 3000 }, gesture: 'r' }) },
         }),
-        up('More Splinters', 650, 'Flint Fractile throws 9 more shards.', 'spikes', {
-          mods: { fractile: { countAdd: 9 } },
+        up('Struck Hotter', 650, 'Firestriker +25 and burns longer.', 'gears', {
+          mods: { striker: { damageAdd: 25, rider: { burn: 4500 } } },
         }),
-        up('Razor Edges', 1900, 'Flint Fractile ×2 and its shards pierce a husk.', 'motes', {
-          mods: { fractile: { damageMult: 2, pierceAdd: 1 } },
+        up('Flame Trail', 1900, 'Adds Flame Trail: a stretch of road left burning.', 'flame', {
+          add: { trail: ab(30, 3500, { kind: 'zone', radius: 65, ms: 3500, color: 0xff6a14, shape: 'fire' }, 'Flame Trail: burning road.', { name: 'Flame Trail', rider: { burn: 2000 } }) },
         }),
-        up('Shatterstorm', 4700, 'Everything ×2. Flint Fractile throws 35% sooner.', 'sparks', {
-          mods: { '*': { damageMult: 2 }, fractile: { cooldownMult: 0.65 } },
+        up('Strike Again', 4700, 'Everything ×2. Firestriker strikes 35% sooner.', 'motes', {
+          mods: { '*': { damageMult: 2 }, striker: { cooldownMult: 0.65 } },
         }),
-        up('Infinite Fractal', 13000, 'Everything ×3. Flint Fractile throws 18 more shards.', 'crown', {
-          mods: { '*': { damageMult: 3 }, fractile: { countAdd: 18 } },
+        up('Trailblazer', 13000, 'Everything ×3. Firestriker reaches 320px and Flame Trail burns 50% wider.', 'crown', {
+          mods: { '*': { damageMult: 3 }, striker: { fx: { length: 320 } }, trail: { areaMult: 1.5 } },
         }),
       ]),
     ],

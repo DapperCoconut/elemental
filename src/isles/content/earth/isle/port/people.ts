@@ -136,15 +136,16 @@ export const QUARRYMOUTH_NPCS: NpcDef[] = [
       {
         when: { prince: 'wreck' },
         lines: [
-          'Wreck is down, and the old capital\'s well is quiet enough to fish. There are tomb axolotls on the ledges.',
+          'Wreck is down, and they are letting folk down the old well in a bucket. What washes out ends up in my harbour.',
+          'I had a tomb axolotl off the quay last night. It had a street sign in its mouth.',
           'Bring me one, with six boulder carp, and I will make you a Delver Rod. Or a very strong Brawler Brew.',
         ],
       },
       {
         when: { prince: 'sirocco' },
         lines: [
-          'The Dunesea\'s open water now Sirocco\'s down. Sand water, I should say. Eels swim in it. Two eels make a Clock Potion.',
-          'You cast a sinker into a dune and wait for it to move. Bring what you get to me. I buy it or I brew it.',
+          'The Sand Sea\'s gone calm now Sirocco\'s down. Every ripple shows. There are Sandswimmers as long as my boat.',
+          'No shadows out there. Cast where it ripples. Bring what you get to me. I buy it or I brew it.',
         ],
       },
       {
@@ -154,6 +155,7 @@ export const QUARRYMOUTH_NPCS: NpcDef[] = [
           'Six boulder carp and a tomb axolotl, and I will make you a Delver Rod. Nothing fishes the Hold better.',
           'I do a Sea Potion too. Pour it in the fishing pool at the Hub and it turns into our water, carp and all.',
           'Cast off the crane pier or the quay edge. E at the water and wait. The fish here are as heavy as the stone.',
+          'There is one other water on the Hold, and it is sand. The Dunesea. Learn here first. It is not a kind water.',
         ],
       },
     ],
@@ -209,6 +211,13 @@ export const QUARRYMOUTH_NPCS: NpcDef[] = [
     look: { body: 0x8a7a6a, accent: 0x5a4e6a, hat: 'tophat', traits: ['glasses', 'book', 'cane'], size: 1.0, eye: 0xd8c890 },
     talks: [
       {
+        when: { questDone: 'earth-long' },
+        lines: [
+          'Sixty doors so far. I stand on the step and I read it out. "Even." Then we have tea. I am awash with tea.',
+          'The old Pound is under my hat. The new one is in the pan. If anybody asks, it has always been that one.',
+        ],
+      },
+      {
         when: REGENT,
         lines: [
           'The beam came level this morning. On its own. Nobody in either pan. I think it was tired.',
@@ -262,6 +271,13 @@ export const QUARRYMOUTH_NPCS: NpcDef[] = [
         lines: [
           'They are opening the cells. Every collar I ever closed has a pin in it only my chisel fits. So: me.',
           'I have a queue. I have never had a queue that was glad to see me. I do not know what to do with my face.',
+        ],
+      },
+      {
+        when: { questDone: 'earth-long' },
+        lines: [
+          'I go round the doors with Abel. Abel says "even", and I say that I cut the weight. Some of them shut the door.',
+          'Most of them do not. Old Tamsin gave me a doorstop. I laughed so hard I had to sit on her wall.',
         ],
       },
       {
@@ -335,6 +351,13 @@ export const QUARRYMOUTH_NPCS: NpcDef[] = [
         lines: [
           'Dilly is home. She is sitting on the step in the sun and will not come in. Nine years of dark. I understand.',
           'I went out to the face last night out of habit, to cut her debt. Got there and laughed till I sat down.',
+        ],
+      },
+      {
+        when: { questDone: 'earth-long' },
+        lines: [
+          'I was never short. Not once. Abel came and read it to me on my own step, with a hat off and everything.',
+          'I cut it perfect, see. I always said I cut it perfect. I had started to think I was only saying it.',
         ],
       },
       {

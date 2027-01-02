@@ -31,7 +31,7 @@ export const INKWELL_NPCS: NpcDef[] = [
       { lines: [
         'Nib & Sac, stationers. Charms, curios, and ink that has never once been used to sign anything ugly.',
         'Squid-sac charms, type slugs, errata slips — old scriptorium habits. They work better than they ought.',
-        'And I buy fish. Canal fish soak up ink; the Pressworks pays me for it and I pay you. Everyone smudges a bit.',
+        'And I buy whatever you have too much of. Nothing out of the canal, love. It comes up already written on.',
       ] },
     ],
     barks: [
@@ -55,7 +55,7 @@ export const INKWELL_NPCS: NpcDef[] = [
         'The registry came back from the Well — every blotted page. I can read through the ink, if I hold it to a lamp.',
         'Three thousand names. I am copying them out one at a time. You may sit with me, if you are quiet.',
       ] },
-      { when: { questDone: 'inkwell-charter' }, lines: [
+      { when: { questDone: 'inkwell-s-missing-page' }, lines: [
         'The charter is whole. "The waters of this town belong to those who live upon them." In plain ink. Ha!',
         'Slug printed a thousand of them. They are pasted over the decrees on every wall. Blot will be livid.',
       ] },
@@ -86,7 +86,7 @@ export const INKWELL_NPCS: NpcDef[] = [
         'Nobody has come to tap the squids for three whole days. Old Gloom ate a whole herring. A WHOLE one.',
         'Murk says the pens are "under review". I said review THIS and opened a net. Only a small one.',
       ] },
-      { when: { questDone: 'inkwell-old-gloom' }, lines: [
+      { when: { questDone: 'inkwell-s-old-gloom' }, lines: [
         'No needles! She has not had a needle in her in a week and her ink is coming back proper black.',
         'She squirted Murk in the face yesterday. Right in it. I have never been prouder of anybody.',
       ] },
@@ -97,7 +97,7 @@ export const INKWELL_NPCS: NpcDef[] = [
       ] },
     ],
     barks: [
-      { when: { questDone: 'inkwell-old-gloom' }, lines: ['Squirt him again, Gloomy!', 'No needles today!'] },
+      { when: { questDone: 'inkwell-s-old-gloom' }, lines: ['Squirt him again, Gloomy!', 'No needles today!'] },
       { lines: ['Hush, Gloomy, hush.', 'Mind your boots, they squirt.', 'Herring heads for the good girl.'] },
     ],
   },
@@ -116,8 +116,8 @@ export const INKWELL_NPCS: NpcDef[] = [
         'With the Prince down the auditors are hiding. I have been forging receipts out in the open, in a hat.',
         'Ninety houses kept dry this tide that could not pay. Ninety floors given back. Not bad for a criminal.',
       ] },
-      { when: { questDone: 'inkwell-forged-receipts' }, lines: [
-        'Look at that — "PAID IN FULL", in Sumi\'s very hand, blotted on ray-skin. The clerks cannot tell it from real.',
+      { when: { questDone: 'inkwell-s-paid-in-full' }, lines: [
+        'Look at that — "PAID IN FULL", in Sumi\'s very hand, on real blue cloth. The clerks cannot tell it from real.',
         'The Hobb family\'s floor came back this morning. Six children, dry socks. You did that.',
       ] },
       { lines: [
@@ -147,7 +147,7 @@ export const INKWELL_NPCS: NpcDef[] = [
         'There are no decrees to cry today. I cried the weather instead. It was "nice". Everyone already knew.',
         'Miss Vellum is teaching me letters. I can do my name and "squid" and "NO". "NO" is easy. "NO" is my favourite.',
       ] },
-      { when: { questDone: 'inkwell-decrees' }, lines: [
+      { when: { questDone: 'inkwell-s-blotted-name' }, lines: [
         'Pay, pay, pay. All of them said pay. I have been shouting "pay" at my own mam for two years and never knew.',
         'Bellow got the bell. I mean — I got Bellow\'s bell. I am going to ring it for nice things only.',
       ] },
@@ -158,7 +158,7 @@ export const INKWELL_NPCS: NpcDef[] = [
       ] },
     ],
     barks: [
-      { when: { questDone: 'inkwell-decrees' }, lines: ['Ding! Nice weather!', 'Hear ye: you\'re all right!'] },
+      { when: { questDone: 'inkwell-s-blotted-name' }, lines: ['Ding! Nice weather!', 'Hear ye: you\'re all right!'] },
       { lines: ['HEAR YE! Er...', 'By order of — somebody!', 'PAY! I think it says pay.'] },
     ],
   },
@@ -173,7 +173,7 @@ export const INKWELL_NPCS: NpcDef[] = [
         'He came up the canal steps this morning, wet to the bone, asking why I looked so old. Teodor. My Teo.',
         'He remembers everything. He remembers being asleep. He says it was blue, and the Queen sang. I hate her.',
       ] },
-      { when: { questDone: 'inkwell-blotted-name' }, lines: [
+      { when: { questDone: 'inkwell-s-blotted-name' }, lines: [
         '"Teodor Lorn, apprentice compositor, aged nineteen." It is written. In the registry. In ink that stays.',
         'They say the drowned are only sleeping in the Undertow. Then he will wake up and find himself written down.',
       ] },
@@ -187,7 +187,7 @@ export const INKWELL_NPCS: NpcDef[] = [
       ] },
     ],
     barks: [
-      { when: { questDone: 'inkwell-blotted-name' }, lines: ['Teodor Lorn. Teodor Lorn.', 'It is written.'] },
+      { when: { questDone: 'inkwell-s-blotted-name' }, lines: ['Teodor Lorn. Teodor Lorn.', 'It is written.'] },
       { lines: ['Teo...', 'The water is very black today.', 'Square, and very neat.'] },
     ],
   },
@@ -206,7 +206,7 @@ export const INKWELL_NPCS: NpcDef[] = [
       { when: PRINCE_DOWN, lines: [
         'The presses are quiet. No receipts, no decrees, no blot-orders. I have been setting poems. Badly.',
       ] },
-      { when: { questDone: 'inkwell-charter' }, lines: [
+      { when: { questDone: 'inkwell-s-missing-page' }, lines: [
         'A thousand copies of the charter, set in the old Founders\' face. My hands have not shaken like this in years.',
       ] },
       { lines: [
@@ -223,26 +223,30 @@ export const INKWELL_NPCS: NpcDef[] = [
   {
     id: 'inkwell-wick',
     name: 'Wick Ferrule',
-    title: 'Punter',
-    look: { body: 0x7d7a72, accent: 0xf2eee3, hat: 'souwester', traits: ['rod', 'pipe', 'beard'], eye: 0xf2eee3 },
-    at: { x: 2150, y: 966 },
-    wander: 30,
+    title: 'Retired Punter, Loud Gardener',
+    look: { body: 0x7d7a72, accent: 0x4a8a6a, hat: 'souwester', traits: ['tool', 'pipe', 'beard'], eye: 0xf2eee3 },
+    at: { x: 356, y: 800 },
+    wander: 16,
     talks: [
       { when: QUEEN_DOWN, lines: [
         'The canal is running clear at the edges. CLEAR. I saw the bottom yesterday. It is mostly bicycles.',
-        'The eels are still black, mind. That is just how eels are. Some things were always going to be black.',
+        'The ground\'s still black, mind. Sixty years of bad barrels. Best thing that ever happened to a cabbage.',
       ] },
       { when: PRINCE_DOWN, lines: [
-        'Fish are biting easier with the presses quiet. Less ink in the water. They can see the hook coming. Ha!',
+        'No licence needed on a garden now. There never was one. I just enjoyed looking over my shoulder.',
+      ] },
+      { when: { questDone: 'inkwell-s-missing-page' }, lines: [
+        'They pasted my ink on every wall in town. MY ink. I grew that. I walked round twice, reading it. I can\'t read.',
+        'Inkbell\'s the one if you want a lot of dye. And put it next to Flax. Go on. See what moves in.',
       ] },
       { lines: [
-        'This is the reach — quietest stretch of the Grand Canal. Cast off my stage if you have a rod.',
-        'Eels lie by the bridge. Pike sit still as a pen and bite like a censor. Shiners are the only colour in the water.',
-        'An eel\'s skin takes up ink like a blotter. The forgers would kill for one. Not that I know any forgers.',
+        'Forty years I poled a punt past this wall. Nobody fishes the canal now. Nothing in it but commas.',
+        'So I garden. The ground is half ink. Whatever you pull out of it, Ink Dye comes up with it. Every time.',
+        'You want dye? Grow anything. Grow a turnip. You\'ll get a turnip and a jar of ink, and both of them rude.',
       ] },
     ],
     barks: [
-      { lines: ['Pole, push, pole, push.', 'Bites are slow under the ink.', 'Mind the stage, it\'s wet.'] },
+      { lines: ['Ink in the soil, soil in the boots.', 'Don\'t lick it. I know. Don\'t.', 'Grow, you blue devil.'] },
     ],
   },
 ];

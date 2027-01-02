@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import type { MasterLook } from './mastery/Brush';
+import { crystalMaster } from './mastery/Looks1';
 
 /**
  * Shared drawing kit for everything Crystal renders: the gem avatar (ball arms + eyes + a crown
@@ -880,6 +882,7 @@ const CRYSTAL_AVATAR: AvatarSpec = {
  * light pooling underneath and the cut stones above.
  */
 export class CrystalAvatar extends BaseAvatar {
+  protected readonly masterForm: MasterLook | null = crystalMaster;
   private fx: CrystalFx;
   private tones: CrystalTones;
 

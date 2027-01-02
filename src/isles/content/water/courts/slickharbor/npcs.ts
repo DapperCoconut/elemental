@@ -21,11 +21,10 @@ export const NPC_OSSIE = 'slickharbor-ossie';
 export const NPC_FENWICK = 'slickharbor-fenwick';
 export const NPC_PRUETT = 'slickharbor-pruett';
 
-export const Q_LAMPS = 'slickharbor-black-row-lamps';
-export const Q_CHOWDER = 'slickharbor-catfish-chowder';
-export const Q_TIDEMARK = 'slickharbor-under-the-tidemark';
-export const Q_RAINBOW = 'slickharbor-rainbow-proof';
-export const Q_PUMPS = 'slickharbor-still-the-pumps';
+export const Q_LAMPS = 'slickharbor-s-black-row-lamps';
+export const Q_TIDEMARK = 'slickharbor-s-under-the-tidemark';
+export const Q_RAINBOW = 'slickharbor-s-rainbow-proof';
+export const Q_PUMPS = 'slickharbor-s-still-the-pumps';
 
 const PRINCE = { prince: 'crude' } as const;
 const QUEEN = { monarch: 'maresa' } as const;
@@ -50,7 +49,7 @@ export const SLICKHARBOR_NPCS: NpcDef[] = [
       { lines: [
         'Welcome to the Slop Chest. Oilskins, rope, lamp-glass, and the odd charm with a story in it.',
         'Everything a body needs to work the Prince\'s oil. Nothing a body needs to leave.',
-        'I\'ll buy fish off you, too. Carp fry up black, eel\'s all bone, and a shiner — well. Bring one.',
+        'I\'ll buy fish off you, too. Not out of our harbour, mind. And I buy pearlstone, if you\'re fool enough to go down the Slick for it.',
       ] },
     ],
     barks: [
@@ -98,8 +97,8 @@ export const SLICKHARBOR_NPCS: NpcDef[] = [
       { when: PRINCE, lines: [
         'With Crude gone the barge doesn\'t take one fish in three. My pot\'s fuller than it\'s been in years.',
       ] },
-      { when: { questDone: Q_CHOWDER }, lines: [
-        'That chowder fed the night gang, the mop crews and two cormorants who wandered in. Bless you.',
+      { when: { questDone: Q_RAINBOW }, lines: [
+        'Nobody\'s taken a third of my pot since. I fed the night gang, the mop crews and two cormorants. Bless you.',
         'Tolle\'s not been round since. Says the jetty\'s haunted by someone with a mean right hook.',
       ] },
       { lines: [
@@ -154,7 +153,7 @@ export const SLICKHARBOR_NPCS: NpcDef[] = [
         'The water by the jetty went see-through for a minute today. I saw a crab! A clean crab!',
       ] },
       { when: { questDone: Q_TIDEMARK }, lines: [
-        'You got Ma\'s things back! I knew the bailiff was a coward. He had a coward\'s hat.',
+        'You came up through the RUG! I tell everyone. I told the bailiff\'s hat. It\'s my hat now.',
       ] },
       { lines: [
         'I can hold my breath for ever so long. I go down to our kitchen sometimes. It\'s dark and it hums.',
@@ -179,7 +178,7 @@ export const SLICKHARBOR_NPCS: NpcDef[] = [
         'The wells are logged honestly now. The Queen got exactly what came out of the ground. For once.',
       ] },
       { when: { questDone: Q_RAINBOW }, lines: [
-        'Pitch\'s logbook and three shiners with no colour in them. Proof that holds water. Ha. Literally.',
+        'Pitch\'s logbook and three lumps of Pearlstone. Proof that holds water. Ha. Literally.',
         'The weighmen have been short-weighing honest barrels while the Prince waters his own. Not any more.',
       ] },
       { lines: [
@@ -229,22 +228,22 @@ export const SLICKHARBOR_NPCS: NpcDef[] = [
         'Can\'t see a thing, never could down there either. But I can smell it: salt. Real salt, coming back.',
       ] },
       { when: PRINCE, lines: [
-        'Fish are biting cleaner. A shiner took my line this morning and I swear it tasted the sun.',
+        'I can hear the Slick draining. Somebody\'s left a lamp on down there. Tell them from me it\'s burning crooked.',
       ] },
       { when: { encounter: ENC_SLICK }, lines: [
         'Heard Gunnel go over this morning. Took her bucket with her, by the sound of it. Hah!',
-        'The Slick bites best by the oil jetty. Carp on the bottom, eels in the weed, shiners up top.',
+        'If you\'re going down the mine, take a light. Every floor past the second is dark, and the best ore likes it dark.',
       ] },
       { lines: [
         'Forty years under the harbour in a brass hat. Went blind from the crude in the glass.',
-        'You fishing? Any rod will do. Wipe the line after, or the Slick will have it by morning.',
-        'Carp on the bottom. Eels in the weed. And a rainbow shiner up top, if the water\'s honest.',
-        'A shiner keeps its colours in clean sea or pure crude. Mix the two and it comes up grey. Remember that.',
+        'This? It\'s a rod. There\'s no fish. There\'s been no fish since spring. I hold it so nobody offers me a chair.',
+        'You want work, it\'s the old Slick, by the west road. Oilstone and Pearlstone. You\'ll not find those up at Powder.',
+        'It\'s dark from the third floor down. Darker than me. But the ore\'s richer in the dark, so bring a lamp.',
       ] },
     ],
     barks: [
       { when: PRINCE, lines: ['Smell that? That\'s salt, that is.'] },
-      { lines: ['Bite, you black devil, bite.', 'I hear your boots. Stranger\'s boots. Dry ones.'] },
+      { lines: ['No fish. Lovely.', 'I hear your boots. Stranger\'s boots. Dry ones.'] },
     ],
   },
   {

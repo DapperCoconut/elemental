@@ -14,11 +14,10 @@ import type { AreaDef, NpcDef, NpcLook, Talk } from '../../../../IslesTypes';
 const PRINCE = { prince: 'weft' } as const;
 const MATRIARCH = { monarch: 'nyxa' } as const;
 
-export const Q_KNOTS = 'web-q-thief-knot';
-export const Q_MAUD = 'web-q-old-maud';
-export const Q_STRAND = 'web-q-cut-strand';
-export const Q_BRIDGE = 'web-q-cut-bridge';
-export const Q_LOFT = 'web-q-loft';
+export const Q_KNOTS = 'web-s-thief-knot';
+export const Q_MAUD = 'web-s-old-maud';
+export const Q_STRAND = 'web-s-cut-strand';
+export const Q_LOFT = 'web-s-loft';
 
 export const WEB_NPCS: NpcDef[] = [
   // ── Bobbin Twill — the shop ──────────────────────────────────────────
@@ -104,15 +103,15 @@ export const WEB_NPCS: NpcDef[] = [
       {
         when: { quest: Q_KNOTS },
         lines: [
-          'Four tally-cords, one on each frame-post along the mill. My week\'s on all of them. Bring them down.',
-          'Then take them to Dorcas at the racks. She reads knots like you read a sign. She\'ll see the lie in them.',
+          'Forty cords. You can\'t LOSE forty cords. You can only put them somewhere.',
+          'My loop goes round twice and tucks under. My mother\'s loop. Dorcas would know it in the dark.',
         ],
       },
       {
         lines: [
           'Look at my hands. Grey to the second knuckle. That\'s the Mark, waking up. That\'s no Draught last moon.',
           'Passed over. Because the tally says I spun eight skeins, not twelve. I spun twelve. I always spin twelve.',
-          'The tally\'s kept in knots, on cords on the frame-posts. Hank the Tallyman ties them. Hank ties them wrong.',
+          'The tally\'s kept in knots, on cords. Hank the Tallyman ties them. Hank ties them wrong.',
         ],
       },
     ],
@@ -147,14 +146,14 @@ export const WEB_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_MAUD },
         lines: [
-          'Maud spun! Gold! A whole strand of it, after the minnows. The Pen-Warden had to write her down as working.',
+          'Maud does BRIDGES now. She goes out with Mister Lacewing in the mornings. He packs her a lunch.',
           'Working spiders don\'t go to the brood pens. That\'s the rule. Maud is WORKING.',
         ],
       },
       {
         when: { quest: Q_MAUD },
         lines: [
-          'Minnows, from the silk pool. Two. They\'re the little ones that flash. Maud loves them best.',
+          'She likes the silk loach, from the pool down the south bridge. The good ones. She turns her back on the other ones.',
           'Bring them straight here. The Pen-Warden comes round at dusk with his goad.',
         ],
       },
@@ -197,15 +196,15 @@ export const WEB_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_STRAND },
         lines: [
-          'Netty\'s tag is gone. I took it off myself, with the strand cut there was nothing to hold it.',
-          'Three listeners are deaf on our street now. The web sings a little quieter. I like it quieter.',
+          'Netty\'s tag is gone. There was nothing to hold it, so it let go. I put it down the big tear by the racks.',
+          'The water line\'s out, and the loach ate the rest. The Web sings a little quieter. I like it quieter.',
         ],
       },
       {
         when: { quest: Q_STRAND },
         lines: [
-          'Read the tag on the Web first — the low strand, west side. Then follow its three listeners.',
-          'Each listener has an ear-trumpet set on a line. Cut the line at the trumpet. Don\'t touch the Web itself.',
+          'It goes in under the south bridge and comes up by the theatre. Brass trumpets, every few yards. You\'ll hear it humming.',
+          'If something\'s swallowed the end, so much the better. Land that, and the line comes out with it.',
         ],
       },
       {
@@ -245,17 +244,16 @@ export const WEB_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_BRIDGE },
+        when: { questDone: Q_MAUD },
         lines: [
-          'Teasel\'s bridge is up. New rope, new planks. She walked it with a stick, but she walked it.',
-          'Snare\'s wires are gone and he\'s gone with them. I\'ll take that trade every moon.',
+          'Teasel\'s bridge is up. Gold rope, new planks. I jumped on it. I\'ve never dared jump on one of mine before.',
+          'Best apprentice I ever had. Eight hands, and she never once asks what time it is.',
         ],
       },
       {
-        when: { quest: Q_BRIDGE },
+        when: { quest: Q_MAUD, stage: 4 },
         lines: [
-          'Talk to Teasel first — she\'ll want to know who\'s coming. Then my rope. Three coils, round the racks.',
-          'And mind your feet near the Strand. Snare wires everything. You won\'t see it until you\'re on it.',
+          'Mind your feet near the Strand. Snare wires everything. You won\'t see it until you\'re on it.',
         ],
       },
       {
@@ -267,7 +265,7 @@ export const WEB_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_BRIDGE }, lines: ['Good rope. Good rope.', 'Every pod a bridge.'] },
+      { when: { questDone: Q_MAUD }, lines: ['Good rope. Good rope.', 'Every pod a bridge.'] },
       { lines: ['Mind the gap.', 'Nine bridges. Nine.', 'Rope don\'t lie.'] },
     ],
   },
@@ -295,16 +293,15 @@ export const WEB_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_BRIDGE },
+        when: { questDone: Q_MAUD },
         lines: [
           'A bridge. My own bridge. I stood on the end of it and cried, and Lacewing cried, and we were a sight.',
           'I can get to the queue now. They may still pass me over. But I can STAND in it.',
         ],
       },
       {
-        when: { quest: Q_BRIDGE },
+        when: { quest: Q_MAUD, stage: 4 },
         lines: [
-          'Hemp\'s going to string it back? The fool. They\'ll cut his next. Tell him… tell him thank you.',
           'Watch for Snare. He wired the end of my bridge himself the day they cut it. He likes his work.',
         ],
       },
@@ -317,7 +314,7 @@ export const WEB_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_BRIDGE }, lines: ['My own bridge.', 'Every plank.'] },
+      { when: { questDone: Q_MAUD }, lines: ['My own bridge.', 'Every plank.'] },
       { lines: ['Cold today.', 'Grey to the elbow.', 'I can see the queue from here.'] },
     ],
   },
@@ -348,19 +345,20 @@ export const WEB_NPCS: NpcDef[] = [
         when: { questDone: Q_KNOTS },
         lines: [
           'A thief\'s knot. Tied left over right, then back through itself. Looks like a reef knot. Isn\'t.',
-          'Forty skeins Hank kept back this year, off grey hands. Sold to the Loft\'s listeners for extra doses.',
+          'Forty skeins Hank kept back this year, off grey hands. The loach have given back eleven cords. They want paying.',
         ],
       },
       {
         when: { quest: Q_KNOTS },
         lines: [
-          'Flax\'s cords? Bring them here. I read every knot on this court\'s racks. I\'ll read Hank\'s.',
+          'Anything with a string on it, bring it here. I read every knot on this court\'s racks. I\'ll read Hank\'s.',
         ],
       },
       {
         lines: [
           'Sheets off the mills, onto the racks, dry by morning, onto the Reel. Every skein knotted with its maker.',
           'The knots are the books. Who spun, how much, whose hands. I read them. I\'ve never once read them wrong.',
+          'You tie it in silk, you tie it in net. Same hands. Half this town\'s suppers come up in a net off the south rail.',
           'There\'s a kind of knot that lies. A thief\'s knot. You only see it if you know to look.',
         ],
       },
@@ -441,7 +439,7 @@ export const WEB_NPCS: NpcDef[] = [
       },
       {
         when: { questDone: Q_STRAND },
-        lines: ['Somebody cut three trumpets off the Web. Three good listeners, deaf. I didn\'t see who. Honest.'],
+        lines: ['Gall\'s water line\'s gone. All those lovely trumpets. I didn\'t see who. Honest. I said it was a fish.'],
       },
       {
         lines: [

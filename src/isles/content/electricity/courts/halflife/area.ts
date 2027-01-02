@@ -7,9 +7,10 @@ import {
   stormFlash, tallyHouse, towerSteam, trefoil,
 } from './art';
 import {
-  AMBER, CAP, CAP_DIM, CHEREN, COPPER, GLOW, GLOW_DEEP, HALFLIFE_COLOR, IRON_DARK,
+  AMBER, CAP, CAP_DIM, CHEREN, COOLANT_LIT, COPPER, GLOW, GLOW_DEEP, HALFLIFE_COLOR, IRON_DARK,
   LEAD, LEAD_DARK, LEAD_LIT, NIGHT, PITCH, PITCH_DARK, PITCH_LIT, SPOIL_DARK, TIMBER, TIMBER_DARK,
 } from './palette';
+import { bellJar, cistern, gardenGround, inspectorCrow, leadFence, toolRail } from '../../gardenArt';
 import { HALFLIFE_CROWD, HALFLIFE_NPCS } from './npcs';
 
 /**
@@ -28,7 +29,9 @@ import { HALFLIFE_CROWD, HALFLIFE_NPCS } from './npcs';
  * • **Leadrow** (south-west): two rows of miners' cottages under the Prince's lead — some of them
  *   stripped — with the Plumbery at the end, where lead is rolled and aprons cast;
  * • **the Glow Ward** and **the Glowcap Gardens** (south): the infirmary, and the fungus beds the
- *   town eats from.
+ *   town eats from;
+ * • **the Strange Beds** (south, under the pond): the court's garden, kerbed in lead, where whatever
+ *   is planted thinks it over first.
  *
  * Night is permanent: the storm overhead never clears, so the only light is what the town makes.
  */
@@ -49,8 +52,11 @@ export const HEADFRAME: Pt = { x: 860, y: 300 };
 /** Prince Isotope's Reactor Dome — the middle of its front step. */
 export const DOME: Pt = { x: 1850, y: 420 };
 const DOME_W = 300;
-/** The cooling pond — the court's fishing water. */
+/** The cooling pond. Nobody fishes it any more: the fish had begun to answer back. */
 export const POND: Rect = { x: 1640, y: 1060, w: 460, h: 220 };
+/** The garden: its plot, and the beds in it. */
+const GARDEN: Rect = { x: 1466, y: 1356, w: 518, h: 206 };
+const BEDS_AT: Pt[] = [1412, 1508].flatMap((y) => [1650, 1780, 1910].map((x) => ({ x, y })));
 /** The Rod Store. */
 export const ROD_STORE: Pt = { x: 1500, y: 620 };
 /** The Tally House (front wall base). */
@@ -189,10 +195,17 @@ for (const b of BEDS) {
   }, { kind: 'rect', x: b.x - 4, y: b.y - 4, w: b.w + 8, h: b.h + 8 });
   CAP_SPOTS.push({ x: b.x + b.w / 2, y: b.y + b.h - 6 });
 }
+// The Strange Beds: fence, tools, and somebody to mind them.
+for (const [x, w] of [[1594, 150], [1806, 176]]) addPiece(x + w / 2, 1348, w + 20, 50, (g) => leadFence(g, x, 1348, w, LEAD, AMBER), { kind: 'rect', x, y: 1340, w, h: 8 });
+addPiece(2036, 1548, 100, 120, (g) => inspectorCrow(g, 2036, 1548, { lead: LEAD, sign: AMBER, glow: GLOW }), { kind: 'circle', x: 2036, y: 1544, r: 10 });
+addPiece(1420, 1556, 110, 80, (g) => toolRail(g, 1420, 1556, TIMBER, LEAD), { kind: 'rect', x: 1386, y: 1546, w: 74, h: 10 });
+addPiece(2092, 1400, 120, 90, (g) => cistern(g, 2094, 1400, LEAD, COOLANT_LIT), { kind: 'rect', x: 2062, y: 1386, w: 66, h: 14 });
+for (const [x, c] of [[1490, GLOW], [1524, CAP], [1558, AMBER]] as [number, number][]) addPiece(x, 1548, 50, 50, (g) => bellJar(g, x, 1548, CAP_DIM, c, 0xd8d4c8), { kind: 'circle', x, y: 1546, r: 10 });
+
 // Wild glowcaps in the gutters all over town.
 const WILD_CAPS: Pt[] = [
   { x: 120, y: 700 }, { x: 640, y: 760 }, { x: 1080, y: 1060 }, { x: 1450, y: 980 }, { x: 2280, y: 1120 }, { x: 2300, y: 1450 },
-  { x: 1560, y: 1480 }, { x: 860, y: 1520 }, { x: 120, y: 1290 }, { x: 1640, y: 560 }, { x: 2330, y: 560 },
+  { x: 1280, y: 1544 }, { x: 860, y: 1520 }, { x: 120, y: 1290 }, { x: 1640, y: 560 }, { x: 2330, y: 560 },
 ];
 for (const c of WILD_CAPS) {
   addPiece(c.x, c.y, 40, 30, (g, rng) => glowcaps(g, c.x, c.y, 4, rng, 0.8));
@@ -203,7 +216,7 @@ for (const c of WILD_CAPS) {
 const PYLON_H = 150;
 const PYLONS: Pt[] = [
   { x: 60, y: 1080 }, { x: 640, y: 720 }, { x: 1300, y: 560 }, { x: 1640, y: 900 }, { x: 2220, y: 1080 },
-  { x: 2280, y: 1340 }, { x: 1560, y: 1380 }, { x: 860, y: 1300 }, { x: 140, y: 1200 },
+  { x: 2280, y: 1340 }, { x: 1452, y: 1310 }, { x: 860, y: 1300 }, { x: 140, y: 1200 },
 ];
 for (const p of PYLONS) addPiece(p.x, p.y, 90, PYLON_H + 20, (g) => pylon(g, p.x, p.y, PYLON_H), { kind: 'circle', x: p.x, y: p.y - 6, r: 18 });
 const CABLES: { a: Pt; b: Pt; sag: number; seed: number }[] = [];
@@ -269,6 +282,8 @@ const painter: AreaPainter = {
     spoilRoad(g, [{ x: SQUARE.x, y: SQUARE.y + SQUARE_R - 20 }, { x: SQUARE.x, y: 1230 }, { x: 1180, y: 1540 }], 72, rng);
     spoilRoad(g, [{ x: 120, y: 1230 }, { x: 600, y: 1230 }, { x: SQUARE.x, y: 1230 }, { x: 1500, y: 1230 }, { x: 1580, y: 1170 }], 64, rng);
     spoilRoad(g, [{ x: 120, y: 1560 }, { x: 860, y: 1560 }], 48, rng);
+    spoilRoad(g, [{ x: 1180, y: 1510 }, { x: 1420, y: 1510 }, { x: 1490, y: 1460 }], 46, rng);
+    spoilRoad(g, [{ x: 2150, y: 1340 }, { x: 2130, y: 1440 }, { x: 1970, y: 1460 }], 50, rng);
     spoilRoad(g, [{ x: 300, y: 790 }, { x: 300, y: 1230 }], 50, rng);
     spoilRoad(g, [{ x: 860, y: 1230 }, { x: 860, y: 1560 }], 46, rng);
     spoilRoad(g, [{ x: DOME.x + 60, y: DOME.y + 60 }, { x: 2130, y: 640 }, { x: 2130, y: 1000 }, { x: 2160, y: 1360 }], 60, rng);
@@ -309,6 +324,7 @@ const painter: AreaPainter = {
     // The Glowcap Gardens: compost spill, glowing.
     g.fillStyle(GLOW_DEEP, 0.4); g.fillEllipse(1180, 1390, 560, 260);
     for (let i = 0; i < 160; i++) { g.fillStyle(rng() < 0.6 ? CAP_DIM : CAP, 0.25 + rng() * 0.3); g.fillCircle(920 + rng() * 520, 1280 + rng() * 220, 1 + rng() * 1.5); }
+    gardenGround(g, GARDEN, { soil: 0x26332a, kerb: LEAD, path: 0x5a5c58, fleck: GLOW }, rng);
     // The Plumbery's yard: lead drips and swarf.
     for (let i = 0; i < 60; i++) { g.fillStyle(LEAD_LIT, 0.3 + rng() * 0.3); g.fillEllipse(900 + rng() * 220, 1110 + rng() * 60, 3 + rng() * 6, 2); }
     // The Rod Store's apron: hazard hatching.
@@ -325,11 +341,6 @@ const painter: AreaPainter = {
     if (inView(PIT.x, PIT.y, view, 340)) pitGlints(g, PIT.x, PIT.y, PIT.rx * 0.3, PIT.ry * 0.3, t);
     if (inView(POND.x + POND.w / 2, POND.y + POND.h / 2, view, 300)) {
       pondSurface(g, POND, t);
-      // A minnow full of glow, a slow green streak under the surface.
-      const gx = POND.x + POND.w / 2 + Math.cos(t * 0.5) * 170, gy = POND.y + POND.h / 2 + Math.sin(t * 0.5) * 60;
-      const a = t * 0.5 + Math.PI / 2;
-      g.fillStyle(GLOW, 0.4); g.fillEllipse(gx, gy, 26, 6);
-      g.lineStyle(1.5, GLOW, 0.3); g.lineBetween(gx, gy, gx - Math.cos(a) * 20, gy - Math.sin(a) * 6);
     }
     for (const c of CLOCKS) if (inView(c.x, c.y, view)) decayHand(g, c.x, c.y, t, c.no * 0.13);
     for (let i = 0; i < CAP_SPOTS.length; i++) { const c = CAP_SPOTS[i]; if (inView(c.x, c.y, view)) capPulse(g, c.x, c.y, t, i * 0.9); }
@@ -387,7 +398,11 @@ export const HALFLIFE_AREA: AreaDef = {
   pois: [
     { kind: 'waystone', at: { x: 230, y: 885 } },
     { kind: 'prince', id: 'isotope', at: { x: DOME.x, y: DOME.y + 50 } },
-    { kind: 'water', id: 'halflife-pond', shape: POND, fishery: 'halflife-pond' },
+    { kind: 'trade', id: 'bench:halflife', at: { x: 1402, y: 872 } },
+    { kind: 'trade', id: 'board:halflife', at: { x: 1236, y: 1002 } },
+    ...BEDS_AT.map((at, i): AreaDef['pois'][number] => ({ kind: 'trade', id: `bed:halflife:${i}`, at })),
+    { kind: 'trade', id: 'seeds:halflife', at: { x: 1524, y: 1436 } },
+    { kind: 'trade', id: 'visitor:halflife:0', at: { x: 1344, y: 1510 } },
     { kind: 'encounter', id: 'halflife-half-life' },
     { kind: 'encounter', id: 'halflife-geiger' },
     { kind: 'encounter', id: 'halflife-chain-reaction' },
@@ -408,6 +423,14 @@ export const HALFLIFE_AREA: AreaDef = {
     {
       kind: 'sign', at: { x: 160, y: 1230 },
       text: 'LEADROW. Roof lead is lent by His Highness to households in good standing. Lead is recalled when Draw is short.',
+    },
+    {
+      kind: 'sign', at: { x: 1426, y: 1376 },
+      text: 'THE STRANGE BEDS. Three times the surprises of any other garden. If it waves, wave back. If it talks, fetch Tobern.',
+    },
+    {
+      kind: 'sign', at: { x: 1610, y: 1060 },
+      text: 'COOLING POND. Fishing has stopped. The minnows asked us to.',
     },
     { kind: 'chest', id: 'halflife-chest-pit', at: { x: 120, y: 470 }, crate: 'treasure-common' },
     { kind: 'chest', id: 'halflife-chest-dome', at: { x: 2320, y: 620 }, crate: 'treasure-rare', orbs: 3, open: { prince: 'isotope' } },
